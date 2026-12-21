@@ -1,0 +1,39 @@
+1
+00:00:00,200 --> 00:00:03,800
+Geschlossene Video-APIs rechnen bei jedem blinden Neuversuch erneut ab.
+
+2
+00:00:04,200 --> 00:00:09,500
+open-koma macht aus einem Satz strukturierte Anime-Szenen auf 8-GB-GPUs.
+
+3
+00:00:09,600 --> 00:00:13,600
+Apache-2.0, keine gebündelten Gewichte, keine geschlossenen API-Paywalls.
+
+4
+00:00:14,200 --> 00:00:17,200
+Fünf harte Critic-Gates erkennen Identitätsdrift, Lichtsprünge und starre Nebenfiguren.
+
+5
+00:00:17,300 --> 00:00:21,600
+Gezielte Reparatur behebt den exakten Defekt statt blind zu würfeln. AWE = 0.0.
+
+6
+00:00:22,200 --> 00:00:29,500
+4K-Upscaling mit SeedVR2-3B INT8 oder Real-CUGAN 2x, 10.9-13.4 eff_dps und -1.0 dBFS Audio.
+
+7
+00:00:30,200 --> 00:00:37,500
+Vier entkoppelte Stufen: Wish-Brain, Harness, Critic Gates und DynamicVRAM Runtime.
+
+8
+00:00:38,200 --> 00:00:44,000
+Starte mit einem 5-Minuten-CPU-PR. Keine GPU und kein 35-GiB-Download nötig.
+
+9
+00:00:44,100 --> 00:00:48,400
+Ehrliche Grenze: Unbekannte Stile brauchen weiterhin ein Few-Shot-LoRA.
+
+10
+00:00:49,100 --> 00:00:54,600
+open-koma — Deine GPU, dein Regisseur. github.com/jjjjjjjjnnjnn/open-koma

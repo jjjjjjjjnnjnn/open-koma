@@ -1,0 +1,912 @@
+{
+  "schema_version": "1.2",
+  "stack_name": "MiniMax-H3-1A-Ref2VA-Local-8GB-Plus-4K",
+  "generated_at_utc": "2026-12-20T20:21:39Z",
+  "transport": "stdlib_urllib_https_range_no_hf_xet",
+  "paths_relative_to": "COMFYUI_MODELS_ROOT",
+  "size_bytes_grouped": "38_381_814_065",
+  "size_bytes_hex": "0x8efbc0131",
+  "size_mib": 36603.75,
+  "size_gib": 35.7458,
+  "total_gib": 35.7458,
+  "disk_free_gib_after": 131.951,
+  "min_free_gib_floor": 125.0,
+  "roles": {
+    "dit": {
+      "id": "dit_ref2va_pruned_q4_k",
+      "role": "diffusion_model",
+      "subdir": "diffusion_models",
+      "filename": "minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "rel_path": "diffusion_models/minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "relative_path": "diffusion_models/minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "repo_id": "unsloth/MiniMax-H3-GGUF",
+      "repo_filename": "minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "format": "gguf",
+      "loader": "UnetLoaderGGUFDynamicVRAM",
+      "loader_node": "UnetLoaderGGUFDynamicVRAM",
+      "loader_args": {
+        "unet_name": "minimax_h3_ref2va_pruned-Q4_K.gguf"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "11_381_096_544",
+      "size_bytes_hex": "0x2a65dc060",
+      "size_mib": 10853.86,
+      "size_gib": 10.5995,
+      "sha256": "2fa5840021cf6967843eaeefde9aaa277e540de02986d5ee3d5b0e6a7a8c9dec",
+      "sha256_prefix": "2fa5840021cf6967",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "gguf",
+        "gguf_version": 3,
+        "tensor_count": 532,
+        "kv_count": 0,
+        "kv_preview": {},
+        "qtype_id_counts": {
+          "0": 10,
+          "1": 102,
+          "30": 211,
+          "12": 209
+        },
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "video_patch_proj.weight",
+          "audio_patch_proj.weight",
+          "blocks.0.attn.qkv_proj.weight",
+          "final_layer.video_out.weight",
+          "adaln_t_table"
+        ]
+      },
+      "architecture_note": "Pruned Ref2VA DiT (532 tensors: Q4_K=209, BF16=211, F16=102, F32=10). n_kv=0 triggers sd.cpp compat mode in ComfyUI-GGUF loader.py and matches ModelMinimaxH3.keys_detect in tools/convert.py. Default loader upgraded to UnetLoaderGGUFDynamicVRAM to cut peak RAM from W6-001 99.3%.",
+      "optional_loader_node": "UnetLoaderGGUF"
+    },
+    "text_encoder": {
+      "id": "text_encoder_qwen3vl_32b_nvfp4_awq",
+      "role": "text_vision_encoder",
+      "subdir": "text_encoders",
+      "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "rel_path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "relative_path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "repo_id": "Comfy-Org/MiniMax-H3",
+      "repo_filename": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "format": "safetensors",
+      "loader": "CLIPLoader",
+      "loader_node": "CLIPLoader",
+      "loader_args": {
+        "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "type": "minimax",
+        "device": "default"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "15_687_142_551",
+      "size_bytes_hex": "0x3a706cc97",
+      "size_mib": 14960.42,
+      "size_gib": 14.6098,
+      "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+      "sha256_prefix": "35a88d51044231fe",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 231400,
+        "tensor_count": 2054,
+        "metadata_keys": [],
+        "visual_tensor_count": 351,
+        "required_keys_present": [
+          "visual.deepstack_merger_list.0.norm.weight",
+          "visual.patch_embed.proj.weight",
+          "model.layers.49.self_attn.q_proj.weight"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "Official Comfy-Org Qwen3-VL-32B truncated to 50 LM layers (0..49) with embedded 351-tensor vision tower under visual.* for Ref2VA <Picture i>. NVFP4 AWQ supported natively via comfy-kitchen.",
+      "clip_type": "minimax"
+    },
+    "video_vae": {
+      "id": "video_vae_int8_convrot",
+      "role": "video_vae",
+      "subdir": "vae",
+      "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+      "rel_path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "relative_path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "repo_id": "Comfy-Org/MiniMax-H3",
+      "repo_filename": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "format": "safetensors",
+      "loader": "VAELoader",
+      "loader_node": "VAELoader",
+      "loader_args": {
+        "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "2_811_065_184",
+      "size_bytes_hex": "0xa78d7360",
+      "size_mib": 2680.84,
+      "size_gib": 2.618,
+      "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+      "sha256_prefix": "52a2c8c73583c86e",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 99512,
+        "tensor_count": 850,
+        "metadata_keys": [
+          "minimax_h3_video_vae"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "decoder.transformer_blocks.0.scale1",
+          "encoder.down.5.block.0.conv1.weight"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "MiniMax-H3 24-ch video VAE with INT8 ConvRot quantized decoder; loaded via native VAELoader using ComfyUI mixed_precision_ops."
+    },
+    "audio_vae": {
+      "id": "audio_vae_fp32",
+      "role": "audio_vae",
+      "subdir": "vae",
+      "filename": "minimax_h3_audio_vae_fp32.safetensors",
+      "rel_path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "relative_path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "repo_id": "Comfy-Org/MiniMax-H3",
+      "repo_filename": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "format": "safetensors",
+      "loader": "VAELoader",
+      "loader_node": "VAELoader",
+      "loader_args": {
+        "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "605_254_808",
+      "size_bytes_hex": "0x24137498",
+      "size_mib": 577.22,
+      "size_gib": 0.5637,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+      "sha256_prefix": "8e505d95dd1561d4",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 105520,
+        "tensor_count": 917,
+        "metadata_keys": [
+          "minimax_h3_audio_vae"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "pre_block.attn.zero_k_bias"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "MiniMax-H3 32 kHz stereo audio VAE (DAC encoder + BigVGAN decoder, FP32); loaded via native VAELoader."
+    },
+    "turbo_lora": {
+      "id": "lora_ref2v_turbo_4step_v1_0",
+      "role": "turbo_lora_4step",
+      "subdir": "loras",
+      "filename": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "rel_path": "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "relative_path": "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "repo_id": "lightx2v/Minimax-h3-Turbo",
+      "repo_filename": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "format": "safetensors",
+      "loader": "LoraLoaderModelOnly",
+      "loader_node": "LoraLoaderModelOnly",
+      "loader_args": {
+        "lora_name": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+        "strength_model": 1.0
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "1_956_193_000",
+      "size_bytes_hex": "0x749922e8",
+      "size_mib": 1865.57,
+      "size_gib": 1.8218,
+      "sha256": "b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d",
+      "sha256_prefix": "b4da466e43588004",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 73632,
+        "tensor_count": 624,
+        "metadata_keys": [
+          "base_model",
+          "format",
+          "qkv_fusion",
+          "source_format",
+          "swi_glu_mapping",
+          "target_format",
+          "training_alpha",
+          "training_rank",
+          "training_scale"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "diffusion_model.blocks.0.attn.out_proj.lora_A.weight",
+          "diffusion_model.blocks.0.attn.out_proj.lora_B.weight",
+          "diffusion_model.blocks.0.attn.out_proj.alpha"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "LightX2V Ref2VA 4-step 768p Turbo LoRA (ComfyUI BF16 key layout)."
+    },
+    "turbo_lora_4step": {
+      "id": "lora_ref2v_turbo_4step_v1_0",
+      "role": "turbo_lora_4step",
+      "subdir": "loras",
+      "filename": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "rel_path": "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "relative_path": "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "repo_id": "lightx2v/Minimax-h3-Turbo",
+      "repo_filename": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "format": "safetensors",
+      "loader": "LoraLoaderModelOnly",
+      "loader_node": "LoraLoaderModelOnly",
+      "loader_args": {
+        "lora_name": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+        "strength_model": 1.0
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "1_956_193_000",
+      "size_bytes_hex": "0x749922e8",
+      "size_mib": 1865.57,
+      "size_gib": 1.8218,
+      "sha256": "b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d",
+      "sha256_prefix": "b4da466e43588004",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 73632,
+        "tensor_count": 624,
+        "metadata_keys": [
+          "base_model",
+          "format",
+          "qkv_fusion",
+          "source_format",
+          "swi_glu_mapping",
+          "target_format",
+          "training_alpha",
+          "training_rank",
+          "training_scale"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "diffusion_model.blocks.0.attn.out_proj.lora_A.weight",
+          "diffusion_model.blocks.0.attn.out_proj.lora_B.weight",
+          "diffusion_model.blocks.0.attn.out_proj.alpha"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "LightX2V Ref2VA 4-step 768p Turbo LoRA (ComfyUI BF16 key layout)."
+    },
+    "turbo_lora_8step": {
+      "id": "lora_ref2v_turbo_8step_v1_1",
+      "role": "turbo_lora_8step",
+      "subdir": "loras",
+      "filename": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "rel_path": "loras/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "relative_path": "loras/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "repo_id": "lightx2v/Minimax-h3-Turbo",
+      "repo_filename": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "format": "safetensors",
+      "loader": "LoraLoaderModelOnly",
+      "loader_node": "LoraLoaderModelOnly",
+      "loader_args": {
+        "lora_name": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+        "strength_model": 1.0
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "1_956_193_000",
+      "size_bytes_hex": "0x749922e8",
+      "size_mib": 1865.57,
+      "size_gib": 1.8218,
+      "sha256": "e56863a7524e0300729cbb7b64cc8b548d90698c1abbf7d83898b0122fbe1e81",
+      "sha256_prefix": "e56863a7524e0300",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 73632,
+        "tensor_count": 624,
+        "metadata_keys": [
+          "base_model",
+          "format",
+          "qkv_fusion",
+          "source_format",
+          "swi_glu_mapping",
+          "target_format",
+          "training_alpha",
+          "training_rank",
+          "training_scale"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "diffusion_model.blocks.0.attn.out_proj.lora_A.weight",
+          "diffusion_model.blocks.0.attn.out_proj.lora_B.weight",
+          "diffusion_model.blocks.0.attn.out_proj.alpha"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "LightX2V Ref2VA 8-step v1.1 768p Turbo LoRA (ComfyUI BF16 key layout)."
+    },
+    "taehv": {
+      "id": "preview_taeh3",
+      "role": "preview_vae_approx",
+      "subdir": "vae_approx",
+      "filename": "taeh3.safetensors",
+      "rel_path": "vae_approx/taeh3.safetensors",
+      "relative_path": "vae_approx/taeh3.safetensors",
+      "repo_id": "madebyollin/taehv",
+      "repo_filename": "safetensors/taeh3.safetensors",
+      "format": "safetensors",
+      "loader": "TAEHVPreviewerImpl",
+      "loader_node": "TAEHVPreviewerImpl",
+      "loader_args": {
+        "vae_approx_name": "taeh3.safetensors"
+      },
+      "license": "MIT",
+      "size_bytes_grouped": "22_709_752",
+      "size_bytes_hex": "0x15a85f8",
+      "size_mib": 21.66,
+      "size_gib": 0.0212,
+      "sha256": "4fd022bfcab08772fe0536b17ea1a3bbb5625be11e397868d1c5d891863d4c13",
+      "sha256_prefix": "4fd022bfcab08772",
+      "sha256_matches_upstream": false,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 11816,
+        "tensor_count": 128,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "decoder.22.bias"
+        ],
+        "required_shapes_verified": {
+          "decoder.22.bias": [
+            12
+          ]
+        }
+      },
+      "architecture_note": "24-ch MiniMax-H3 TAEHV preview decoder (decoder.22.bias F16 shape [12]); matches comfy/sd.py TAEHV branch and latent_preview.py VIDEO_TAES.",
+      "optional_loader_node": "VAELoader"
+    },
+    "seedvr2_dit": {
+      "id": "seedvr2_dit",
+      "role": "video_upscaler_dit",
+      "subdir": "diffusion_models",
+      "filename": "seedvr2_3b_int8_convrot.safetensors",
+      "rel_path": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "relative_path": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "repo_id": "Comfy-Org/SeedVR2",
+      "repo_filename": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "format": "safetensors",
+      "loader": "UNETLoader",
+      "loader_node": "UNETLoader",
+      "loader_args": {
+        "unet_name": "seedvr2_3b_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      },
+      "license": "Apache-2.0",
+      "size_bytes_grouped": "3_458_259_704",
+      "size_bytes_hex": "0xce20daf8",
+      "size_mib": 3298.05,
+      "size_gib": 3.2208,
+      "sha256": "c3dec8bcc5916843a8a858572970597462e1f2dc598d6dfd818f6cd40f53a157",
+      "sha256_prefix": "c3dec8bcc5916843",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 109088,
+        "tensor_count": 1057,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "blocks.31.mlp.all.proj_in_gate.weight",
+          "positive_conditioning",
+          "negative_conditioning"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "Official Comfy-Org SeedVR2-3B INT8 ConvRot NaDiT (1,057 tensors, comfy_quant mixed precision). Matches model_detection.py blocks.31.mlp.all.proj_in_gate.weight and native comfy_extras/nodes_seedvr.py (GGUF unsupported by ComfyUI-GGUF IMG_ARCH_LIST)."
+    },
+    "seedvr2_vae": {
+      "id": "seedvr2_vae",
+      "role": "video_upscaler_vae",
+      "subdir": "vae",
+      "filename": "seedvr2_ema_vae_fp16.safetensors",
+      "rel_path": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "relative_path": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "repo_id": "Comfy-Org/SeedVR2",
+      "repo_filename": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "format": "safetensors",
+      "loader": "VAELoader",
+      "loader_node": "VAELoader",
+      "loader_args": {
+        "vae_name": "seedvr2_ema_vae_fp16.safetensors"
+      },
+      "license": "Apache-2.0",
+      "size_bytes_grouped": "501_324_814",
+      "size_bytes_hex": "0x1de19c0e",
+      "size_mib": 478.1,
+      "size_gib": 0.4669,
+      "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+      "sha256_prefix": "20678548f420d98d",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 28352,
+        "tensor_count": 250,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "decoder.up_blocks.2.upsamplers.0.upscale_conv.weight"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "SeedVR2 EMA video VAE (FP16, 250 tensors, tiled VideoAutoencoderKLWrapper). Matches comfy/sd.py:596."
+    },
+    "real_cugan_2x": {
+      "id": "real_cugan_2x",
+      "role": "fast_upscaler_model",
+      "subdir": "upscale_models",
+      "filename": "2xHFA2kReal-CUGAN.safetensors",
+      "rel_path": "upscale_models/2xHFA2kReal-CUGAN.safetensors",
+      "relative_path": "upscale_models/2xHFA2kReal-CUGAN.safetensors",
+      "repo_id": "local_preinstalled",
+      "repo_filename": "upscale_models/2xHFA2kReal-CUGAN.safetensors",
+      "format": "safetensors",
+      "loader": "UpscaleModelLoader",
+      "loader_node": "UpscaleModelLoader",
+      "loader_args": {
+        "model_name": "2xHFA2kReal-CUGAN.safetensors"
+      },
+      "license": "MIT",
+      "size_bytes_grouped": "2_574_708",
+      "size_bytes_hex": "0x274974",
+      "size_mib": 2.46,
+      "size_gib": 0.0024,
+      "sha256": "d89f667697409024b085f327d74e8d52e56950997d53c1ccd09c55b89dd57c71",
+      "sha256_prefix": "d89f667697409024",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 5504,
+        "tensor_count": 60,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "Pre-installed 2x Real-CUGAN anime super-resolution model (60 tensors) used for tiled 2-pass 4K-Fast upscaling."
+    }
+  },
+  "models": [
+    {
+      "id": "dit_ref2va_pruned_q4_k",
+      "role": "diffusion_model",
+      "subdir": "diffusion_models",
+      "filename": "minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "rel_path": "diffusion_models/minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "relative_path": "diffusion_models/minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "repo_id": "unsloth/MiniMax-H3-GGUF",
+      "repo_filename": "minimax_h3_ref2va_pruned-Q4_K.gguf",
+      "format": "gguf",
+      "loader": "UnetLoaderGGUFDynamicVRAM",
+      "loader_node": "UnetLoaderGGUFDynamicVRAM",
+      "loader_args": {
+        "unet_name": "minimax_h3_ref2va_pruned-Q4_K.gguf"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "11_381_096_544",
+      "size_bytes_hex": "0x2a65dc060",
+      "size_mib": 10853.86,
+      "size_gib": 10.5995,
+      "sha256": "2fa5840021cf6967843eaeefde9aaa277e540de02986d5ee3d5b0e6a7a8c9dec",
+      "sha256_prefix": "2fa5840021cf6967",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "gguf",
+        "gguf_version": 3,
+        "tensor_count": 532,
+        "kv_count": 0,
+        "kv_preview": {},
+        "qtype_id_counts": {
+          "0": 10,
+          "1": 102,
+          "30": 211,
+          "12": 209
+        },
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "video_patch_proj.weight",
+          "audio_patch_proj.weight",
+          "blocks.0.attn.qkv_proj.weight",
+          "final_layer.video_out.weight",
+          "adaln_t_table"
+        ]
+      },
+      "architecture_note": "Pruned Ref2VA DiT (532 tensors: Q4_K=209, BF16=211, F16=102, F32=10). n_kv=0 triggers sd.cpp compat mode in ComfyUI-GGUF loader.py and matches ModelMinimaxH3.keys_detect in tools/convert.py. Default loader upgraded to UnetLoaderGGUFDynamicVRAM to cut peak RAM from W6-001 99.3%.",
+      "optional_loader_node": "UnetLoaderGGUF"
+    },
+    {
+      "id": "text_encoder_qwen3vl_32b_nvfp4_awq",
+      "role": "text_vision_encoder",
+      "subdir": "text_encoders",
+      "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "rel_path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "relative_path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "repo_id": "Comfy-Org/MiniMax-H3",
+      "repo_filename": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "format": "safetensors",
+      "loader": "CLIPLoader",
+      "loader_node": "CLIPLoader",
+      "loader_args": {
+        "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "type": "minimax",
+        "device": "default"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "15_687_142_551",
+      "size_bytes_hex": "0x3a706cc97",
+      "size_mib": 14960.42,
+      "size_gib": 14.6098,
+      "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+      "sha256_prefix": "35a88d51044231fe",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 231400,
+        "tensor_count": 2054,
+        "metadata_keys": [],
+        "visual_tensor_count": 351,
+        "required_keys_present": [
+          "visual.deepstack_merger_list.0.norm.weight",
+          "visual.patch_embed.proj.weight",
+          "model.layers.49.self_attn.q_proj.weight"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "Official Comfy-Org Qwen3-VL-32B truncated to 50 LM layers (0..49) with embedded 351-tensor vision tower under visual.* for Ref2VA <Picture i>. NVFP4 AWQ supported natively via comfy-kitchen.",
+      "clip_type": "minimax"
+    },
+    {
+      "id": "video_vae_int8_convrot",
+      "role": "video_vae",
+      "subdir": "vae",
+      "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+      "rel_path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "relative_path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "repo_id": "Comfy-Org/MiniMax-H3",
+      "repo_filename": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "format": "safetensors",
+      "loader": "VAELoader",
+      "loader_node": "VAELoader",
+      "loader_args": {
+        "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "2_811_065_184",
+      "size_bytes_hex": "0xa78d7360",
+      "size_mib": 2680.84,
+      "size_gib": 2.618,
+      "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+      "sha256_prefix": "52a2c8c73583c86e",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 99512,
+        "tensor_count": 850,
+        "metadata_keys": [
+          "minimax_h3_video_vae"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "decoder.transformer_blocks.0.scale1",
+          "encoder.down.5.block.0.conv1.weight"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "MiniMax-H3 24-ch video VAE with INT8 ConvRot quantized decoder; loaded via native VAELoader using ComfyUI mixed_precision_ops."
+    },
+    {
+      "id": "audio_vae_fp32",
+      "role": "audio_vae",
+      "subdir": "vae",
+      "filename": "minimax_h3_audio_vae_fp32.safetensors",
+      "rel_path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "relative_path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "repo_id": "Comfy-Org/MiniMax-H3",
+      "repo_filename": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "format": "safetensors",
+      "loader": "VAELoader",
+      "loader_node": "VAELoader",
+      "loader_args": {
+        "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "605_254_808",
+      "size_bytes_hex": "0x24137498",
+      "size_mib": 577.22,
+      "size_gib": 0.5637,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+      "sha256_prefix": "8e505d95dd1561d4",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 105520,
+        "tensor_count": 917,
+        "metadata_keys": [
+          "minimax_h3_audio_vae"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "pre_block.attn.zero_k_bias"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "MiniMax-H3 32 kHz stereo audio VAE (DAC encoder + BigVGAN decoder, FP32); loaded via native VAELoader."
+    },
+    {
+      "id": "lora_ref2v_turbo_4step_v1_0",
+      "role": "turbo_lora_4step",
+      "subdir": "loras",
+      "filename": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "rel_path": "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "relative_path": "loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "repo_id": "lightx2v/Minimax-h3-Turbo",
+      "repo_filename": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "format": "safetensors",
+      "loader": "LoraLoaderModelOnly",
+      "loader_node": "LoraLoaderModelOnly",
+      "loader_args": {
+        "lora_name": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+        "strength_model": 1.0
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "1_956_193_000",
+      "size_bytes_hex": "0x749922e8",
+      "size_mib": 1865.57,
+      "size_gib": 1.8218,
+      "sha256": "b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d",
+      "sha256_prefix": "b4da466e43588004",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 73632,
+        "tensor_count": 624,
+        "metadata_keys": [
+          "base_model",
+          "format",
+          "qkv_fusion",
+          "source_format",
+          "swi_glu_mapping",
+          "target_format",
+          "training_alpha",
+          "training_rank",
+          "training_scale"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "diffusion_model.blocks.0.attn.out_proj.lora_A.weight",
+          "diffusion_model.blocks.0.attn.out_proj.lora_B.weight",
+          "diffusion_model.blocks.0.attn.out_proj.alpha"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "LightX2V Ref2VA 4-step 768p Turbo LoRA (ComfyUI BF16 key layout)."
+    },
+    {
+      "id": "lora_ref2v_turbo_8step_v1_1",
+      "role": "turbo_lora_8step",
+      "subdir": "loras",
+      "filename": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "rel_path": "loras/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "relative_path": "loras/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "repo_id": "lightx2v/Minimax-h3-Turbo",
+      "repo_filename": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "format": "safetensors",
+      "loader": "LoraLoaderModelOnly",
+      "loader_node": "LoraLoaderModelOnly",
+      "loader_args": {
+        "lora_name": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+        "strength_model": 1.0
+      },
+      "license": "MiniMax-H3-Community-License",
+      "size_bytes_grouped": "1_956_193_000",
+      "size_bytes_hex": "0x749922e8",
+      "size_mib": 1865.57,
+      "size_gib": 1.8218,
+      "sha256": "e56863a7524e0300729cbb7b64cc8b548d90698c1abbf7d83898b0122fbe1e81",
+      "sha256_prefix": "e56863a7524e0300",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 73632,
+        "tensor_count": 624,
+        "metadata_keys": [
+          "base_model",
+          "format",
+          "qkv_fusion",
+          "source_format",
+          "swi_glu_mapping",
+          "target_format",
+          "training_alpha",
+          "training_rank",
+          "training_scale"
+        ],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "diffusion_model.blocks.0.attn.out_proj.lora_A.weight",
+          "diffusion_model.blocks.0.attn.out_proj.lora_B.weight",
+          "diffusion_model.blocks.0.attn.out_proj.alpha"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "LightX2V Ref2VA 8-step v1.1 768p Turbo LoRA (ComfyUI BF16 key layout)."
+    },
+    {
+      "id": "preview_taeh3",
+      "role": "preview_vae_approx",
+      "subdir": "vae_approx",
+      "filename": "taeh3.safetensors",
+      "rel_path": "vae_approx/taeh3.safetensors",
+      "relative_path": "vae_approx/taeh3.safetensors",
+      "repo_id": "madebyollin/taehv",
+      "repo_filename": "safetensors/taeh3.safetensors",
+      "format": "safetensors",
+      "loader": "TAEHVPreviewerImpl",
+      "loader_node": "TAEHVPreviewerImpl",
+      "loader_args": {
+        "vae_approx_name": "taeh3.safetensors"
+      },
+      "license": "MIT",
+      "size_bytes_grouped": "22_709_752",
+      "size_bytes_hex": "0x15a85f8",
+      "size_mib": 21.66,
+      "size_gib": 0.0212,
+      "sha256": "4fd022bfcab08772fe0536b17ea1a3bbb5625be11e397868d1c5d891863d4c13",
+      "sha256_prefix": "4fd022bfcab08772",
+      "sha256_matches_upstream": false,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 11816,
+        "tensor_count": 128,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "decoder.22.bias"
+        ],
+        "required_shapes_verified": {
+          "decoder.22.bias": [
+            12
+          ]
+        }
+      },
+      "architecture_note": "24-ch MiniMax-H3 TAEHV preview decoder (decoder.22.bias F16 shape [12]); matches comfy/sd.py TAEHV branch and latent_preview.py VIDEO_TAES.",
+      "optional_loader_node": "VAELoader"
+    },
+    {
+      "id": "seedvr2_dit",
+      "role": "video_upscaler_dit",
+      "subdir": "diffusion_models",
+      "filename": "seedvr2_3b_int8_convrot.safetensors",
+      "rel_path": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "relative_path": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "repo_id": "Comfy-Org/SeedVR2",
+      "repo_filename": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "format": "safetensors",
+      "loader": "UNETLoader",
+      "loader_node": "UNETLoader",
+      "loader_args": {
+        "unet_name": "seedvr2_3b_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      },
+      "license": "Apache-2.0",
+      "size_bytes_grouped": "3_458_259_704",
+      "size_bytes_hex": "0xce20daf8",
+      "size_mib": 3298.05,
+      "size_gib": 3.2208,
+      "sha256": "c3dec8bcc5916843a8a858572970597462e1f2dc598d6dfd818f6cd40f53a157",
+      "sha256_prefix": "c3dec8bcc5916843",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 109088,
+        "tensor_count": 1057,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "blocks.31.mlp.all.proj_in_gate.weight",
+          "positive_conditioning",
+          "negative_conditioning"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "Official Comfy-Org SeedVR2-3B INT8 ConvRot NaDiT (1,057 tensors, comfy_quant mixed precision). Matches model_detection.py blocks.31.mlp.all.proj_in_gate.weight and native comfy_extras/nodes_seedvr.py (GGUF unsupported by ComfyUI-GGUF IMG_ARCH_LIST)."
+    },
+    {
+      "id": "seedvr2_vae",
+      "role": "video_upscaler_vae",
+      "subdir": "vae",
+      "filename": "seedvr2_ema_vae_fp16.safetensors",
+      "rel_path": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "relative_path": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "repo_id": "Comfy-Org/SeedVR2",
+      "repo_filename": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "format": "safetensors",
+      "loader": "VAELoader",
+      "loader_node": "VAELoader",
+      "loader_args": {
+        "vae_name": "seedvr2_ema_vae_fp16.safetensors"
+      },
+      "license": "Apache-2.0",
+      "size_bytes_grouped": "501_324_814",
+      "size_bytes_hex": "0x1de19c0e",
+      "size_mib": 478.1,
+      "size_gib": 0.4669,
+      "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+      "sha256_prefix": "20678548f420d98d",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 28352,
+        "tensor_count": 250,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [
+          "decoder.up_blocks.2.upsamplers.0.upscale_conv.weight"
+        ],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "SeedVR2 EMA video VAE (FP16, 250 tensors, tiled VideoAutoencoderKLWrapper). Matches comfy/sd.py:596."
+    },
+    {
+      "id": "real_cugan_2x",
+      "role": "fast_upscaler_model",
+      "subdir": "upscale_models",
+      "filename": "2xHFA2kReal-CUGAN.safetensors",
+      "rel_path": "upscale_models/2xHFA2kReal-CUGAN.safetensors",
+      "relative_path": "upscale_models/2xHFA2kReal-CUGAN.safetensors",
+      "repo_id": "local_preinstalled",
+      "repo_filename": "upscale_models/2xHFA2kReal-CUGAN.safetensors",
+      "format": "safetensors",
+      "loader": "UpscaleModelLoader",
+      "loader_node": "UpscaleModelLoader",
+      "loader_args": {
+        "model_name": "2xHFA2kReal-CUGAN.safetensors"
+      },
+      "license": "MIT",
+      "size_bytes_grouped": "2_574_708",
+      "size_bytes_hex": "0x274974",
+      "size_mib": 2.46,
+      "size_gib": 0.0024,
+      "sha256": "d89f667697409024b085f327d74e8d52e56950997d53c1ccd09c55b89dd57c71",
+      "sha256_prefix": "d89f667697409024",
+      "sha256_matches_upstream": true,
+      "header_verification": {
+        "format": "safetensors",
+        "header_bytes": 5504,
+        "tensor_count": 60,
+        "metadata_keys": [],
+        "visual_tensor_count": 0,
+        "required_keys_present": [],
+        "required_shapes_verified": {}
+      },
+      "architecture_note": "Pre-installed 2x Real-CUGAN anime super-resolution model (60 tensors) used for tiled 2-pass 4K-Fast upscaling."
+    }
+  ],
+  "rejected_alternatives": [
+    {
+      "repo_id": "unsloth/MiniMax-H3-GGUF",
+      "repo_filename": "qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+      "reason": "Although it embeds 351 visual.* tensors, its GGUF header has n_kv=0 (general.architecture=None), which ComfyUI-GGUF loader.py rejects with ValueError for text encoders."
+    },
+    {
+      "repo_id": "Abiray/MiniMax-H3-Pruned-GGUF",
+      "repo_filename": "MiniMax-H3-Ref2VA-Pruned-Q4_K_M.gguf",
+      "reason": "GGUF header declares general.architecture='wan' instead of 'minimax_h3'; unsloth Q4_K (sd.cpp detect_arch -> ModelMinimaxH3) is cleaner."
+    },
+    {
+      "repo_id": "cmeka/SeedVR2-GGUF",
+      "repo_filename": "seedvr2_ema_3b-Q4_K_M.gguf",
+      "reason": "ComfyUI-GGUF loader.py IMG_ARCH_LIST does not include 'seedvr' / NaDiT; native Comfy-Org/SeedVR2 seedvr2_3b_int8_convrot.safetensors uses UNETLoader directly."
+    }
+  ],
+  "weight_distribution": "user_fetched_upstream_only",
+  "repo_note": "Zero model weights are bundled in this repository. Users fetch weights directly from upstream repositories under each upstream license."
+}

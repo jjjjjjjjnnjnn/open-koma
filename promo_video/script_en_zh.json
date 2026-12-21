@@ -1,0 +1,374 @@
+{
+  "schema_version": "1.0",
+  "brand": {
+    "name": "open-koma",
+    "license": "Apache-2.0",
+    "github": "github.com/jjjjjjjjnnjnn/open-koma",
+    "huggingface": "huggingface.co/JiajunRong/open-koma",
+    "slogans": {
+      "en": {
+        "headline": "Your GPU, your director.",
+        "subtitle": "An Apache-2.0, zero-gacha local video director harness: turn one sentence into structured anime shots on 8 GB GPUs without closed-API paywalls."
+      },
+      "zh": {
+        "headline": "你的显卡，你的导演。",
+        "subtitle": "Apache-2.0 开源、零抽卡本地视频导演框架：在 8GB 消费级显卡上把一句话编译成可控日漫分镜，打破闭源 API 高收费垄断。"
+      },
+      "de": {
+        "headline": "Deine GPU, dein Regisseur.",
+        "subtitle": "Ein Apache-2.0 Open-Source-Harness für lokale KI-Videos ohne Gacha: aus einem Satz zu strukturierten Anime-Szenen auf 8-GB-GPUs, ohne geschlossene API-Paywalls."
+      },
+      "ja": {
+        "headline": "あなたのGPUが、あなたの監督になる。",
+        "subtitle": "Apache-2.0・ガチャなしのローカル動画ディレクターハーネス：クローズドAPI課金に頼らず、8GB GPU上で一文から制御可能なアニメカットを組み立てる。"
+      }
+    }
+  },
+  "palette": {
+    "obsidian": "#090B10",
+    "slate": "#121722",
+    "twilight_indigo": "#14213D",
+    "hairline": "#253047",
+    "off_white": "#F1F5F9",
+    "muted": "#8B9BB4",
+    "cel_cyan": "#56CCF2",
+    "warm_tungsten": "#F2A65A",
+    "diagnostic_crimson": "#E5484D",
+    "pass_emerald": "#34D399"
+  },
+  "verified_metrics": {
+    "license": "Apache-2.0",
+    "offline_cpu_tests": "54/54",
+    "critic_awe": "0.0",
+    "exploits_caught": "25/25",
+    "false_rejects": "0",
+    "target_hardware": "RTX 5060 8 GB",
+    "dit_loader": "UnetLoaderGGUFDynamicVRAM",
+    "upscalers": "SeedVR2-3B INT8 / Real-CUGAN 2x",
+    "eff_dps_band": "10.9-13.4",
+    "eff_dps_min": 10.9,
+    "eff_dps_max": 13.4,
+    "audio_true_peak_dbfs": -1.0,
+    "wave6_live_speedup": "TBD · W6"
+  },
+  "disclosure": {
+    "zh_badge": "AI合成演示片段 · GB 45438-2025",
+    "zh_footer": "演示画面包含程序化占位与 AI 合成演示说明 · 遵循 GB 45438-2025 标识规范",
+    "en_badge": "SYNTHETIC DEMO PLATE"
+  },
+  "formats": {
+    "16x9": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 55.0,
+      "silence_drop": {
+        "start_s": 48.6,
+        "end_s": 49.0
+      },
+      "scenes": [
+        {
+          "id": "S0_pain_cli",
+          "start_s": 0.0,
+          "end_s": 4.0,
+          "transition_out": "hard_shutter",
+          "cli_command": "open-koma \"rainy station, 40s cel-shaded\" --4k"
+        },
+        {
+          "id": "S1_hero_slot",
+          "start_s": 4.0,
+          "end_s": 14.0,
+          "slot": "SLOT_02_HERO_4K_CLIP",
+          "transition_out": "whip_dissolve"
+        },
+        {
+          "id": "S2_critic_fix",
+          "start_s": 14.0,
+          "end_s": 22.0,
+          "slot": "SLOT_03_BEFORE_AFTER_FIX",
+          "wipe_start_s": 16.7,
+          "wipe_end_s": 19.1,
+          "transition_out": "iris_slide"
+        },
+        {
+          "id": "S3_4k_loupe",
+          "start_s": 22.0,
+          "end_s": 30.0,
+          "slot": "SLOT_04_4K_LOUPE_COMPARE",
+          "transition_out": "vertical_push"
+        },
+        {
+          "id": "S4_pipeline",
+          "start_s": 30.0,
+          "end_s": 38.0,
+          "transition_out": "cross_dissolve"
+        },
+        {
+          "id": "S5_oss_cards",
+          "start_s": 38.0,
+          "end_s": 48.6,
+          "transition_out": "silence_blackout"
+        },
+        {
+          "id": "S6_end_card",
+          "start_s": 49.0,
+          "end_s": 55.0,
+          "transition_out": "fade_out"
+        }
+      ]
+    },
+    "9x16": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "duration_s": 45.0,
+      "safe_zone": {
+        "left": 64,
+        "right": 140,
+        "top": 120,
+        "bottom": 320
+      },
+      "silence_drop": {
+        "start_s": 39.6,
+        "end_s": 40.0
+      },
+      "scenes": [
+        {
+          "id": "S0_pain_cli",
+          "start_s": 0.0,
+          "end_s": 3.5,
+          "transition_out": "hard_shutter",
+          "cli_command": "open-koma \"rainy station, 40s\" --4k"
+        },
+        {
+          "id": "S1_hero_slot",
+          "start_s": 3.5,
+          "end_s": 11.5,
+          "slot": "SLOT_02_HERO_4K_CLIP",
+          "transition_out": "whip_dissolve"
+        },
+        {
+          "id": "S2_critic_fix",
+          "start_s": 11.5,
+          "end_s": 18.0,
+          "slot": "SLOT_03_BEFORE_AFTER_FIX",
+          "wipe_start_s": 13.7,
+          "wipe_end_s": 15.8,
+          "transition_out": "iris_slide"
+        },
+        {
+          "id": "S3_4k_loupe",
+          "start_s": 18.0,
+          "end_s": 25.0,
+          "slot": "SLOT_04_4K_LOUPE_COMPARE",
+          "transition_out": "vertical_push"
+        },
+        {
+          "id": "S4_pipeline",
+          "start_s": 25.0,
+          "end_s": 31.5,
+          "transition_out": "cross_dissolve"
+        },
+        {
+          "id": "S5_oss_cards",
+          "start_s": 31.5,
+          "end_s": 39.6,
+          "transition_out": "silence_blackout"
+        },
+        {
+          "id": "S6_end_card",
+          "start_s": 40.0,
+          "end_s": 45.0,
+          "transition_out": "fade_out"
+        }
+      ]
+    },
+    "teaser_12s": {
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "duration_s": 12.0,
+      "scenes": [
+        {
+          "id": "T0_cli",
+          "start_s": 0.0,
+          "end_s": 2.4,
+          "cli_command": "open-koma \"rainy station, 40s\" --4k"
+        },
+        {
+          "id": "T1_hero",
+          "start_s": 2.4,
+          "end_s": 5.6,
+          "slot": "SLOT_02_HERO_4K_CLIP"
+        },
+        {
+          "id": "T2_critic",
+          "start_s": 5.6,
+          "end_s": 8.4,
+          "slot": "SLOT_03_BEFORE_AFTER_FIX",
+          "wipe_start_s": 6.4,
+          "wipe_end_s": 7.7
+        },
+        {
+          "id": "T3_loupe",
+          "start_s": 8.4,
+          "end_s": 10.3,
+          "slot": "SLOT_04_4K_LOUPE_COMPARE"
+        },
+        {
+          "id": "T4_logo",
+          "start_s": 10.3,
+          "end_s": 12.0
+        }
+      ]
+    }
+  },
+  "copy": {
+    "en": {
+      "s0_kicker": "CLOSED API · BLIND REROLL",
+      "s0_receipt_items": [
+        ["Attempt 01 · hairpin flipped", "$0.40"],
+        ["Attempt 02 · listener frozen", "$0.80"],
+        ["Attempt 04 · white border", "$1.60"],
+        ["Attempt 07 · still rerolling", "$2.80"]
+      ],
+      "s0_terminal_title": "open-koma — zsh",
+      "s0_status": "compiling 17k+5 blocks -> RTX 5060 8 GB",
+      "s1_headline": "One sentence -> structured anime shots.",
+      "s1_sub": "8 GB VRAM  ·  Apache-2.0  ·  Zero bundled weights",
+      "s2_headline": "Zero-gacha surgical repair.",
+      "s2_sub": "AWE = 0.0  ·  25/25 exploits caught  ·  0 false rejects",
+      "s2_before_label": "BEFORE · DEFECT DETECTED",
+      "s2_after_label": "AFTER · SURGICAL REPAIR",
+      "s2_wipe_label": "surgical_repair · no blind reroll",
+      "s2_defects": [
+        ["G1_identity", "asymmetric_trait_flip"],
+        ["G2_visual_physics", "lighting_pop_discontinuity"],
+        ["G2_visual_physics", "static_secondary_actor"]
+      ],
+      "s2_fixes": [
+        ["qwen_edit_frame0_anchor", "PASS"],
+        ["enable_frame0_guide_lighting_lock", "PASS"],
+        ["inject_listener_reaction_beat", "PASS"]
+      ],
+      "s3_headline": "768p base -> 4K lineart & cadence.",
+      "s3_sub": "Dual-tier upscaling with true-peak guarded audio.",
+      "s3_left_tag": "768p BASE",
+      "s3_right_tag": "4K · SeedVR2-3B INT8 / Real-CUGAN 2x",
+      "s3_ruler_label": "eff_dps CADENCE TARGET BAND (on-2s / on-3s)",
+      "s3_wave_label": "TRUE PEAK CEILING -1.0 dBFS  ·  CLIP 0.0%",
+      "s4_headline": "Four decoupled stages. Pluggable backends.",
+      "s4_steps": [
+        ["01", "Wish-Brain", "K=5 divergent plans", "17k+5 · <|cutoff|>"],
+        ["02", "Harness", "Pareto DAG + Pruner", "CRC32 Engram vault"],
+        ["03", "Critic Gates", "5 hard axes · AWE = 0.0", "Targeted defect route"],
+        ["04", "Runtime", "DynamicVRAM offload", "SeedVR2 / Real-CUGAN"]
+      ],
+      "s4_backends_label": "PLUGGABLE BACKENDS",
+      "s4_backends": [
+        "MiniMax-H3 (Community)",
+        "SeedVR2-3B INT8 (Apache-2.0)",
+        "Real-CUGAN 2x (MIT)",
+        "Wan-series (PR Welcome)"
+      ],
+      "s4_honest_bar": "RTX 5060 8 GB  ·  54/54 OSS CPU Tests PASS  ·  Live Speedup: TBD · W6",
+      "s5_headline": "Built in the open. Apache-2.0.",
+      "s5_sub": "Zero bundled weights. Directing decoupled from sampling.",
+      "s5_cards": [
+        {
+          "tag": "START HERE",
+          "title": "5 min CPU-only PR",
+          "body": "No GPU or 35 GiB weights needed. Run the full offline suite and open a PR in minutes.",
+          "meta": "CUDA_VISIBLE_DEVICES=-1  ·  zero torch"
+        },
+        {
+          "tag": "EXTEND",
+          "title": "Pluggable backends",
+          "body": "Implement renderer_fn() to wire new Apache-2.0 video models with clean license splits.",
+          "meta": "koma_h3/harness/anytime_director.py"
+        },
+        {
+          "tag": "VERIFY",
+          "title": "Critics & cadence",
+          "body": "Add defect codes and fuzzer fixtures. Keep AWE = 0.0 and abstract statistical priors only.",
+          "meta": "ideas_only_do_not_copy  ·  0 false rejects"
+        }
+      ],
+      "s5_caveat": "Honest caveat: unfamiliar art styles still benefit from a few-shot style LoRA.",
+      "s6_note": "Zero weights redistributed  ·  Code: Apache-2.0"
+    },
+    "zh": {
+      "s0_kicker": "闭源 API · 盲抽按次计费",
+      "s0_receipt_items": [
+        ["第 01 次 · 发卡左右翻转", "$0.40"],
+        ["第 02 次 · 配角僵成木头", "$0.80"],
+        ["第 04 次 · 画面白边过曝", "$1.60"],
+        ["第 07 次 · 仍在盲目重抽", "$2.80"]
+      ],
+      "s0_terminal_title": "open-koma — zsh",
+      "s0_status": "正在编译 17k+5 分块 -> RTX 5060 8 GB",
+      "s1_headline": "一句话 -> 可控日漫分镜。",
+      "s1_sub": "8 GB 显存  ·  Apache-2.0  ·  零权重捆绑",
+      "s2_headline": "零抽卡定向修补。",
+      "s2_sub": "AWE = 0.0  ·  25/25 漏洞拦截  ·  0 误杀",
+      "s2_before_label": "修复前 · 门禁检出缺陷",
+      "s2_after_label": "修复后 · 定向修补通过",
+      "s2_wipe_label": "surgical_repair · 禁用盲抽",
+      "s2_defects": [
+        ["G1_identity", "asymmetric_trait_flip"],
+        ["G2_visual_physics", "lighting_pop_discontinuity"],
+        ["G2_visual_physics", "static_secondary_actor"]
+      ],
+      "s2_fixes": [
+        ["qwen_edit_frame0_anchor", "PASS"],
+        ["enable_frame0_guide_lighting_lock", "PASS"],
+        ["inject_listener_reaction_beat", "PASS"]
+      ],
+      "s3_headline": "768p 基座 -> 4K 锐利线稿与节奏。",
+      "s3_sub": "双档超分链路 + 真峰值硬限幅音频。",
+      "s3_left_tag": "768p 基座",
+      "s3_right_tag": "4K · SeedVR2-3B INT8 / Real-CUGAN 2x",
+      "s3_ruler_label": "eff_dps 动画节奏目标带（一拍二 / 一拍三）",
+      "s3_wave_label": "真峰值上限 -1.0 dBFS  ·  削波 0.0%",
+      "s4_headline": "四层解耦架构，后端可插拔。",
+      "s4_steps": [
+        ["01", "Wish-Brain", "K=5 差异化方案", "17k+5 · <|cutoff|>"],
+        ["02", "Harness", "Pareto DAG + 早停", "CRC32 Engram 规则库"],
+        ["03", "Critic Gates", "5 轴硬门禁 · AWE = 0.0", "defect_code 定向路由"],
+        ["04", "Runtime", "DynamicVRAM 三段卸载", "SeedVR2 / Real-CUGAN"]
+      ],
+      "s4_backends_label": "可插拔后端与协议分离",
+      "s4_backends": [
+        "MiniMax-H3 (Community)",
+        "SeedVR2-3B INT8 (Apache-2.0)",
+        "Real-CUGAN 2x (MIT)",
+        "Wan 系列（欢迎适配 PR）"
+      ],
+      "s4_honest_bar": "RTX 5060 8 GB  ·  54/54 开源 CPU 测试通过  ·  实机提速：TBD · W6",
+      "s5_headline": "开放共建，Apache-2.0。",
+      "s5_sub": "仓库零权重捆绑，导演编排与底层采样解耦。",
+      "s5_cards": [
+        {
+          "tag": "新手推荐",
+          "title": "5 分钟纯 CPU 提交 PR",
+          "body": "无需显卡与 35 GiB 权重，离线跑通全量测试即可提交代码与规则。",
+          "meta": "CUDA_VISIBLE_DEVICES=-1  ·  零 torch"
+        },
+        {
+          "tag": "扩展后端",
+          "title": "接入新视频模型",
+          "body": "实现 renderer_fn() 即可接入新的开源视频后端，保持代码与权重协议分离。",
+          "meta": "koma_h3/harness/anytime_director.py"
+        },
+        {
+          "tag": "质检门禁",
+          "title": "Critic 与动画节奏",
+          "body": "新增缺陷码与对抗用例，守住 AWE = 0.0，仅收录抽象数值先验。",
+          "meta": "ideas_only_do_not_copy  ·  0 误杀"
+        }
+      ],
+      "s5_caveat": "客观边界：冷门强个人画风仍需少量样本微调风格 LoRA。",
+      "s6_note": "仓库零权重分发  ·  代码协议：Apache-2.0"
+    }
+  }
+}

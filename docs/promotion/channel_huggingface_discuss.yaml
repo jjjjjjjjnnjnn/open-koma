@@ -1,0 +1,22 @@
+type: promotion_channel
+quality: A
+status: verified
+last_review: '2026-12-20'
+ai_summary: 'Hugging Face Hub discussions: technical benchmark threads and open-weight workflow notes'
+channel_id: huggingface-discuss
+platform: forum
+automation: human
+ai_text_policy: disclose
+verification: Verify public Discussion URL returns 200 and embeds upstream non-redistribution notice
+cooldown_days: 14
+max_per_day: 1
+entry_state: open
+url: https://huggingface.co/JiajunRong/open-koma/discussions
+notes: >-
+  Post factual technical write-up linking GitHub + HF repo; keep Apache-2.0 vs MiniMax-H3 Community License
+  separation explicit. Never attach or redistribute MiniMax-H3 weights.
+tags:
+- promotion
+- channel
+- huggingface
+- forum

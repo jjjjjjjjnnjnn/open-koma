@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "open-koma"
+version = "0.1.0"
+description = "Your GPU, your director. Apache-2.0, zero-gacha local video director harness for 8 GB GPUs."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [
+  { name = "open-koma contributors" }
+]
+keywords = [
+  "video-generation",
+  "anime",
+  "comfyui",
+  "8gb-vram",
+  "open-weight",
+  "zero-gacha",
+  "director-harness",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Multimedia :: Video",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Core offline CLI (open-koma / koma-wish), Wish-Brain, Harness, and Critic gates require
+# zero GPU / zero torch dependencies. NumPy is needed for numeric critics and prosody checks.
+dependencies = [
+  "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+audio = [
+  "scipy>=1.10",
+]
+media = [
+  "opencv-python-headless>=4.8",
+  "Pillow>=10.0",
+]
+dev = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "opencv-python-headless>=4.8",
+  "Pillow>=10.0",
+]
+
+[project.scripts]
+open-koma = "scripts.wish:main"
+koma-wish = "scripts.wish:main"
+
+[project.urls]
+Homepage = "https://github.com/jjjjjjjjnnjnn/open-koma"
+Repository = "https://github.com/jjjjjjjjnnjnn/open-koma"
+HuggingFace = "https://huggingface.co/JiajunRong/open-koma"
+Issues = "https://github.com/jjjjjjjjnnjnn/open-koma/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["koma_h3*", "scripts*"]
+exclude = ["tests*", "docs*", "config*"]

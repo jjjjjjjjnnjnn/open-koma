@@ -1,0 +1,63 @@
+type: promotion_project
+quality: A
+status: verified
+last_review: '2026-12-20'
+ai_summary: 'open-koma: Apache-2.0, zero-gacha local video director harness for 8 GB GPUs (code only, zero weights)'
+project_id: open-koma
+name: open-koma
+local_path: <LOCAL_REPO_PATH>/open-koma
+repo: https://github.com/jjjjjjjjnnjnn/open-koma
+one_liner: Your GPU, your director. An Apache-2.0, zero-gacha local video director harness for 8 GB GPUs.
+audience:
+- Local open-weight video creators (ComfyUI / MiniMax-H3 / SeedVR2)
+- Indie anime directors tired of closed-API reroll billing
+- 8 GB laptop GPU developers and AI-systems engineers
+languages:
+- en
+- zh
+- de
+- ja
+release_source: pyproject.toml (version)
+fact_source: README.md
+snapshot_command: python -X utf8 -B scripts/oss_preflight_audit.py --json
+channels:
+- github-repo
+- github-releases
+- huggingface-hub
+- huggingface-discuss
+- banodoco
+- awesome-comfyui
+- comfyui-registry
+- hacker-news
+- reddit
+- devto
+- x
+- hellogithub
+- ruanyf-weekly
+- v2ex
+- bilibili
+- youtube-shorts
+assets:
+- kind: readme_4lang
+  path: README.md
+- kind: hf_card
+  path: docs/huggingface/HF_README.md
+- kind: demo_video_script
+  path: docs/promotion/draft_bilibili_youtube_script.md
+boundaries:
+- Zero model weights or media binaries committed in repo; users download weights directly from upstream
+- open-koma code is Apache-2.0; external MiniMax-H3 weights use MiniMax-H3 Community License (not Apache-2.0)
+- Verified Wave 6/6B RTX 5060 8 GB runs use fast_disk=False (host RAM peaks at 31.7-32.3 GiB); Real-CUGAN 4K is the 8 GB winner, while SeedVR2-3B INT8 targets 16-24 GB+ GPUs
+- Unfamiliar art styles still require a small few-shot style LoRA (BV1TsUHzjE4g forensics)
+legacy_docs:
+- docs/promotion/LAUNCH_PLAYBOOK.md
+- docs/huggingface/HF_README.md
+promo_status: staged_not_published
+notes: >-
+  Clean-room v0.1.0 synced with verified Wave 6/6B code and benchmarks (60/60 standalone CPU tests,
+  AWE=0.0, 0 pending markers). Replace local_path when importing into a local Promotion Bus.
+  Staged locally; do not push or post until release gate sign-off.
+tags:
+- promotion
+- project
+- open-koma

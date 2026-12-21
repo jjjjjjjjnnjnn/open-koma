@@ -1,0 +1,517 @@
+"""Real-anime acting grammar, atomic sub-shot decomposition & KyoAni micro-acting cues.
+
+Grounded in read-only forensic reference targets (`ideas_only_do_not_copy`, never
+copied or used for training). Pure stdlib, zero torch imports.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+import math
+import re
+from typing import Any
+
+REAL_ANIME_GT_TARGETS: dict[str, dict[str, Any]] = {
+    "Hyouka": {
+        "on1s_pct": 15.72,
+        "on2s_pct": 59.68,
+        "on3s_pct": 1.37,
+        "tome_hold_pct": 20.27,
+        "eff_dps": 11.36,
+        "flat_region_pct": 87.20,
+        "source_ref": "refstudy:sakuga_8703:caa56aec",
+        "license_guard": "ideas_only_do_not_copy",
+    },
+    "Yofukashi": {
+        "on1s_pct": 17.92,
+        "on2s_pct": 4.58,
+        "on3s_pct": 74.38,
+        "tome_hold_pct": 0.0,
+        "eff_dps": 10.89,
+        "flat_region_pct": 89.06,
+        "source_ref": "refstudy:sakuga_205058:7cd37cce",
+        "license_guard": "ideas_only_do_not_copy",
+    },
+    "Watanare": {
+        "on1s_pct": 34.06,
+        "on2s_pct": 15.38,
+        "on3s_pct": 16.02,
+        "tome_hold_pct": 30.33,
+        "median_shot_s": 2.5,
+        "eff_dps": 11.65,
+        "flat_region_pct": 90.97,
+        "line_thickness_px": 2.11,
+        "j_cut_pct": 39.53,
+        "l_cut_pct": 46.90,
+        "highlight_bloom_tokako": 0.05675,
+        "source_ref": "refstudy:watanare_s01e01_full:s1p0ep01",
+        "license_guard": "ideas_only_do_not_copy",
+    },
+    "BV1eCCtzfEnS": {
+        "shot_count": 65,
+        "median_shot_s": 1.33,
+        "eff_dps": 13.36,
+        "dynamic_range_db": 34.7,
+        "silent_below_m45db_pct": 10.9,
+        "source_ref": "bv1ecctzfens_forensics",
+        "license_guard": "ideas_only_do_not_copy",
+    },
+    "BV1TsUHzjE4g": {
+        "shot_count": 194,
+        "median_shot_s": 2.0,
+        "mean_shot_s": 2.83,
+        "eff_dps": 6.79,
+        "hold4plus_pct": 71.53,
+        "dynamic_range_db": 20.61,
+        "silent_below_m45db_pct": 2.24,
+        "true_bimodal_bw_impact_frames": 2,
+        "source_ref": "bv1tsuhzje4g_forensics",
+        "license_guard": "ideas_only_do_not_copy",
+    },
+}
+
+EFF_DPS_TARGET_BAND: tuple[float, float] = (10.9, 13.4)
+ATOMIC_SUBSHOT_S_RANGE: tuple[float, float] = (1.3, 2.2)
+MAX_UNBROKEN_AI_SHOT_S: float = 3.0
+
+MICRO_ACTING_BEAT_LIBRARY: dict[str, dict[str, Any]] = {
+    "eye_lead": {
+        "frames_lead_range": [2, 4],
+        "prompt_cue": "eye-lead timing (pupils dart toward target 2-4 frames before head turn begins)",
+        "purpose": "Avoids stiff robotic head-plus-eye lockstep turning.",
+    },
+    "blink_bridge": {
+        "frames_duration_range": [2, 3],
+        "prompt_cue": "blink-bridge transition (crisp 2-3 frame lid close conceals head angle pivot)",
+        "purpose": "Prevents melted intermediate face frames on turn transitions.",
+    },
+    "hair_lag": {
+        "frames_lag_range": [2, 5],
+        "prompt_cue": "hair-lag follow-through (asymmetric bangs and collar strand swing 2-5 frames after head stops)",
+        "purpose": "Adds grounded inertia to limited-animation on-2s/on-3s holds.",
+    },
+    "prop_inertia": {
+        "frames_lag_range": [2, 4],
+        "prompt_cue": "umbrella/prop inertia tilt (clear vinyl umbrella canopy and sleeve lag 2-4 frames with damped wrist settle)",
+        "purpose": "Couples body weight to physical props rather than rigid CG attachment.",
+    },
+    "tokako_bokeh": {
+        "bloom_ratio_hint": 0.05675,
+        "prompt_cue": "restrained Tokako highlight bloom on wet glass edge and soft background bokeh masking shot cut",
+        "purpose": "Preserves crisp cel ink contour while lifting atmosphere without washed haze.",
+    },
+    "post_title_silence_stinger": {
+        "silence_duration_s_range": [0.3, 0.6],
+        "max_dbfs": -45.0,
+        "prompt_cue": "0.45s dead-silence drop (<-45 dBFS) right before crisp inhaled gasp and macro close-up cut",
+        "purpose": "Heightens perceived dynamic range and resets viewer attention.",
+    },
+}
+
+
+@dataclass(frozen=True)
+class AtomicSubShot:
+    """Atomic 1.3-2.2s sub-shot with explicit <|cutoff|> boundary and acting beat."""
+
+    sub_shot_id: str
+    index: int
+    start_s: float
+    end_s: float
+    duration_s: float
+    subject_focus: str
+    reaction_relay_role: str  # "speaker_action" | "listener_uke_reaction" | "prop_insert" | "closeout_anchor"
+    acting_beat_keys: tuple[str, ...]
+    prompt_directive: str
+    uses_cutoff_token: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "sub_shot_id": self.sub_shot_id,
+            "index": self.index,
+            "start_s": round(self.start_s, 3),
+            "end_s": round(self.end_s, 3),
+            "duration_s": round(self.duration_s, 3),
+            "subject_focus": self.subject_focus,
+            "reaction_relay_role": self.reaction_relay_role,
+            "acting_beat_keys": list(self.acting_beat_keys),
+            "prompt_directive": self.prompt_directive,
+            "uses_cutoff_token": self.uses_cutoff_token,
+        }
+
+
+@dataclass(frozen=True)
+class SilenceStingerSpec:
+    """Post-title dead-silence pause followed by crisp gasp or macro close-up cut."""
+
+    enabled: bool
+    pause_duration_s: float
+    max_dbfs: float
+    trigger_visual: str
+    audio_cue: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "pause_duration_s": round(self.pause_duration_s, 3),
+            "max_dbfs": round(self.max_dbfs, 2),
+            "trigger_visual": self.trigger_visual,
+            "audio_cue": self.audio_cue,
+        }
+
+
+def build_silence_stinger_spec(
+    *,
+    enabled: bool = True,
+    pause_duration_s: float = 0.45,
+    max_dbfs: float = -45.0,
+    trigger_visual: str = "macro_close_up_wet_umbrella_rib_and_left_eye_tear_mole",
+    audio_cue: str = "short_sharp_inhale_after_dead_air",
+) -> SilenceStingerSpec:
+    """Construct a validated post-title silence stinger cue (0.3-0.6s <= -45 dBFS)."""
+    clamped_pause = max(0.3, min(0.6, float(pause_duration_s)))
+    clamped_db = min(-45.0, float(max_dbfs))
+    return SilenceStingerSpec(
+        enabled=bool(enabled),
+        pause_duration_s=clamped_pause,
+        max_dbfs=clamped_db,
+        trigger_visual=trigger_visual,
+        audio_cue=audio_cue,
+    )
+
+
+def build_lighting_and_trait_lock_directive(
+    *,
+    anchors: Sequence[Any] = (),
+    border_luma_ceiling: float = 215.0,
+) -> dict[str, str]:
+    """Emit explicit consistency locks fixing W6-001 shadow-pop, invisible mole, and frozen listener."""
+    has_akira = False
+    has_ren = False
+    for anc in anchors:
+        aid = str(getattr(anc, "anchor_id", "") or (anc.get("anchor_id") if isinstance(anc, Mapping) else ""))
+        if aid == "akira_demo":
+            has_akira = True
+        elif aid == "ren_demo":
+            has_ren = True
+
+    trait_parts: list[str] = []
+    if has_akira:
+        trait_parts.append(
+            "Akira demo anchor: signature tear mole (nakibokuro) remains clearly visible below his left lower eyelid across all head angles; slate-navy jacket, white shirt buttoned to top collar"
+        )
+    if has_ren:
+        trait_parts.append(
+            "Ren demo anchor: 3 thin silver horizontal rectangular hairpins stacked diagonally above her left ear (viewer's right) (zero mirroring, zero extra mole); open collar, charcoal windbreaker"
+        )
+    if not trait_parts:
+        trait_parts.append(
+            "preserve locked asymmetric character hairclip, tear-mole count, and collar discipline with zero left-right mirroring"
+        )
+
+    lighting_lock = (
+        f"consistent overcast cool-cyan fluorescent key plane and soft chin shadow band locked identically from frame 0 through final frame "
+        f"(zero sudden diagonal shadow jump or exposure pop, highlight luma <= {border_luma_ceiling:.0f}, subtle Tokako edge bloom only)"
+    )
+    listener_lock = (
+        "uke-no-shibai reaction relay: secondary listener MUST execute visible micro-acting (eye-lead glance, 2-3f blink, subtle shoulder settle or breath exhale) — never a frozen cardboard cutout"
+    )
+    return {
+        "lighting_lock": lighting_lock,
+        "tear_mole_and_trait_lock": "; ".join(trait_parts),
+        "listener_reaction_lock": listener_lock,
+    }
+
+
+def decompose_atomic_subshots(
+    duration_s: float,
+    *,
+    block_id: str = "block_01",
+    primary_speaker: str = "akira_demo",
+    secondary_listener: str = "ren_demo",
+    role: str = "interrupt_hook",
+    emotion: str = "calm",
+    min_s: float = ATOMIC_SUBSHOT_S_RANGE[0],
+    max_s: float = ATOMIC_SUBSHOT_S_RANGE[1],
+) -> tuple[AtomicSubShot, ...]:
+    """Split a continuous narrative block into atomic 1.3-2.2s <|cutoff|> sub-shots.
+
+    Alternates speaker action with single-subject reaction relay (`受けの芝居`)
+    so secondary actors stay alive and AI motion never degrades past 3s unbroken holds.
+    """
+    total = max(0.5, float(duration_s))
+    lo = max(0.5, float(min_s))
+    hi = max(lo, min(MAX_UNBROKEN_AI_SHOT_S, float(max_s)))
+
+    if total <= hi:
+        count = 1
+    else:
+        n_min = int(math.ceil(total / hi))
+        n_max = max(n_min, int(math.floor(total / lo)))
+        # Prefer ~1.75s target atomic rhythm (between Watanare 2.5s and BV1eCCtzfEnS 1.33s).
+        ideal = max(n_min, min(n_max, int(round(total / 1.75))))
+        count = ideal if (lo <= total / ideal <= hi) else n_min
+
+    base_len = total / float(count)
+    # Build subtle varied timings (faster impact cut on opener, slightly held closeout) within [lo, hi].
+    raw_durs = [base_len] * count
+    if count >= 3 and base_len - 0.12 >= lo and base_len + 0.12 <= hi:
+        raw_durs[0] = base_len - 0.12
+        raw_durs[-1] = base_len + 0.12
+    # Guarantee exact sum to total duration without rounding drift.
+    starts: list[float] = []
+    acc = 0.0
+    for d in raw_durs:
+        starts.append(acc)
+        acc += d
+    raw_durs[-1] += total - sum(raw_durs)
+
+    sub_shots: list[AtomicSubShot] = []
+    for idx in range(count):
+        s_t = starts[idx]
+        e_t = s_t + raw_durs[idx]
+        if idx == 0:
+            focus = primary_speaker
+            relay_role = "speaker_action"
+            beats = ("eye_lead", "prop_inertia", "tokako_bokeh")
+            cue = (
+                f"{primary_speaker} single-subject frame: "
+                f"{MICRO_ACTING_BEAT_LIBRARY['eye_lead']['prompt_cue']}; "
+                f"{MICRO_ACTING_BEAT_LIBRARY['prop_inertia']['prompt_cue']}"
+            )
+            if role == "interrupt_hook":
+                beats = ("post_title_silence_stinger", "eye_lead", "prop_inertia")
+                cue = (
+                    f"{MICRO_ACTING_BEAT_LIBRARY['post_title_silence_stinger']['prompt_cue']}; "
+                    + cue
+                )
+        elif idx == count - 1:
+            focus = secondary_listener if (count % 2 == 0) else primary_speaker
+            relay_role = "closeout_anchor"
+            beats = ("hair_lag", "tokako_bokeh")
+            cue = (
+                f"{focus} quiet settle: "
+                f"{MICRO_ACTING_BEAT_LIBRARY['hair_lag']['prompt_cue']}; "
+                f"{MICRO_ACTING_BEAT_LIBRARY['tokako_bokeh']['prompt_cue']}"
+            )
+        elif idx % 2 == 1:
+            # Explicit single-subject reaction relay (受けの芝居) — forbids frozen cardboard listener!
+            focus = secondary_listener
+            relay_role = "listener_uke_reaction"
+            beats = ("blink_bridge", "eye_lead", "hair_lag")
+            cue = (
+                f"{secondary_listener} uke-no-shibai reaction cut ({emotion}): "
+                f"{MICRO_ACTING_BEAT_LIBRARY['blink_bridge']['prompt_cue']}; "
+                f"slight brow drop and breath exhale (never frozen listener)"
+            )
+        else:
+            focus = primary_speaker
+            relay_role = "speaker_action"
+            beats = ("blink_bridge", "hair_lag", "prop_inertia")
+            cue = (
+                f"{primary_speaker} controlled follow-through: "
+                f"{MICRO_ACTING_BEAT_LIBRARY['blink_bridge']['prompt_cue']}; "
+                f"{MICRO_ACTING_BEAT_LIBRARY['hair_lag']['prompt_cue']}"
+            )
+
+        sub_shots.append(
+            AtomicSubShot(
+                sub_shot_id=f"{block_id}_sub_{idx + 1:02d}",
+                index=idx,
+                start_s=s_t,
+                end_s=e_t,
+                duration_s=e_t - s_t,
+                subject_focus=focus,
+                reaction_relay_role=relay_role,
+                acting_beat_keys=beats,
+                prompt_directive=cue,
+                uses_cutoff_token=True,
+            )
+        )
+    return tuple(sub_shots)
+
+
+def enrich_prompt_with_acting_grammar(
+    sub_shots: Sequence[AtomicSubShot],
+    *,
+    focal_length_mm: int,
+    framing: str,
+    cadence_note: str,
+    speaker_id: str,
+    dialogue_zh: str,
+    emotion: str,
+    acting_mode: str,
+    acting_engine: str,
+    lock_directives: Mapping[str, str],
+    transition_out: str,
+    hook_action_beat: str = "",
+) -> str:
+    """Emit detailed_description with atomic <|cutoff|> sub-shots, micro-acting & locks."""
+    lines: list[str] = [
+        f"[consistency_locks] {lock_directives.get('lighting_lock', '')} | {lock_directives.get('tear_mole_and_trait_lock', '')} | {lock_directives.get('listener_reaction_lock', '')}"
+    ]
+    dialogue_slot = max(0, min(len(sub_shots) - 1, 1 if len(sub_shots) >= 3 else 0))
+    for i, ss in enumerate(sub_shots):
+        extra_hook = f" {hook_action_beat}" if (i == 0 and hook_action_beat) else ""
+        if i == dialogue_slot:
+            speech_tag = f" Dialogue ({emotion}, acting_mode={acting_mode}:{acting_engine}): <d>[{speaker_id}] {dialogue_zh}</d>"
+        else:
+            speech_tag = ""
+        exit_note = f" Cut axis -> {transition_out}." if i == len(sub_shots) - 1 else " Single-subject relay cut."
+        lines.append(
+            f"[{ss.start_s:.2f}s-{ss.end_s:.2f}s] {focal_length_mm}mm asymmetric {framing}; {cadence_note}; "
+            f"role={ss.reaction_relay_role}; focus={ss.subject_focus}. {ss.prompt_directive}.{extra_hook}{speech_tag}{exit_note} <|cutoff|>"
+        )
+    return "\n".join(lines)
+
+
+def evaluate_cadence_against_gt(eff_dps: float, *, target_ref: str = "Watanare") -> dict[str, Any]:
+    """Compare measured effective drawings-per-second against real-anime GT band."""
+    val = float(eff_dps)
+    lo, hi = EFF_DPS_TARGET_BAND
+    ref_info = REAL_ANIME_GT_TARGETS.get(target_ref, REAL_ANIME_GT_TARGETS["Watanare"])
+    ref_dps = float(ref_info["eff_dps"])
+    in_band = lo <= val <= hi
+    return {
+        "eff_dps": round(val, 3),
+        "target_ref": target_ref,
+        "ref_eff_dps": ref_dps,
+        "band_min": lo,
+        "band_max": hi,
+        "delta_from_ref": round(val - ref_dps, 3),
+        "in_real_anime_band": in_band,
+        "license_guard": "ideas_only_do_not_copy",
+    }
+
+
+@dataclass(frozen=True)
+class MultiViewSheetSpec:
+    """Multi-view collage anchor sheet spec with optional head/tail trim frames."""
+
+    sheet_id: str
+    character_tiles: tuple[str, ...]
+    scene_lighting_tiles: tuple[str, ...]
+    layout_grid: str
+    target_mode: str  # "ref2va" | "fl2v"
+    trim_head_frames: int = 0
+    trim_tail_frames: int = 0
+    post_fx_layers: tuple[str, ...] = ("tokako_bloom", "weather_particles", "subtitle_cards")
+    license_guard: str = "ideas_only_do_not_copy"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "sheet_id": self.sheet_id,
+            "character_tiles": list(self.character_tiles),
+            "scene_lighting_tiles": list(self.scene_lighting_tiles),
+            "layout_grid": self.layout_grid,
+            "target_mode": self.target_mode,
+            "trim_head_frames": self.trim_head_frames,
+            "trim_tail_frames": self.trim_tail_frames,
+            "post_fx_layers": list(self.post_fx_layers),
+            "license_guard": self.license_guard,
+        }
+
+
+def build_multiview_anchor_spec(
+    *,
+    sheet_id: str = "mv_anchor_01",
+    character_tiles: Sequence[str] = ("front", "three_quarter", "side_profile"),
+    scene_lighting_tiles: Sequence[str] = ("key_corridor_lighting",),
+    target_mode: str = "ref2va",
+    trim_head_frames: int = 0,
+    trim_tail_frames: int = 0,
+    post_fx_layers: Sequence[str] = ("tokako_bloom", "weather_particles", "subtitle_cards"),
+) -> MultiViewSheetSpec:
+    """Pack 3-view + scene/lighting tiles cleanly into a Ref2VA/FL2V anchor sheet spec."""
+    mode = str(target_mode or "ref2va").strip().lower()
+    if mode not in ("ref2va", "fl2v"):
+        raise ValueError(f"Unsupported multi-view target_mode='{target_mode}'. Expected 'ref2va' or 'fl2v'.")
+    head_t = max(0, int(trim_head_frames))
+    tail_t = max(0, int(trim_tail_frames))
+    char_t = tuple(str(x).strip() for x in character_tiles if str(x).strip()) or ("front", "three_quarter", "side_profile")
+    scene_t = tuple(str(x).strip() for x in scene_lighting_tiles if str(x).strip()) or ("key_corridor_lighting",)
+    total_tiles = len(char_t) + len(scene_t)
+    cols = 2 if total_tiles <= 4 else 3
+    rows = int(math.ceil(total_tiles / float(cols)))
+    return MultiViewSheetSpec(
+        sheet_id=str(sheet_id).strip() or "mv_anchor_01",
+        character_tiles=char_t,
+        scene_lighting_tiles=scene_t,
+        layout_grid=f"{rows}x{cols}",
+        target_mode=mode,
+        trim_head_frames=head_t,
+        trim_tail_frames=tail_t,
+        post_fx_layers=tuple(str(x).strip() for x in post_fx_layers if str(x).strip()),
+    )
+
+
+def check_impact_frame_budget(
+    bw_impact_burst_count: int,
+    *,
+    climax_beats: int = 1,
+    max_bursts_per_climax: int = 1,
+) -> dict[str, Any]:
+    """Enforce max 1 B&W impact burst per climax beat to prevent flash spam."""
+    bursts = max(0, int(bw_impact_burst_count))
+    climaxes = max(1, int(climax_beats))
+    per_climax = max(0, int(max_bursts_per_climax))
+    allowed_max = climaxes * per_climax
+    passed = bursts <= allowed_max
+    return {
+        "valid": passed,
+        "bw_impact_burst_count": bursts,
+        "climax_beats": climaxes,
+        "max_bursts_per_climax": per_climax,
+        "allowed_max": allowed_max,
+        "reason": "within_budget" if passed else f"impact_frame_spam:{bursts}>{allowed_max}",
+    }
+
+
+_SOUNDSCAPE_SPEECH_RE = re.compile(
+    r"(?:close[- ]?mic\s+)?(?:dry\s+)?(?:mandarin\s+|chinese\s+|japanese\s+|english\s+)?"
+    r"(?:speech|dialogue|voiceover|voice\s*line|voice\s*level|narration|spoken\s+word(?:s)?|dry\s+voice|vocals?|talking|whisper(?:ed)?\s+line)"
+    r"|台词|对白|旁白|人声|念白|说话声|干声",
+    re.IGNORECASE,
+)
+
+
+def build_h3_actor_casting_line(
+    name: str,
+    line_text: str,
+    *,
+    speaker_label: str = "S1",
+    age_type: str = "17yo cool reserved high-school boy",
+    pitch: str = "light cool tenor",
+    timbre: str = "slightly airy with soft natural breath",
+    cadence_subtext: str = "unhurried understated, gentle throwaway ending",
+    spatial_distance: str = "beside viewer under shared rain umbrella",
+    language_tag: str = "Mandarin",
+) -> str:
+    """Emit strict Comfy-Org MiniMax-H3 Actor-Casting dialogue line."""
+    clean_name = " ".join(str(name or "Speaker").strip().split())
+    clean_lbl = " ".join(str(speaker_label or "S1").strip().split())
+    clean_line = " ".join(str(line_text or "").strip().split())
+    clean_lang = " ".join(str(language_tag or "Mandarin").strip().split())
+    fields = [
+        " ".join(str(x).strip().split())
+        for x in (age_type, pitch, timbre, cadence_subtext, spatial_distance)
+        if str(x).strip()
+    ]
+    return f"{clean_name} ({clean_lbl}), {', '.join(fields)}: <d>[{clean_lang}] {clean_line}</d>"
+
+
+def sanitize_soundscape_no_speech(text: str) -> str:
+    """Strip speech/dialogue/dry-voice terms from overall_soundscape (Comfy-Org rule)."""
+    clauses = re.split(r"[;,；\n]+", str(text or ""))
+    kept: list[str] = []
+    for cl in clauses:
+        s = cl.strip()
+        if not s:
+            continue
+        if _SOUNDSCAPE_SPEECH_RE.search(s):
+            # Keep non-speech ambient tail if separated cleanly by "with" / "and", otherwise drop clause.
+            continue
+        kept.append(s)
+    if not kept:
+        return "rain tapping clear vinyl umbrella canopy, distant wet corridor room tone, soft concrete water drips"
+    return "; ".join(kept)

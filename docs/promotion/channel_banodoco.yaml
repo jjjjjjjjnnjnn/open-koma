@@ -1,0 +1,22 @@
+type: promotion_channel
+quality: A
+status: verified
+last_review: '2026-12-20'
+ai_summary: 'Banodoco open-source video community (GitHub + Discord) for reproducible ComfyUI workflows'
+channel_id: banodoco
+platform: community
+automation: human
+ai_text_policy: forbidden
+verification: Verify Discord message or GitHub reference is visible with reproducible JSON workflow link and honest limits
+cooldown_days: 14
+max_per_day: 1
+entry_state: open
+url: https://github.com/banodoco
+notes: >-
+  Discord invite: https://discord.gg/8Wx9dFu5tP. Community values raw reproducible workflows, VRAM/RAM traces,
+  and honest failure modes over polished trailers. Author writes and posts personally.
+tags:
+- promotion
+- channel
+- banodoco
+- comfyui

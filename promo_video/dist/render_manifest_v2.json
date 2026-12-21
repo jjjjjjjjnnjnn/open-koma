@@ -1,0 +1,188 @@
+{
+  "schema_version": "2.0",
+  "brand": "open-koma",
+  "fps": 60,
+  "engine": "Playwright Chromium WebGL2/GLSL + CSS 3D + SVG -> FFmpeg libx264 CFR",
+  "audio_masters": {
+    "audio_master_v2_en.wav": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "duration_s": 50.0,
+      "peak_dbfs": -1.012,
+      "rms_dbfs": -21.594,
+      "clip_ratio": 0.0,
+      "silence_window_s": [
+        46.1,
+        46.5
+      ],
+      "silence_peak_dbfs": -58.488,
+      "silence_rms_dbfs": -90.385
+    },
+    "audio_master_v2_zh.wav": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "duration_s": 50.0,
+      "peak_dbfs": -1.012,
+      "rms_dbfs": -21.083,
+      "clip_ratio": 0.0,
+      "silence_window_s": [
+        46.1,
+        46.5
+      ],
+      "silence_peak_dbfs": -61.061,
+      "silence_rms_dbfs": -89.397
+    }
+  },
+  "videos": {
+    "open_koma_keynote_16x9_en.mp4": {
+      "file": "open_koma_keynote_16x9_en.mp4",
+      "bytes": 19508707,
+      "size_mb": 18.605,
+      "duration_s": 50.0,
+      "video_codec": "h264",
+      "resolution": "1920x1080",
+      "fps": 60.0,
+      "audio_codec": "aac",
+      "audio_hz": 48000,
+      "render_seconds": 171.73,
+      "audio_metrics": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 50.0,
+        "peak_dbfs": -1.012,
+        "rms_dbfs": -21.594,
+        "clip_ratio": 0.0,
+        "silence_window_s": [
+          46.1,
+          46.5
+        ],
+        "silence_peak_dbfs": -58.488,
+        "silence_rms_dbfs": -90.385
+      }
+    },
+    "open_koma_keynote_16x9_zh.mp4": {
+      "file": "open_koma_keynote_16x9_zh.mp4",
+      "bytes": 19508818,
+      "size_mb": 18.605,
+      "duration_s": 50.0,
+      "video_codec": "h264",
+      "resolution": "1920x1080",
+      "fps": 60.0,
+      "audio_codec": "aac",
+      "audio_hz": 48000,
+      "render_seconds": 195.95,
+      "audio_metrics": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 50.0,
+        "peak_dbfs": -1.012,
+        "rms_dbfs": -21.083,
+        "clip_ratio": 0.0,
+        "silence_window_s": [
+          46.1,
+          46.5
+        ],
+        "silence_peak_dbfs": -61.061,
+        "silence_rms_dbfs": -89.397
+      }
+    },
+    "open_koma_short_9x16_en.mp4": {
+      "file": "open_koma_short_9x16_en.mp4",
+      "bytes": 14365547,
+      "size_mb": 13.7,
+      "duration_s": 42.0,
+      "video_codec": "h264",
+      "resolution": "1080x1920",
+      "fps": 60.0,
+      "audio_codec": "aac",
+      "audio_hz": 48000,
+      "render_seconds": 212.0,
+      "audio_metrics": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 42.0,
+        "peak_dbfs": -1.012,
+        "rms_dbfs": -21.013,
+        "clip_ratio": 0.0,
+        "silence_window_s": [
+          37.6,
+          38.0
+        ],
+        "silence_peak_dbfs": -55.823,
+        "silence_rms_dbfs": -86.461
+      }
+    },
+    "open_koma_short_9x16_zh.mp4": {
+      "file": "open_koma_short_9x16_zh.mp4",
+      "bytes": 14372381,
+      "size_mb": 13.707,
+      "duration_s": 42.0,
+      "video_codec": "h264",
+      "resolution": "1080x1920",
+      "fps": 60.0,
+      "audio_codec": "aac",
+      "audio_hz": 48000,
+      "render_seconds": 144.42,
+      "audio_metrics": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 42.0,
+        "peak_dbfs": -1.012,
+        "rms_dbfs": -20.785,
+        "clip_ratio": 0.0,
+        "silence_window_s": [
+          37.6,
+          38.0
+        ],
+        "silence_peak_dbfs": -57.054,
+        "silence_rms_dbfs": -87.256
+      }
+    },
+    "open_koma_readme_teaser_12s.mp4": {
+      "file": "open_koma_readme_teaser_12s.mp4",
+      "bytes": 2572412,
+      "size_mb": 2.453,
+      "duration_s": 12.0,
+      "video_codec": "h264",
+      "resolution": "1280x720",
+      "fps": 60.0,
+      "audio_codec": "aac",
+      "audio_hz": 48000,
+      "render_seconds": 52.47,
+      "audio_metrics": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 12.0,
+        "peak_dbfs": -1.012,
+        "rms_dbfs": -18.728,
+        "clip_ratio": 0.0,
+        "silence_window_s": null,
+        "silence_peak_dbfs": null,
+        "silence_rms_dbfs": null
+      }
+    },
+    "open_koma_readme_teaser_12s.gif": {
+      "file": "open_koma_readme_teaser_12s.gif",
+      "bytes": 3639343,
+      "size_mb": 3.471,
+      "resolution": "640x360",
+      "fps": 10.0,
+      "duration_s": 12.0
+    }
+  },
+  "covers": {
+    "cover_16x9.png": {
+      "resolution": "1920x1080",
+      "bytes": 1445536
+    },
+    "cover_9x16.png": {
+      "resolution": "1080x1920",
+      "bytes": 1414148
+    }
+  },
+  "qa_sheets": [
+    "qa_sheet_v2_16x9_en.png",
+    "qa_sheet_v2_16x9_zh.png",
+    "qa_sheet_v2_9x16_zh.png"
+  ]
+}

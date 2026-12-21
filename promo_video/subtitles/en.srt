@@ -1,0 +1,39 @@
+1
+00:00:00,200 --> 00:00:03,800
+Closed video APIs bill per blind reroll when a hairpin flips or a listener freezes.
+
+2
+00:00:04,200 --> 00:00:09,500
+open-koma turns one sentence into structured cel-shaded anime shots on an 8 GB GPU.
+
+3
+00:00:09,600 --> 00:00:13,600
+Apache-2.0 code, zero bundled weights, zero closed-API paywalls.
+
+4
+00:00:14,200 --> 00:00:17,200
+Five hard critic gates flag identity drift, lighting pops, and static listeners.
+
+5
+00:00:17,300 --> 00:00:21,600
+Surgical repair fixes the exact defect instead of rerolling blindly. AWE = 0.0.
+
+6
+00:00:22,200 --> 00:00:29,500
+Dual-tier 4K upscaling pairs SeedVR2-3B INT8 or Real-CUGAN 2x with 10.9-13.4 eff_dps cadence and -1.0 dBFS audio.
+
+7
+00:00:30,200 --> 00:00:37,500
+Four decoupled stages: Wish-Brain, Harness, Critic Gates, and DynamicVRAM Runtime with pluggable backends.
+
+8
+00:00:38,200 --> 00:00:44,000
+Start with a 5-minute CPU-only PR. No GPU or 35 GiB download required.
+
+9
+00:00:44,100 --> 00:00:48,400
+Honest caveat: unfamiliar art styles still benefit from a few-shot style LoRA.
+
+10
+00:00:49,100 --> 00:00:54,600
+open-koma — Your GPU, your director. github.com/jjjjjjjjnnjnn/open-koma

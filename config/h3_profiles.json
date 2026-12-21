@@ -1,0 +1,225 @@
+{
+  "schema_version": "1.1",
+  "profile_registry_id": "koma_h3_hardware_profiles_v2",
+  "updated": "2026-12-20",
+  "default_profile": "rtx5060_8gb_32gb_ram",
+  "default_dit_loader": "UnetLoaderGGUFDynamicVRAM",
+  "taehv_subdir": "vae_approx",
+  "audio_peak_ceiling_dbfs": -1.0,
+  "resolution_tiers": {
+    "480p": [
+      832,
+      480
+    ],
+    "720p": [
+      1280,
+      720
+    ],
+    "768p": [
+      1344,
+      768
+    ],
+    "1080p": [
+      1920,
+      1080
+    ],
+    "4k": [
+      3840,
+      2160
+    ]
+  },
+  "upscaler_options": {
+    "auto": {
+      "strategy": "prefer_seedvr2_if_available_else_real_cugan",
+      "target_resolution": [
+        3840,
+        2160
+      ]
+    },
+    "seedvr2": {
+      "mode": "4k_ultra",
+      "backend": "native_nodes_seedvr",
+      "license_spdx": "Apache-2.0",
+      "chunked_temporal": true,
+      "target_resolution": [
+        3840,
+        2160
+      ]
+    },
+    "real_cugan": {
+      "mode": "4k_fast",
+      "model": "2xHFA2kReal-CUGAN.safetensors",
+      "passes": 2,
+      "tiled": true,
+      "target_resolution": [
+        3840,
+        2160
+      ]
+    }
+  },
+  "frame_snap_rule": {
+    "formula": "17k+5",
+    "fps": 24,
+    "audio_sample_rate_hz": 32000,
+    "audio_channels": 2,
+    "min_frames": 22,
+    "default_block_frames": 124
+  },
+  "profiles": {
+    "rtx5060_8gb_32gb_ram": {
+      "label": "Local RTX 5060 8GB Laptop (Blackwell sm_120) + 32GB System RAM",
+      "gpu_arch": "sm_120",
+      "vram_total_mib": 8151,
+      "vram_safe_ceiling_mib": 7400,
+      "system_ram_gib": 31.64,
+      "default_dit_loader": "UnetLoaderGGUFDynamicVRAM",
+      "three_stage_offload": true,
+      "offload_stages": [
+        "encode_and_free",
+        "sample_and_free",
+        "decode_av"
+      ],
+      "prefetch_dynamic_vbars": true,
+      "vsa_enabled": true,
+      "vsa_dense_exempt_prefix": [
+        "text",
+        "ref_img",
+        "ref_audio"
+      ],
+      "sage_attn_2": true,
+      "sage_attn_excluded_paths": [
+        "sageattn_qk_int8_pv_fp16_cuda"
+      ],
+      "taehv_preview": true,
+      "taehv_subdir": "vae_approx",
+      "nvfp4_enabled": true,
+      "preferred_dit_quant": "gguf_q4_k_m_or_q3_k_m_pruned",
+      "preferred_text_encoder_quant": "nvfp4_awq_or_mmproj_gguf",
+      "video_vae_quant": "int8_convrot",
+      "audio_vae_quant": "fp32",
+      "audio_peak_ceiling_dbfs": -1.0,
+      "turbo_lora_enabled": true,
+      "default_upscaler": "auto",
+      "draft_resolution": [
+        832,
+        480
+      ],
+      "hero_resolution": [
+        1344,
+        768
+      ],
+      "export_resolution": [
+        3840,
+        2160
+      ],
+      "default_turbo_steps": 8,
+      "default_turbo_cfg": 1.0,
+      "max_single_block_s": 10.0,
+      "comfy_launch_flags": [
+        "--use-sage-attention"
+      ]
+    },
+    "tier_24gb_l4_4090": {
+      "label": "Tier 24GB (NVIDIA L4 / RTX 4090 Ada)",
+      "gpu_arch": "sm_89",
+      "vram_total_mib": 24576,
+      "vram_safe_ceiling_mib": 18500,
+      "system_ram_gib": 48.0,
+      "default_dit_loader": "UnetLoaderGGUFDynamicVRAM",
+      "three_stage_offload": true,
+      "offload_stages": [
+        "encode_and_free",
+        "sample_and_free",
+        "decode_av"
+      ],
+      "prefetch_dynamic_vbars": true,
+      "vsa_enabled": true,
+      "vsa_dense_exempt_prefix": [
+        "text",
+        "ref_img",
+        "ref_audio"
+      ],
+      "sage_attn_2": true,
+      "sage_attn_excluded_paths": [],
+      "taehv_preview": true,
+      "taehv_subdir": "vae_approx",
+      "nvfp4_enabled": false,
+      "preferred_dit_quant": "fp8_e4m3fn",
+      "preferred_text_encoder_quant": "fp8_e4m3fn_or_awq",
+      "video_vae_quant": "int8_convrot",
+      "audio_vae_quant": "fp32",
+      "audio_peak_ceiling_dbfs": -1.0,
+      "turbo_lora_enabled": true,
+      "default_upscaler": "seedvr2",
+      "draft_resolution": [
+        832,
+        480
+      ],
+      "hero_resolution": [
+        1280,
+        720
+      ],
+      "export_resolution": [
+        3840,
+        2160
+      ],
+      "default_turbo_steps": 8,
+      "default_turbo_cfg": 1.0,
+      "max_single_block_s": 12.0,
+      "comfy_launch_flags": [
+        "--use-sage-attention"
+      ]
+    },
+    "tier_48gb_plus": {
+      "label": "Tier 48GB+ Studio / Workstation GPU",
+      "gpu_arch": "sm_90_or_sm_120",
+      "vram_total_mib": 49152,
+      "vram_safe_ceiling_mib": 44000,
+      "system_ram_gib": 96.0,
+      "default_dit_loader": "UNETLoader",
+      "three_stage_offload": false,
+      "offload_stages": [
+        "resident_pipeline"
+      ],
+      "prefetch_dynamic_vbars": false,
+      "vsa_enabled": true,
+      "vsa_dense_exempt_prefix": [
+        "text",
+        "ref_img",
+        "ref_audio"
+      ],
+      "sage_attn_2": true,
+      "sage_attn_excluded_paths": [],
+      "taehv_preview": false,
+      "taehv_subdir": "vae_approx",
+      "nvfp4_enabled": true,
+      "preferred_dit_quant": "bf16_or_fp8_e4m3fn",
+      "preferred_text_encoder_quant": "bf16",
+      "video_vae_quant": "bf16_or_int8_convrot",
+      "audio_vae_quant": "fp32",
+      "audio_peak_ceiling_dbfs": -1.0,
+      "turbo_lora_enabled": true,
+      "default_upscaler": "seedvr2",
+      "draft_resolution": [
+        1280,
+        720
+      ],
+      "hero_resolution": [
+        1920,
+        1080
+      ],
+      "export_resolution": [
+        3840,
+        2160
+      ],
+      "default_turbo_steps": 8,
+      "default_turbo_cfg": 1.0,
+      "max_single_block_s": 15.0,
+      "comfy_launch_flags": [
+        "--use-sage-attention"
+      ]
+    }
+  },
+  "license_scope": "code_apache_2_0_external_weights_upstream_terms",
+  "weight_redistribution": false
+}

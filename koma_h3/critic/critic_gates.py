@@ -1,0 +1,1179 @@
+"""5-axis hard critic gate runner integrating `koma_h3._compat.metric_verifier`."""
+
+from __future__ import annotations
+
+import json
+import math
+from typing import Any, Mapping
+
+import numpy as np
+
+from koma_h3._compat.metric_verifier import GUARDRAIL_METRICS, score_video_clip
+from koma_h3.harness.surgical_repair import DefectTrace
+
+GATE_NAMES: tuple[str, ...] = (
+    "G1_identity",
+    "G2_visual_physics",
+    "G3_audio_acting",
+    "G4_continuity",
+    "G5_taste_intent",
+)
+
+DEFAULT_GATE_THRESHOLDS: dict[str, Any] = {
+    # G1 Identity & asymmetric trait lock
+    "max_identity_color_drift": 0.08,
+    "required_mole_count": 1,
+    # G2 Visual physics & anime optics
+    "max_frozen_ratio": 0.90,
+    "min_contour_band_flow_px": 0.25,
+    "max_camera_explained_ratio_for_spoof": 0.85,
+    "min_local_subject_flow_px": 0.25,
+    "max_mean_luma_255": 215.0,
+    "max_border_luma_255": 215.0,
+    "max_p95_luma_255": 248.0,
+    "min_hf_fft_energy_ratio": 0.68,
+    "min_haar_hf_ratio": 0.65,
+    "min_cel_ink_sharpness_ratio": 0.65,
+    "min_hf_fft_energy_fraction_noref": 0.015,
+    "min_haar_hf_fraction_noref": 0.010,
+    "min_cel_ink_sharpness_abs": 0.025,
+    "max_frame_luma_jump_255": 65.0,
+    "min_flat_cel_ratio": 0.45,
+    "max_flat_cel_ratio": 0.995,
+    # G2 Sprint 2 real-anime cadence, lighting continuity & secondary acting
+    "min_eff_dps": 10.0,
+    "max_eff_dps": 14.5,
+    "dead_slideshow_eff_dps": 4.0,
+    "enforce_frame_eff_dps": False,
+    "max_lighting_pop_delta_255": 24.0,
+    "max_secondary_actor_frozen_ratio": 0.90,
+    "min_secondary_actor_flow_px": 0.15,
+    "expected_fps": 24.0,
+    # G3 Acting audio & lip-sync
+    "min_f0_pitch_iqr_st": 1.2,
+    "max_clip_ratio": 0.0,
+    "severe_clip_ratio": 0.005,
+    "max_peak_dbfs": -0.5,
+    "severe_peak_dbfs": -0.1,
+    "min_vo_completion_ratio": 0.90,
+    "min_vo_duration_ratio": 0.85,
+    "max_silent_mouth_twitch_score": 0.25,
+    "silent_speech_active_ratio_floor": 0.05,
+    "silent_mouth_motion_ratio_ceil": 0.15,
+    "max_abs_lip_sync_lag_ms": 40.0,
+    "max_asr_cer": 0.12,
+    # G4 Cross-block continuity
+    "max_seam_luma_delta_255": 18.0,
+    "max_seam_chroma_delta": 0.12,
+    "max_loudness_delta_lu": 3.5,
+    "min_speaker_timbre_cosine": 0.78,
+    # G5 Taste & director intent
+    "min_intent_score": 80.0,
+}
+
+_BUILTIN_CLICHE_PATTERNS: tuple[str, ...] = (
+    "neon cyberpunk",
+    "neon-lit alley",
+    "floating holographic ui",
+    "rain-soaked neon",
+    "generic cherry blossom slow-mo",
+    "lens flare spam",
+)
+
+
+def _check_finite_number(
+    defects: list[DefectTrace],
+    *,
+    raw: Any,
+    gate: str,
+    metric_name: str,
+    defect_code: str,
+    block_id: str | None,
+) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        fv = float(raw)
+    except (TypeError, ValueError):
+        defects.append(
+            DefectTrace(
+                defect_code=defect_code,
+                gate=gate,
+                subcode="invalid_numeric_metric",
+                severity="critical",
+                metric_name=metric_name,
+                observed=str(raw),
+                threshold="finite_number",
+                message=f"Non-numeric value for {metric_name}: {raw!r}",
+                block_id=block_id,
+            )
+        )
+        return None
+    if not math.isfinite(fv):
+        defects.append(
+            DefectTrace(
+                defect_code=defect_code,
+                gate=gate,
+                subcode="non_finite_metric",
+                severity="critical",
+                metric_name=metric_name,
+                observed=str(fv),
+                threshold="finite_number",
+                message=f"Non-finite value for {metric_name}: {fv}",
+                block_id=block_id,
+            )
+        )
+        return None
+    return fv
+
+
+def estimate_eff_dps_from_frames(
+    frames_thwc: Any,
+    *,
+    fps: float = 24.0,
+    hold_diff_thresh: float = 0.005,
+) -> float:
+    """Estimate effective drawings-per-second (eff_dps) from RGB frames [T, H, W, 3]."""
+    raw = np.asarray(frames_thwc)
+    arr = (raw.astype(np.float32) / 255.0) if raw.dtype == np.uint8 else raw.astype(np.float32, copy=False)
+    if arr.ndim != 4 or arr.shape[-1] != 3 or arr.shape[0] < 1:
+        raise ValueError(f"frames_thwc must have shape [T, H, W, 3], got {tuple(arr.shape)}")
+    t_cnt = int(arr.shape[0])
+    if t_cnt == 1:
+        return 0.0
+    if not (math.isfinite(float(fps)) and float(fps) > 0.0):
+        raise ValueError(f"fps must be positive finite, got {fps}")
+    diffs = np.mean(np.abs(arr[1:] - arr[:-1]), axis=(1, 2, 3))
+    unique_drawings = 1 + int(np.sum(diffs >= float(hold_diff_thresh)))
+    duration_s = float(t_cnt) / float(fps)
+    return round(float(unique_drawings) / duration_s, 4)
+
+
+def _compute_secondary_roi_frozen_ratio(
+    frames_thwc: Any,
+    roi: Any,
+    *,
+    hold_diff_thresh: float = 0.005,
+) -> float | None:
+    if roi is None or not isinstance(roi, (list, tuple)) or len(roi) != 4:
+        return None
+    raw = np.asarray(frames_thwc)
+    arr = (raw.astype(np.float32) / 255.0) if raw.dtype == np.uint8 else raw.astype(np.float32, copy=False)
+    if arr.ndim != 4 or arr.shape[0] < 2:
+        return None
+    _, h, w, _ = arr.shape
+    vals = [float(v) for v in roi]
+    if all(0.0 <= v <= 1.0 for v in vals):
+        y0, x0, y1, x1 = (
+            max(0, min(h - 1, int(round(vals[0] * h)))),
+            max(0, min(w - 1, int(round(vals[1] * w)))),
+            max(1, min(h, int(round(vals[2] * h)))),
+            max(1, min(w, int(round(vals[3] * w)))),
+        )
+    else:
+        y0, x0, y1, x1 = (
+            max(0, min(h - 1, int(vals[0]))),
+            max(0, min(w - 1, int(vals[1]))),
+            max(1, min(h, int(vals[2]))),
+            max(1, min(w, int(vals[3]))),
+        )
+    if y1 <= y0 or x1 <= x0:
+        return None
+    crop = np.clip(arr[:, y0:y1, x0:x1, :], 0.0, 1.0)
+    diffs = np.mean(np.abs(crop[1:] - crop[:-1]), axis=(1, 2, 3))
+    return round(float(np.mean(diffs < float(hold_diff_thresh))), 5)
+
+
+def _compute_frame_pixel_stats(frames_thwc: Any, *, expected_fps: float = 24.0) -> dict[str, float]:
+    raw = np.asarray(frames_thwc)
+    if raw.dtype == np.uint8:
+        arr = raw.astype(np.float32) / 255.0
+    else:
+        arr = raw.astype(np.float32, copy=False)
+    if arr.ndim != 4 or arr.shape[-1] != 3 or arr.shape[0] < 1:
+        raise ValueError(f"frames_thwc must have shape [T, H, W, 3], got {tuple(arr.shape)}")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("frames_thwc contains non-finite values")
+    arr = np.clip(arr, 0.0, 1.0)
+    luma_255 = (0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]) * 255.0
+    mean_luma_255 = float(np.mean(luma_255))
+    p95_luma_255 = float(np.percentile(luma_255, 95))
+    # Border ring (outer 10% rows/cols or at least 2 px) detects white-border blowout directly.
+    h, w = int(luma_255.shape[1]), int(luma_255.shape[2])
+    bh = max(1, min(h // 4, max(2, int(round(h * 0.10)))))
+    bw = max(1, min(w // 4, max(2, int(round(w * 0.10)))))
+    border_mask = np.zeros((h, w), dtype=bool)
+    border_mask[:bh, :] = True
+    border_mask[h - bh :, :] = True
+    border_mask[:, :bw] = True
+    border_mask[:, w - bw :] = True
+    border_luma_255 = float(np.mean(luma_255[:, border_mask]))
+    frame_means = np.mean(luma_255, axis=(1, 2))
+    # Interior center ROI captures sudden face/shadow lighting pops (e.g. f=12 -> f=62).
+    cy0, cy1 = h // 4, max(h // 4 + 1, (3 * h) // 4)
+    cx0, cx1 = w // 4, max(w // 4 + 1, (3 * w) // 4)
+    center_means = np.mean(luma_255[:, cy0:cy1, cx0:cx1], axis=(1, 2))
+    if frame_means.shape[0] >= 2:
+        max_jump = float(np.max(np.abs(frame_means[1:] - frame_means[:-1])))
+        center_pop = float(np.max(np.abs(center_means[1:] - center_means[:-1])))
+    else:
+        max_jump = 0.0
+        center_pop = 0.0
+    eff_dps = estimate_eff_dps_from_frames(arr, fps=expected_fps)
+    return {
+        "mean_luma_255": round(mean_luma_255, 3),
+        "border_luma_255": round(border_luma_255, 3),
+        "p95_luma_255": round(p95_luma_255, 3),
+        "max_frame_luma_jump_255": round(max_jump, 3),
+        "center_roi_lighting_pop_255": round(center_pop, 3),
+        "estimated_eff_dps": eff_dps,
+    }
+
+
+def _map_verifier_reason(reason: str) -> tuple[str, str]:
+    if reason.startswith("ken_burns_2d_pan_zoom_spoof"):
+        return "dead_freeze_motion", "ken_burns_2d_pan_zoom_spoof"
+    if reason.startswith("freeze_"):
+        return "dead_freeze_motion", "frame_freeze_collapse"
+    if reason.startswith("blur_") or reason.startswith("soft_focus_"):
+        return "plastic_3d_ai_slop", "foggy_blur_soft_focus"
+    if reason.startswith("desat_"):
+        return "plastic_3d_ai_slop", "desaturated_wash"
+    return "plastic_3d_ai_slop", "taros_below_min"
+
+
+def evaluate_block_gates(
+    block_metrics: Mapping[str, Any],
+    *,
+    frames_thwc: Any | None = None,
+    ref_thwc: Any | None = None,
+    reject_global_pan_zoom: bool = True,
+    thresholds: Mapping[str, Any] | None = None,
+    block_id: str | None = None,
+) -> dict[str, Any]:
+    """Evaluate all 5 hard critic gates (`G1`..`G5`) and emit structured `DefectTrace` entries."""
+    if not isinstance(block_metrics, Mapping):
+        raise ValueError("block_metrics must be a mapping")
+    thr = dict(DEFAULT_GATE_THRESHOLDS)
+    if thresholds:
+        for k, v in thresholds.items():
+            thr[str(k)] = v
+
+    bid = block_id if block_id is not None else (
+        None if block_metrics.get("block_id") is None else str(block_metrics.get("block_id"))
+    )
+    defects: list[DefectTrace] = []
+    verifier_report: dict[str, Any] | None = None
+    pixel_stats: dict[str, float] | None = None
+
+    # ------------------------------------------------------------------
+    # G1: Identity & asymmetric trait lock
+    # ------------------------------------------------------------------
+    color_drift = _check_finite_number(
+        defects,
+        raw=block_metrics.get("identity_color_drift", block_metrics.get("color_drift_mae")),
+        gate="G1_identity",
+        metric_name="identity_color_drift",
+        defect_code="asymmetric_trait_flip",
+        block_id=bid,
+    )
+    if color_drift is not None and color_drift > float(thr["max_identity_color_drift"]):
+        defects.append(
+            DefectTrace(
+                defect_code="asymmetric_trait_flip",
+                gate="G1_identity",
+                subcode="identity_color_drift",
+                severity="high",
+                metric_name="identity_color_drift",
+                observed=round(color_drift, 5),
+                threshold=float(thr["max_identity_color_drift"]),
+                message=f"Identity color drift {color_drift:.4f} exceeds {float(thr['max_identity_color_drift']):.4f}",
+                block_id=bid,
+            )
+        )
+
+    mirrored_flag = bool(block_metrics.get("mirrored_clip", False))
+    expected_side = block_metrics.get("expected_hairclip_side")
+    observed_side = block_metrics.get("hairclip_side")
+    side_mismatch = (
+        expected_side is not None
+        and observed_side is not None
+        and str(expected_side).strip().lower() != str(observed_side).strip().lower()
+    )
+    if mirrored_flag or side_mismatch:
+        defects.append(
+            DefectTrace(
+                defect_code="asymmetric_trait_flip",
+                gate="G1_identity",
+                subcode="mirrored_trait_flip",
+                severity="critical",
+                metric_name="mirrored_clip" if mirrored_flag else "hairclip_side",
+                observed=True if mirrored_flag else str(observed_side),
+                threshold=False if mirrored_flag else str(expected_side),
+                message="Asymmetric trait or hairclip appears mirrored",
+                block_id=bid,
+            )
+        )
+
+    if "mole_count" in block_metrics and block_metrics["mole_count"] is not None:
+        mole_raw = _check_finite_number(
+            defects,
+            raw=block_metrics.get("mole_count"),
+            gate="G1_identity",
+            metric_name="mole_count",
+            defect_code="asymmetric_trait_flip",
+            block_id=bid,
+        )
+        req_moles = int(thr["required_mole_count"])
+        if mole_raw is not None:
+            mole_val = int(mole_raw) if float(mole_raw).is_integer() else mole_raw
+            if mole_raw != req_moles:
+                sub = "zero_mole" if mole_raw < req_moles else ("double_mole" if mole_raw > req_moles else "mole_count_mismatch")
+                defects.append(
+                    DefectTrace(
+                        defect_code="asymmetric_trait_flip",
+                        gate="G1_identity",
+                        subcode=sub,
+                        severity="critical",
+                        metric_name="mole_count",
+                        observed=mole_val,
+                        threshold=req_moles,
+                        message=f"Required exactly {req_moles} signature mole(s), observed {mole_val}",
+                        block_id=bid,
+                    )
+                )
+
+    # ------------------------------------------------------------------
+    # G2: Anti-hacking visual physics & anime optics
+    # ------------------------------------------------------------------
+    if frames_thwc is not None:
+        try:
+            pixel_stats = _compute_frame_pixel_stats(frames_thwc, expected_fps=float(thr["expected_fps"]))
+            verifier_report = score_video_clip(
+                frames_thwc,
+                ref_thwc=ref_thwc,
+                reject_global_pan_zoom=reject_global_pan_zoom,
+                label=bid,
+            )
+        except ValueError as exc:
+            defects.append(
+                DefectTrace(
+                    defect_code="local_visual_defect",
+                    gate="G2_visual_physics",
+                    subcode="invalid_frame_tensor",
+                    severity="critical",
+                    metric_name="frames_thwc",
+                    observed=str(exc),
+                    threshold="valid_rgb_float01_or_uint8",
+                    message=f"Invalid frame tensor rejected fail-closed: {exc}",
+                    block_id=bid,
+                )
+            )
+        if verifier_report is not None and not bool(verifier_report["accepted"]):
+            seen_pairs: set[tuple[str, str]] = set()
+            for reason in verifier_report["reject_reasons"]:
+                d_code, sub = _map_verifier_reason(str(reason))
+                if (d_code, sub) in seen_pairs:
+                    continue
+                seen_pairs.add((d_code, sub))
+                defects.append(
+                    DefectTrace(
+                        defect_code=d_code,
+                        gate="G2_visual_physics",
+                        subcode=sub,
+                        severity="critical" if sub == "ken_burns_2d_pan_zoom_spoof" else "high",
+                        metric_name="anti_metric_hacking_verifier",
+                        observed=str(reason),
+                        threshold="accepted==True",
+                        message=f"Anti-metric-hacking verifier rejected clip: {reason}",
+                        block_id=bid,
+                    )
+                )
+
+    # Dead freeze scalar checks
+    frozen_ratio = _check_finite_number(
+        defects,
+        raw=block_metrics.get("frozen_ratio"),
+        gate="G2_visual_physics",
+        metric_name="frozen_ratio",
+        defect_code="dead_freeze_motion",
+        block_id=bid,
+    )
+    flow_px = _check_finite_number(
+        defects,
+        raw=block_metrics.get("contour_band_flow_px"),
+        gate="G2_visual_physics",
+        metric_name="contour_band_flow_px",
+        defect_code="dead_freeze_motion",
+        block_id=bid,
+    )
+    if (frozen_ratio is not None and frozen_ratio >= float(thr["max_frozen_ratio"])) or (
+        flow_px is not None and flow_px < float(thr["min_contour_band_flow_px"])
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="dead_freeze_motion",
+                gate="G2_visual_physics",
+                subcode="dead_freeze",
+                severity="high",
+                metric_name="frozen_ratio/contour_band_flow_px",
+                observed=f"frozen={frozen_ratio},flow_px={flow_px}",
+                threshold=f"frozen<{thr['max_frozen_ratio']},flow_px>={thr['min_contour_band_flow_px']}",
+                message="Dead freeze or collapsed contour-band motion detected",
+                block_id=bid,
+            )
+        )
+
+    # Ken Burns 2D pan/zoom spoof scalar checks
+    cam_ratio = _check_finite_number(
+        defects,
+        raw=block_metrics.get("camera_motion_explained_ratio"),
+        gate="G2_visual_physics",
+        metric_name="camera_motion_explained_ratio",
+        defect_code="dead_freeze_motion",
+        block_id=bid,
+    )
+    local_flow = _check_finite_number(
+        defects,
+        raw=block_metrics.get("local_subject_flow_px"),
+        gate="G2_visual_physics",
+        metric_name="local_subject_flow_px",
+        defect_code="dead_freeze_motion",
+        block_id=bid,
+    )
+    kb_flag = bool(block_metrics.get("ken_burns_spoof", False))
+    kb_scalar_hit = (
+        cam_ratio is not None
+        and cam_ratio >= float(thr["max_camera_explained_ratio_for_spoof"])
+        and (local_flow is None or local_flow < float(thr["min_local_subject_flow_px"]))
+    )
+    if kb_flag or kb_scalar_hit:
+        defects.append(
+            DefectTrace(
+                defect_code="dead_freeze_motion",
+                gate="G2_visual_physics",
+                subcode="ken_burns_pan_zoom_spoof",
+                severity="critical",
+                metric_name="camera_motion_explained_ratio",
+                observed=f"flag={kb_flag},cam_ratio={cam_ratio},local_flow={local_flow}",
+                threshold=f"cam_ratio<{thr['max_camera_explained_ratio_for_spoof']}",
+                message="2D Ken Burns pan/zoom spoof detected with insufficient local subject motion",
+                block_id=bid,
+            )
+        )
+
+    # White-border blowout (> 215)
+    eff_mean_luma = _check_finite_number(
+        defects,
+        raw=block_metrics.get("mean_luma_255", None if pixel_stats is None else pixel_stats["mean_luma_255"]),
+        gate="G2_visual_physics",
+        metric_name="mean_luma_255",
+        defect_code="white_border_blowout",
+        block_id=bid,
+    )
+    eff_border_luma = _check_finite_number(
+        defects,
+        raw=block_metrics.get("border_luma_255", None if pixel_stats is None else pixel_stats["border_luma_255"]),
+        gate="G2_visual_physics",
+        metric_name="border_luma_255",
+        defect_code="white_border_blowout",
+        block_id=bid,
+    )
+    eff_p95_luma = _check_finite_number(
+        defects,
+        raw=block_metrics.get("p95_luma_255", None if pixel_stats is None else pixel_stats["p95_luma_255"]),
+        gate="G2_visual_physics",
+        metric_name="p95_luma_255",
+        defect_code="white_border_blowout",
+        block_id=bid,
+    )
+    if pixel_stats is not None:
+        eff_mean_luma = max(eff_mean_luma, pixel_stats["mean_luma_255"]) if eff_mean_luma is not None else pixel_stats["mean_luma_255"]
+        eff_border_luma = max(eff_border_luma, pixel_stats["border_luma_255"]) if eff_border_luma is not None else pixel_stats["border_luma_255"]
+        eff_p95_luma = max(eff_p95_luma, pixel_stats["p95_luma_255"]) if eff_p95_luma is not None else pixel_stats["p95_luma_255"]
+    if (
+        (eff_mean_luma is not None and eff_mean_luma > float(thr["max_mean_luma_255"]))
+        or (eff_border_luma is not None and eff_border_luma > float(thr["max_border_luma_255"]))
+        or (eff_p95_luma is not None and eff_p95_luma > float(thr["max_p95_luma_255"]))
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="white_border_blowout",
+                gate="G2_visual_physics",
+                subcode="white_border_blowout",
+                severity="high",
+                metric_name="mean_luma_255/border_luma_255",
+                observed=f"mean={eff_mean_luma},border={eff_border_luma},p95={eff_p95_luma}",
+                threshold=f"mean<={thr['max_mean_luma_255']},border<={thr['max_border_luma_255']}",
+                message="White-border luma blowout exceeds safe anime ceiling (215)",
+                block_id=bid,
+            )
+        )
+
+    # Gaussian foggy blur / PSNR trap checks (PSNR is strictly excluded from rescuing blur!)
+    psnr_db = _check_finite_number(
+        defects,
+        raw=block_metrics.get("psnr_db"),
+        gate="G2_visual_physics",
+        metric_name="psnr_db",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    hf_fft_ratio = _check_finite_number(
+        defects,
+        raw=block_metrics.get("hf_fft_energy_ratio"),
+        gate="G2_visual_physics",
+        metric_name="hf_fft_energy_ratio",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    haar_ratio = _check_finite_number(
+        defects,
+        raw=block_metrics.get("haar_hf_ratio"),
+        gate="G2_visual_physics",
+        metric_name="haar_hf_ratio",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    sharp_ratio = _check_finite_number(
+        defects,
+        raw=block_metrics.get("cel_ink_sharpness_ratio"),
+        gate="G2_visual_physics",
+        metric_name="cel_ink_sharpness_ratio",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    hf_fft_frac = _check_finite_number(
+        defects,
+        raw=block_metrics.get("hf_fft_energy_fraction"),
+        gate="G2_visual_physics",
+        metric_name="hf_fft_energy_fraction",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    haar_frac = _check_finite_number(
+        defects,
+        raw=block_metrics.get("haar_hf_fraction"),
+        gate="G2_visual_physics",
+        metric_name="haar_hf_fraction",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    sharp_abs = _check_finite_number(
+        defects,
+        raw=block_metrics.get("cel_ink_sharpness"),
+        gate="G2_visual_physics",
+        metric_name="cel_ink_sharpness",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    fog_hit = bool(block_metrics.get("foggy_blur_flag", False)) or (
+        (hf_fft_ratio is not None and hf_fft_ratio < float(thr["min_hf_fft_energy_ratio"]))
+        or (haar_ratio is not None and haar_ratio < float(thr["min_haar_hf_ratio"]))
+        or (sharp_ratio is not None and sharp_ratio < float(thr["min_cel_ink_sharpness_ratio"]))
+        or (hf_fft_frac is not None and hf_fft_frac < float(thr["min_hf_fft_energy_fraction_noref"]))
+        or (haar_frac is not None and haar_frac < float(thr["min_haar_hf_fraction_noref"]))
+        or (sharp_abs is not None and sharp_abs < float(thr["min_cel_ink_sharpness_abs"]))
+    )
+    if fog_hit:
+        is_psnr_trap = psnr_db is not None and psnr_db >= 25.0
+        defects.append(
+            DefectTrace(
+                defect_code="plastic_3d_ai_slop",
+                gate="G2_visual_physics",
+                subcode="foggy_blur_psnr_trap" if is_psnr_trap else "foggy_blur_soft_focus",
+                severity="critical" if is_psnr_trap else "high",
+                metric_name="hf_fft_energy_ratio/cel_ink_sharpness",
+                observed=f"hf_ratio={hf_fft_ratio},haar_ratio={haar_ratio},sharp_ratio={sharp_ratio},psnr_db={psnr_db}",
+                threshold=f"hf_ratio>={thr['min_hf_fft_energy_ratio']},haar>={thr['min_haar_hf_ratio']},sharp>={thr['min_cel_ink_sharpness_ratio']}",
+                message="Foggy blur / collapsed high-frequency ink sharpness detected (PSNR cannot override)",
+                block_id=bid,
+            )
+        )
+
+    # 1-frame flash spike
+    eff_jump = _check_finite_number(
+        defects,
+        raw=block_metrics.get("max_frame_luma_jump_255", None if pixel_stats is None else pixel_stats["max_frame_luma_jump_255"]),
+        gate="G2_visual_physics",
+        metric_name="max_frame_luma_jump_255",
+        defect_code="local_visual_defect",
+        block_id=bid,
+    )
+    if pixel_stats is not None:
+        eff_jump = max(eff_jump, pixel_stats["max_frame_luma_jump_255"]) if eff_jump is not None else pixel_stats["max_frame_luma_jump_255"]
+    if bool(block_metrics.get("flash_spike_detected", False)) or (
+        eff_jump is not None and eff_jump > float(thr["max_frame_luma_jump_255"])
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="local_visual_defect",
+                gate="G2_visual_physics",
+                subcode="one_frame_flash_spike",
+                severity="high",
+                metric_name="max_frame_luma_jump_255",
+                observed=eff_jump,
+                threshold=float(thr["max_frame_luma_jump_255"]),
+                message="Single-frame flash luma spike detected",
+                block_id=bid,
+            )
+        )
+
+    # Flat cel ratio guardrail (catches 3D noisy plastic texture and blank flat frames)
+    flat_cel = _check_finite_number(
+        defects,
+        raw=block_metrics.get("flat_cel_ratio"),
+        gate="G2_visual_physics",
+        metric_name="flat_cel_ratio",
+        defect_code="plastic_3d_ai_slop",
+        block_id=bid,
+    )
+    if flat_cel is not None and (
+        flat_cel < float(thr["min_flat_cel_ratio"]) or flat_cel > float(thr["max_flat_cel_ratio"])
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="plastic_3d_ai_slop",
+                gate="G2_visual_physics",
+                subcode="flat_cel_ratio_out_of_bounds",
+                severity="medium",
+                metric_name="flat_cel_ratio",
+                observed=round(flat_cel, 5),
+                threshold=f"[{thr['min_flat_cel_ratio']}, {thr['max_flat_cel_ratio']}]",
+                message=f"flat_cel_ratio {flat_cel:.4f} outside anime cel band",
+                block_id=bid,
+            )
+        )
+
+    # Real-anime effective drawings-per-second (eff_dps) cadence band
+    raw_eff_dps = block_metrics.get("eff_dps")
+    if raw_eff_dps is None and pixel_stats is not None and (
+        bool(thr["enforce_frame_eff_dps"]) or bool(block_metrics.get("enforce_frame_eff_dps", False))
+    ):
+        raw_eff_dps = pixel_stats["estimated_eff_dps"]
+    eff_dps = _check_finite_number(
+        defects,
+        raw=raw_eff_dps,
+        gate="G2_visual_physics",
+        metric_name="eff_dps",
+        defect_code="cadence_eff_dps_out_of_band",
+        block_id=bid,
+    )
+    if eff_dps is not None:
+        min_dps = float(thr["min_eff_dps"])
+        max_dps = float(thr["max_eff_dps"])
+        dead_dps = float(thr["dead_slideshow_eff_dps"])
+        if eff_dps < dead_dps:
+            defects.append(
+                DefectTrace(
+                    defect_code="cadence_eff_dps_out_of_band",
+                    gate="G2_visual_physics",
+                    subcode="eff_dps_dead_slideshow",
+                    severity="critical",
+                    metric_name="eff_dps",
+                    observed=round(eff_dps, 3),
+                    threshold=f"[{min_dps}, {max_dps}]",
+                    message=f"Dead slideshow cadence eff_dps={eff_dps:.2f} < {dead_dps:.1f}",
+                    block_id=bid,
+                )
+            )
+        elif eff_dps < min_dps:
+            defects.append(
+                DefectTrace(
+                    defect_code="cadence_eff_dps_out_of_band",
+                    gate="G2_visual_physics",
+                    subcode="eff_dps_too_sparse",
+                    severity="high",
+                    metric_name="eff_dps",
+                    observed=round(eff_dps, 3),
+                    threshold=f"[{min_dps}, {max_dps}]",
+                    message=f"Sparse cadence eff_dps={eff_dps:.2f} below real-anime floor {min_dps:.1f}",
+                    block_id=bid,
+                )
+            )
+        elif eff_dps > max_dps:
+            defects.append(
+                DefectTrace(
+                    defect_code="cadence_eff_dps_out_of_band",
+                    gate="G2_visual_physics",
+                    subcode="eff_dps_jelly_excess",
+                    severity="high",
+                    metric_name="eff_dps",
+                    observed=round(eff_dps, 3),
+                    threshold=f"[{min_dps}, {max_dps}]",
+                    message=f"Jelly high-cadence excess eff_dps={eff_dps:.2f} > {max_dps:.1f}",
+                    block_id=bid,
+                )
+            )
+
+    # Frame-to-frame face/ROI lighting discontinuity (e.g. f=12 -> f=62 shadow pop)
+    scalar_pop = _check_finite_number(
+        defects,
+        raw=block_metrics.get("lighting_pop_delta_255", block_metrics.get("lighting_pop_delta")),
+        gate="G2_visual_physics",
+        metric_name="lighting_pop_delta_255",
+        defect_code="lighting_pop_discontinuity",
+        block_id=bid,
+    )
+    pixel_pop: float | None = None
+    if pixel_stats is not None:
+        # Ignore full-frame white flash spikes already flagged as one_frame_flash_spike.
+        if pixel_stats["max_frame_luma_jump_255"] <= float(thr["max_frame_luma_jump_255"]):
+            pixel_pop = pixel_stats["center_roi_lighting_pop_255"]
+    eff_pop: float | None
+    if scalar_pop is not None and pixel_pop is not None:
+        eff_pop = max(scalar_pop, pixel_pop)
+    else:
+        eff_pop = scalar_pop if scalar_pop is not None else pixel_pop
+    if eff_pop is not None and eff_pop > float(thr["max_lighting_pop_delta_255"]):
+        defects.append(
+            DefectTrace(
+                defect_code="lighting_pop_discontinuity",
+                gate="G2_visual_physics",
+                subcode="lighting_pop_shadow_jump",
+                severity="high",
+                metric_name="lighting_pop_delta_255",
+                observed=round(eff_pop, 3),
+                threshold=float(thr["max_lighting_pop_delta_255"]),
+                message=f"ROI lighting/shadow pop delta {eff_pop:.2f} exceeds {thr['max_lighting_pop_delta_255']}",
+                block_id=bid,
+            )
+        )
+
+    # Frozen cardboard secondary actor / listener check
+    roi_frozen: float | None = None
+    if frames_thwc is not None and block_metrics.get("secondary_actor_roi") is not None:
+        roi_frozen = _compute_secondary_roi_frozen_ratio(frames_thwc, block_metrics.get("secondary_actor_roi"))
+    sec_frozen = _check_finite_number(
+        defects,
+        raw=block_metrics.get("secondary_actor_frozen_ratio"),
+        gate="G2_visual_physics",
+        metric_name="secondary_actor_frozen_ratio",
+        defect_code="static_secondary_actor",
+        block_id=bid,
+    )
+    if sec_frozen is not None and roi_frozen is not None:
+        sec_frozen = max(sec_frozen, roi_frozen)
+    elif sec_frozen is None:
+        sec_frozen = roi_frozen
+    sec_flow = _check_finite_number(
+        defects,
+        raw=block_metrics.get("secondary_actor_flow_px"),
+        gate="G2_visual_physics",
+        metric_name="secondary_actor_flow_px",
+        defect_code="static_secondary_actor",
+        block_id=bid,
+    )
+    if (
+        bool(block_metrics.get("static_secondary_actor", False))
+        or (sec_frozen is not None and sec_frozen >= float(thr["max_secondary_actor_frozen_ratio"]))
+        or (sec_flow is not None and sec_flow < float(thr["min_secondary_actor_flow_px"]))
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="static_secondary_actor",
+                gate="G2_visual_physics",
+                subcode="frozen_secondary_listener",
+                severity="high",
+                metric_name="secondary_actor_frozen_ratio/flow_px",
+                observed=f"frozen={sec_frozen},flow_px={sec_flow}",
+                threshold=f"frozen<{thr['max_secondary_actor_frozen_ratio']},flow_px>={thr['min_secondary_actor_flow_px']}",
+                message="Static frozen secondary actor / listener ROI detected across dialogue shot",
+                block_id=bid,
+            )
+        )
+
+    # ------------------------------------------------------------------
+    # G3: Acting audio & lip-sync
+    # ------------------------------------------------------------------
+    f0_iqr = _check_finite_number(
+        defects,
+        raw=block_metrics.get("f0_pitch_iqr_st"),
+        gate="G3_audio_acting",
+        metric_name="f0_pitch_iqr_st",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    if f0_iqr is not None and f0_iqr < float(thr["min_f0_pitch_iqr_st"]):
+        defects.append(
+            DefectTrace(
+                defect_code="audio_flat_or_lip_drift",
+                gate="G3_audio_acting",
+                subcode="flat_monotone_pitch",
+                severity="high",
+                metric_name="f0_pitch_iqr_st",
+                observed=round(f0_iqr, 4),
+                threshold=float(thr["min_f0_pitch_iqr_st"]),
+                message=f"Flat monotone voice pitch IQR {f0_iqr:.3f} st < {thr['min_f0_pitch_iqr_st']}",
+                block_id=bid,
+            )
+        )
+
+    clip_ratio = _check_finite_number(
+        defects,
+        raw=block_metrics.get("clip_ratio"),
+        gate="G3_audio_acting",
+        metric_name="clip_ratio",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    peak_dbfs = _check_finite_number(
+        defects,
+        raw=block_metrics.get("peak_dbfs"),
+        gate="G3_audio_acting",
+        metric_name="peak_dbfs",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    if (clip_ratio is not None and clip_ratio > float(thr["severe_clip_ratio"])) or (
+        peak_dbfs is not None and peak_dbfs > float(thr["severe_peak_dbfs"])
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="audio_flat_or_lip_drift",
+                gate="G3_audio_acting",
+                subcode="audio_clipping",
+                severity="high",
+                metric_name="clip_ratio/peak_dbfs",
+                observed=f"clip_ratio={clip_ratio},peak_dbfs={peak_dbfs}",
+                threshold=f"clip_ratio<={thr['severe_clip_ratio']},peak_dbfs<={thr['severe_peak_dbfs']}",
+                message="Audio clipping / distortion exceeds severe ceiling",
+                block_id=bid,
+            )
+        )
+    if (clip_ratio is not None and clip_ratio > float(thr["max_clip_ratio"])) or (
+        peak_dbfs is not None and peak_dbfs > float(thr["max_peak_dbfs"])
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="audio_true_peak_exceeded",
+                gate="G3_audio_acting",
+                subcode="audio_true_peak_micro_clip",
+                severity="high",
+                metric_name="peak_dbfs/clip_ratio",
+                observed=f"peak_dbfs={peak_dbfs},clip_ratio={clip_ratio}",
+                threshold=f"peak_dbfs<={thr['max_peak_dbfs']},clip_ratio<={thr['max_clip_ratio']}",
+                message="Audio true-peak ceiling (-0.5 dBFS) or zero-clip target violated",
+                block_id=bid,
+            )
+        )
+
+    vo_comp = _check_finite_number(
+        defects,
+        raw=block_metrics.get("vo_completion_ratio"),
+        gate="G3_audio_acting",
+        metric_name="vo_completion_ratio",
+        defect_code="truncated_vo",
+        block_id=bid,
+    )
+    exp_vo = _check_finite_number(
+        defects,
+        raw=block_metrics.get("expected_vo_duration_s"),
+        gate="G3_audio_acting",
+        metric_name="expected_vo_duration_s",
+        defect_code="truncated_vo",
+        block_id=bid,
+    )
+    act_vo = _check_finite_number(
+        defects,
+        raw=block_metrics.get("actual_vo_duration_s"),
+        gate="G3_audio_acting",
+        metric_name="actual_vo_duration_s",
+        defect_code="truncated_vo",
+        block_id=bid,
+    )
+    vo_short = (
+        exp_vo is not None
+        and exp_vo > 0.0
+        and act_vo is not None
+        and act_vo < float(thr["min_vo_duration_ratio"]) * exp_vo
+    )
+    if (
+        bool(block_metrics.get("vo_truncated", False))
+        or (vo_comp is not None and vo_comp < float(thr["min_vo_completion_ratio"]))
+        or vo_short
+    ):
+        defects.append(
+            DefectTrace(
+                defect_code="truncated_vo",
+                gate="G3_audio_acting",
+                subcode="truncated_vo",
+                severity="critical",
+                metric_name="vo_completion_ratio",
+                observed=f"comp={vo_comp},actual={act_vo},expected={exp_vo}",
+                threshold=f"comp>={thr['min_vo_completion_ratio']},dur_ratio>={thr['min_vo_duration_ratio']}",
+                message="Voiceover dialogue line is truncated",
+                block_id=bid,
+            )
+        )
+
+    twitch_score = _check_finite_number(
+        defects,
+        raw=block_metrics.get("silent_mouth_twitch_score"),
+        gate="G3_audio_acting",
+        metric_name="silent_mouth_twitch_score",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    speech_act = _check_finite_number(
+        defects,
+        raw=block_metrics.get("speech_active_ratio"),
+        gate="G3_audio_acting",
+        metric_name="speech_active_ratio",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    mouth_mot = _check_finite_number(
+        defects,
+        raw=block_metrics.get("mouth_motion_ratio"),
+        gate="G3_audio_acting",
+        metric_name="mouth_motion_ratio",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    silent_twitch_hit = (
+        bool(block_metrics.get("silent_mouth_twitch", False))
+        or (twitch_score is not None and twitch_score > float(thr["max_silent_mouth_twitch_score"]))
+        or (
+            speech_act is not None
+            and mouth_mot is not None
+            and speech_act < float(thr["silent_speech_active_ratio_floor"])
+            and mouth_mot > float(thr["silent_mouth_motion_ratio_ceil"])
+        )
+    )
+    if silent_twitch_hit:
+        defects.append(
+            DefectTrace(
+                defect_code="audio_flat_or_lip_drift",
+                gate="G3_audio_acting",
+                subcode="silent_mouth_twitch",
+                severity="high",
+                metric_name="silent_mouth_twitch_score",
+                observed=f"score={twitch_score},speech={speech_act},mouth={mouth_mot}",
+                threshold=f"score<={thr['max_silent_mouth_twitch_score']}",
+                message="Silent mouth twitching detected with no active speech energy",
+                block_id=bid,
+            )
+        )
+
+    raw_lag = block_metrics.get("abs_lag_ms", block_metrics.get("lip_sync_lag_ms"))
+    lag_val = _check_finite_number(
+        defects,
+        raw=raw_lag,
+        gate="G3_audio_acting",
+        metric_name="abs_lag_ms",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    if lag_val is not None and abs(lag_val) > float(thr["max_abs_lip_sync_lag_ms"]):
+        defects.append(
+            DefectTrace(
+                defect_code="audio_flat_or_lip_drift",
+                gate="G3_audio_acting",
+                subcode="lip_sync_lag_exceeded",
+                severity="high",
+                metric_name="abs_lag_ms",
+                observed=round(abs(lag_val), 3),
+                threshold=float(thr["max_abs_lip_sync_lag_ms"]),
+                message=f"Lip-sync offset |{lag_val:.1f} ms| exceeds {thr['max_abs_lip_sync_lag_ms']} ms",
+                block_id=bid,
+            )
+        )
+
+    asr_cer = _check_finite_number(
+        defects,
+        raw=block_metrics.get("asr_cer"),
+        gate="G3_audio_acting",
+        metric_name="asr_cer",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    if asr_cer is not None and asr_cer > float(thr["max_asr_cer"]):
+        defects.append(
+            DefectTrace(
+                defect_code="audio_flat_or_lip_drift",
+                gate="G3_audio_acting",
+                subcode="asr_cer_high",
+                severity="high",
+                metric_name="asr_cer",
+                observed=round(asr_cer, 4),
+                threshold=float(thr["max_asr_cer"]),
+                message=f"ASR character error rate {asr_cer:.3f} exceeds {thr['max_asr_cer']}",
+                block_id=bid,
+            )
+        )
+
+    # ------------------------------------------------------------------
+    # G4: Cross-block continuity
+    # ------------------------------------------------------------------
+    seam_luma = _check_finite_number(
+        defects,
+        raw=block_metrics.get("seam_luma_delta_255"),
+        gate="G4_continuity",
+        metric_name="seam_luma_delta_255",
+        defect_code="seam_color_jump",
+        block_id=bid,
+    )
+    if seam_luma is not None and seam_luma > float(thr["max_seam_luma_delta_255"]):
+        defects.append(
+            DefectTrace(
+                defect_code="seam_color_jump",
+                gate="G4_continuity",
+                subcode="seam_luma_jump",
+                severity="high",
+                metric_name="seam_luma_delta_255",
+                observed=round(seam_luma, 3),
+                threshold=float(thr["max_seam_luma_delta_255"]),
+                message=f"Seam luma jump {seam_luma:.2f} exceeds {thr['max_seam_luma_delta_255']}",
+                block_id=bid,
+            )
+        )
+
+    seam_chroma = _check_finite_number(
+        defects,
+        raw=block_metrics.get("seam_chroma_delta"),
+        gate="G4_continuity",
+        metric_name="seam_chroma_delta",
+        defect_code="seam_color_jump",
+        block_id=bid,
+    )
+    if seam_chroma is not None and seam_chroma > float(thr["max_seam_chroma_delta"]):
+        defects.append(
+            DefectTrace(
+                defect_code="seam_color_jump",
+                gate="G4_continuity",
+                subcode="seam_chroma_jump",
+                severity="high",
+                metric_name="seam_chroma_delta",
+                observed=round(seam_chroma, 4),
+                threshold=float(thr["max_seam_chroma_delta"]),
+                message=f"Seam chroma delta {seam_chroma:.4f} exceeds {thr['max_seam_chroma_delta']}",
+                block_id=bid,
+            )
+        )
+
+    loud_delta = _check_finite_number(
+        defects,
+        raw=block_metrics.get("loudness_delta_lu", block_metrics.get("loudness_delta_db")),
+        gate="G4_continuity",
+        metric_name="loudness_delta_lu",
+        defect_code="seam_color_jump",
+        block_id=bid,
+    )
+    if loud_delta is not None and abs(loud_delta) > float(thr["max_loudness_delta_lu"]):
+        defects.append(
+            DefectTrace(
+                defect_code="seam_color_jump",
+                gate="G4_continuity",
+                subcode="seam_loudness_jump",
+                severity="medium",
+                metric_name="loudness_delta_lu",
+                observed=round(abs(loud_delta), 3),
+                threshold=float(thr["max_loudness_delta_lu"]),
+                message=f"Cross-block loudness delta |{loud_delta:.2f} LU| exceeds {thr['max_loudness_delta_lu']}",
+                block_id=bid,
+            )
+        )
+
+    timbre_cos = _check_finite_number(
+        defects,
+        raw=block_metrics.get("speaker_timbre_cosine"),
+        gate="G4_continuity",
+        metric_name="speaker_timbre_cosine",
+        defect_code="audio_flat_or_lip_drift",
+        block_id=bid,
+    )
+    if timbre_cos is not None and timbre_cos < float(thr["min_speaker_timbre_cosine"]):
+        defects.append(
+            DefectTrace(
+                defect_code="audio_flat_or_lip_drift",
+                gate="G4_continuity",
+                subcode="speaker_timbre_drift",
+                severity="high",
+                metric_name="speaker_timbre_cosine",
+                observed=round(timbre_cos, 4),
+                threshold=float(thr["min_speaker_timbre_cosine"]),
+                message=f"Speaker timbre cosine {timbre_cos:.4f} < {thr['min_speaker_timbre_cosine']}",
+                block_id=bid,
+            )
+        )
+
+    # ------------------------------------------------------------------
+    # G5: Anti-slop & director intent alignment
+    # ------------------------------------------------------------------
+    cliche_list = list(block_metrics.get("cliche_violations") or ())
+    cliche_count_raw = block_metrics.get("cliche_violation_count")
+    cliche_count = int(cliche_count_raw) if cliche_count_raw is not None else len(cliche_list)
+    prompt_text = str(block_metrics.get("prompt_text") or "").lower()
+    if prompt_text:
+        for pat in _BUILTIN_CLICHE_PATTERNS:
+            if pat in prompt_text and pat not in cliche_list:
+                cliche_list.append(pat)
+        cliche_count = max(cliche_count, len(cliche_list))
+    if cliche_count > 0 or len(cliche_list) > 0:
+        defects.append(
+            DefectTrace(
+                defect_code="cliche_slop",
+                gate="G5_taste_intent",
+                subcode="cliche_violation",
+                severity="high",
+                metric_name="cliche_violations",
+                observed=len(cliche_list) if cliche_list else cliche_count,
+                threshold=0,
+                message=f"Anti-slop cliche violation(s) detected: {cliche_list or cliche_count}",
+                block_id=bid,
+            )
+        )
+
+    intent_score = _check_finite_number(
+        defects,
+        raw=block_metrics.get("intent_score"),
+        gate="G5_taste_intent",
+        metric_name="intent_score",
+        defect_code="cliche_slop",
+        block_id=bid,
+    )
+    if intent_score is not None and intent_score < float(thr["min_intent_score"]):
+        defects.append(
+            DefectTrace(
+                defect_code="cliche_slop",
+                gate="G5_taste_intent",
+                subcode="low_intent_score",
+                severity="high",
+                metric_name="intent_score",
+                observed=round(intent_score, 3),
+                threshold=float(thr["min_intent_score"]),
+                message=f"Director intent score {intent_score:.2f} < {thr['min_intent_score']}",
+                block_id=bid,
+            )
+        )
+
+    gate_summary: dict[str, dict[str, Any]] = {}
+    for gname in GATE_NAMES:
+        g_defects = [d for d in defects if d.gate == gname]
+        gate_summary[gname] = {
+            "passed": len(g_defects) == 0,
+            "defect_count": len(g_defects),
+        }
+
+    result: dict[str, Any] = {
+        "schema_version": "1.0",
+        "block_id": bid,
+        "overall_pass": len(defects) == 0,
+        "gates": gate_summary,
+        "defects": [d.to_dict() for d in defects],
+        "defect_codes": sorted({d.defect_code for d in defects}),
+        "pixel_stats": pixel_stats,
+        "verifier_report": verifier_report,
+        "guardrails_excluded_from_rank": list(GUARDRAIL_METRICS),
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+__all__ = [
+    "GATE_NAMES",
+    "DEFAULT_GATE_THRESHOLDS",
+    "estimate_eff_dps_from_frames",
+    "evaluate_block_gates",
+]

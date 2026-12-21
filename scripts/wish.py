@@ -1,0 +1,147 @@
+"""Minimal user-facing CLI (`open-koma` / `koma-wish`) for open-koma Wish-Brain & Anytime Director.
+
+Example:
+    python -X utf8 -B scripts/wish.py --wish "做一个像世界渲染大赛一样有创新性、零AI味的40秒爆款短片" --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+STUDIO_ROOT = Path(__file__).resolve().parents[1]
+if str(STUDIO_ROOT) not in sys.path:
+    sys.path.insert(0, str(STUDIO_ROOT))
+
+from koma_h3.harness.anytime_director import AnytimeDirector
+from koma_h3.harness.flywheel_exporter import export_flywheel_record
+
+
+def _default_out_dir(wish: str) -> Path:
+    slug = hashlib.sha256(wish.encode("utf-8")).hexdigest()[:10]
+    return STUDIO_ROOT / "work" / "wish_runs" / f"wish_{slug}"
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="KOMA-H3 v3 Wish-Brain & Anytime Director CLI")
+    ap.add_argument("--wish", required=True, help="Natural-language creative wish.")
+    ap.add_argument("--style", default="auto", help="Style override or 'auto'.")
+    ap.add_argument("--aspect", default="auto", help="Aspect ratio (16:9, 9:16, 21:9, 1:1) or 'auto'.")
+    ap.add_argument("--duration", default="auto", help="Duration in seconds or 'auto'.")
+    ap.add_argument("--quality", default="auto", help="Quality tier (draft, balanced, hero) or 'auto'.")
+    ap.add_argument("--voice", default="auto", help="Voice mode (h3_native, expressive_tts, cosyvoice3, indextts2, seedvc) or 'auto'.")
+    ap.add_argument("--platform", default="auto", help="Target platform (bilibili, douyin, xiaohongshu, contest) or 'auto'.")
+    ap.add_argument("--cast", default="auto", help="Comma-separated cast IDs or 'auto'.")
+    ap.add_argument("--resolution", default="auto", choices=("auto", "480p", "720p", "768p", "1080p", "4k"), help="Target output resolution tier.")
+    ap.add_argument("--upscaler", default="auto", choices=("auto", "seedvr2", "real_cugan"), help="4K/HD upscaler selection.")
+    ap.add_argument("--blocks", type=int, default=None, help="Optional explicit narrative block count override (1-6).")
+    ap.add_argument("--steps", type=int, default=None, choices=(4, 8, 12), help="Sampling step count (4=turbo4, 8=turbo8, 12=base).")
+    ap.add_argument("--frame0-guide", default="on", choices=("on", "off"), help="Enable Frame-0 AddGuide lighting lock.")
+    ap.add_argument("--dry-run", action="store_true", help="Run deterministic offline CPU simulation (zero GPU).")
+    ap.add_argument("--autonomous", action="store_true", help="Enable autonomous repair loop without interactive pauses.")
+    ap.add_argument("--seed", type=int, default=42, help="Deterministic base seed.")
+    ap.add_argument("--out-dir", type=Path, default=None, help="Output directory for hero package JSONs.")
+    ap.add_argument("--export-flywheel", type=Path, default=None, help="Optional JSONL path for verified contrastive export.")
+    ap.add_argument("--json", action="store_true", help="Print compact strict JSON summary to stdout.")
+    return ap
+
+
+def _summarize(result: Any) -> dict[str, Any]:
+    ir = result.director_ir
+    win = result.divergent.winner
+    repairs = sum(len(bt.repairs_applied) for bt in result.block_traces)
+    return {
+        "run_id": result.run_id,
+        "dry_run": result.dry_run,
+        "autonomous": result.autonomous,
+        "verified_pass": result.verified_pass,
+        "title_zh": ir.title_zh,
+        "treatment_id": win.treatment_id,
+        "physical_concept": win.physical_concept,
+        "rejected_concepts": len(result.divergent.rejected_runner_ups),
+        "aspect": result.wish_spec.aspect,
+        "resolution": [ir.width, ir.height],
+        "target_resolution_tier": ir.resolution,
+        "target_dimensions": [ir.target_width, ir.target_height],
+        "upscaler": ir.upscaler,
+        "steps": ir.steps,
+        "fps": ir.fps,
+        "block_count": len(ir.blocks),
+        "block_frames": [b.frame_count for b in ir.blocks],
+        "block_durations_s": [round(b.duration_s, 3) for b in ir.blocks],
+        "sub_shot_counts": [len(b.sub_shots) for b in ir.blocks],
+        "total_duration_s": round(ir.total_duration_s, 3),
+        "anti_ai_valid": bool(ir.anti_ai_lint.get("valid", False)),
+        "intent_flags": dict(result.wish_spec.intent_flags),
+        "taste_rules_source": result.wish_spec.taste_rules_source,
+        "surgical_repairs_applied": repairs,
+        "acting_modes": [bt.final_route.get("mode") for bt in result.block_traces],
+        "hero_package_path": result.hero_package_path,
+        "sibling_backends": dict(result.sibling_backends),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_arg_parser().parse_args(argv)
+    out_dir = args.out_dir if args.out_dir is not None else _default_out_dir(args.wish)
+    director = AnytimeDirector(studio_root=STUDIO_ROOT)
+    result = director.direct(
+        args.wish,
+        style=args.style,
+        aspect=args.aspect,
+        duration_s=args.duration,
+        quality=args.quality,
+        voice=args.voice,
+        platform=args.platform,
+        cast=args.cast,
+        resolution=args.resolution,
+        upscaler=args.upscaler,
+        steps=args.steps,
+        blocks=args.blocks,
+        use_frame0_guide=(args.frame0_guide == "on"),
+        dry_run=args.dry_run,
+        autonomous=args.autonomous,
+        seed=args.seed,
+        out_dir=out_dir,
+    )
+
+    if args.export_flywheel is not None:
+        export_flywheel_record(
+            args.export_flywheel,
+            wish=result.wish_spec.raw_wish,
+            winning_ir=result.director_ir.to_dict(),
+            rejected_trace=result.rejected_trace,
+            verified_pass=result.verified_pass,
+        )
+
+    summary = _summarize(result)
+    if args.json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False))
+    else:
+        print(
+            f"[wish] run_id={summary['run_id']} pass={summary['verified_pass']} "
+            f"dry_run={summary['dry_run']} title={summary['title_zh']}"
+        )
+        print(
+            f"[wish] spec={summary['aspect']} base={summary['resolution'][0]}x{summary['resolution'][1]} "
+            f"target={summary['target_resolution_tier']}({summary['target_dimensions'][0]}x{summary['target_dimensions'][1]}) "
+            f"upscaler={summary['upscaler']} steps={summary['steps']} @{summary['fps']}fps "
+            f"blocks={summary['block_count']} sub_shots={summary['sub_shot_counts']} "
+            f"frames={summary['block_frames']} total={summary['total_duration_s']}s anti_ai_valid={summary['anti_ai_valid']}"
+        )
+        print(
+            f"[wish] concept={summary['treatment_id']} ({summary['physical_concept']}) "
+            f"rejected={summary['rejected_concepts']} repairs={summary['surgical_repairs_applied']} "
+            f"rules={summary['taste_rules_source']}"
+        )
+        print(f"[wish] acting_modes={summary['acting_modes']}")
+        print(f"[wish] hero_package={summary['hero_package_path']}")
+    return 0 if result.verified_pass else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

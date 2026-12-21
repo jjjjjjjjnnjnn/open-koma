@@ -1,0 +1,33 @@
+name: New Video Backend Proposal
+description: Propose adding support for another open-weight video model backend.
+title: "[backend]: "
+labels: ["backend", "enhancement"]
+body:
+  - type: input
+    id: model_name
+    attributes:
+      label: Upstream model / repo URL
+      placeholder: https://huggingface.co/...
+    validations:
+      required: true
+  - type: input
+    id: license_spdx
+    attributes:
+      label: Upstream code & weights license
+      description: Specify exact licenses separately for code and weights (e.g. Apache-2.0, MIT, custom community license).
+    validations:
+      required: true
+  - type: input
+    id: vram_target
+    attributes:
+      label: Minimum VRAM & system RAM footprint
+      placeholder: 8GB VRAM / 32GB RAM (quantized) or 24GB VRAM (FP8)
+    validations:
+      required: true
+  - type: textarea
+    id: adapter_notes
+    attributes:
+      label: Adapter interface fit
+      description: Note native frame/canvas alignment rules, loader nodes, and whether weights require non-redistribution disclaimers.
+    validations:
+      required: true

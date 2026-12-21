@@ -1,0 +1,1553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>open-koma — Warm Ivory Editorial Keynote</title>
+<style>
+  :root {
+    --u: 1px;
+    --ivory: #FAF8F3;
+    --ivory-deep: #F6F3EC;
+    --grid: #E2DDD2;
+    --ink: #1A1918;
+    --stone: #5C5852;
+    --margin: #7A746B;
+    --copper: #A65D37;
+    --gold: #B88B4A;
+    --olive: #2F3A36;
+    --charcoal: #161514;
+    --alert: #A83E3B;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --font-serif: "Georgia", "Noto Serif SC", "Microsoft YaHei", serif;
+    --font-mono: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--ivory-deep);
+    font-family: var(--font-display);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+    user-select: none;
+  }
+
+  #stage {
+    position: relative;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    perspective: 1450px;
+  }
+
+  #gl-canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    z-index: 0;
+  }
+
+  /* Subtle outer Swiss editorial frame rule */
+  #paper-frame {
+    position: absolute;
+    inset: calc(var(--u) * 28);
+    border: 1px solid rgba(26, 25, 24, 0.08);
+    pointer-events: none;
+    z-index: 5;
+  }
+  .portrait #paper-frame {
+    inset: calc(var(--u) * 86) calc(var(--u) * 44) calc(var(--u) * 290) calc(var(--u) * 44);
+  }
+
+  /* Top-left academic monograph figure label (Fig. 01 – Fig. 07) */
+  #fig-label {
+    position: absolute;
+    z-index: 55;
+    top: calc(var(--u) * 46);
+    left: calc(var(--u) * 56);
+    display: flex; align-items: center; gap: calc(var(--u) * 14);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 14);
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    color: var(--margin);
+    text-transform: uppercase;
+  }
+  .portrait #fig-label {
+    top: calc(var(--u) * 108);
+    left: calc(var(--u) * 68);
+    font-size: calc(var(--u) * 17);
+  }
+  #fig-label .rule {
+    width: calc(var(--u) * 34);
+    height: 1px;
+    background: var(--gold);
+  }
+  #fig-label b { color: var(--copper); font-weight: 600; }
+
+  /* Subtle ZH GB 45438-2025 chip */
+  #zh-disclosure {
+    position: absolute;
+    z-index: 60;
+    top: calc(var(--u) * 42);
+    right: calc(var(--u) * 56);
+    padding: calc(var(--u) * 6) calc(var(--u) * 14);
+    border-radius: 999px;
+    background: rgba(250, 248, 243, 0.85);
+    border: 1px solid rgba(26, 25, 24, 0.14);
+    color: var(--stone);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 13);
+    display: none; align-items: center; gap: calc(var(--u) * 8);
+  }
+  .portrait #zh-disclosure {
+    top: calc(var(--u) * 104);
+    right: calc(var(--u) * 136);
+    font-size: calc(var(--u) * 16);
+  }
+  #zh-disclosure .dot {
+    width: calc(var(--u) * 6); height: calc(var(--u) * 6);
+    border-radius: 50%; background: var(--copper);
+  }
+
+  .act {
+    position: absolute; inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    opacity: 0; visibility: hidden;
+  }
+
+  /* Editorial Hero Typography (Layer 1 — 85% weight, zero jargon) */
+  .hero-title {
+    font-size: calc(var(--u) * 74);
+    font-weight: 650;
+    letter-spacing: -0.032em;
+    line-height: 1.09;
+    text-align: center;
+    color: var(--ink);
+  }
+  .hero-sub {
+    font-size: calc(var(--u) * 26);
+    font-weight: 400;
+    letter-spacing: -0.008em;
+    line-height: 1.40;
+    text-align: center;
+    color: var(--stone);
+  }
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 16);
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: var(--copper);
+    text-transform: uppercase;
+  }
+
+  .portrait .safe-pad {
+    padding: calc(var(--u) * 140) calc(var(--u) * 136) calc(var(--u) * 340) calc(var(--u) * 68);
+  }
+  .landscape .safe-pad {
+    padding: calc(var(--u) * 78) calc(var(--u) * 110);
+  }
+
+  /* Layer 2: Quiet Pro-Signal Margin Strip (15% weight, readable stone ink on ivory) */
+  #pro-signal {
+    position: absolute;
+    z-index: 45;
+    bottom: calc(var(--u) * 46);
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 16);
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: var(--margin);
+    white-space: nowrap;
+    opacity: 0;
+    display: flex; align-items: center; gap: calc(var(--u) * 10);
+  }
+  #pro-signal .ps-dot {
+    width: calc(var(--u) * 6); height: calc(var(--u) * 6);
+    border-radius: 50%; background: var(--copper);
+  }
+  .portrait #pro-signal {
+    bottom: calc(var(--u) * 316);
+    left: calc(var(--u) * 68);
+    right: calc(var(--u) * 136);
+    transform: none;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    font-size: calc(var(--u) * 17);
+  }
+
+  /* ---- ACT 1: Floating Ivory Glass Receipt Card ---- */
+  #act1 .headline-wrap { margin-bottom: calc(var(--u) * 48); }
+  #act1 .receipt-3d {
+    width: calc(var(--u) * 600);
+    background: linear-gradient(155deg, rgba(255, 254, 250, 0.96), rgba(246, 242, 234, 0.90));
+    border: 1px solid rgba(26, 25, 24, 0.12);
+    border-radius: calc(var(--u) * 20);
+    padding: calc(var(--u) * 36) calc(var(--u) * 42);
+    box-shadow:
+      0 calc(var(--u) * 30) calc(var(--u) * 76) rgba(26, 25, 24, 0.09),
+      0 calc(var(--u) * 6) calc(var(--u) * 16) rgba(26, 25, 24, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+    transform-style: preserve-3d;
+  }
+  .portrait #act1 .receipt-3d {
+    width: calc(var(--u) * 740);
+    padding: calc(var(--u) * 40) calc(var(--u) * 44);
+  }
+  .receipt-top {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: calc(var(--u) * 20);
+    border-bottom: 1px solid rgba(26, 25, 24, 0.10);
+    margin-bottom: calc(var(--u) * 22);
+  }
+  .receipt-pill {
+    display: inline-flex; align-items: center; gap: calc(var(--u) * 9);
+    padding: calc(var(--u) * 6) calc(var(--u) * 15);
+    border-radius: 999px;
+    background: rgba(168, 62, 59, 0.10);
+    border: 1px solid rgba(168, 62, 59, 0.28);
+    color: var(--alert);
+    font-size: calc(var(--u) * 17);
+    font-weight: 600;
+  }
+  .receipt-pill i {
+    width: calc(var(--u) * 7); height: calc(var(--u) * 7);
+    border-radius: 50%; background: var(--alert); display: block;
+  }
+  .receipt-counter {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: calc(var(--u) * 18);
+  }
+  .receipt-attempt {
+    font-size: calc(var(--u) * 34); font-weight: 600; color: var(--ink);
+    letter-spacing: -0.02em;
+  }
+  .receipt-price {
+    font-size: calc(var(--u) * 58); font-weight: 700; color: var(--copper);
+    letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+  }
+  .receipt-bar {
+    height: calc(var(--u) * 6);
+    border-radius: 999px;
+    background: rgba(26, 25, 24, 0.08);
+    overflow: hidden;
+  }
+  .receipt-bar-fill {
+    height: 100%; width: 10%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--gold), var(--copper));
+  }
+
+  /* ---- ACT 2: Frosted Ivory Glass Wish Pill ---- */
+  #act2 .kicker { margin-bottom: calc(var(--u) * 28); }
+  .wish-pill {
+    position: relative;
+    max-width: calc(var(--u) * 1440);
+    min-width: calc(var(--u) * 820);
+    padding: calc(var(--u) * 34) calc(var(--u) * 56);
+    border-radius: 999px;
+    background: linear-gradient(155deg, rgba(255, 254, 250, 0.94), rgba(244, 239, 229, 0.88));
+    border: 1px solid rgba(184, 139, 74, 0.42);
+    box-shadow:
+      0 calc(var(--u) * 26) calc(var(--u) * 70) rgba(26, 25, 24, 0.08),
+      0 0 0 6px rgba(184, 139, 74, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    overflow: hidden;
+  }
+  .portrait .wish-pill {
+    min-width: calc(var(--u) * 780);
+    max-width: calc(var(--u) * 820);
+    border-radius: calc(var(--u) * 28);
+    padding: calc(var(--u) * 36) calc(var(--u) * 40);
+  }
+  .wish-pill-text {
+    font-family: var(--font-serif);
+    font-size: calc(var(--u) * 36);
+    font-weight: 400;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+    line-height: 1.38;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .portrait .wish-pill-text {
+    white-space: normal;
+    font-size: calc(var(--u) * 38);
+  }
+  .wish-cursor {
+    display: inline-block;
+    width: calc(var(--u) * 3);
+    height: calc(var(--u) * 34);
+    background: var(--copper);
+    margin-left: calc(var(--u) * 6);
+    vertical-align: -0.10em;
+    border-radius: 1px;
+  }
+  .pill-sheen {
+    position: absolute; top: 0; bottom: 0; width: 28%;
+    background: linear-gradient(90deg, rgba(255,255,255,0), rgba(184,139,74,0.16), rgba(255,255,255,0));
+    transform: skewX(-18deg);
+  }
+
+  /* ---- ACT 3: Tilted 3D Gallery Storyboard Wall ---- */
+  #act3 .header-block {
+    position: absolute;
+    top: calc(var(--u) * 90);
+    left: 0; right: 0;
+    text-align: center;
+  }
+  .portrait #act3 .header-block {
+    top: calc(var(--u) * 195);
+    padding: 0 calc(var(--u) * 136) 0 calc(var(--u) * 68);
+  }
+  .portrait #act3 .header-block .hero-title {
+    font-size: calc(var(--u) * 58);
+    line-height: 1.18;
+    text-wrap: balance;
+  }
+  .portrait #act4 .header-block .hero-title {
+    font-size: calc(var(--u) * 58);
+    line-height: 1.18;
+    text-wrap: balance;
+  }
+  .portrait #act6 .header-block .hero-title {
+    font-size: calc(var(--u) * 58);
+    line-height: 1.18;
+    text-wrap: balance;
+  }
+  #act3 .wall-scene {
+    position: relative;
+    margin-top: calc(var(--u) * 145);
+    width: calc(var(--u) * 1340);
+    height: calc(var(--u) * 600);
+    transform-style: preserve-3d;
+  }
+  .portrait #act3 .wall-scene {
+    margin-top: calc(var(--u) * 145);
+    width: calc(var(--u) * 790);
+    height: calc(var(--u) * 940);
+  }
+  .shot-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: calc(var(--u) * 28);
+    width: 100%; height: 100%;
+    transform-style: preserve-3d;
+  }
+  .portrait .shot-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: calc(var(--u) * 22);
+  }
+  .shot-card {
+    position: relative;
+    border-radius: calc(var(--u) * 12);
+    overflow: hidden;
+    border: 1px solid rgba(26, 25, 24, 0.14);
+    background: #FAF8F3;
+    padding: calc(var(--u) * 8);
+    box-shadow:
+      0 calc(var(--u) * 22) calc(var(--u) * 48) rgba(26, 25, 24, 0.11),
+      0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(26, 25, 24, 0.05);
+  }
+  .shot-card canvas { width: 100%; height: calc(100% - var(--u) * 28); display: block; border-radius: calc(var(--u) * 6); }
+  .shot-label {
+    height: calc(var(--u) * 28);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(var(--u) * 4) calc(var(--u) * 6) 0;
+    color: var(--stone);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 13);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+  #act3-trajectory {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 25;
+  }
+
+  /* ---- ACT 4: Warm-Gold Optical Prism Scanner ---- */
+  #act4 .header-block { margin-bottom: calc(var(--u) * 34); }
+  .scanner-frame {
+    position: relative;
+    width: calc(var(--u) * 1260);
+    height: calc(var(--u) * 620);
+    border-radius: calc(var(--u) * 16);
+    overflow: hidden;
+    border: 1px solid rgba(26, 25, 24, 0.18);
+    background: #22201C;
+    box-shadow:
+      0 calc(var(--u) * 32) calc(var(--u) * 76) rgba(26, 25, 24, 0.16),
+      0 0 0 calc(var(--u) * 10) rgba(255, 254, 250, 0.90);
+  }
+  .portrait .scanner-frame {
+    width: calc(var(--u) * 800);
+    height: calc(var(--u) * 580);
+  }
+  .scanner-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #scan-blade {
+    position: absolute; top: 0; bottom: 0;
+    width: calc(var(--u) * 4);
+    background: linear-gradient(180deg, rgba(184,139,74,0.55), #FFF4DB, rgba(184,139,74,0.55));
+    box-shadow:
+      0 0 calc(var(--u) * 24) rgba(184, 139, 74, 0.95),
+      0 0 calc(var(--u) * 60) rgba(166, 93, 55, 0.45);
+    z-index: 12;
+  }
+  .scan-badge {
+    position: absolute; z-index: 15; top: calc(var(--u) * 22);
+    padding: calc(var(--u) * 7) calc(var(--u) * 16);
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 16);
+    font-weight: 600;
+    display: flex; align-items: center; gap: calc(var(--u) * 8);
+  }
+  .scan-badge.before {
+    right: calc(var(--u) * 22);
+    background: rgba(250, 248, 243, 0.92);
+    border: 1px solid rgba(168, 62, 59, 0.55);
+    color: var(--alert);
+  }
+  .scan-badge.after {
+    left: calc(var(--u) * 22);
+    background: rgba(250, 248, 243, 0.94);
+    border: 1px solid rgba(47, 58, 54, 0.50);
+    color: var(--olive);
+  }
+  .glitch-ring {
+    position: absolute;
+    width: calc(var(--u) * 136); height: calc(var(--u) * 136);
+    border-radius: 50%;
+    border: 2px solid var(--alert);
+    box-shadow: 0 0 calc(var(--u) * 28) rgba(168, 62, 59, 0.55);
+    z-index: 11;
+    transform: translate(-50%, -50%);
+  }
+
+  /* ---- ACT 5: Brushed Titanium & Copper-Gold Isometric 8 GB GPU Chip ---- */
+  #act5 .header-block {
+    position: absolute;
+    top: calc(var(--u) * 90);
+    left: 0; right: 0;
+    text-align: center;
+  }
+  .portrait #act5 .header-block {
+    top: calc(var(--u) * 215);
+    padding: 0 calc(var(--u) * 136) 0 calc(var(--u) * 68);
+  }
+  .portrait #act5 .header-block .hero-title {
+    font-size: calc(var(--u) * 56);
+    line-height: 1.15;
+  }
+  #act5-trails {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 4; pointer-events: none;
+  }
+  .pedestal-shadow {
+    position: absolute;
+    width: calc(var(--u) * 520);
+    height: calc(var(--u) * 220);
+    margin-top: calc(var(--u) * 290);
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(26, 25, 24, 0.24) 0%, rgba(26, 25, 24, 0.08) 46%, rgba(26, 25, 24, 0) 74%);
+    z-index: 6;
+  }
+  .portrait .pedestal-shadow {
+    width: calc(var(--u) * 440);
+    margin-top: calc(var(--u) * 270);
+    margin-right: calc(var(--u) * 68);
+  }
+  .chip-stage {
+    position: relative;
+    margin-top: calc(var(--u) * 155);
+    width: calc(var(--u) * 430);
+    height: calc(var(--u) * 430);
+    transform-style: preserve-3d;
+    z-index: 8;
+  }
+  .portrait .chip-stage {
+    margin-top: calc(var(--u) * 160);
+    margin-right: calc(var(--u) * 68);
+    width: calc(var(--u) * 360);
+    height: calc(var(--u) * 360);
+  }
+  .chip-body { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .chip-slice {
+    position: absolute; inset: 0;
+    border-radius: calc(var(--u) * 32);
+    border: 1px solid rgba(110, 96, 76, 0.35);
+  }
+  .chip-top {
+    position: absolute; inset: 0;
+    border-radius: calc(var(--u) * 32);
+    background:
+      radial-gradient(circle at 28% 22%, rgba(255,252,244,0.62), rgba(255,252,244,0) 48%),
+      linear-gradient(135deg, #D5CEC2 0%, #ADA496 42%, #7D766B 100%);
+    border: 1.5px solid rgba(255, 252, 244, 0.85);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.85);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .chip-die-inner {
+    width: 68%; height: 68%;
+    border-radius: calc(var(--u) * 18);
+    border: 1.5px solid rgba(184, 139, 74, 0.72);
+    background: linear-gradient(155deg, #2B2926, #191816);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: inset 0 0 calc(var(--u) * 32) rgba(184, 139, 74, 0.16);
+  }
+  .chip-spec {
+    font-size: calc(var(--u) * 44);
+    font-weight: 700;
+    color: #FAF8F3;
+    letter-spacing: -0.025em;
+  }
+  .chip-brand {
+    margin-top: calc(var(--u) * 8);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 17);
+    color: #D7B478;
+    letter-spacing: 0.08em;
+  }
+  .chip-pins { position: absolute; display: flex; justify-content: space-evenly; align-items: center; }
+  .chip-pins.top { top: calc(var(--u) * -14); left: 10%; right: 10%; }
+  .chip-pins.bottom { bottom: calc(var(--u) * -14); left: 10%; right: 10%; }
+  .chip-pins.left { left: calc(var(--u) * -14); top: 10%; bottom: 10%; flex-direction: column; }
+  .chip-pins.right { right: calc(var(--u) * -14); top: 10%; bottom: 10%; flex-direction: column; }
+  .pin {
+    width: calc(var(--u) * 10); height: calc(var(--u) * 16);
+    border-radius: 3px;
+    background: linear-gradient(180deg, #E2BE7C, #A65D37);
+  }
+  .chip-pins.left .pin, .chip-pins.right .pin {
+    width: calc(var(--u) * 16); height: calc(var(--u) * 10);
+    background: linear-gradient(90deg, #E2BE7C, #A65D37);
+  }
+  .chip-sheen {
+    position: absolute; top: -20%; bottom: -20%; width: 32%;
+    background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,252,240,0.45), rgba(255,255,255,0));
+    transform: skewX(-24deg);
+  }
+
+  /* ---- ACT 6: Framed Editorial Viewfinder + Brass-Rimmed Glass Lens ---- */
+  #act6 .header-block {
+    margin-bottom: calc(var(--u) * 28);
+  }
+  .vf-stage {
+    position: relative;
+    width: calc(var(--u) * 1300);
+    height: calc(var(--u) * 620);
+    border-radius: calc(var(--u) * 16);
+    overflow: hidden;
+    border: 1px solid rgba(26, 25, 24, 0.16);
+    box-shadow:
+      0 calc(var(--u) * 32) calc(var(--u) * 76) rgba(26, 25, 24, 0.14),
+      0 0 0 calc(var(--u) * 10) rgba(255, 254, 250, 0.92);
+    background: #221E1A;
+  }
+  .portrait .vf-stage {
+    width: calc(var(--u) * 800);
+    height: calc(var(--u) * 680);
+  }
+  #act6-base, #act6-lens-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #lens-ring {
+    position: absolute;
+    width: calc(var(--u) * 290); height: calc(var(--u) * 290);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border: 3.5px solid var(--gold);
+    box-shadow:
+      0 calc(var(--u) * 20) calc(var(--u) * 48) rgba(22, 20, 18, 0.45),
+      0 0 0 2px rgba(255, 248, 228, 0.72),
+      inset 0 0 calc(var(--u) * 18) rgba(255, 248, 228, 0.30);
+    z-index: 14;
+  }
+  .portrait #lens-ring { width: calc(var(--u) * 250); height: calc(var(--u) * 250); }
+  .lens-gloss {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle at 30% 22%, rgba(255,252,240,0.28), rgba(255,252,240,0) 40%);
+    pointer-events: none;
+  }
+  .lens-badge {
+    position: absolute; bottom: calc(var(--u) * 16); left: 50%; transform: translateX(-50%);
+    padding: calc(var(--u) * 4) calc(var(--u) * 14);
+    border-radius: 999px;
+    background: rgba(26, 25, 24, 0.86);
+    border: 1px solid var(--gold);
+    color: #F4E6CA;
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 15);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  #act6-slot-tag {
+    position: absolute; top: calc(var(--u) * 20); left: calc(var(--u) * 22);
+    z-index: 20;
+    padding: calc(var(--u) * 5) calc(var(--u) * 13);
+    border-radius: 999px;
+    background: rgba(250, 248, 243, 0.86);
+    border: 1px solid rgba(26, 25, 24, 0.16);
+    color: var(--stone);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 12);
+  }
+  .vf-c { position: absolute; width: calc(var(--u) * 22); height: calc(var(--u) * 22); border-color: rgba(250,248,243,0.58); border-style: solid; z-index: 12; }
+  .vf-c.tl { top: 14px; left: 14px; border-width: 1.5px 0 0 1.5px; }
+  .vf-c.tr { top: 14px; right: 14px; border-width: 1.5px 1.5px 0 0; }
+  .vf-c.bl { bottom: 14px; left: 14px; border-width: 0 0 1.5px 1.5px; }
+  .vf-c.br { bottom: 14px; right: 14px; border-width: 0 1.5px 1.5px 0; }
+
+  /* ---- ACT 7a: Vortex whisper label ---- */
+  #act7-vortex-label {
+    position: absolute;
+    bottom: calc(var(--u) * 145);
+    left: 0; right: 0;
+    text-align: center;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 24);
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    opacity: 0;
+    z-index: 16;
+  }
+  .portrait #act7-vortex-label {
+    bottom: calc(var(--u) * 430);
+    padding: 0 calc(var(--u) * 136) 0 calc(var(--u) * 68);
+  }
+
+  /* ---- ACT 7b: Luminous Warm Ivory Closing Card ---- */
+  .end-emblem svg { width: calc(var(--u) * 120); height: calc(var(--u) * 96); display: block; }
+  .end-wordmark {
+    margin-top: calc(var(--u) * 26);
+    font-size: calc(var(--u) * 98);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    color: var(--ink);
+    line-height: 1.02;
+  }
+  .portrait .end-wordmark { font-size: calc(var(--u) * 86); }
+  .end-slogan {
+    margin-top: calc(var(--u) * 18);
+    font-family: var(--font-serif);
+    font-size: calc(var(--u) * 40);
+    font-weight: 400;
+    color: var(--copper);
+    letter-spacing: -0.015em;
+    text-align: center;
+  }
+  .end-oss {
+    margin-top: calc(var(--u) * 20);
+    font-size: calc(var(--u) * 22);
+    font-weight: 500;
+    color: var(--stone);
+    text-align: center;
+  }
+  .end-links {
+    margin-top: calc(var(--u) * 34);
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: calc(var(--u) * 12);
+  }
+  .end-pill {
+    padding: calc(var(--u) * 9) calc(var(--u) * 20);
+    border-radius: 999px;
+    background: rgba(26, 25, 24, 0.04);
+    border: 1px solid rgba(26, 25, 24, 0.14);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 16);
+    font-weight: 500;
+  }
+  .portrait .end-pill { font-size: calc(var(--u) * 18); }
+
+  .end-ctas {
+    margin-top: calc(var(--u) * 22);
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: calc(var(--u) * 12);
+  }
+  .cta-pill {
+    padding: calc(var(--u) * 10) calc(var(--u) * 22);
+    border-radius: 999px;
+    font-size: calc(var(--u) * 16);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+  .cta-pill.creator { background: var(--ink); color: var(--ivory); border: 1px solid var(--ink); }
+  .cta-pill.contrib { background: rgba(166, 93, 55, 0.10); color: var(--copper); border: 1px solid rgba(166, 93, 55, 0.42); }
+  .portrait .cta-pill { font-size: calc(var(--u) * 18); }
+
+  .end-gb {
+    position: absolute;
+    bottom: calc(var(--u) * 44);
+    left: 0; right: 0;
+    text-align: center;
+    font-size: calc(var(--u) * 14);
+    color: var(--margin);
+  }
+  .portrait .end-gb {
+    bottom: calc(var(--u) * 316);
+    padding: 0 calc(var(--u) * 136) 0 calc(var(--u) * 68);
+  }
+
+  /* Cover-only academic badge */
+  #cover-kicker {
+    display: none;
+    margin-bottom: calc(var(--u) * 28);
+    font-family: var(--font-mono);
+    font-size: calc(var(--u) * 16);
+    letter-spacing: 0.22em;
+    color: var(--copper);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body class="landscape">
+<div id="stage">
+  <canvas id="gl-canvas"></canvas>
+  <div id="paper-frame"></div>
+
+  <div id="fig-label"><b id="fig-num">FIG. 01</b><span class="rule"></span><span id="fig-name">THE PROBLEM</span></div>
+  <div id="zh-disclosure"><span class="dot"></span><span>AI合成演示片段 · GB 45438-2025</span></div>
+
+  <!-- ACT 1: Floating Ivory Glass Receipt Card -->
+  <section id="act1" class="act safe-pad">
+    <div class="headline-wrap">
+      <div class="hero-title" id="a1-title">Still paying to gamble?</div>
+    </div>
+    <div class="receipt-3d" id="a1-receipt">
+      <div class="receipt-top">
+        <span class="receipt-pill"><i></i><span id="a1-pill">Still wrong?</span></span>
+        <span style="color:var(--margin);font-weight:600;font-size:calc(var(--u)*17)" id="a1-tag">Closed Video API</span>
+      </div>
+      <div class="receipt-counter">
+        <div class="receipt-attempt" id="a1-attempt">Retry #1</div>
+        <div class="receipt-price" id="a1-price">$10</div>
+      </div>
+      <div class="receipt-bar"><div class="receipt-bar-fill" id="a1-fill"></div></div>
+    </div>
+  </section>
+
+  <!-- ACT 2: Frosted Ivory Glass Wish Pill -->
+  <section id="act2" class="act safe-pad">
+    <div class="kicker" id="a2-kicker">ONE SENTENCE</div>
+    <div class="wish-pill" id="a2-pill">
+      <div class="pill-sheen" id="a2-sheen"></div>
+      <div class="wish-pill-text"><span id="a2-typed"></span><span class="wish-cursor" id="a2-cursor"></span></div>
+    </div>
+  </section>
+
+  <!-- ACT 3: Tilted 3D Gallery Storyboard Wall -->
+  <section id="act3" class="act">
+    <div class="header-block">
+      <div class="hero-title" id="a3-title">Plans every shot before rendering.</div>
+      <div class="hero-sub" style="margin-top:calc(var(--u)*12)" id="a3-sub">No more blind retries.</div>
+    </div>
+    <div class="wall-scene" id="a3-wall">
+      <div class="shot-grid" id="a3-grid">
+        <div class="shot-card" data-shot="0"><canvas width="360" height="202"></canvas><div class="shot-label"><span data-l="0"></span><span>01</span></div></div>
+        <div class="shot-card" data-shot="1"><canvas width="360" height="202"></canvas><div class="shot-label"><span data-l="1"></span><span>02</span></div></div>
+        <div class="shot-card" data-shot="2"><canvas width="360" height="202"></canvas><div class="shot-label"><span data-l="2"></span><span>03</span></div></div>
+        <div class="shot-card" data-shot="3"><canvas width="360" height="202"></canvas><div class="shot-label"><span data-l="3"></span><span>04</span></div></div>
+        <div class="shot-card" data-shot="4"><canvas width="360" height="202"></canvas><div class="shot-label"><span data-l="4"></span><span>05</span></div></div>
+        <div class="shot-card" data-shot="5"><canvas width="360" height="202"></canvas><div class="shot-label"><span data-l="5"></span><span>06</span></div></div>
+      </div>
+      <svg id="act3-trajectory" viewBox="0 0 1340 600" preserveAspectRatio="none">
+        <path id="traj-path-glow" d="M 180 140 C 390 50, 560 200, 670 140 S 1010 85, 1160 155 C 1200 280, 320 330, 190 450 S 870 520, 1160 445"
+              fill="none" stroke="rgba(166,93,55,0.22)" stroke-width="11" stroke-linecap="round" />
+        <path id="traj-path" d="M 180 140 C 390 50, 560 200, 670 140 S 1010 85, 1160 155 C 1200 280, 320 330, 190 450 S 870 520, 1160 445"
+              fill="none" stroke="#A65D37" stroke-width="3.2" stroke-linecap="round" />
+      </svg>
+    </div>
+  </section>
+
+  <!-- ACT 4: Warm-Gold Optical Prism Scanner -->
+  <section id="act4" class="act safe-pad">
+    <div class="header-block">
+      <div class="hero-title" id="a4-title">Spots glitches. Fixes only what broke.</div>
+    </div>
+    <div class="scanner-frame" id="a4-frame">
+      <canvas id="a4-before" width="1260" height="620"></canvas>
+      <canvas id="a4-after" width="1260" height="620"></canvas>
+      <div class="glitch-ring" id="a4-ring" style="left:66%;top:36%"></div>
+      <div id="scan-blade" style="left:0%"></div>
+      <div class="scan-badge before" id="a4-b-tag"><span style="width:7px;height:7px;border-radius:50%;background:var(--alert)"></span><span id="a4-b-txt">Glitch</span></div>
+      <div class="scan-badge after" id="a4-a-tag"><span style="width:7px;height:7px;border-radius:50%;background:var(--olive)"></span><span id="a4-a-txt">Fixed</span></div>
+    </div>
+  </section>
+
+  <!-- ACT 5: Brushed Titanium & Copper-Gold Isometric 8 GB GPU Chip -->
+  <section id="act5" class="act">
+    <svg id="act5-trails" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="trailCopper" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#A65D37" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#A65D37" stop-opacity="0.88"/>
+          <stop offset="100%" stop-color="#B88B4A" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="trailGold" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#B88B4A" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#B88B4A" stop-opacity="0.90"/>
+          <stop offset="100%" stop-color="#D8BC87" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path class="photon-trail" d="M 140 620 C 480 480, 680 560, 960 595" fill="none" stroke="url(#trailCopper)" stroke-width="3.2" stroke-linecap="round"/>
+      <path class="photon-trail" d="M 1780 545 C 1480 455, 1260 550, 960 595" fill="none" stroke="url(#trailGold)" stroke-width="3.2" stroke-linecap="round"/>
+      <path class="photon-trail" d="M 260 800 C 560 705, 740 650, 960 612" fill="none" stroke="url(#trailGold)" stroke-width="2.4" stroke-linecap="round"/>
+      <path class="photon-trail" d="M 1660 785 C 1380 690, 1180 645, 960 612" fill="none" stroke="url(#trailCopper)" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>
+    <div class="header-block">
+      <div class="hero-title" id="a5-title">Runs on an 8 GB laptop GPU.</div>
+      <div class="hero-sub" style="color:var(--copper);margin-top:calc(var(--u)*12);font-weight:500" id="a5-sub">Zero API bills. 100% local.</div>
+    </div>
+    <div class="pedestal-shadow"></div>
+    <div class="chip-stage">
+      <div class="chip-body" id="a5-chip">
+        <div class="chip-slice" style="transform:translateZ(-30px);background:#5E584F;"></div>
+        <div class="chip-slice" style="transform:translateZ(-24px);background:#756E63;"></div>
+        <div class="chip-slice" style="transform:translateZ(-18px);background:#8B8377;"></div>
+        <div class="chip-slice" style="transform:translateZ(-12px);background:#A39B8D;"></div>
+        <div class="chip-slice" style="transform:translateZ(-6px);background:#BCB4A6;"></div>
+        <div class="chip-pins top"></div>
+        <div class="chip-pins bottom"></div>
+        <div class="chip-pins left"></div>
+        <div class="chip-pins right"></div>
+        <div class="chip-top">
+          <div class="chip-sheen" id="a5-sheen"></div>
+          <div class="chip-die-inner">
+            <div class="chip-spec">8 GB GPU</div>
+            <div class="chip-brand">open-koma</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT 6: Framed Editorial Viewfinder + Brass-Rimmed Glass Lens -->
+  <section id="act6" class="act safe-pad">
+    <div class="header-block">
+      <div class="hero-title" id="a6-title">From one line to crisp 4K.</div>
+    </div>
+    <div class="vf-stage" id="a6-stage">
+      <canvas id="act6-base"></canvas>
+      <div class="vf-c tl"></div><div class="vf-c tr"></div>
+      <div class="vf-c bl"></div><div class="vf-c br"></div>
+      <div id="act6-slot-tag">PLACEHOLDER · DROP 4K CLIP</div>
+      <div id="lens-ring">
+        <canvas id="act6-lens-canvas"></canvas>
+        <div class="lens-gloss"></div>
+        <div class="lens-badge">4K</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Layer 2: Quiet Pro-Signal Margin Strip -->
+  <div id="pro-signal"><span class="ps-dot"></span><span id="pro-signal-txt"></span></div>
+
+  <!-- ACT 7a: Vortex Whisper Label -->
+  <div id="act7-vortex-label">OPEN · LOCAL · TOGETHER</div>
+
+  <!-- ACT 7b: Luminous Warm Ivory Closing Card -->
+  <section id="act7-end" class="act safe-pad">
+    <div id="cover-kicker">OPEN-SOURCE VIDEO DIRECTOR HARNESS · v0.1.0</div>
+    <div class="end-emblem" id="a7-emblem">
+      <svg viewBox="0 0 120 96" fill="none">
+        <rect x="6" y="7" width="108" height="82" rx="20" stroke="#1A1918" stroke-width="6.5"/>
+        <rect x="27" y="24" width="66" height="48" rx="12" stroke="#A65D37" stroke-width="5.5"/>
+        <circle cx="60" cy="48" r="8" fill="#B88B4A"/>
+      </svg>
+    </div>
+    <div class="end-wordmark">open-koma</div>
+    <div class="end-slogan" id="a7-slogan">Your GPU, your director.</div>
+    <div class="end-oss" id="a7-oss">Free &amp; Open Source · Apache-2.0</div>
+    <div class="end-links">
+      <span class="end-pill">github.com/jjjjjjjjnnjnn/open-koma</span>
+      <span class="end-pill">huggingface.co/JiajunRong/open-koma</span>
+    </div>
+    <div class="end-ctas">
+      <span class="cta-pill creator" id="a7-cta-creator">Run locally · Apache-2.0</span>
+      <span class="cta-pill contrib" id="a7-cta-contrib">5-min CPU-only PR · Add a backend, critic, or style LoRA</span>
+    </div>
+    <div class="end-gb" id="a7-gb"></div>
+  </section>
+</div>
+
+<script src="shaders.js"></script>
+<script>
+(function () {
+  const clamp01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp01(t)));
+  const easeInOutCubic = (t) => { t = clamp01(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const easeOutQuint = (t) => 1 - Math.pow(1 - clamp01(t), 5);
+  const smoothstep = (e0, e1, x) => { const t = clamp01((x - e0) / Math.max(1e-5, e1 - e0)); return t * t * (3 - 2 * t); };
+
+  const COPY = {
+    en: {
+      figs: [["FIG. 01", "THE PROBLEM"], ["FIG. 02", "INTENT"], ["FIG. 03", "STORYBOARD"], ["FIG. 04", "REPAIR"], ["FIG. 05", "COMPUTE"], ["FIG. 06", "CLARITY"], ["FIG. 07", "OPEN-KOMA"]],
+      a1_title: "Still paying to gamble?",
+      a1_pill: "Still wrong?",
+      a1_tag: "Closed Video API",
+      a1_retry: (n) => `Retry #${n}`,
+      a1_price: (n) => `$${n === 19 ? 180 : Math.round(n * 9.47)}`,
+      a2_kicker: "ONE SENTENCE",
+      a2_wish: "\"Rainy twilight station. Two friends under one umbrella.\"",
+      a3_title: "Plans every shot before rendering.",
+      a3_sub: "No more blind retries.",
+      a3_labels: ["Wide Station", "Dusk Light", "Quiet Glance", "Rain Detail", "Warm Glow", "Soft Ending"],
+      a4_title: "Spots glitches. Fixes only what broke.",
+      a4_before: "Glitch",
+      a4_after: "Fixed",
+      a5_title: "Runs on an 8 GB laptop GPU.",
+      a5_sub: "Zero API bills. 100% local.",
+      a6_title: "From one line to crisp 4K.",
+      a7_vortex: "OPEN · LOCAL · TOGETHER",
+      a7_slogan: "Your GPU, your director.",
+      a7_oss: "Free & Open Source · Apache-2.0",
+      a7_cta_creator: "Run locally · Apache-2.0",
+      a7_cta_contrib: "5-min CPU-only PR · Add a backend, critic, or style LoRA",
+      a7_gb: "",
+      slot_tag: "PLACEHOLDER · DROP 4K CLIP",
+      pro: {
+        a1: "Zero closed APIs · Zero blind rerolls",
+        a2: "Wish-Brain IR · 17k+5 frame grid · <|cutoff|> shot grammar",
+        a3: "Pareto DAG · Split-conformal seed pruner · K=5 treatments",
+        a4: "Adversarial critic (AWE = 0.0 · 25/25 exploits caught) · Targeted surgical repair",
+        a5: "RTX 5060 8 GB · DynamicVRAM GGUF · 54/54 OSS CPU tests",
+        a6: "Pluggable backends: MiniMax-H3 · Wan · SeedVR2-3B · Real-CUGAN · ComfyUI",
+      },
+    },
+    zh: {
+      figs: [["图 01", "盲抽困境"], ["图 02", "一句话意图"], ["图 03", "分镜编排"], ["图 04", "定向修补"], ["图 05", "本地算力"], ["图 06", "4K 锐度"], ["图 07", "OPEN-KOMA"]],
+      a1_title: "还在花钱盲抽视频？",
+      a1_pill: "还是不对？",
+      a1_tag: "闭源视频 API",
+      a1_retry: (n) => `抽卡第 ${n} 次`,
+      a1_price: (n) => `¥${(n === 19 ? 1500 : Math.round(n * 78.95)).toLocaleString("en-US")}`,
+      a2_kicker: "一句话",
+      a2_wish: "“雨夜车站，两个朋友共撑一把伞。”",
+      a3_title: "先当导演排好镜头，再动手生成。",
+      a3_sub: "告别盲抽废片。",
+      a3_labels: ["远景车站", "暮色光线", "克制眼神", "雨丝细节", "暖灯倒影", "安静收尾"],
+      a4_title: "自动发现瑕疵，哪处坏修哪处。",
+      a4_before: "瑕疵",
+      a4_after: "已修复",
+      a5_title: "8GB 笔记本显卡即可本地运行。",
+      a5_sub: "零云端账单，完全属于你。",
+      a6_title: "从一句话，到锐利 4K 成片。",
+      a7_vortex: "开源 · 本地 · 共创",
+      a7_slogan: "你的显卡，你的导演。",
+      a7_oss: "永久免费开源 · Apache-2.0",
+      a7_cta_creator: "本地免费跑 · Apache-2.0",
+      a7_cta_contrib: "无显卡 5 分钟提 PR · 接入底座 / 质检器 / 风格 LoRA",
+      a7_gb: "演示画面含程序化占位与 AI 合成说明 · 遵循 GB 45438-2025 标识规范",
+      slot_tag: "PLACEHOLDER · 可替换 4K 实拍片段",
+      pro: {
+        a1: "无闭源 API · 零盲抽废片",
+        a2: "Wish-Brain IR · 17k+5 帧网格 · <|cutoff|> 分镜语法",
+        a3: "Pareto DAG · Split-Conformal 早停剪枝 · K=5 方案",
+        a4: "对抗 Critic (AWE = 0.0 · 25/25 漏洞拦截) · 定向修补",
+        a5: "RTX 5060 8 GB · DynamicVRAM GGUF · 54/54 开源 CPU 测试",
+        a6: "可插拔后端：MiniMax-H3 · Wan · SeedVR2-3B · Real-CUGAN · ComfyUI",
+      },
+    },
+  };
+
+  document.querySelectorAll(".chip-pins").forEach((el) => {
+    for (let i = 0; i < 11; i++) {
+      const p = document.createElement("div");
+      p.className = "pin";
+      el.appendChild(p);
+    }
+  });
+
+  const glCanvas = document.getElementById("gl-canvas");
+  const glStage = window.KomaShaders(glCanvas);
+
+  const slotImages = { hero: null, before: null, after: null, loupeBase: null, loupe4k: null };
+  window.__setSlotImage = function (key, dataUrl) {
+    return new Promise((resolve) => {
+      if (!dataUrl) { slotImages[key] = null; resolve(true); return; }
+      const img = new Image();
+      img.onload = () => { slotImages[key] = img; resolve(true); };
+      img.onerror = () => { slotImages[key] = null; resolve(false); };
+      img.src = dataUrl;
+    });
+  };
+
+  function drawCoverImg(ctx, img, w, h) {
+    const sar = img.width / Math.max(1, img.height);
+    const dar = w / Math.max(1, h);
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (sar > dar) { sw = img.height * dar; sx = (img.width - sw) * 0.5; }
+    else { sh = img.width / dar; sy = (img.height - sh) * 0.5; }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  }
+
+  // Warm dusk sepia-olive editorial station plates (ZERO blue sky!)
+  function drawWarmDuskPlate(ctx, w, h, t, opts = {}) {
+    const { variant = 0, glitch = false, calm = false } = opts;
+    const hz = h * (0.62 - variant * 0.012);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, "#1E1B18");
+    sky.addColorStop(0.55, variant % 2 === 0 ? "#362F28" : "#3E352B");
+    sky.addColorStop(1, "#6C5642");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, hz + 2);
+
+    const gx = w * (0.36 + variant * 0.08);
+    const warmG = ctx.createRadialGradient(gx, hz, w * 0.01, gx, hz, w * 0.44);
+    warmG.addColorStop(0, "rgba(232,190,126,0.34)");
+    warmG.addColorStop(1, "rgba(232,190,126,0)");
+    ctx.fillStyle = warmG;
+    ctx.fillRect(0, 0, w, h);
+
+    let s = 211 + variant * 41;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const cols = 18;
+    for (let i = 0; i < cols; i++) {
+      const bx = (i / cols) * w - 4;
+      const bw = (w / cols) * (0.78 + rnd() * 0.52);
+      const bh = h * (0.10 + rnd() * 0.24);
+      ctx.fillStyle = "rgba(24, 21, 18, 0.90)";
+      ctx.fillRect(bx, hz - bh, bw, bh + 2);
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = rnd() < 0.78 ? "rgba(226,184,116,0.52)" : "rgba(182,164,132,0.40)";
+        ctx.fillRect(bx + bw * (0.16 + rnd() * 0.65), hz - bh + bh * (0.14 + rnd() * 0.72), Math.max(2, w / 260), Math.max(2, h / 180));
+      }
+    }
+
+    const cy = hz - h * 0.09;
+    ctx.fillStyle = "#191714";
+    ctx.beginPath();
+    ctx.moveTo(w * 0.06, cy + h * 0.025);
+    ctx.lineTo(w * 0.68, cy - h * 0.008);
+    ctx.lineTo(w * 0.71, cy + h * 0.015);
+    ctx.lineTo(w * 0.06, cy + h * 0.048);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(212,174,112,0.42)";
+    ctx.lineWidth = Math.max(1, h / 460);
+    ctx.beginPath(); ctx.moveTo(w * 0.06, cy + h * 0.025); ctx.lineTo(w * 0.68, cy - h * 0.008); ctx.stroke();
+
+    for (const pf of [0.16, 0.34, 0.52, 0.65]) {
+      ctx.fillStyle = "#151310";
+      ctx.fillRect(w * pf - w * 0.003, cy + h * 0.018, Math.max(3, w * 0.006), hz - cy);
+    }
+
+    if (variant === 2 || variant === 3 || opts.withCouple) {
+      const fx = w * (opts.coupleX || 0.50);
+      const fy = hz + h * 0.01;
+      const sc = h * 0.0014;
+      ctx.fillStyle = "#141210";
+      ctx.beginPath(); ctx.ellipse(fx - 26 * sc, fy - 76 * sc, 13 * sc, 14 * sc, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(fx - 42 * sc, fy - 62 * sc, 30 * sc, 64 * sc);
+      ctx.beginPath(); ctx.ellipse(fx + 18 * sc, fy - 66 * sc, 12 * sc, 13 * sc, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(fx + 4 * sc, fy - 53 * sc, 28 * sc, 55 * sc);
+      ctx.beginPath();
+      ctx.moveTo(fx - 76 * sc, fy - 96 * sc);
+      ctx.quadraticCurveTo(fx - 4 * sc, fy - 148 * sc, fx + 72 * sc, fy - 86 * sc);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(218,180,120,0.52)";
+      ctx.lineWidth = Math.max(1.5, 2.5 * sc);
+      ctx.stroke();
+    }
+
+    const fl = ctx.createLinearGradient(0, hz, 0, h);
+    fl.addColorStop(0, "#24201B");
+    fl.addColorStop(1, "#12100E");
+    ctx.fillStyle = fl;
+    ctx.fillRect(0, hz, w, h - hz);
+
+    for (const [lx, ly, rgb] of [
+      [0.22, cy + h * 0.036, "222,168,94"],
+      [0.42, cy + h * 0.022, "222,168,94"],
+      [0.58, cy + h * 0.012, "210,148,88"],
+      [0.78, hz - h * 0.010, "184,158,120"],
+    ]) {
+      const px = w * lx;
+      const halo = ctx.createRadialGradient(px, ly, 1, px, ly, h * 0.14);
+      halo.addColorStop(0, `rgba(${rgb},0.94)`);
+      halo.addColorStop(0.28, `rgba(${rgb},0.32)`);
+      halo.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(px, ly, h * 0.14, 0, Math.PI * 2); ctx.fill();
+      const strk = ctx.createLinearGradient(0, hz, 0, h);
+      strk.addColorStop(0, `rgba(${rgb},0.38)`);
+      strk.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = strk;
+      ctx.fillRect(px - w * 0.016, hz, w * 0.032, h - hz);
+    }
+
+    ctx.strokeStyle = "rgba(245, 236, 218, 0.22)";
+    ctx.lineWidth = Math.max(1, h / 650);
+    ctx.beginPath();
+    for (let i = 0; i < 60; i++) {
+      const rx = ((rnd() * 1.15 - 0.05) - t * 0.04 * (0.6 + (i % 3) * 0.3)) % 1.15;
+      const ry = ((rnd() * 1.2) + t * 0.45 * (0.6 + (i % 3) * 0.3)) % 1.2 - 0.1;
+      const ax = (rx < 0 ? rx + 1.15 : rx) * w;
+      const ay = ry * h;
+      const len = h * (0.045 + (i % 3) * 0.025);
+      ctx.moveTo(ax, ay); ctx.lineTo(ax - len * 0.14, ay + len);
+    }
+    ctx.stroke();
+
+    if (glitch) {
+      const pop = 0.24 + 0.14 * Math.sin(t * 14.0);
+      ctx.fillStyle = `rgba(255, 224, 214, ${pop * 0.32})`;
+      ctx.fillRect(0, 0, w, h);
+      const gl = ctx.createRadialGradient(w * 0.66, h * 0.36, 4, w * 0.66, h * 0.36, w * 0.17);
+      gl.addColorStop(0, "rgba(255, 248, 240, 0.92)");
+      gl.addColorStop(0.35, "rgba(168, 62, 59, 0.42)");
+      gl.addColorStop(1, "rgba(168, 62, 59, 0)");
+      ctx.fillStyle = gl;
+      ctx.fillRect(0, 0, w, h);
+      const edge = ctx.createLinearGradient(0, 0, 0, h * 0.12);
+      edge.addColorStop(0, "rgba(250, 246, 236, 0.58)");
+      edge.addColorStop(1, "rgba(250, 246, 236, 0)");
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, w, h * 0.12);
+    } else if (calm) {
+      ctx.strokeStyle = "rgba(184, 139, 74, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, w - 2, h - 2);
+    }
+  }
+
+  // Warm amber/slate-olive monograph anime eye close-up plate (ZERO blue!)
+  function drawWarmAnimeEyeSharp(ctx, w, h) {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#1C1916");
+    bg.addColorStop(0.55, "#2E2721");
+    bg.addColorStop(1, "#181512");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    for (const [bx, by, br, col] of [
+      [0.16, 0.28, 0.24, "rgba(184,139,74,0.22)"],
+      [0.83, 0.26, 0.26, "rgba(166,93,55,0.22)"],
+      [0.78, 0.72, 0.20, "rgba(218,186,128,0.16)"],
+      [0.22, 0.76, 0.18, "rgba(166,93,55,0.16)"],
+    ]) {
+      const g = ctx.createRadialGradient(w * bx, h * by, 0, w * bx, h * by, Math.min(w, h) * br);
+      g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    }
+
+    const cx = w * 0.50, cy = h * 0.50;
+    const u = Math.min(w, h) * 0.34;
+    const fg = ctx.createRadialGradient(cx, cy + u * 0.08, u * 0.2, cx, cy + u * 0.08, u * 1.45);
+    fg.addColorStop(0, "rgba(62, 54, 46, 0.85)");
+    fg.addColorStop(0.7, "rgba(38, 33, 28, 0.45)");
+    fg.addColorStop(1, "rgba(24, 21, 18, 0)");
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.ellipse(cx, cy + u * 0.1, u * 1.45, u * 1.15, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - u * 0.94, cy + u * 0.14);
+    ctx.quadraticCurveTo(cx - u * 0.05, cy - u * 0.76, cx + u * 0.98, cy + u * 0.05);
+    ctx.quadraticCurveTo(cx + u * 0.08, cy + u * 0.70, cx - u * 0.94, cy + u * 0.14);
+    ctx.closePath();
+    ctx.clip();
+
+    // Warm ivory sclera
+    ctx.fillStyle = "#ECE6DA";
+    ctx.fillRect(cx - u, cy - u, u * 2, u * 2);
+    const scS = ctx.createLinearGradient(0, cy - u * 0.42, 0, cy + u * 0.12);
+    scS.addColorStop(0, "rgba(128, 114, 96, 0.55)");
+    scS.addColorStop(1, "rgba(128, 114, 96, 0)");
+    ctx.fillStyle = scS; ctx.fillRect(cx - u, cy - u * 0.6, u * 2, u * 0.8);
+
+    // 3-tone warm bronze / olive / amber iris
+    const ix = cx + u * 0.02, iy = cy + u * 0.03;
+    const rx = u * 0.44, ry = u * 0.48;
+    const irG = ctx.createLinearGradient(0, iy - ry, 0, iy + ry);
+    irG.addColorStop(0, "#1A1714");
+    irG.addColorStop(0.42, "#463726");
+    irG.addColorStop(0.76, "#B88B4A");
+    irG.addColorStop(1, "#EED8AA");
+    ctx.fillStyle = irG;
+    ctx.beginPath(); ctx.ellipse(ix, iy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Crisp radial iris lineart fibers (razor-sharp 4K lens reveal)
+    ctx.strokeStyle = "rgba(32, 24, 16, 0.58)";
+    ctx.lineWidth = Math.max(1.2, u * 0.008);
+    ctx.beginPath();
+    for (let k = 0; k < 44; k++) {
+      const a = (k / 44) * Math.PI * 2;
+      const r0 = rx * 0.42;
+      const r1 = rx * (k % 2 === 0 ? 0.90 : 0.76);
+      ctx.moveTo(ix + Math.cos(a) * r0, iy + Math.sin(a) * r0 * 1.08);
+      ctx.lineTo(ix + Math.cos(a) * r1, iy + Math.sin(a) * r1 * 1.08);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(218, 178, 108, 0.65)";
+    ctx.lineWidth = Math.max(2, u * 0.015);
+    ctx.beginPath(); ctx.ellipse(ix, iy, rx * 0.42, ry * 0.43, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#12100E";
+    ctx.beginPath(); ctx.ellipse(ix, iy, rx * 0.40, ry * 0.41, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Twin warm ivory + copper catchlights
+    ctx.fillStyle = "#FAF6EC";
+    ctx.beginPath(); ctx.ellipse(ix - rx * 0.34, iy - ry * 0.31, rx * 0.20, ry * 0.19, -0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(214, 134, 78, 0.94)";
+    ctx.beginPath(); ctx.ellipse(ix + rx * 0.34, iy + ry * 0.26, rx * 0.13, ry * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,250,238,0.88)";
+    ctx.beginPath(); ctx.arc(ix + rx * 0.38, iy - ry * 0.26, rx * 0.065, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#12100E";
+    ctx.lineWidth = Math.max(5, u * 0.075);
+    ctx.beginPath(); ctx.moveTo(cx - u * 0.94, cy + u * 0.14); ctx.quadraticCurveTo(cx - u * 0.05, cy - u * 0.76, cx + u * 1.00, cy + u * 0.04); ctx.stroke();
+    ctx.strokeStyle = "rgba(218, 178, 108, 0.45)";
+    ctx.lineWidth = Math.max(1.5, u * 0.014);
+    ctx.beginPath(); ctx.moveTo(cx - u * 0.65, cy - u * 0.14); ctx.quadraticCurveTo(cx - u * 0.02, cy - u * 0.64, cx + u * 0.72, cy - u * 0.22); ctx.stroke();
+    ctx.strokeStyle = "rgba(22, 19, 16, 0.85)";
+    ctx.lineWidth = Math.max(2, u * 0.020);
+    ctx.beginPath(); ctx.moveTo(cx - u * 0.76, cy + u * 0.26); ctx.quadraticCurveTo(cx + u * 0.08, cy + u * 0.66, cx + u * 0.82, cy + u * 0.18); ctx.stroke();
+    ctx.strokeStyle = "rgba(24, 20, 16, 0.72)";
+    ctx.lineWidth = Math.max(1.6, u * 0.015);
+    ctx.beginPath(); ctx.moveTo(cx - u * 0.76, cy - u * 0.34); ctx.quadraticCurveTo(cx + u * 0.02, cy - u * 0.96, cx + u * 0.84, cy - u * 0.34); ctx.stroke();
+    ctx.strokeStyle = "rgba(20, 17, 14, 0.94)";
+    ctx.lineWidth = Math.max(4, u * 0.036);
+    ctx.beginPath(); ctx.moveTo(cx - u * 1.00, cy - u * 0.68); ctx.quadraticCurveTo(cx - u * 0.04, cy - u * 1.12, cx + u * 1.00, cy - u * 0.82); ctx.stroke();
+
+    ctx.fillStyle = "rgba(24, 20, 16, 0.90)";
+    for (const [a, b, c] of [
+      [[cx - u * 1.55, 0], [cx - u * 0.96, cy - u * 0.12], [cx - u * 0.72, 0]],
+      [[cx - u * 0.92, 0], [cx - u * 0.56, cy + u * 0.08], [cx - u * 0.30, 0]],
+      [[cx + u * 0.58, 0], [cx + u * 0.88, cy - u * 0.14], [cx + u * 1.24, 0]],
+    ]) {
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(218, 178, 108, 0.28)";
+      ctx.lineWidth = Math.max(1, u * 0.006);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+
+    let s = 777;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    ctx.strokeStyle = "rgba(248, 238, 218, 0.30)";
+    ctx.lineWidth = Math.max(1.2, h / 650);
+    ctx.beginPath();
+    for (let i = 0; i < 38; i++) {
+      const ax = rnd() * w, ay = rnd() * h, l = h * (0.06 + rnd() * 0.10);
+      ctx.moveTo(ax, ay); ctx.lineTo(ax - l * 0.14, ay + l);
+    }
+    ctx.stroke();
+  }
+
+  const shotCanvases = Array.from(document.querySelectorAll(".shot-card canvas"));
+  function paintStoryboardThumbs(t) {
+    shotCanvases.forEach((cv, i) => {
+      drawWarmDuskPlate(cv.getContext("2d"), cv.width, cv.height, t * 0.4, { variant: i, withCouple: i === 2 || i === 5, coupleX: i === 2 ? 0.48 : 0.62 });
+    });
+  }
+
+  const offSharp = document.createElement("canvas");
+  const offSoft = document.createElement("canvas");
+  let act6Cached = false, act6SharpRef = null, act6BaseRef = null;
+  let curW = 0, curH = 0, curFmt = "", curLang = "";
+
+  function syncLayout(w, h, fmt, lang) {
+    if (curW === w && curH === h && curFmt === fmt && curLang === lang) return;
+    curW = w; curH = h; curFmt = fmt; curLang = lang;
+    const isPort = fmt === "9x16";
+    document.body.className = isPort ? "portrait" : "landscape";
+    const u = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
+    document.documentElement.style.setProperty("--u", `${u}px`);
+    glCanvas.width = Math.max(320, Math.round(w * 0.58));
+    glCanvas.height = Math.max(180, Math.round(h * 0.58));
+    const sw = Math.round((isPort ? 800 : 1300) * u);
+    const sh = Math.round((isPort ? 680 : 620) * u);
+    offSharp.width = sw; offSharp.height = sh;
+    offSoft.width = sw; offSoft.height = sh;
+    const a6b = document.getElementById("act6-base");
+    a6b.width = sw; a6b.height = sh;
+    const lcv = document.getElementById("act6-lens-canvas");
+    const lsz = Math.round((isPort ? 250 : 290) * u);
+    lcv.width = lsz; lcv.height = lsz;
+    act6Cached = false;
+  }
+
+  function setAct(id, opacity, transform = "") {
+    const el = document.getElementById(id);
+    if (opacity <= 0.004) { el.style.opacity = "0"; el.style.visibility = "hidden"; }
+    else { el.style.opacity = String(clamp01(opacity)); el.style.visibility = "visible"; el.style.transform = transform; }
+  }
+
+  function setHeadlineBalanced(id, text, isPort, lang) {
+    const el = document.getElementById(id);
+    if (isPort && lang === "zh" && text.includes("，")) {
+      const idx = text.indexOf("，");
+      el.textContent = "";
+      el.appendChild(document.createTextNode(text.slice(0, idx + 1)));
+      el.appendChild(document.createElement("br"));
+      el.appendChild(document.createTextNode(text.slice(idx + 1)));
+    } else {
+      el.textContent = text;
+    }
+  }
+
+  window.__renderFrame = function (frameIdx, totalFrames, lang, fmt, width, height) {
+    syncLayout(width || window.innerWidth, height || window.innerHeight, fmt || "16x9", lang || "en");
+    const c = COPY[curLang];
+    const t = (frameIdx / Math.max(1, totalFrames)) * (fmt === "teaser_12s" ? 12.0 : (fmt === "9x16" ? 42.0 : 50.0));
+    const isPort = fmt === "9x16";
+
+    let B;
+    if (fmt === "teaser_12s") B = { a1: [0, 2.2], a2: [2.2, 4.6], a3: [-10, -9], a4: [4.6, 7.0], a5: [7.0, 8.2], a6: [8.2, 9.4], a7v: [-10, -9], sil: [-10, -9], end: [9.4, 12.0] };
+    else if (fmt === "9x16") B = { a1: [0, 4.6], a2: [4.6, 10.6], a3: [10.6, 17.4], a4: [17.4, 23.6], a5: [23.6, 29.8], a6: [29.8, 35.6], a7v: [35.6, 37.6], sil: [37.6, 38.0], end: [38.0, 42.0] };
+    else B = { a1: [0, 5.5], a2: [5.5, 12.5], a3: [12.5, 20.5], a4: [20.5, 28.0], a5: [28.0, 35.5], a6: [35.5, 43.5], a7v: [43.5, 46.1], sil: [46.1, 46.5], end: [46.5, 50.0] };
+
+    const inRange = (r, x) => x >= r[0] && x < r[1];
+    const localU = (r, x) => clamp01((x - r[0]) / Math.max(0.01, r[1] - r[0]));
+
+    let topoMix = 0.25, gridMix = 0.75, haloMix = 0, ringMix = 0, pedestalMix = 0, charcoalMix = 0, zoomFlash = 0, vortexMix = 0, lockProgress = 0, bokehMix = 0, figIdx = 0;
+
+    if (inRange(B.a1, t)) {
+      const u = localU(B.a1, t);
+      topoMix = 0.35; gridMix = 0.95; zoomFlash = Math.sin(smoothstep(0.76, 1.0, u) * Math.PI); figIdx = 0;
+    } else if (inRange(B.a2, t)) {
+      const u = localU(B.a2, t);
+      topoMix = 1.0; gridMix = 0.45; haloMix = 0.95; ringMix = 0.90; bokehMix = 0.95; figIdx = 1;
+      zoomFlash = Math.max(0, 1.0 - u * 5.0) * 0.55;
+    } else if (inRange(B.a3, t)) {
+      topoMix = 0.65; gridMix = 0.80; haloMix = 0.35; bokehMix = 0.35; figIdx = 2;
+    } else if (inRange(B.a4, t)) {
+      topoMix = 0.30; gridMix = 0.85; figIdx = 3;
+    } else if (inRange(B.a5, t)) {
+      topoMix = 0.28; gridMix = 0.60; pedestalMix = 1.0; haloMix = 0.30; figIdx = 4;
+    } else if (inRange(B.a6, t)) {
+      topoMix = 0.30; gridMix = 0.80; figIdx = 5;
+    } else if (inRange(B.a7v, t)) {
+      const u = localU(B.a7v, t);
+      vortexMix = smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.90, 1.0, u));
+      lockProgress = smoothstep(0.18, 0.82, u);
+      topoMix = 0.55; gridMix = 0.45; ringMix = 0.40 * lockProgress; figIdx = 6;
+    } else if (inRange(B.sil, t)) {
+      charcoalMix = 1.0; gridMix = 0.0; topoMix = 0.0; figIdx = 6;
+    } else {
+      const u = localU(B.end, t);
+      charcoalMix = Math.max(0, 1.0 - easeOutQuint(u / 0.16));
+      topoMix = 0.65 * (1 - charcoalMix); gridMix = 0.65 * (1 - charcoalMix); ringMix = 0.35 * (1 - charcoalMix); figIdx = 6;
+    }
+
+    glStage.render({ time: t, topoMix, gridMix, haloMix, ringMix, pedestalMix, charcoalMix, zoomFlash, grain: 0.014, vortexMix, lockProgress, bokehMix, glowX: 0.5, glowY: 0.48 });
+
+    // Academic figure label & paper frame (hidden on charcoal silence beat)
+    const fl = document.getElementById("fig-label");
+    const pf = document.getElementById("paper-frame");
+    const showChrome = charcoalMix < 0.5;
+    fl.style.display = showChrome ? "flex" : "none";
+    pf.style.display = showChrome ? "block" : "none";
+    document.getElementById("fig-num").textContent = c.figs[figIdx][0];
+    document.getElementById("fig-name").textContent = c.figs[figIdx][1];
+    document.getElementById("cover-kicker").style.display = "none";
+
+    const zhChip = document.getElementById("zh-disclosure");
+    zhChip.style.display = (curLang === "zh" && showChrome && (inRange(B.a2, t) || inRange(B.a3, t) || inRange(B.a4, t) || inRange(B.a6, t))) ? "flex" : "none";
+
+    // Layer 2: Quiet Pro-Signal Margin Strip (Acts 1–6)
+    const ps = document.getElementById("pro-signal");
+    let psMsg = "", psOp = 0;
+    if (inRange(B.a1, t)) { const u = localU(B.a1, t); psMsg = c.pro.a1; psOp = 0.85 * smoothstep(0.08, 0.22, u) * (1 - smoothstep(0.76, 0.90, u)); }
+    else if (inRange(B.a2, t)) { const u = localU(B.a2, t); psMsg = c.pro.a2; psOp = 0.82 * smoothstep(0.10, 0.24, u) * (1 - smoothstep(0.86, 1.0, u)); }
+    else if (inRange(B.a3, t)) { const u = localU(B.a3, t); psMsg = c.pro.a3; psOp = 0.82 * smoothstep(0.08, 0.22, u) * (1 - smoothstep(0.86, 1.0, u)); }
+    else if (inRange(B.a4, t)) { const u = localU(B.a4, t); psMsg = c.pro.a4; psOp = 0.84 * smoothstep(0.08, 0.22, u) * (1 - smoothstep(0.86, 1.0, u)); }
+    else if (inRange(B.a5, t)) { const u = localU(B.a5, t); psMsg = c.pro.a5; psOp = 0.84 * smoothstep(0.08, 0.22, u) * (1 - smoothstep(0.86, 1.0, u)); }
+    else if (inRange(B.a6, t)) { const u = localU(B.a6, t); psMsg = c.pro.a6; psOp = 0.86 * smoothstep(0.08, 0.22, u) * (1 - smoothstep(0.86, 1.0, u)); }
+    document.getElementById("pro-signal-txt").textContent = psMsg;
+    ps.style.opacity = String(psOp);
+
+    // ACT 1
+    if (inRange(B.a1, t)) {
+      const u = localU(B.a1, t);
+      const en = easeOutExpo(u / 0.18);
+      const dive = smoothstep(0.76, 1.0, u);
+      setAct("act1", 1.0 - smoothstep(0.86, 1.0, u), `scale(${lerp(0.96, 1.0, en) * lerp(1.0, 2.55, easeInOutCubic(dive))})`);
+      document.getElementById("a1-title").textContent = c.a1_title;
+      document.getElementById("a1-pill").textContent = c.a1_pill;
+      document.getElementById("a1-tag").textContent = c.a1_tag;
+      const n = Math.max(1, Math.min(19, Math.floor(1 + easeOutExpo(clamp01((u - 0.08) / 0.62)) * 18.99)));
+      document.getElementById("a1-attempt").textContent = c.a1_retry(n);
+      document.getElementById("a1-price").textContent = c.a1_price(n);
+      document.getElementById("a1-fill").style.width = `${Math.round((n / 19) * 100)}%`;
+      document.getElementById("a1-receipt").style.transform = `perspective(1200px) rotateX(${4 + Math.cos(t * 0.9) * 2.2}deg) rotateY(${Math.sin(t * 1.1) * 5.0}deg)`;
+    } else setAct("act1", 0);
+
+    // ACT 2
+    if (inRange(B.a2, t)) {
+      const u = localU(B.a2, t);
+      const en = easeOutExpo(u / 0.18);
+      const ex = 1.0 - smoothstep(0.88, 1.0, u);
+      setAct("act2", en * ex, `translateY(${(1 - en) * 24}px) scale(${lerp(0.95, 1.0, en)})`);
+      document.getElementById("a2-kicker").textContent = c.a2_kicker;
+      const chars = Math.round(clamp01((u - 0.10) / 0.56) * c.a2_wish.length);
+      document.getElementById("a2-typed").textContent = c.a2_wish.slice(0, chars);
+      document.getElementById("a2-cursor").style.opacity = (chars < c.a2_wish.length || Math.floor(t * 3.5) % 2 === 0) ? "1" : "0.18";
+      document.getElementById("a2-sheen").style.left = `${lerp(-35, 115, easeInOutCubic(clamp01((u - 0.18) / 0.65)))}%`;
+      document.getElementById("a2-pill").style.transform = `perspective(1200px) rotateX(${Math.sin(t * 0.8) * 1.8}deg) rotateY(${Math.cos(t * 0.6) * 2.8}deg)`;
+    } else setAct("act2", 0);
+
+    // ACT 3
+    if (inRange(B.a3, t)) {
+      const u = localU(B.a3, t);
+      const en = easeOutExpo(u / 0.14);
+      setAct("act3", en * (1.0 - smoothstep(0.89, 1.0, u)));
+      setHeadlineBalanced("a3-title", c.a3_title, isPort, curLang);
+      document.getElementById("a3-sub").textContent = c.a3_sub;
+      paintStoryboardThumbs(t);
+      const ry = isPort ? Math.sin(u * Math.PI) * -4 : lerp(-12, 6, easeInOutCubic(u));
+      const rx = isPort ? lerp(10, 3, u) : lerp(16, 6, easeInOutCubic(u));
+      document.getElementById("a3-wall").style.transform = `perspective(1500px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${lerp(0.93, 1.0, en)})`;
+      document.querySelectorAll(".shot-card").forEach((card, i) => {
+        const cu = easeOutExpo(clamp01((u - 0.05 - i * 0.07) / 0.22));
+        card.style.opacity = String(cu);
+        card.style.transform = `translateZ(${(cu - 1) * -80 + (i % 2 === 0 ? 16 : -6)}px) translateY(${(1 - cu) * 32}px)`;
+        const lbl = card.querySelector("[data-l]");
+        if (lbl) lbl.textContent = c.a3_labels[i] || "";
+      });
+      const tp = document.getElementById("traj-path"), tg = document.getElementById("traj-path-glow");
+      const len = tp.getTotalLength(), du = easeInOutCubic(clamp01((u - 0.12) / 0.68));
+      tp.style.strokeDasharray = `${len}`; tp.style.strokeDashoffset = `${len * (1 - du)}`;
+      tg.style.strokeDasharray = `${len}`; tg.style.strokeDashoffset = `${len * (1 - du)}`;
+    } else setAct("act3", 0);
+
+    // ACT 4
+    if (inRange(B.a4, t)) {
+      const u = localU(B.a4, t);
+      const en = easeOutExpo(u / 0.14);
+      setAct("act4", en * (1.0 - smoothstep(0.90, 1.0, u)), `scale(${lerp(0.96, 1.0, en)})`);
+      setHeadlineBalanced("a4-title", c.a4_title, isPort, curLang);
+      document.getElementById("a4-b-txt").textContent = c.a4_before;
+      document.getElementById("a4-a-txt").textContent = c.a4_after;
+      const bcv = document.getElementById("a4-before"), acv = document.getElementById("a4-after");
+      const bctx = bcv.getContext("2d"), actx = acv.getContext("2d");
+      if (slotImages.before) drawCoverImg(bctx, slotImages.before, bcv.width, bcv.height);
+      else drawWarmDuskPlate(bctx, bcv.width, bcv.height, t, { variant: 1, glitch: true, withCouple: true });
+      if (slotImages.after) drawCoverImg(actx, slotImages.after, acv.width, acv.height);
+      else drawWarmDuskPlate(actx, acv.width, acv.height, t, { variant: 1, calm: true, withCouple: true });
+      const scanU = easeInOutCubic(clamp01((u - 0.14) / 0.64)), pct = scanU * 100;
+      acv.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+      document.getElementById("scan-blade").style.left = `${pct}%`;
+      document.getElementById("scan-blade").style.opacity = (u > 0.12 && u < 0.84) ? "1" : "0";
+      document.getElementById("a4-ring").style.opacity = String(clamp01(1 - smoothstep(0.60, 0.72, scanU)) * en);
+      document.getElementById("a4-b-tag").style.opacity = String(clamp01(1 - smoothstep(0.75, 0.90, scanU)));
+      document.getElementById("a4-a-tag").style.opacity = String(smoothstep(0.18, 0.32, scanU));
+    } else setAct("act4", 0);
+
+    // ACT 5
+    if (inRange(B.a5, t)) {
+      const u = localU(B.a5, t);
+      const en = easeOutExpo(u / 0.16);
+      setAct("act5", en * (1.0 - smoothstep(0.89, 1.0, u)));
+      document.getElementById("a5-title").textContent = c.a5_title;
+      document.getElementById("a5-sub").textContent = c.a5_sub;
+      const chip = document.getElementById("a5-chip");
+      chip.style.transform = `scale(${lerp(0.84, 1.02, en)}) rotateX(${56 + Math.sin(u * Math.PI * 1.4) * 5}deg) rotateZ(${-36 + lerp(-12, 16, easeInOutCubic(u))}deg) translateZ(${Math.sin(t * 1.3) * 6}px)`;
+      document.getElementById("a5-sheen").style.left = `${lerp(-40, 125, easeInOutCubic(clamp01((u - 0.12) / 0.76)))}%`;
+      document.querySelectorAll(".photon-trail").forEach((p, idx) => {
+        const L = p.getTotalLength();
+        p.style.strokeDasharray = `${L * 0.34} ${L}`;
+        p.style.strokeDashoffset = `${-((u * 2.0 + idx * 0.31) % 1.4) * L}`;
+      });
+    } else setAct("act5", 0);
+
+    // ACT 6
+    if (inRange(B.a6, t)) {
+      const u = localU(B.a6, t);
+      const en = easeOutExpo(u / 0.14);
+      setAct("act6", en * (1.0 - smoothstep(0.90, 1.0, u)));
+      setHeadlineBalanced("a6-title", c.a6_title, isPort, curLang);
+
+      const sRef = slotImages.loupe4k || slotImages.hero;
+      const bRef = slotImages.loupeBase;
+      if (!act6Cached || act6SharpRef !== sRef || act6BaseRef !== bRef) {
+        const sctx = offSharp.getContext("2d");
+        if (sRef) drawCoverImg(sctx, sRef, offSharp.width, offSharp.height);
+        else drawWarmAnimeEyeSharp(sctx, offSharp.width, offSharp.height);
+        const fctx = offSoft.getContext("2d");
+        if (bRef) drawCoverImg(fctx, bRef, offSoft.width, offSoft.height);
+        else { fctx.save(); fctx.filter = "blur(6px)"; fctx.drawImage(offSharp, 0, 0); fctx.restore(); }
+        document.getElementById("act6-base").getContext("2d").drawImage(offSoft, 0, 0);
+        act6Cached = true; act6SharpRef = sRef; act6BaseRef = bRef;
+      }
+
+      const stageW = offSharp.width, stageH = offSharp.height;
+      const lx = stageW * (0.50 + 0.22 * Math.sin(u * Math.PI * 1.9 - 0.8));
+      const ly = stageH * (0.49 + 0.045 * Math.cos(u * Math.PI * 1.5));
+      const ring = document.getElementById("lens-ring");
+      ring.style.left = `${lx}px`; ring.style.top = `${ly}px`;
+      const lcv = document.getElementById("act6-lens-canvas"), lctx = lcv.getContext("2d");
+      const mag = 1.28, sw = lcv.width / mag, sh = lcv.height / mag;
+      lctx.clearRect(0, 0, lcv.width, lcv.height);
+      lctx.drawImage(offSharp, lx - sw * 0.5, ly - sh * 0.5, sw, sh, 0, 0, lcv.width, lcv.height);
+      const tag = document.getElementById("act6-slot-tag");
+      if (sRef) tag.style.display = "none";
+      else { tag.style.display = "block"; tag.textContent = c.slot_tag; }
+    } else setAct("act6", 0);
+
+    // ACT 7a
+    const vl = document.getElementById("act7-vortex-label");
+    if (inRange(B.a7v, t)) {
+      const u = localU(B.a7v, t);
+      vl.textContent = c.a7_vortex;
+      vl.style.opacity = String(smoothstep(0.30, 0.56, u) * (1.0 - smoothstep(0.88, 1.0, u)));
+    } else vl.style.opacity = "0";
+
+    // ACT 7b
+    if (inRange(B.end, t)) {
+      const u = localU(B.end, t);
+      const en = easeOutExpo(u / 0.24);
+      setAct("act7-end", en, `scale(${lerp(0.96, 1.0, en)}) translateY(${(1 - en) * 16}px)`);
+      document.getElementById("a7-slogan").textContent = c.a7_slogan;
+      document.getElementById("a7-oss").textContent = c.a7_oss;
+      document.getElementById("a7-cta-creator").textContent = c.a7_cta_creator;
+      document.getElementById("a7-cta-contrib").textContent = c.a7_cta_contrib;
+      document.querySelector(".end-ctas").style.display = "flex";
+      const gb = document.getElementById("a7-gb");
+      gb.textContent = c.a7_gb; gb.style.display = c.a7_gb ? "block" : "none";
+    } else setAct("act7-end", 0);
+  };
+
+  // Warm Ivory Monograph Cover Renderer (zero blue!)
+  window.__renderCover = function (fmt, width, height) {
+    syncLayout(width, height, fmt, "en");
+    glStage.render({ time: 3.0, topoMix: 0.72, gridMix: 0.78, haloMix: 0.85, ringMix: 0.90, pedestalMix: 0, charcoalMix: 0, zoomFlash: 0, grain: 0.013, vortexMix: 0, bokehMix: 0.85 });
+    for (const id of ["act1","act2","act3","act4","act5","act6"]) setAct(id, 0);
+    document.getElementById("paper-frame").style.display = "block";
+    document.getElementById("fig-label").style.display = "flex";
+    document.getElementById("fig-num").textContent = "MONOGRAPH";
+    document.getElementById("fig-name").textContent = "OPEN-KOMA · v0.1.0";
+    document.getElementById("zh-disclosure").style.display = "none";
+    document.getElementById("pro-signal").style.opacity = "0";
+    document.getElementById("act7-vortex-label").style.opacity = "0";
+    document.getElementById("cover-kicker").style.display = "block";
+    document.getElementById("a7-slogan").textContent = "Your GPU, your director.";
+    document.getElementById("a7-oss").textContent = "Free & Open Source · Apache-2.0 · 8 GB Laptop GPU";
+    document.getElementById("a7-cta-creator").textContent = "Run locally · Apache-2.0";
+    document.getElementById("a7-cta-contrib").textContent = "5-min CPU-only PR · No GPU needed";
+    document.querySelector(".end-ctas").style.display = "flex";
+    document.getElementById("a7-gb").style.display = "none";
+    setAct("act7-end", 1, "scale(1)");
+  };
+
+  window.__ready = true;
+})();
+</script>
+</body>
+</html>

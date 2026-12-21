@@ -1,0 +1,59 @@
+# Model weights & checkpoints (never commit weights)
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.onnx
+models/
+checkpoints/
+
+# Generated media outputs & scratch assets
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.flac
+*.mp3
+*.tar
+*.tar.gz
+*.zip
+work/
+out/
+outputs/
+demo_assets/
+
+# Promo video dist artifacts: ignore heavy renders & QA sheets, keep curated README/HF previews
+promo_video/dist/*
+!promo_video/dist/open_koma_readme_teaser_12s.gif
+!promo_video/dist/cover_16x9.png
+!promo_video/dist/cover_9x16.png
+!promo_video/dist/render_manifest_v2.json
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+/dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments & local env
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# IDE / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

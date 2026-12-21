@@ -1,0 +1,56 @@
+name: CI (Offline CPU)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CUDA_VISIBLE_DEVICES: "-1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  offline-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install offline CPU dev dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: Install ffmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run standalone unit & adversarial tests
+        run: python -X utf8 -B -m unittest discover -s tests -v
+
+      - name: Run clean-room preflight audit
+        run: python -X utf8 -B scripts/oss_preflight_audit.py
+
+      - name: Verify critic fuzz gate (AWE == 0.0)
+        run: |
+          python -X utf8 -B -c "
+          import json, sys
+          from koma_h3.critic import run_critic_fuzz_gate
+          res = run_critic_fuzz_gate()
+          print(json.dumps({k: res[k] for k in ('exploits_total', 'exploits_caught', 'benign_total', 'false_rejects', 'awe', 'all_passed')}))
+          assert res['awe'] == 0.0 and res['false_rejects'] == 0 and res['all_passed'], res
+          assert 'torch' not in sys.modules, 'torch leaked'
+          "

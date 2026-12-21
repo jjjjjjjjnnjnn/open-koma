@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a critic gate, acting grammar rule, or CLI improvement.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Concrete problem or gap
+      description: Describe the reproducible failure mode or workflow bottleneck this solves.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change & boundaries
+      description: Include affected modules under koma_h3/ and what stays out of scope.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Offline test / verification plan
+      placeholder: How can this be tested under CUDA_VISIBLE_DEVICES=-1 without downloading weights?
+    validations:
+      required: true

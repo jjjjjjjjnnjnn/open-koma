@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a crash, wrong gate result, or packaging issue (offline CPU or local GPU).
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please strip absolute user-home paths (`<USER_HOME>`) and personal details before submitting.
+  - type: input
+    id: os_python
+    attributes:
+      label: OS & Python version
+      placeholder: Windows 11 / Python 3.12 (or Ubuntu 24.04 / Python 3.10)
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: GPU / RAM (or "CPU offline only")
+      placeholder: RTX 5060 8GB Laptop / 32GB RAM, or CPU offline only
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction command
+      render: shell
+      placeholder: CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest tests.test_koma_h3_harness
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual output / traceback
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "description": "Declarative hot-swap media slots for open-koma launch promo. Leave null to render styled procedural cinema placeholder plates, or set relative .mp4/.png paths to blend real clips under the identical film post-grade.",
+  "defaults": {
+    "post_grade": {
+      "vignette_strength": 0.22,
+      "grain_sigma": 0.0075,
+      "bloom_strength": 0.16,
+      "bloom_threshold": 0.74,
+      "color_cohesion": 0.14
+    }
+  },
+  "slots": {
+    "SLOT_02_HERO_4K_CLIP": {
+      "path": null,
+      "fit": "cover",
+      "loop": true,
+      "start_s": 0.0,
+      "show_placeholder_badge": true,
+      "badge_text": "PLACEHOLDER · DROP 4K CLIP HERE"
+    },
+    "SLOT_03_BEFORE_AFTER_FIX": {
+      "before_path": null,
+      "after_path": null,
+      "fit": "cover",
+      "loop": true,
+      "start_s": 0.0,
+      "show_placeholder_badge": true,
+      "badge_text": "PLACEHOLDER · DROP BEFORE/AFTER CLIPS"
+    },
+    "SLOT_04_4K_LOUPE_COMPARE": {
+      "base_path": null,
+      "upscaled_path": null,
+      "fit": "cover",
+      "loop": true,
+      "start_s": 0.0,
+      "show_placeholder_badge": true,
+      "badge_text": "PLACEHOLDER · DROP 768p / 4K PLATES"
+    }
+  }
+}

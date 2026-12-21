@@ -1,0 +1,219 @@
+{
+  "schema_version": "1.0",
+  "rules_id": "koma_h3_taste_cliche_rules_v1",
+  "updated": "2026-12-20",
+  "anti_slop_cliche_blacklist": {
+    "visual_tokens": [
+      "cyberpunk neon purple cyan glow",
+      "floating hologram HUD spam",
+      "generic plastic 3D glossy skin",
+      "unreal engine bokeh overload",
+      "symmetrical dead-center passport framing",
+      "endless slow-motion hair flip",
+      "random lens flare washout",
+      "muddy rainbow latent soup",
+      "pure white blowout border halo",
+      "generic stock sunrise silhouette",
+      "overused black-and-white impact frame spam",
+      "visually noisy cluttered attention-fighting background"
+    ],
+    "narrative_patterns_zh": [
+      "不是……而是……",
+      "这叫……不算……",
+      "没有多余的废话",
+      "仿佛时间静止了",
+      "他意识到一切都变了",
+      "嘴角勾起一抹弧度",
+      "眼中闪过一丝不易察觉的",
+      "命运的齿轮开始转动",
+      "一场关于爱与救赎的旅程",
+      "空气瞬间凝固了"
+    ],
+    "negative_prompt_traps": [
+      "black bars",
+      "dark vignette",
+      "muddy shadows",
+      "no doorway",
+      "zero eyes"
+    ],
+    "negative_prompt_trap_note": "Avoid 'black bars/dark vignette/muddy shadows' under CFG>=4.5 (caused W5 pure-white border blowout >=248.07) and avoid negated nouns inside positive prompts under distilled CFG=1.0."
+  },
+  "viral_hook_retention_specs": {
+    "hook_window_s": [
+      0.0,
+      2.5
+    ],
+    "require_frame0_visual_interrupt": true,
+    "require_audible_hook_by_s": 0.6,
+    "require_open_loop_question_by_s": 2.5,
+    "escalation_beats_per_40s_min": 2,
+    "twist_window_ratio": [
+      0.55,
+      0.85
+    ],
+    "replay_anchor_tail_window_s": 2.0,
+    "max_static_hold_without_ma_intent_s": 1.8,
+    "forbid_choppy_slideshow_cut_count_under_45s": 8,
+    "preferred_block_duration_s": [
+      5.0,
+      12.0
+    ],
+    "preferred_block_count": [
+      3,
+      6
+    ],
+    "caption_safe_margin_pct": {
+      "top": 12,
+      "bottom": 16,
+      "left": 8,
+      "right": 8
+    },
+    "target_avg_zh_cps_max": 5.8,
+    "target_loudness_lufs": -14.0
+  },
+  "world_render_contest_primitives": {
+    "optical_principles": [
+      "motivated_practical_light_only",
+      "offscreen_window_key_with_cool_cel_shadow",
+      "directional_tokako_rim_bloom",
+      "flat_cel_shading_ratio_ge_0.78",
+      "consistent_irotresu_line_thickness_px_1.8_to_2.4",
+      "luminance_ceiling_le_215_anti_blowout",
+      "subtle_monochrome_film_grain_zero_plastic_sheen"
+    ],
+    "framing_and_lens": [
+      "rule_of_thirds_asymmetric_lead_space",
+      "non_standard_focal_lengths_21mm_85mm_135mm",
+      "foreground_occluder_depth_layering",
+      "low_angle_or_high_ots_power_geometry",
+      "zero_center_passport_symmetry_unless_uncanny_motif"
+    ],
+    "storytelling_and_editing": [
+      "single_physical_concept_anchor_per_film",
+      "match_cut_on_geometry_or_sound",
+      "intentional_ma_dead_air_silence_le_minus45_dbfs",
+      "jl_cut_audio_prelap_for_block_transitions",
+      "limited_animation_on2s_on3s_cadence_over_60fps_interp",
+      "physical_material_consequence_wet_asphalt_condensation_paper_crease"
+    ]
+  },
+  "real_anime_craft_priors": {
+    "license_guard": "ideas_only_do_not_copy",
+    "source_ledgers": [
+      "intel/anime_craft_forensics.jsonl",
+      "BV1eCCtzfEnS_forensics"
+    ],
+    "eff_dps_target_band": [
+      10.9,
+      13.4
+    ],
+    "reference_benchmarks": {
+      "hyouka": {
+        "on2s_pct": 59.68,
+        "tome_pct": 20.27,
+        "eff_dps": 11.36,
+        "flat_pct": 87.2
+      },
+      "yofukashi": {
+        "on3s_pct": 74.38,
+        "eff_dps": 10.89,
+        "flat_pct": 89.06
+      },
+      "watanare": {
+        "median_shot_s": 2.5,
+        "eff_dps": 11.65,
+        "flat_pct": 90.97,
+        "line_px": 2.11,
+        "j_cut_pct": 39.53,
+        "l_cut_pct": 46.9
+      },
+      "bv1ecctzfens": {
+        "shots": 65,
+        "median_shot_s": 1.33,
+        "eff_dps": 13.36,
+        "dynamic_range_db": 34.7,
+        "silent_below_minus45db_pct": 10.9
+      },
+      "bv1tsuhzje4g": {
+        "duration_s": 549.2,
+        "shots": 194,
+        "median_shot_s": 2.0,
+        "mean_shot_s": 2.83,
+        "p75_shot_s": 3.45,
+        "eff_dps": 6.79,
+        "dialogue_window_eff_dps": 3.78,
+        "hold4plus_pct": 71.53,
+        "dyn_range_db": 20.61,
+        "silent_below_minus45db_pct": 2.24,
+        "true_bimodal_bw_impact_frames": 2,
+        "true_bimodal_bw_impact_share_pct": 0.012
+      }
+    },
+    "collage_anchor_and_post_rules": {
+      "multi_view_collage_ref": true,
+      "trimmable_head_tail_frames": true,
+      "post_compositor_fx_layering": [
+        "blood_splatter",
+        "weather_particles",
+        "tokako_bloom",
+        "subtitle_cards"
+      ],
+      "unseen_style_requires_few_shot_lora": true,
+      "max_bw_impact_bursts_per_climax": 1,
+      "license_guard": "ideas_only_do_not_copy"
+    },
+    "atomic_shot_rules": {
+      "subshot_duration_range_s": [
+        1.3,
+        2.2
+      ],
+      "cutoff_token": "<|cutoff|>",
+      "max_unbroken_ai_shot_s": 3.0,
+      "single_subject_reaction_relay": true,
+      "forbid_frozen_secondary_listener": true
+    },
+    "kyoani_micro_acting_beats": [
+      "eye_lead_2_to_4f_before_head_turn",
+      "blink_bridge_covers_pose_or_angle_pivot",
+      "hair_lag_follow_through_2_to_5f_after_stop",
+      "prop_inertia_tilt_e_g_umbrella_15deg",
+      "tokako_soft_bokeh_highlight_masking"
+    ],
+    "post_title_silence_stinger": {
+      "duration_s_range": [
+        0.3,
+        0.6
+      ],
+      "floor_dbfs": -45.0,
+      "follow_with": "gasp_or_macro_closeup"
+    }
+  },
+  "critic_thresholds": {
+    "daylight_mean_luma_range": [
+      80.0,
+      215.0
+    ],
+    "border_luma_max": 240.0,
+    "eff_dps_band": [
+      10.0,
+      14.5
+    ],
+    "eff_dps_target_band": [
+      10.9,
+      13.4
+    ],
+    "audio_peak_ceiling_dbfs": -1.0,
+    "audio_peak_gate_dbfs": -0.5,
+    "forbid_static_secondary_actor": true,
+    "min_f0_pitch_iqr_st": 1.6,
+    "max_lip_sync_lag_ms": 40.0,
+    "max_silent_mouth_twitch_rate": 0.005,
+    "min_intent_alignment_score": 80.0,
+    "max_ken_burns_spoof_ratio": 0.25,
+    "cliche_penalty_per_hit": 12.0,
+    "novelty_weight": 0.35,
+    "hook_weight": 0.3,
+    "feasibility_weight": 0.2,
+    "optical_craft_weight": 0.15
+  }
+}
