@@ -1,0 +1,326 @@
+"""Pluggable video backend registry for open-koma (zero top-level torch import).
+
+Decouples licensing (Apache-2.0 vs Community License), temporal frame grids
+(`17k+5` vs `4n+1`), VRAM tiers, native audio support, and upscaler handoffs
+across MiniMax-H3 and Wan 2.1/2.2 ComfyUI workflow compilers.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from koma_h3.runtime.h3_graph import (
+    align_h3_frames,
+    build_add_guide_bridge_workflow,
+    build_fl2va_workflow,
+    build_fun_controlnet_inpaint_workflow,
+    build_ref2va_with_frame0_guide_workflow,
+    build_ref2va_workflow,
+)
+from koma_h3.runtime.wan_graph import align_wan_frames, build_wan_i2v_workflow
+
+WorkflowBuilder = Callable[..., dict[str, dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class VideoBackendSpec:
+    """Declarative capability & licensing contract for a video generation backend."""
+
+    backend_id: str
+    display_name: str
+    weight_license: str
+    is_apache_only: bool
+    frame_rule: str
+    min_vram_gb: float
+    recommended_vram_gb: float
+    supported_upscalers: tuple[str, ...]
+    supports_native_audio: bool
+    default_steps: int
+
+    def __post_init__(self) -> None:
+        if not str(self.backend_id).strip():
+            raise ValueError("backend_id must be non-empty")
+        if not str(self.frame_rule).strip():
+            raise ValueError("frame_rule must be non-empty")
+        if float(self.min_vram_gb) <= 0.0:
+            raise ValueError("min_vram_gb must be positive")
+        if float(self.recommended_vram_gb) < float(self.min_vram_gb):
+            raise ValueError("recommended_vram_gb must be >= min_vram_gb")
+        if int(self.default_steps) < 1:
+            raise ValueError("default_steps must be >= 1")
+
+    def align_frames(self, n: int) -> int:
+        """Snap frame count UP to this backend's native temporal grid."""
+        rule = self.frame_rule.strip().lower().replace(" ", "")
+        if rule == "17k+5":
+            return align_h3_frames(n)
+        if rule == "4n+1":
+            return align_wan_frames(n)
+        raise ValueError(f"Unsupported frame_rule {self.frame_rule!r} on backend {self.backend_id!r}")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a strict RFC-8259 JSON-serializable summary dict."""
+        return {
+            "backend_id": self.backend_id,
+            "display_name": self.display_name,
+            "weight_license": self.weight_license,
+            "is_apache_only": bool(self.is_apache_only),
+            "frame_rule": self.frame_rule,
+            "min_vram_gb": float(self.min_vram_gb),
+            "recommended_vram_gb": float(self.recommended_vram_gb),
+            "supported_upscalers": list(self.supported_upscalers),
+            "supports_native_audio": bool(self.supports_native_audio),
+            "default_steps": int(self.default_steps),
+        }
+
+
+def _build_minimax_h3_dispatch(
+    manifest: dict[str, Any] | None,
+    prompt: str,
+    *,
+    vram_gb: float = 8.0,
+    mode: str = "ref2va",
+    upscaler: str | None = None,
+    frames: int | None = None,
+    **kwargs: Any,
+) -> dict[str, dict[str, Any]]:
+    del vram_gb
+    if not isinstance(manifest, dict):
+        raise ValueError("minimax_h3 backend requires a manifest dict")
+    if upscaler and str(upscaler).strip().lower() not in ("", "none"):
+        spec = DEFAULT_BACKEND_REGISTRY.get("minimax_h3")
+        up_key = str(upscaler).strip().lower()
+        if up_key not in spec.supported_upscalers:
+            raise ValueError(f"Unsupported upscaler {upscaler!r} for minimax_h3; expected {spec.supported_upscalers}")
+    call_kw = dict(kwargs)
+    if frames is not None and "length" not in call_kw:
+        call_kw["length"] = int(frames)
+    mode_key = str(mode or "ref2va").strip().lower()
+    if mode_key == "ref2va":
+        return build_ref2va_workflow(manifest, prompt, **call_kw)
+    if mode_key in ("ref2va_f0", "ref2va_frame0"):
+        return build_ref2va_with_frame0_guide_workflow(manifest, prompt, **call_kw)
+    if mode_key in ("fl2va", "i2v", "t2va"):
+        return build_fl2va_workflow(manifest, prompt, **call_kw)
+    if mode_key == "bridge":
+        return build_add_guide_bridge_workflow(manifest, prompt, **call_kw)
+    if mode_key in ("inpaint", "fun_controlnet"):
+        return build_fun_controlnet_inpaint_workflow(manifest, prompt, **call_kw)
+    raise ValueError(f"Unsupported minimax_h3 mode {mode!r}")
+
+
+def _build_wan22_apache_dispatch(
+    manifest: dict[str, Any] | None,
+    prompt: str,
+    *,
+    vram_gb: float = 8.0,
+    mode: str = "i2v",
+    upscaler: str | None = None,
+    frames: int | None = None,
+    ref_images: list[str] | None = None,
+    ref_audios: list[str] | None = None,
+    **kwargs: Any,
+) -> dict[str, dict[str, Any]]:
+    del mode
+    call_kw = dict(kwargs)
+    if frames is not None and "length" not in call_kw:
+        call_kw["length"] = int(frames)
+    if ref_images and not call_kw.get("start_image"):
+        call_kw["start_image"] = ref_images[0]
+    if ref_audios and not call_kw.get("voice_adr_audio"):
+        call_kw["voice_adr_audio"] = ref_audios[0]
+    if "vram_tier_gb" not in call_kw:
+        call_kw["vram_tier_gb"] = float(vram_gb)
+    if upscaler is not None:
+        call_kw["upscaler"] = upscaler
+    return build_wan_i2v_workflow(prompt, manifest=manifest, **call_kw)
+
+
+class BackendRegistry:
+    """Registry holding declarative video backend specs and workflow builders."""
+
+    def __init__(self) -> None:
+        self._specs: dict[str, VideoBackendSpec] = {}
+        self._builders: dict[str, WorkflowBuilder] = {}
+
+    def register(self, spec: VideoBackendSpec, builder: WorkflowBuilder | None = None) -> None:
+        key = spec.backend_id.strip().lower()
+        self._specs[key] = spec
+        if builder is not None:
+            self._builders[key] = builder
+
+    def register_builder(self, backend_id: str, builder: WorkflowBuilder) -> None:
+        key = str(backend_id).strip().lower()
+        if key not in self._specs:
+            raise KeyError(f"Cannot attach builder to unregistered backend {backend_id!r}")
+        self._builders[key] = builder
+
+    def ids(self) -> tuple[str, ...]:
+        return tuple(self._specs.keys())
+
+    def get(self, backend_id: str) -> VideoBackendSpec:
+        key = str(backend_id).strip().lower()
+        if key not in self._specs:
+            raise KeyError(f"Unknown backend {backend_id!r}; registered: {tuple(self._specs.keys())}")
+        return self._specs[key]
+
+    def list_specs(self, *, apache_only: bool = False) -> tuple[VideoBackendSpec, ...]:
+        specs = tuple(self._specs.values())
+        if apache_only:
+            specs = tuple(s for s in specs if s.is_apache_only)
+        return specs
+
+    def select(
+        self,
+        backend: str = "auto",
+        vram_gb: float = 8.0,
+        apache_only: bool = False,
+    ) -> VideoBackendSpec:
+        """Select a backend satisfying VRAM and license constraints."""
+        req = str(backend or "auto").strip().lower()
+        avail_vram = float(vram_gb)
+        if req == "auto":
+            candidates = [
+                s
+                for s in self._specs.values()
+                if s.min_vram_gb <= avail_vram and (not apache_only or s.is_apache_only)
+            ]
+            if not candidates:
+                raise ValueError(
+                    f"No registered backend fits vram_gb={avail_vram} with apache_only={bool(apache_only)}"
+                )
+            # Prefer native AV when unrestricted; otherwise highest Apache-2.0 fit.
+            candidates.sort(
+                key=lambda s: (
+                    0 if s.supports_native_audio else 1,
+                    0 if s.is_apache_only else 1,
+                    s.min_vram_gb,
+                    s.backend_id,
+                )
+            )
+            return candidates[0]
+
+        spec = self.get(req)
+        if apache_only and not spec.is_apache_only:
+            raise ValueError(
+                f"Backend {spec.backend_id!r} ({spec.weight_license}) violates apache_only=True"
+            )
+        if avail_vram < spec.min_vram_gb:
+            raise ValueError(
+                f"Backend {spec.backend_id!r} requires >= {spec.min_vram_gb} GB VRAM (got {avail_vram} GB)"
+            )
+        return spec
+
+    def build_workflow(
+        self,
+        backend_id: str,
+        manifest: dict[str, Any] | None = None,
+        prompt: str = "",
+        *,
+        vram_gb: float = 8.0,
+        apache_only: bool = False,
+        upscaler: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, dict[str, Any]]:
+        spec = self.select(backend_id, vram_gb=vram_gb, apache_only=apache_only)
+        key = spec.backend_id.strip().lower()
+        builder = self._builders.get(key)
+        if builder is None:
+            raise KeyError(f"Backend {spec.backend_id!r} has no registered workflow builder")
+        if upscaler is not None and str(upscaler).strip().lower() not in ("", "none"):
+            up_key = str(upscaler).strip().lower()
+            if up_key not in spec.supported_upscalers:
+                raise ValueError(
+                    f"Upscaler {upscaler!r} unsupported by {spec.backend_id!r}; expected {spec.supported_upscalers}"
+                )
+        return builder(
+            manifest,
+            prompt,
+            vram_gb=vram_gb,
+            upscaler=upscaler,
+            **kwargs,
+        )
+
+
+def _create_default_registry() -> BackendRegistry:
+    reg = BackendRegistry()
+    reg.register(
+        VideoBackendSpec(
+            backend_id="minimax_h3",
+            display_name="MiniMax-H3 (Ref2VA Native AV)",
+            weight_license="MiniMax-H3 Community License",
+            is_apache_only=False,
+            frame_rule="17k+5",
+            min_vram_gb=8.0,
+            recommended_vram_gb=16.0,
+            supported_upscalers=("real_cugan", "seedvr2"),
+            supports_native_audio=True,
+            default_steps=8,
+        ),
+        builder=_build_minimax_h3_dispatch,
+    )
+    reg.register(
+        VideoBackendSpec(
+            backend_id="wan22_apache",
+            display_name="Wan 2.2 (Apache-2.0, GGUF/FP8 + Voice-First ADR)",
+            weight_license="Apache-2.0",
+            is_apache_only=True,
+            frame_rule="4n+1",
+            min_vram_gb=8.0,
+            recommended_vram_gb=24.0,
+            supported_upscalers=("real_cugan", "seedvr2"),
+            supports_native_audio=False,
+            default_steps=20,
+        ),
+        builder=_build_wan22_apache_dispatch,
+    )
+    return reg
+
+
+DEFAULT_BACKEND_REGISTRY = _create_default_registry()
+
+
+def select_backend(
+    backend: str = "auto",
+    vram_gb: float = 8.0,
+    apache_only: bool = False,
+    *,
+    registry: BackendRegistry | None = None,
+) -> VideoBackendSpec:
+    """Select a registered video backend honoring VRAM and license flags."""
+    reg = registry if registry is not None else DEFAULT_BACKEND_REGISTRY
+    return reg.select(backend=backend, vram_gb=vram_gb, apache_only=apache_only)
+
+
+def build_backend_workflow(
+    backend_id: str,
+    manifest: dict[str, Any] | None = None,
+    prompt: str = "",
+    *,
+    vram_gb: float = 8.0,
+    apache_only: bool = False,
+    upscaler: str | None = None,
+    registry: BackendRegistry | None = None,
+    **kwargs: Any,
+) -> dict[str, dict[str, Any]]:
+    """Build a ComfyUI API workflow dict via the selected backend compiler."""
+    reg = registry if registry is not None else DEFAULT_BACKEND_REGISTRY
+    return reg.build_workflow(
+        backend_id,
+        manifest=manifest,
+        prompt=prompt,
+        vram_gb=vram_gb,
+        apache_only=apache_only,
+        upscaler=upscaler,
+        **kwargs,
+    )
+
+
+__all__ = [
+    "BackendRegistry",
+    "DEFAULT_BACKEND_REGISTRY",
+    "VideoBackendSpec",
+    "build_backend_workflow",
+    "select_backend",
+]

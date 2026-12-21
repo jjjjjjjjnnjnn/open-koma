@@ -97,6 +97,7 @@ class AnytimeDirectorResult:
     rejected_trace: tuple[dict[str, Any], ...]
     sibling_backends: dict[str, str] = field(default_factory=dict)
     hero_package_path: str = ""
+    selected_backend: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -113,6 +114,7 @@ class AnytimeDirectorResult:
             "block_traces": [bt.to_dict() for bt in self.block_traces],
             "rejected_trace": list(self.rejected_trace),
             "sibling_backends": dict(self.sibling_backends),
+            "selected_backend": dict(self.selected_backend),
             "hero_package_path": self.hero_package_path,
         }
 
@@ -294,12 +296,26 @@ def _write_json_strict(path: Path, payload: Mapping[str, Any]) -> Path:
     return path
 
 
+def _resolve_video_backend(
+    backend: str = "auto",
+    *,
+    vram_gb: float = 8.0,
+    apache_only: bool = False,
+) -> dict[str, Any]:
+    """Lazily resolve video backend via koma_h3.runtime.backend_registry (zero torch)."""
+    from koma_h3.runtime.backend_registry import select_backend
+
+    spec = select_backend(backend=backend, vram_gb=vram_gb, apache_only=apache_only)
+    return spec.to_dict()
+
+
 def _make_live_runtime_renderer(
     *,
     studio_root: Path,
     ir: DirectorIR,
     work_dir: Path,
     use_frame0_guide: bool = True,
+    selected_backend: Mapping[str, Any] | None = None,
 ) -> tuple[RendererCallback | None, dict[str, str]]:
     """Build lazy koma_h3.runtime callback for dry_run=False (zero top-level torch).
 
@@ -389,6 +405,8 @@ def _make_live_runtime_renderer(
             "repair_action": repair_action,
             "steps": ir.steps,
             "upscaler": ir.upscaler,
+            "backend_id": str((selected_backend or {}).get("backend_id") or "minimax_h3"),
+            "apache_only": bool((selected_backend or {}).get("is_apache_only", False)),
         }
         try:
             res = dict(
@@ -492,6 +510,8 @@ class AnytimeDirector:
         steps: str | int | None = None,
         blocks: int | None = None,
         use_frame0_guide: bool = True,
+        backend: str = "auto",
+        apache_only: bool = False,
         dry_run: bool = True,
         autonomous: bool = False,
         seed: int = 42,
@@ -513,7 +533,14 @@ class AnytimeDirector:
             upscaler=upscaler,
             steps=steps,
             block_count_override=blocks,
+            backend=backend,
+            apache_only=apache_only,
             rules_path=self.rules_path,
+        )
+        selected_backend = _resolve_video_backend(
+            backend=spec.backend,
+            vram_gb=8.0,
+            apache_only=spec.apache_only,
         )
         cast_anchors = self.vault.resolve_cast(spec.cast_ids, include_worlds=True)
         primitives = tuple(self.researcher.research(spec.raw_wish, intent_flags=spec.intent_flags, top_k=6))
@@ -538,6 +565,7 @@ class AnytimeDirector:
                     ir=director_ir,
                     work_dir=work_dir,
                     use_frame0_guide=use_frame0_guide,
+                    selected_backend=selected_backend,
                 )
                 if render_cb is None:
                     def _unavailable_cb(
@@ -685,8 +713,10 @@ class AnytimeDirector:
                 "conformal_pruner": pruner_backend,
                 "critic_gates": critic_backend_used,
                 "surgical_repair": repair_backend_used,
+                "video_backend": str(selected_backend.get("backend_id") or "minimax_h3"),
                 **runtime_info,
             },
+            selected_backend=selected_backend,
             hero_package_path=hero_path_str,
         )
 

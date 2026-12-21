@@ -58,6 +58,29 @@ BUILTIN_TASTE_CLICHE_RULES: dict[str, Any] = {
         "空气仿佛凝固",
         "机械音念白",
         "模板化逆袭",
+        "cyberpunk-neon",
+        "neonregen",
+        "plastik-haut",
+        "glänzende plastikhaut",
+        "zeitlupe im regen",
+        "klischee-twist",
+        "holo-ui",
+        "lens-flare-gewitter",
+        "ki-look",
+        "glatter 3d-look",
+        "symmetrisches porträt",
+        "サイバーパンク",
+        "ネオンの雨",
+        "ネオン街",
+        "プラスチック肌",
+        "スローモーション",
+        "光の粒が舞う",
+        "テカテカした肌",
+        "量産型aiアニメ",
+        "ai感",
+        "テンプレート展開",
+        "ロボット棒読み",
+        "左右対称ポートレート",
     ],
     "forbidden_ai_plastic_terms": [
         "cyberpunk",
@@ -92,27 +115,62 @@ BUILTIN_TASTE_CLICHE_RULES: dict[str, Any] = {
     },
 }
 
-_VIRAL_RE = re.compile(r"爆款|完播|留存|抓人|上热门|破圈|viral|hook|retention|tiktok|douyin", re.IGNORECASE)
+_VIRAL_RE = re.compile(
+    r"爆款|完播|留存|抓人|上热门|破圈|viral|hook|retention|tiktok|douyin"
+    r"|kurzfilm-hit|reichweite|fesselnd|aufmerksamkeit|reels?|shorts?"
+    r"|バズ|伸びる|完走|離脱しない|引き込む|ショート",
+    re.IGNORECASE,
+)
 _CONTEST_RE = re.compile(
-    r"世界渲染大赛|渲染大赛|创新|原创|获奖|电影节|实验短片|参赛|大奖|contest|award|innovat|festival",
+    r"世界渲染大赛|渲染大赛|创新|原创|获奖|电影节|实验短片|参赛|大奖|contest|award|innovat|festival"
+    r"|render-wettbewerb|wettbewerb|innovativ|original|preisgekrönt|kurzfilmpreis|experimental"
+    r"|レンダリング大会|コンテスト|革新的|独創的|受賞|映画祭|実験アニメ|イノベーション",
     re.IGNORECASE,
 )
 _ZERO_AI_RE = re.compile(
-    r"无\s*AI\s*味|零\s*AI\s*味|去\s*AI\s*味|反\s*AI|没有\s*AI\s*味|zero[\s-]*ai|no[\s-]*ai|anti[\s-]*slop",
+    r"无\s*AI\s*味|零\s*AI\s*味|去\s*AI\s*味|反\s*AI|没有\s*AI\s*味|zero[\s-]*ai|no[\s-]*ai|anti[\s-]*slop"
+    r"|ohne\s*ki[\s-]*(?:look|stil|anmutung|ästhetik|geschmack)?|kein\s*ki[\s-]*look|anti[\s-]*ki|ohne\s*ai[\s-]*look"
+    r"|ai感\s*(?:なし|ゼロ|無し)|ai臭\s*(?:なし|ゼロ|無し)|aiっぽさ\s*(?:なし|ゼロ|無し)|脱ai|非ai感",
     re.IGNORECASE,
 )
-_ANIME_RE = re.compile(r"日漫|动画|动漫|赛璐璐|二次元|作画|番剧|anime|cel\b|sakuga", re.IGNORECASE)
-_DIALOGUE_RE = re.compile(r"对话|台词|独白|吵架|告白|对峙|念白|dialogue|whisper|voice", re.IGNORECASE)
-_ACTION_RE = re.compile(r"追逐|打斗|奔跑|反转|跳跃|动作|action|chase|impact", re.IGNORECASE)
-_MYSTERY_RE = re.compile(r"悬疑|谜|真相|秘密|雨夜|反转|mystery|twist|suspense", re.IGNORECASE)
+_ANIME_RE = re.compile(
+    r"日漫|动画|动漫|赛璐璐|二次元|作画|番剧|anime|cel\b|sakuga"
+    r"|cel[\s-]*anime|zeichentrick|2d[\s-]*anime|japanischer?\s+anime|handgezeichnet"
+    r"|セルアニメ|アニメ|手描き|日本アニメ",
+    re.IGNORECASE,
+)
+_DIALOGUE_RE = re.compile(
+    r"对话|台词|独白|吵架|告白|对峙|念白|dialogue|whisper|voice"
+    r"|dialog|gespräch|monolog|flüstern|stimme|unterhaltung|streit"
+    r"|会話|セリフ|台詞|囁き|掛け合い|口論",
+    re.IGNORECASE,
+)
+_ACTION_RE = re.compile(
+    r"追逐|打斗|奔跑|反转|跳跃|动作|action|chase|impact"
+    r"|verfolgung|rennen|kampf|sprung|dynamisch"
+    r"|アクション|疾走|追跡|バトル|跳躍",
+    re.IGNORECASE,
+)
+_MYSTERY_RE = re.compile(
+    r"悬疑|谜|真相|秘密|雨夜|反转|mystery|twist|suspense"
+    r"|rätsel|spannung|wendung|regennacht|geheimnis|krimi"
+    r"|ミステリー|サスペンス|謎|どんでん返し|秘密|雨の夜",
+    re.IGNORECASE,
+)
 
-_DURATION_MIN_SEC_RE = re.compile(r"(\d+(?:\.\d+)?)\s*分(?:钟)?\s*(\d+(?:\.\d+)?)?\s*秒?")
-_DURATION_SEC_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:秒|(?:sec(?:ond)?s?|s)\b)", re.IGNORECASE)
+_DURATION_MIN_SEC_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:分(?:钟)?|min(?:ute[ns]?)?|m)\s*(?:(\d+(?:\.\d+)?)\s*(?:秒|sek(?:unde[n]?)?|sec(?:ond)?s?|s)?)?",
+    re.IGNORECASE,
+)
+_DURATION_SEC_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:秒|(?:sek(?:unde[n]?)?\.?|sec(?:ond)?s?|s)\b)",
+    re.IGNORECASE,
+)
 
 _CAST_ALIASES: dict[str, tuple[str, ...]] = {
-    "akira_demo": ("akira_demo", "明"),
-    "ren_demo": ("ren_demo", "莲"),
-    "rain_station_demo": ("rain_station_demo", "雨站", "走廊", "雨夜站台"),
+    "akira_demo": ("akira_demo", "akira", "明", "アキラ"),
+    "ren_demo": ("ren_demo", "ren", "莲", "レン"),
+    "rain_station_demo": ("rain_station_demo", "rainy station", "regenbahnhof", "雨駅", "雨站", "走廊", "雨夜站台", "雨の駅"),
 }
 
 _ASPECT_DIMS: dict[str, dict[str, tuple[int, int]]] = {
@@ -360,6 +418,9 @@ class WishSpec:
     upscaler: str = "auto"
     steps: int = 8
     block_count_override: int | None = None
+    backend: str = "auto"
+    apache_only: bool = False
+    detected_language: str = "en"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -374,6 +435,9 @@ class WishSpec:
             "upscaler": self.upscaler,
             "steps": self.steps,
             "block_count_override": self.block_count_override,
+            "backend": self.backend,
+            "apache_only": self.apache_only,
+            "detected_language": self.detected_language,
             "duration_s": round(self.duration_s, 3),
             "quality": self.quality,
             "voice": self.voice,
@@ -504,11 +568,11 @@ def _normalize_platform(wish: str, platform: str) -> str:
     plat = str(platform or "auto").strip().lower()
     if plat not in ("", "auto"):
         return plat
-    if re.search(r"抖音|douyin|tiktok|小红书|xiaohongshu|xhs|竖屏", wish, re.IGNORECASE):
+    if re.search(r"抖音|douyin|tiktok|小红书|xiaohongshu|xhs|竖屏|hochformat|縦画面|youtube\s+shorts?|ユーチューブショート", wish, re.IGNORECASE):
         return "douyin"
     if _CONTEST_RE.search(wish):
         return "contest"
-    if re.search(r"b站|bilibili|横屏", wish, re.IGNORECASE):
+    if re.search(r"b站|bilibili|横屏|querformat|横画面", wish, re.IGNORECASE):
         return "bilibili"
     return "general"
 
@@ -517,12 +581,14 @@ def _normalize_aspect(wish: str, aspect: str, platform: str) -> str:
     asp = str(aspect or "auto").strip()
     if asp in _ASPECT_DIMS:
         return asp
-    if re.search(r"竖屏|9[:x]16", wish, re.IGNORECASE):
+    if re.search(r"竖屏|9[:x]16|hochformat|縦型|縦長|縦画面", wish, re.IGNORECASE):
         return "9:16"
-    if re.search(r"宽银幕|21[:x]9|cinemascope", wish, re.IGNORECASE):
+    if re.search(r"宽银幕|21[:x]9|cinemascope|breitbild|シネスコ", wish, re.IGNORECASE):
         return "21:9"
-    if re.search(r"1[:x]1|方形", wish, re.IGNORECASE):
+    if re.search(r"1[:x]1|方形|quadratisch|正方形", wish, re.IGNORECASE):
         return "1:1"
+    if re.search(r"16[:x]9|横屏|querformat|横長|横画面", wish, re.IGNORECASE):
+        return "16:9"
     if platform in ("douyin", "xiaohongshu", "tiktok"):
         return "9:16"
     return "16:9"
@@ -559,19 +625,29 @@ def _normalize_resolution(wish: str, resolution: str, quality: str) -> str:
     res = str(resolution or "auto").strip().lower()
     if res in _VALID_RESOLUTIONS:
         return res
-    if re.search(r"\b4k\b|2160p|超清", wish, re.IGNORECASE):
+    if re.search(r"(?<![A-Za-z0-9])4k(?![A-Za-z0-9])|2160p|超清|ultra[\s-]?hd|超高精細", wish, re.IGNORECASE):
         return "4k"
-    if re.search(r"1080p|全高清", wish, re.IGNORECASE):
+    if re.search(r"(?<![A-Za-z0-9])1080p(?![A-Za-z0-9])|全高清|voll[\s-]?hd|full[\s-]?hd|フルhd", wish, re.IGNORECASE):
         return "1080p"
-    if re.search(r"768p", wish, re.IGNORECASE):
+    if re.search(r"(?<![A-Za-z0-9])768p(?![A-Za-z0-9])", wish, re.IGNORECASE):
         return "768p"
-    if re.search(r"720p", wish, re.IGNORECASE):
+    if re.search(r"(?<![A-Za-z0-9])720p(?![A-Za-z0-9])", wish, re.IGNORECASE):
         return "720p"
-    if re.search(r"480p", wish, re.IGNORECASE):
+    if re.search(r"(?<![A-Za-z0-9])480p(?![A-Za-z0-9])", wish, re.IGNORECASE):
         return "480p"
     if quality == "draft":
         return "480p"
     return "720p"
+
+
+def _detect_language(wish: str) -> str:
+    if re.search(r"[\u3040-\u30ff]", wish):
+        return "ja"
+    if re.search(r"[äöüßÄÖÜ]|\b(?:sekunden?|minuten?|ohne|kurzfilm|hochformat|querformat|regennacht|wettbewerb|zeichentrick)\b", wish, re.IGNORECASE):
+        return "de"
+    if re.search(r"[\u4e00-\u9fff]", wish):
+        return "zh"
+    return "en"
 
 
 def _normalize_upscaler(upscaler: str) -> str:
@@ -604,6 +680,8 @@ def parse_wish(
     upscaler: str = "auto",
     steps: str | int | None = None,
     block_count_override: int | None = None,
+    backend: str = "auto",
+    apache_only: bool = False,
     rules_path: Path | str | None = None,
 ) -> WishSpec:
     """Parse a natural-language creative wish plus CLI switches into a WishSpec."""
@@ -728,4 +806,7 @@ def parse_wish(
         upscaler=resolved_upscaler,
         steps=resolved_steps,
         block_count_override=block_count_override,
+        backend=str(backend or "auto").strip().lower(),
+        apache_only=bool(apache_only),
+        detected_language=_detect_language(raw_wish),
     )

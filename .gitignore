@@ -6,7 +6,7 @@
 *.pth
 *.bin
 *.onnx
-models/
+/models/
 checkpoints/
 
 # Generated media outputs & scratch assets

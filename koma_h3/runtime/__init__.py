@@ -9,6 +9,13 @@ from koma_h3.runtime.anime_cadence_engine import (
     compute_cadence_telemetry,
     plan_cadence_indices,
 )
+from koma_h3.runtime.backend_registry import (
+    DEFAULT_BACKEND_REGISTRY,
+    BackendRegistry,
+    VideoBackendSpec,
+    build_backend_workflow,
+    select_backend,
+)
 from koma_h3.runtime.chain_bridge import (
     align_guide_clip_length,
     build_chain_segment_plan,
@@ -18,6 +25,13 @@ from koma_h3.runtime.chain_bridge import (
     normalize_seam_audio_rms,
     normalize_seam_frames_luma,
     resolve_add_guide_frame_index,
+)
+from koma_h3.runtime.compositor_fx import (
+    MAX_BORDER_LUMA,
+    SUPPORTED_FX_KINDS,
+    FXLayerSpec,
+    compose_fx_stack,
+    compute_border_mean_luma,
 )
 from koma_h3.runtime.guidance_anti_slop import (
     ApgConfig,
@@ -79,6 +93,16 @@ from koma_h3.runtime.upscale_4k import (
     upscale_to_target,
     upscale_video_real_cugan_streaming,
 )
+from koma_h3.runtime.wan_graph import (
+    WAN_CANVAS_MULTIPLE,
+    WAN_DEFAULT_SHIFT,
+    WAN_FPS,
+    align_wan_canvas,
+    align_wan_frames,
+    build_wan_i2v_workflow,
+    resolve_wan_loaders,
+    wan_latent_t,
+)
 from koma_h3.runtime.speed_patches import (
     AudioProtectedCacheSpec,
     H3SpeedPatchBundle,
@@ -92,15 +116,20 @@ from koma_h3.runtime.speed_patches import (
 __all__ = [
     "ApgConfig",
     "AudioProtectedCacheSpec",
+    "BackendRegistry",
+    "DEFAULT_BACKEND_REGISTRY",
+    "FXLayerSpec",
     "GuidanceConfig",
     "H3SpeedPatchBundle",
     "H3_AUDIO_LATENT_FPS",
     "H3_CANVAS_MULTIPLE",
     "H3_FPS",
     "H3_MAX_PIXELS",
+    "MAX_BORDER_LUMA",
     "MINIMAX_EXTRA_TOKENS",
     "MemoryTelemetrySampler",
     "NoiseTreeNode",
+    "SUPPORTED_FX_KINDS",
     "SageAttention2Spec",
     "SequentialStageExecutor",
     "StagePlan",
@@ -108,11 +137,18 @@ __all__ = [
     "StageSpec",
     "StgConfig",
     "TaehvDraftSpec",
+    "VideoBackendSpec",
     "VsaSparseSpec",
+    "WAN_CANVAS_MULTIPLE",
+    "WAN_DEFAULT_SHIFT",
+    "WAN_FPS",
     "align_guide_clip_length",
     "align_h3_canvas",
     "align_h3_frames",
+    "align_wan_canvas",
+    "align_wan_frames",
     "build_add_guide_bridge_workflow",
+    "build_backend_workflow",
     "build_chain_segment_plan",
     "build_fl2va_workflow",
     "build_fun_controlnet_inpaint_workflow",
@@ -121,7 +157,10 @@ __all__ = [
     "build_speed_patch_bundle",
     "build_three_stage_plan",
     "build_video_t1_noise_tree",
+    "build_wan_i2v_workflow",
     "compile_h3_ref2va_prompt",
+    "compose_fx_stack",
+    "compute_border_mean_luma",
     "compute_conditioning_cache_key",
     "compute_luminance_match_params",
     "compute_packed_prefix_exempt_bounds",
@@ -135,8 +174,11 @@ __all__ = [
     "probe_host_ram",
     "resolve_add_guide_frame_index",
     "resolve_manifest_loaders",
+    "resolve_wan_loaders",
+    "select_backend",
     "select_noise_tree_survivors",
     "validate_guidance_for_mode",
     "validate_workflow_json",
     "video_latent_t",
+    "wan_latent_t",
 ]
