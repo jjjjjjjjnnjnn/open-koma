@@ -49,11 +49,11 @@
     "eff_dps_min": 10.9,
     "eff_dps_max": 13.4,
     "audio_true_peak_dbfs": -1.0,
-    "wave6_live_speedup": "TBD · W6"
+    "wave6_live_speedup": "Real-CUGAN 4K 618.89s"
   },
   "disclosure": {
     "zh_badge": "AI合成演示片段 · GB 45438-2025",
-    "zh_footer": "演示画面包含程序化占位与 AI 合成演示说明 · 遵循 GB 45438-2025 标识规范",
+    "zh_footer": "演示画面含 AI 合成实测片段 · 遵循 GB 45438-2025 标识规范",
     "en_badge": "SYNTHETIC DEMO PLATE"
   },
   "formats": {

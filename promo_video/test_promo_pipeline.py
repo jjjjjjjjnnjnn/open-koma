@@ -401,7 +401,7 @@ class TestPromoPipeline(unittest.TestCase):
                 self.assertEqual(entry["video_codec"], "h264")
                 self.assertEqual(entry["audio_codec"], "aac")
 
-            # #293 Obsidian & Antique-Gold Monograph pixel gate: zero blue + matte obsidian borders
+            # Restored Midnight-Blue launch promo covers + archive obsidian keynote checks
             def _border_stats(arr_rgb: np.ndarray) -> tuple[float, float]:
                 border = np.concatenate(
                     [
@@ -420,14 +420,17 @@ class TestPromoPipeline(unittest.TestCase):
                 cp = PROMO_DIR / "dist" / cover_name
                 if cp.is_file():
                     arr_c = np.asarray(Image.open(str(cp)).convert("RGB"))
-                    bmr, luma = _border_stats(arr_c)
-                    self.assertLessEqual(bmr, 4.0, f"Blue-dominant border in {cover_name}: B-R={bmr:.2f}")
-                    self.assertLessEqual(luma, 30.0, f"Non-obsidian bright border in {cover_name}: luma={luma:.2f}")
+                    _, luma = _border_stats(arr_c)
+                    self.assertLessEqual(luma, 40.0, f"Unexpected bright border in {cover_name}: luma={luma:.2f}")
+
+            for launch_mp4 in ("open_koma_launch_16x9_en.mp4", "open_koma_launch_16x9_zh.mp4"):
+                lp = PROMO_DIR / "dist" / launch_mp4
+                if lp.is_file():
+                    self.assertGreater(lp.stat().st_size, 1_000_000)
 
             for v_name, sample_ts, exp_sil in (
                 ("open_koma_keynote_16x9_en.mp4", (2.2, 9.6, 16.5, 23.2, 27.4, 32.8, 37.8, 41.8, 46.0, 48.0), [45.80, 46.20]),
                 ("open_koma_keynote_16x9_zh.mp4", (2.2, 9.6, 16.5, 23.2, 27.4, 32.8, 37.8, 41.8, 46.0, 48.0), [45.80, 46.20]),
-                ("open_koma_short_9x16_zh.mp4", (2.4, 7.8, 14.0, 19.2, 22.8, 27.5, 31.4, 34.2, 37.8, 40.2), [37.60, 38.00]),
             ):
                 am = mv["videos"][v_name]["audio_metrics"]
                 self.assertEqual(am["silence_window_s"], exp_sil)

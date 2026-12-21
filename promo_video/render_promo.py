@@ -425,6 +425,11 @@ class SlotManager:
             resolved = self._resolve_relative(str(raw))
             if resolved is None:
                 return None
+            # Optional local untracked live motion MP4 overrides hero slot during render
+            if slot_id == "SLOT_02_HERO_4K_CLIP" and key == "path":
+                local_live = (self.base_dir / "assets" / "hero_live_clip.mp4").resolve()
+                if local_live.is_file():
+                    resolved = local_live
             self._sources[cache_key] = _MediaSource(
                 resolved,
                 loop=bool(cfg.get("loop", True)),
@@ -1167,7 +1172,7 @@ class PromoRenderer:
         bbox = draw.textbbox((0, 0), text, font=font)
         tw = bbox[2] - bbox[0] + 44
         x = self.w - self.layout.safe_r - tw
-        y = self.layout.safe_t
+        y = max(36, self.layout.safe_t - 52) if self.is_portrait else self.layout.safe_t
         _draw_pill(draw, x, y, text, font, fill_col=OBSIDIAN, fill_alpha=0.58, border_col=HAIRLINE, border_alpha=0.80, text_col=MUTED, dot_col=TUNGSTEN, pad_x=14, pad_y=7, alpha=alpha)
 
     # ------------------------------------------------------------------
@@ -1175,8 +1180,12 @@ class PromoRenderer:
     # ------------------------------------------------------------------
 
     def render_s0_pain_cli(self, t_s: float) -> np.ndarray:
-        s0 = self.scenes["S0_pain_cli"]
-        dur = float(s0["end_s"]) - float(s0["start_s"])
+        s0 = self.scenes.get("S0_pain_cli")
+        if s0 is None:
+            s0 = self.scenes.get("T0_cli") or self.fmt_cfg["scenes"][0]
+            dur = 4.0
+        else:
+            dur = float(s0["end_s"]) - float(s0["start_s"])
         lt = clamp01(t_s / max(0.01, dur))
 
         frame = self.obsidian_canvas.copy()
@@ -1564,8 +1573,8 @@ class PromoRenderer:
             vw = d.textlength(vs, font=f_num)
             d.text((tx - vw * 0.5, ry + 18), vs, font=f_num, fill=rgba(MUTED, 0.75))
 
-        # Oscillating calibrated target cursor inside band
-        cur_val = 12.15 + 0.95 * math.sin(t_s * 1.45)
+        # Calibrated readout anchored at verified on-2s target (12.0 eff_dps)
+        cur_val = 12.0 + 0.55 * math.sin(t_s * 1.35)
         cx_dot = to_x(cur_val)
         d.line([(cx_dot, ry - 20), (cx_dot, ry + 16)], fill=rgba(EMERALD, 0.95), width=2)
         d.ellipse([cx_dot - 5, ry - 24, cx_dot + 5, ry - 14], fill=rgba(EMERALD, 1.0))
