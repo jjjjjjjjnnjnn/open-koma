@@ -10,10 +10,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import hashlib
 import json
+import re
 from typing import Any
 
 from koma_h3.wish_brain.intent_parser import WishSpec
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive
+from koma_h3.wish_brain.story_room import run_story_room
+
+_RAIN_WISH_RE = re.compile(
+    r"rain|umbrella|corridor|rainy\s*station|雨夜|雨伞|撑伞|下雨|淋雨|走廊|站台|regen|schirm|korridor|雨の夜",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -111,6 +118,7 @@ def _default_archetype_templates(
     prim_hint = primitives[0].abstract_pattern[:64] if primitives else "on-2s/on-3s limited-animation holds"
     is_viral = bool(spec.intent_flags.get("viral"))
     is_contest = bool(spec.intent_flags.get("contest_innovation"))
+    is_rain_or_generic = bool(_RAIN_WISH_RE.search(spec.raw_wish)) or is_viral or is_contest
 
     nonstd = list(spec.optical_spec.allowed_nonstandard_focals_mm) if spec.optical_spec else [21, 24, 28, 40, 65, 90]
     f_wide = 21 if 21 in nonstd else nonstd[0]
@@ -118,6 +126,110 @@ def _default_archetype_templates(
     f_obs = 65 if 65 in nonstd else nonstd[-1]
     f_tele = 90 if 90 in nonstd else nonstd[-1]
     f_mid = 40 if 40 in nonstd else 35
+
+    if not is_rain_or_generic:
+        script = run_story_room(spec)
+        primary_prop = script.active_props[0] if script.active_props else "key_prop"
+        dialogue_lines = tuple(
+            {
+                "speaker": d.speaker or primary_actor,
+                "emotion": d.emotion or "calm",
+                "text": d.surface_text,
+            }
+            for d in script.dialogue_turns
+        ) or ({"speaker": primary_actor, "emotion": "calm", "text": "先看手里这个。"},)
+        b_hook = script.beats[0].summary if script.beats else script.logline
+        b_twist = script.beats[min(len(script.beats) - 1, script.single_climax_beat_idx)].summary if script.beats else script.logline
+        b_end = script.beats[-1].summary if script.beats else script.theme_thesis
+        alt_archetypes = [
+            a
+            for a in (
+                "acoustic_first_mystery",
+                "tactile_object_relay",
+                "kinetic_momentum_chain",
+                "telephoto_silhouette_foil",
+            )
+            if a != script.archetype
+        ]
+        # Keep exactly 5 distinct archetypes with the wish-grounded StoryRoom winner leading cleanly.
+        return [
+            {
+                "archetype": script.archetype,
+                "title": script.title,
+                "logline": script.logline,
+                "physical_concept": f"wish_grounded_{script.archetype}_{primary_prop}",
+                "visual_grammar": f"flat cel ink linework, asymmetric framing, wish-native staging around {primary_prop}, {prim_hint}",
+                "camera_signature": f"asymmetric_{f_mid}mm_motivated_story_progression",
+                "focal_length_mm": f_mid,
+                "transition_mechanic": "motivated_eyeline_and_object_match_cut",
+                "hook_design": f"0-2.0s sudden opening hook: {b_hook}",
+                "twist_design": b_twist,
+                "replay_anchor": f"closing beat echoes opening {primary_prop} frame 0: {b_end}",
+                "soundscape_anchor": f"clean diegetic room tone, tactile {primary_prop} foley, natural breath pauses",
+                "dialogue_seed_lines": dialogue_lines,
+                "wish_fit_bonus": 14.0,
+            },
+            {
+                "archetype": alt_archetypes[0],
+                "title": f"{script.title[:6]}·声画错拍版",
+                "logline": f"声音先于画面半拍揭示{primary_prop}的变化，以延迟声桥推动悬念反转。",
+                "physical_concept": f"delayed_acoustic_cue_around_{primary_prop}",
+                "visual_grammar": "flat matte anime cel shading, off-axis framing, deep negative space, crisp shadow bands",
+                "camera_signature": f"locked_asymmetric_{f_obs}mm_observation_frame",
+                "focal_length_mm": f_obs,
+                "transition_mechanic": "j_cut_sound_bridge_into_eyeline_cut",
+                "hook_design": f"0-1.8s silence broken by crisp {primary_prop} tap before character enters",
+                "twist_design": f"off-screen sound exposes hidden state of {primary_prop}",
+                "replay_anchor": "final breath cue loops into opening sound tap",
+                "soundscape_anchor": f"dry tactile {primary_prop} tap, soft room tone, breath pause",
+                "dialogue_seed_lines": dialogue_lines,
+            },
+            {
+                "archetype": alt_archetypes[1],
+                "title": f"{script.title[:6]}·道具接力版",
+                "logline": f"以{primary_prop}为轴心做极简静动对比，通过手部微动作与切镜推进潜台词。",
+                "physical_concept": f"weighted_object_handoff_{primary_prop}",
+                "visual_grammar": "flat hand-inked cel contours, on-3s holds punctuated by crisp on-1s gesture snaps",
+                "camera_signature": f"off_center_{f_wide}mm_macro_to_shoulder_shift",
+                "focal_length_mm": f_wide,
+                "transition_mechanic": "object_axis_match_cut",
+                "hook_design": f"0-2.0s macro insert of {primary_prop} stops mid-gesture",
+                "twist_design": f"flipped angle exposes overlooked detail on {primary_prop}",
+                "replay_anchor": f"closing placement returns {primary_prop} to frame 0 mark",
+                "soundscape_anchor": f"close foley of {primary_prop}, cloth rustle, subtle room air",
+                "dialogue_seed_lines": dialogue_lines,
+            },
+            {
+                "archetype": alt_archetypes[2],
+                "title": f"{script.title[:6]}·动能连切版",
+                "logline": f"围绕{primary_prop}建立横向动势连续切镜，利用前景遮挡完成节奏翻面。",
+                "physical_concept": f"parallax_wipe_velocity_around_{primary_prop}",
+                "visual_grammar": "dynamic limited-animation smear frames on-2s, crisp silhouette arcs, zero airbrush haze",
+                "camera_signature": f"asymmetric_{f_tilt}mm_lateral_tracking_match",
+                "focal_length_mm": f_tilt,
+                "transition_mechanic": "foreground_wipe_match_cut",
+                "hook_design": f"0-1.6s crisp lateral whip introduces {primary_prop} in motion",
+                "twist_design": "final wipe freezes momentum into deadpan stillness",
+                "replay_anchor": "closing wipe momentum bridges back to opening entry",
+                "soundscape_anchor": "crisp footsteps, paper flutter, sudden quiet hold",
+                "dialogue_seed_lines": dialogue_lines,
+            },
+            {
+                "archetype": alt_archetypes[3] if len(alt_archetypes) > 3 else "telephoto_silhouette_foil",
+                "title": f"{script.title[:6]}·长焦剪影版",
+                "logline": f"超长焦压缩空间纵深，仅借逆光剪影轮廓与{primary_prop}收束张力。",
+                "physical_concept": "compressed_telephoto_shadow_theater",
+                "visual_grammar": "high-contrast flat cel silhouette, asymmetric rim light, clean negative space",
+                "camera_signature": f"compressed_{f_tele}mm_static_silhouette_hold",
+                "focal_length_mm": f_tele,
+                "transition_mechanic": "light_bar_wipe_cut",
+                "hook_design": "0-2.1s key light narrows onto single silhouette edge",
+                "twist_design": "second silhouette shifts behind the focal frame",
+                "replay_anchor": "key slit returns to opening aperture",
+                "soundscape_anchor": "quiet room air, soft step, held exhale",
+                "dialogue_seed_lines": dialogue_lines,
+            },
+        ]
 
     return [
         {
@@ -353,12 +465,14 @@ def _score_treatment(raw: Mapping[str, Any], spec: WishSpec) -> tuple[dict[str, 
     else:
         w_nov, w_fea, w_hook, w_anti = 0.25, 0.25, 0.25, 0.25
 
-    total = max(0.0, (novelty * w_nov + feasibility * w_fea + hook_score * w_hook + anti_slop * w_anti) - cliche_penalty * 0.35)
+    fit_bonus = float(raw.get("wish_fit_bonus") or 0.0)
+    total = max(0.0, (novelty * w_nov + feasibility * w_fea + hook_score * w_hook + anti_slop * w_anti) + fit_bonus - cliche_penalty * 0.35)
     breakdown = {
         "novelty": novelty,
         "feasibility": feasibility,
         "hook": hook_score,
         "anti_slop": anti_slop,
+        "wish_fit_bonus": fit_bonus,
         "cliche_penalty": cliche_penalty,
         "total": total,
     }

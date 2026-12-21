@@ -58,6 +58,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--frame0-guide", default="on", choices=("on", "off"), help="Enable Frame-0 AddGuide lighting lock.")
     ap.add_argument("--dry-run", action="store_true", help="Run deterministic offline CPU simulation (zero GPU).")
     ap.add_argument("--autonomous", action="store_true", help="Enable autonomous repair loop without interactive pauses.")
+    ap.add_argument("--creative-llm-url", default=None, help="Optional OpenAI-compatible local creative LLM base URL.")
+    ap.add_argument("--creative-llm-model", default=None, help="Optional creative LLM model ID override.")
+    ap.add_argument("--offline-story", action="store_true", help="Force deterministic offline StoryRoom writer (zero network).")
     ap.add_argument("--seed", type=int, default=42, help="Deterministic base seed.")
     ap.add_argument("--out-dir", type=Path, default=None, help="Output directory for hero package JSONs.")
     ap.add_argument("--export-flywheel", type=Path, default=None, help="Optional JSONL path for verified contrastive export.")
@@ -92,6 +95,14 @@ def _summarize(result: Any) -> dict[str, Any]:
         "world_state_valid": bool(ir.world_state_valid),
         "master_clock": dict(ir.master_clock),
         "resolved_motion_terms": [dict(t) for t in result.wish_spec.resolved_motion_terms],
+        "archetype": str((ir.story_script or {}).get("archetype") or win.archetype),
+        "story_critic_passed": bool((ir.story_critic or {}).get("passed", True)),
+        "rewrite_rounds": int((ir.story_critic or {}).get("rounds_executed", 0)),
+        "planned_holds_count": len(ir.planned_holds),
+        "color_script_palettes": [
+            str((c.get("color_script") or {}).get("palette_name") or "")
+            for c in ir.color_script
+        ],
         "detected_language": str(result.wish_spec.detected_language),
         "fps": ir.fps,
         "block_count": len(ir.blocks),
@@ -131,6 +142,9 @@ def main(argv: list[str] | None = None) -> int:
         apache_only=args.apache_only,
         dry_run=args.dry_run,
         autonomous=args.autonomous,
+        creative_llm_url=args.creative_llm_url,
+        creative_llm_model=args.creative_llm_model,
+        offline_story=bool(args.offline_story or (args.dry_run and not args.creative_llm_url)),
         seed=args.seed,
         out_dir=out_dir,
     )

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+import math
 import re
 from typing import Any
 
@@ -16,10 +17,12 @@ from koma_h3.wish_brain.cast_world_vault import CastWorldAnchor, CastWorldVault
 
 _REVERT_TAG_RE = re.compile(r"(?:^|[\s;,])revert\s*:", re.IGNORECASE)
 _CUT_LOCATION_TAG_RE = re.compile(r"(?:^|[\s;,])cut_location\s*:", re.IGNORECASE)
+_DROP_PROP_TAG_RE = re.compile(r"(?:^|[\s;,])drop_prop\s*:", re.IGNORECASE)
 
 _MAP_FIELDS = ("prop_states", "character_marks_or_injuries")
 _SCALAR_FIELDS = ("lighting_state", "palette_drain_or_weather", "active_location")
-_ALL_STATE_FIELDS = (*_SCALAR_FIELDS, *_MAP_FIELDS)
+_WORLDMEM_FIELDS = ("location", "camera_pose_slug", "active_props", "lighting_key", "timestamp_s")
+_ALL_STATE_FIELDS = (*_SCALAR_FIELDS, *_MAP_FIELDS, *_WORLDMEM_FIELDS)
 
 
 def _norm_str(val: Any) -> str:
@@ -44,6 +47,26 @@ def _norm_str_map(raw: Any) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
+def _norm_str_tuple(raw: Any) -> tuple[str, ...]:
+    if not raw:
+        return ()
+    if isinstance(raw, (str, bytes)):
+        val = _norm_str(raw)
+        return (val,) if val else ()
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in raw:
+        val = _norm_str(item)
+        if val and val not in seen:
+            seen.add(val)
+            out.append(val)
+    return tuple(out)
+
+
+def _has_drop_prop_reason(reason: str) -> bool:
+    return bool(_DROP_PROP_TAG_RE.search(reason))
+
+
 def _has_revert_reason(reason: str) -> bool:
     return bool(_REVERT_TAG_RE.search(reason))
 
@@ -63,6 +86,11 @@ class WorldStateSnapshot:
     palette_drain_or_weather: str = ""
     active_location: str = ""
     reason: str = ""
+    location: str = ""
+    camera_pose_slug: str = ""
+    active_props: tuple[str, ...] = ()
+    lighting_key: str = ""
+    timestamp_s: float = 0.0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "block_id", _norm_str(self.block_id))
@@ -72,6 +100,14 @@ class WorldStateSnapshot:
         object.__setattr__(self, "reason", _norm_str(self.reason))
         object.__setattr__(self, "prop_states", _norm_str_map(self.prop_states))
         object.__setattr__(self, "character_marks_or_injuries", _norm_str_map(self.character_marks_or_injuries))
+        object.__setattr__(self, "location", _norm_str(self.location))
+        object.__setattr__(self, "camera_pose_slug", _norm_str(self.camera_pose_slug))
+        object.__setattr__(self, "active_props", _norm_str_tuple(self.active_props))
+        object.__setattr__(self, "lighting_key", _norm_str(self.lighting_key))
+        ts = float(self.timestamp_s)
+        if not math.isfinite(ts) or ts < 0.0:
+            raise ValueError(f"timestamp_s must be finite and >= 0, got {self.timestamp_s!r}")
+        object.__setattr__(self, "timestamp_s", ts)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +118,11 @@ class WorldStateSnapshot:
             "palette_drain_or_weather": self.palette_drain_or_weather,
             "active_location": self.active_location,
             "reason": self.reason,
+            "location": self.location,
+            "camera_pose_slug": self.camera_pose_slug,
+            "active_props": list(self.active_props),
+            "lighting_key": self.lighting_key,
+            "timestamp_s": round(self.timestamp_s, 3),
         }
 
 
@@ -110,6 +151,11 @@ class WorldStateLedger:
                     palette_drain_or_weather=str(initial_state.get("palette_drain_or_weather") or ""),
                     active_location=str(initial_state.get("active_location") or ""),
                     reason=str(initial_state.get("reason") or "initial_state"),
+                    location=str(initial_state.get("location") or ""),
+                    camera_pose_slug=str(initial_state.get("camera_pose_slug") or ""),
+                    active_props=tuple(initial_state.get("active_props") or ()),
+                    lighting_key=str(initial_state.get("lighting_key") or ""),
+                    timestamp_s=float(initial_state.get("timestamp_s") or 0.0),
                 )
             else:
                 raise ValueError(f"Unsupported initial_state type: {type(initial_state).__name__}")
@@ -144,6 +190,12 @@ class WorldStateLedger:
         block_id: str,
         transitions: Mapping[str, Any] | None = None,
         reason: str = "",
+        *,
+        location: str | None = None,
+        camera_pose_slug: str | None = None,
+        active_props: Sequence[str] | None = None,
+        lighting_key: str | None = None,
+        timestamp_s: float | None = None,
     ) -> WorldStateSnapshot:
         """Carry previous mutable state into `block_id`, applying explicit transitions."""
         bid = _norm_str(block_id)
@@ -163,7 +215,32 @@ class WorldStateLedger:
             if "palette_drain_or_weather" not in trans
             else _norm_str(trans["palette_drain_or_weather"])
         )
-        location = prev.active_location if "active_location" not in trans else _norm_str(trans["active_location"])
+        active_loc = prev.active_location if "active_location" not in trans else _norm_str(trans["active_location"])
+        eff_location = (
+            _norm_str(location)
+            if location is not None
+            else (prev.location if "location" not in trans else _norm_str(trans["location"]))
+        )
+        eff_pose = (
+            _norm_str(camera_pose_slug)
+            if camera_pose_slug is not None
+            else (prev.camera_pose_slug if "camera_pose_slug" not in trans else _norm_str(trans["camera_pose_slug"]))
+        )
+        eff_props = (
+            _norm_str_tuple(active_props)
+            if active_props is not None
+            else (prev.active_props if "active_props" not in trans else _norm_str_tuple(trans["active_props"]))
+        )
+        eff_lighting_key = (
+            _norm_str(lighting_key)
+            if lighting_key is not None
+            else (prev.lighting_key if "lighting_key" not in trans else _norm_str(trans["lighting_key"]))
+        )
+        eff_timestamp_s = (
+            float(timestamp_s)
+            if timestamp_s is not None
+            else (prev.timestamp_s if "timestamp_s" not in trans else float(trans["timestamp_s"]))
+        )
 
         props = dict(prev.prop_states)
         if "prop_states" in trans:
@@ -207,8 +284,13 @@ class WorldStateLedger:
             prop_states=props,
             character_marks_or_injuries=marks,
             palette_drain_or_weather=weather,
-            active_location=location,
+            active_location=active_loc,
             reason=clean_reason,
+            location=eff_location,
+            camera_pose_slug=eff_pose,
+            active_props=eff_props,
+            lighting_key=eff_lighting_key,
+            timestamp_s=eff_timestamp_s,
         )
 
         from_bid = prev.block_id if self._snapshots or self._initial_state is not None else ""
@@ -270,6 +352,28 @@ class WorldStateLedger:
             cur = seq[idx]
             has_rev = _has_revert_reason(cur.reason)
             has_cut = _has_cut_location_reason(cur.reason)
+            has_drop = _has_drop_prop_reason(cur.reason)
+
+            # WorldMem spatial prop continuity: prop vanishing inside the same non-empty location requires drop_prop:/cut_location:.
+            if (
+                prev.location
+                and cur.location == prev.location
+                and prev.active_props
+                and not (has_drop or has_cut)
+            ):
+                cur_prop_set = set(cur.active_props)
+                for vanished_prop in sorted(set(prev.active_props) - cur_prop_set):
+                    violations.append({
+                        "code": "unmotivated_prop_vanish",
+                        "block_id": cur.block_id,
+                        "from_block": prev.block_id,
+                        "field": "active_props",
+                        "key": vanished_prop,
+                        "previous": vanished_prop,
+                        "current": "",
+                        "required_reason_prefix": "drop_prop: | cut_location:",
+                        "observed_reason": cur.reason,
+                    })
 
             # Character marks/injuries follow the actor across locations; only explicit `revert:` explains removal/change.
             for actor_key in sorted(prev.character_marks_or_injuries):

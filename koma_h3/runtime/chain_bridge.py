@@ -231,34 +231,47 @@ def match_block_audio_rms(
     target_dbfs: float = -18.0,
     max_gain_db: float = 10.0,
     peak_ceiling_dbtp: float = -2.0,
+    pre_aac_headroom_db: float = 0.5,
     silence_rms_floor: float = 1e-7,
 ) -> tuple[list[Any], dict[str, Any]]:
-    """Normalize per-block PCM RMS toward `target_dbfs` with bounded gain and peak ceiling.
+    """Normalize per-block PCM RMS toward a peak-feasible chain target with pre-AAC headroom.
 
-    Handles silent or empty blocks safely without NaN/Inf/division-by-zero.
-    Addresses multi-block level jumps (e.g., an 8.58 dB B1->B2 mismatch) while
-    guaranteeing post-gain samples never exceed `peak_ceiling_dbtp`.
+    Computes `effective_peak_ceiling_dbfs = peak_ceiling_dbtp - pre_aac_headroom_db`
+    (default `-2.5 dBFS` pre-AAC to absorb encoder overshoot) and aligns active blocks
+    to `min(target_dbfs, min(max_feasible_rms))` across the chain so peaky and smooth
+    blocks converge instead of diverging under per-block peak clamping. Handles silent
+    or empty blocks safely without NaN/Inf/division-by-zero.
     """
     import numpy as np
 
     tgt = float(target_dbfs)
     gain_cap = abs(float(max_gain_db))
     ceil_db = float(peak_ceiling_dbtp)
+    headroom = float(pre_aac_headroom_db)
     floor = float(silence_rms_floor)
-    if not (math.isfinite(tgt) and math.isfinite(gain_cap) and math.isfinite(ceil_db) and math.isfinite(floor)):
+    if not (
+        math.isfinite(tgt)
+        and math.isfinite(gain_cap)
+        and math.isfinite(ceil_db)
+        and math.isfinite(headroom)
+        and math.isfinite(floor)
+    ):
         raise ValueError("match_block_audio_rms parameters must be finite")
     if ceil_db > 0.0:
         raise ValueError(f"peak_ceiling_dbtp must be <= 0.0, got {ceil_db}")
+    if headroom < 0.0:
+        raise ValueError(f"pre_aac_headroom_db must be >= 0.0, got {headroom}")
     if floor <= 0.0:
         raise ValueError(f"silence_rms_floor must be > 0.0, got {floor}")
 
-    peak_lin_ceil = float(10.0 ** (ceil_db / 20.0))
-    matched: list[Any] = []
-    before_dbfs: list[float | None] = []
-    after_dbfs: list[float | None] = []
-    applied_gains_db: list[float] = []
+    effective_peak_ceiling_db = ceil_db - headroom
+    peak_lin_ceil = float(10.0 ** (effective_peak_ceiling_db / 20.0))
+
+    # Pass 1: decode, validate finiteness, detect silence, and measure peak-feasible RMS ceiling.
+    decoded_blocks: list[Any] = []
+    block_stats: list[tuple[float, float] | None] = []
+    feasible_rms_list: list[float] = []
     silent_indices: list[int] = []
-    peak_limited_indices: list[int] = []
 
     for idx, raw_blk in enumerate(wav_blocks):
         arr = np.asarray(raw_blk)
@@ -270,10 +283,8 @@ def match_block_audio_rms(
             pcm = arr.astype(np.float32, copy=True)
 
         if pcm.size == 0:
-            matched.append(pcm)
-            before_dbfs.append(None)
-            after_dbfs.append(None)
-            applied_gains_db.append(0.0)
+            decoded_blocks.append(pcm)
+            block_stats.append(None)
             silent_indices.append(idx)
             continue
 
@@ -282,15 +293,40 @@ def match_block_audio_rms(
 
         rms_before = float(np.sqrt(np.mean(np.square(pcm))))
         if rms_before <= floor:
-            matched.append(pcm)
-            before_dbfs.append(None)
-            after_dbfs.append(None)
-            applied_gains_db.append(0.0)
+            decoded_blocks.append(pcm)
+            block_stats.append(None)
             silent_indices.append(idx)
             continue
 
         cur_db = 20.0 * math.log10(rms_before)
-        desired_db = tgt - cur_db
+        peak_before = max(floor, float(np.max(np.abs(pcm))))
+        peak_db = 20.0 * math.log10(peak_before)
+        max_feasible_rms = cur_db + min(gain_cap, effective_peak_ceiling_db - peak_db)
+        decoded_blocks.append(pcm)
+        block_stats.append((cur_db, peak_db))
+        feasible_rms_list.append(max_feasible_rms)
+
+    chain_target_db: float | None = (
+        min(tgt, min(feasible_rms_list)) if feasible_rms_list else None
+    )
+
+    # Pass 2: apply bounded gain toward shared chain target + safety peak ceiling.
+    matched: list[Any] = []
+    before_dbfs: list[float | None] = []
+    after_dbfs: list[float | None] = []
+    applied_gains_db: list[float] = []
+    peak_limited_indices: list[int] = []
+
+    for idx, (pcm, stats) in enumerate(zip(decoded_blocks, block_stats)):
+        if stats is None or chain_target_db is None:
+            matched.append(pcm)
+            before_dbfs.append(None)
+            after_dbfs.append(None)
+            applied_gains_db.append(0.0)
+            continue
+
+        cur_db, _peak_db = stats
+        desired_db = chain_target_db - cur_db
         gain_db = max(-gain_cap, min(gain_cap, desired_db))
         gain_lin = float(10.0 ** (gain_db / 20.0))
         out = pcm * gain_lin
@@ -316,8 +352,11 @@ def match_block_audio_rms(
 
     return matched, {
         "target_dbfs": tgt,
+        "chain_target_rms_dbfs": None if chain_target_db is None else round(chain_target_db, 4),
         "max_gain_db": gain_cap,
         "peak_ceiling_dbtp": ceil_db,
+        "pre_aac_headroom_db": headroom,
+        "effective_peak_ceiling_dbfs": round(effective_peak_ceiling_db, 4),
         "block_count": len(matched),
         "before_rms_dbfs": before_dbfs,
         "after_rms_dbfs": after_dbfs,

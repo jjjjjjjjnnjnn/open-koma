@@ -93,7 +93,7 @@ MICRO_ACTING_BEAT_LIBRARY: dict[str, dict[str, Any]] = {
     },
     "prop_inertia": {
         "frames_lag_range": [2, 4],
-        "prompt_cue": "umbrella/prop inertia tilt (clear vinyl umbrella canopy and sleeve lag 2-4 frames with damped wrist settle)",
+        "prompt_cue": "prop inertia lag (handheld prop and sleeve follow body movement 2-4 frames behind with damped wrist settle)",
         "purpose": "Couples body weight to physical props rather than rigid CG attachment.",
     },
     "tokako_bokeh": {
@@ -165,7 +165,7 @@ def build_silence_stinger_spec(
     enabled: bool = True,
     pause_duration_s: float = 0.45,
     max_dbfs: float = -45.0,
-    trigger_visual: str = "macro_close_up_wet_umbrella_rib_and_left_eye_tear_mole",
+    trigger_visual: str = "macro_close_up_key_prop_and_eye_micro_reaction",
     audio_cue: str = "short_sharp_inhale_after_dead_air",
 ) -> SilenceStingerSpec:
     """Construct a validated post-title silence stinger cue (0.3-0.6s <= -45 dBFS)."""

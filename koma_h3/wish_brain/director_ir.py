@@ -33,6 +33,7 @@ from koma_h3.wish_brain.intent_parser import (
     WishSpec,
 )
 from koma_h3.wish_brain.motion_lexicon import format_optical_directive
+from koma_h3.wish_brain.shot_director import ShotDesign, export_planned_hold_windows
 from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
 
 FORBIDDEN_NEG_PROMPT_TOKENS = ("black bars", "dark vignette", "muddy shadows")
@@ -158,10 +159,14 @@ class DirectorIR:
     style_contract: dict[str, Any] = field(default_factory=lambda: StyleContract().to_dict())
     world_state_transitions: tuple[dict[str, Any], ...] = ()
     world_state_valid: bool = True
+    story_script: dict[str, Any] | None = None
+    color_script: tuple[dict[str, Any], ...] = ()
+    planned_holds: tuple[tuple[float, float], ...] = ()
+    story_critic: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": "2.0",
+            "schema_version": "2.1",
             "ir_id": self.ir_id,
             "title_zh": self.title_zh,
             "wish_raw": self.wish_raw,
@@ -181,6 +186,10 @@ class DirectorIR:
             "style_contract": dict(self.style_contract),
             "world_state_transitions": [dict(t) for t in self.world_state_transitions],
             "world_state_valid": bool(self.world_state_valid),
+            "story_script": None if self.story_script is None else dict(self.story_script),
+            "color_script": [dict(c) for c in self.color_script],
+            "planned_holds": [[round(float(a), 4), round(float(b), 4)] for a, b in self.planned_holds],
+            "story_critic": None if self.story_critic is None else dict(self.story_critic),
             "fps": self.fps,
             "total_frames": self.total_frames,
             "total_duration_s": round(self.total_duration_s, 3),
@@ -257,6 +266,7 @@ def _build_block_sections(
     cadence: str,
     transition_out: str,
     route: ActingRouteDecision,
+    shot_design: ShotDesign | None = None,
 ) -> tuple[H3PromptSections, list[str], tuple[AtomicSubShot, ...], dict[str, str], dict[str, Any]]:
     subj_def, ref_images = _format_subject_definitions(anchors)
     border_ceil = spec.optical_spec.max_border_luma if spec.optical_spec else 215.0
@@ -308,6 +318,16 @@ def _build_block_sections(
         lex_directive = format_optical_directive(spec.resolved_motion_terms)
         if lex_directive:
             detailed = f"{detailed}\n{lex_directive}"
+    if shot_design is not None:
+        cs = shot_design.color_script
+        st = shot_design.staging
+        stage_line = (
+            f"[3-Plane Staging] fg={st.foreground_occluder}; mid={st.midground_action}; bg={st.background_story_payoff}. "
+            f"[ColorScript:{cs.palette_name} dom={cs.dominant_hex} acc={cs.accent_hex} shd={cs.shadow_hex} "
+            f"{cs.key_temp_k}K/{cs.rim_temp_k}K] {cs.shift_reason}. "
+            f"[Camera] {shot_design.shot_scale} {shot_design.focal_mm}mm {shot_design.camera_move_slug} ({shot_design.camera_motivation})."
+        )
+        detailed = f"{detailed}\n{stage_line}"
 
     stinger_note = (
         f" Post-title dead-silence pause {silence_stinger.pause_duration_s:.2f}s (<={silence_stinger.max_dbfs:.0f} dBFS) before crisp gasp."
@@ -315,11 +335,11 @@ def _build_block_sections(
         else ""
     )
     soundscape = (
-        f"Diegetic only: {winner.soundscape_anchor}; natural cloth rustle and room tone matched to wet corridor surfaces; "
-        f"target voice level {route.prosody_targets.get('target_rms_dbfs', -19.0):.1f} dBFS, true-peak <= -1.0 dBFS with clean breathing pauses.{stinger_note}"
+        f"Diegetic only: {winner.soundscape_anchor}; natural cloth rustle and room tone; "
+        f"target voice level {route.prosody_targets.get('target_rms_dbfs', -19.0):.1f} dBFS, true-peak <= -2.0 dBTP with clean breathing pauses.{stinger_note}"
     )
     music = (
-        "none — diegetic silence and rain acoustics carry emotional tension"
+        "none — diegetic silence and room acoustics carry emotional tension"
         if role in ("interrupt_hook", "hook_and_twist", "escalation_twist", "replay_anchor")
         else "sparse single-note felt piano harmonic bed below -28 dBFS, no trailer risers or whoosh hits"
     )
@@ -346,6 +366,9 @@ def compile_director_ir(
     master_clock: MasterClock | None = None,
     style_contract: StyleContract | None = None,
     world_ledger: WorldStateLedger | None = None,
+    writer: Any | None = None,
+    lexicon: Any | None = None,
+    offline_story: bool = True,
 ) -> DirectorIR:
     """Compile WishSpec + winning ConceptTreatment into validated continuous NarrativeBlocks."""
     grid = temporal_grid if temporal_grid is not None else TemporalGrid("17k+5", FPS_H3)
@@ -381,12 +404,24 @@ def compile_director_ir(
         raw_frames = max(1, int(round(dur_target_s * float(grid.fps))))
         aligned_frames.append(grid.align(raw_frames))
     block_frames = tuple(aligned_frames)
+    block_durations_s = tuple(round(fc / float(grid.fps), 3) for fc in block_frames)
+
+    from koma_h3.critic.story_critic import run_autonomous_story_loop
+
+    story_script, shot_designs, g6_report = run_autonomous_story_loop(
+        spec,
+        writer=writer,
+        lexicon=lexicon,
+        max_rewrites=3,
+        offline_only=offline_story,
+    )
+    planned_holds = tuple(export_planned_hold_windows(shot_designs, block_durations_s))
 
     roles = _block_roles(n_blocks)
     anchor_map = {a.anchor_id: a for a in cast_anchors}
     raw_lines = list(dialogue_overrides) if dialogue_overrides is not None else [dict(d) for d in winner.dialogue_seed_lines]
     if not raw_lines:
-        raw_lines = [{"speaker": spec.cast_ids[0] if spec.cast_ids else "akira_demo", "emotion": "calm", "text": "雨还没停。"}]
+        raw_lines = [{"speaker": spec.cast_ids[0] if spec.cast_ids else "akira_demo", "emotion": "calm", "text": "先看手里这个。"}]
 
     safe_neg = _sanitize_negative_prompt(
         spec.optical_spec.safe_negative_prompt if spec.optical_spec else "blurry deformed hands, extra fingers, watermark"
@@ -425,6 +460,11 @@ def compile_director_ir(
         base_cx = 0.52 if role in ("escalation_twist", "interrupt_hook") else 0.34
         if emotion in ("whisper", "sarcastic", "restrained_tension", "urgent", "grief"):
             base_cx = max(base_cx, 0.58)
+        acting_cue_emopilot = (
+            story_script.dialogue_turns[idx % len(story_script.dialogue_turns)].acting_cue_emopilot
+            if story_script.dialogue_turns
+            else ""
+        )
         route = route_acting_audio(
             dialogue_zh,
             speaker_id=speaker_id,
@@ -433,10 +473,12 @@ def compile_director_ir(
             voice_ref_wav=ref_audio,
             voice_pref=spec.voice,
             duration_s=dur_s,
+            acting_cue=acting_cue_emopilot,
         )
 
-        focal_mm = winner.focal_length_mm
-        if spec.optical_spec and spec.optical_spec.allowed_nonstandard_focals_mm and idx in (2, 4):
+        shot_design = shot_designs[idx] if idx < len(shot_designs) else None
+        focal_mm = shot_design.focal_mm if shot_design is not None else winner.focal_length_mm
+        if shot_design is None and spec.optical_spec and spec.optical_spec.allowed_nonstandard_focals_mm and idx in (2, 4):
             alt_pool = [f for f in spec.optical_spec.allowed_nonstandard_focals_mm if f != winner.focal_length_mm]
             if alt_pool:
                 focal_mm = alt_pool[idx % len(alt_pool)]
@@ -466,6 +508,7 @@ def compile_director_ir(
             cadence=cadence,
             transition_out=trans_out,
             route=route,
+            shot_design=shot_design,
         )
         blocks.append(
             NarrativeBlock(
@@ -495,15 +538,40 @@ def compile_director_ir(
             )
         )
         if seed_world_transitions and world_ledger is not None:
+            pose_slug = shot_design.camera_move_slug if shot_design is not None else ""
+            light_key = shot_design.color_script.palette_name if shot_design is not None else ""
+            setting_loc = (
+                story_script.beats[idx].setting_anchor
+                if idx < len(story_script.beats)
+                else (world_anchor.anchor_id if world_anchor is not None else "")
+            )
             if idx == 0:
                 init_trans: dict[str, Any] = {}
                 if world_anchor is not None:
                     init_trans["active_location"] = world_anchor.anchor_id
                     init_trans["lighting_state"] = str(world_anchor.immutable_traits.get("lighting") or "")
                     init_trans["palette_drain_or_weather"] = str(world_anchor.immutable_traits.get("time_of_day") or "")
-                world_ledger.advance_block(block_id, init_trans, reason="initial_world_anchor")
+                world_ledger.advance_block(
+                    block_id,
+                    init_trans,
+                    reason="initial_world_anchor",
+                    location=setting_loc,
+                    camera_pose_slug=pose_slug,
+                    active_props=story_script.active_props,
+                    lighting_key=light_key,
+                    timestamp_s=start_s,
+                )
             else:
-                world_ledger.advance_block(block_id, {}, reason="carry_forward_continuity")
+                world_ledger.advance_block(
+                    block_id,
+                    {},
+                    reason="carry_forward_continuity",
+                    location=setting_loc,
+                    camera_pose_slug=pose_slug,
+                    active_props=story_script.active_props,
+                    lighting_key=light_key,
+                    timestamp_s=start_s,
+                )
         start_s += dur_s
 
     short_lint = lint_short_objects({"title_zh": winner.title, "shots": sb_shots_for_lint})
@@ -558,6 +626,10 @@ def compile_director_ir(
         style_contract=style_c.to_dict(),
         world_state_transitions=world_transitions,
         world_state_valid=world_valid,
+        story_script=story_script.to_dict(),
+        color_script=tuple(s.to_dict() for s in shot_designs),
+        planned_holds=planned_holds,
+        story_critic=g6_report,
     )
 
 

@@ -211,6 +211,103 @@ class StyleContract:
         }
 
 
+@dataclass(frozen=True)
+class CreativeModelProfile:
+    """Sampling and model-selection preferences for unconstrained creative story writing."""
+
+    temperature: float = 0.90
+    top_p: float = 0.92
+    min_p: float = 0.05
+    repeat_penalty: float = 1.08
+    require_tool_calling: bool = False
+    preferred_creative_families: tuple[str, ...] = (
+        "gemma",
+        "qwen3",
+        "glm",
+        "mistral-nemo",
+        "deepseek-v3",
+        "llama-3.3",
+        "yi",
+    )
+    deprioritized_stem_tokens: tuple[str, ...] = (
+        "coder",
+        "codellama",
+        "starcoder",
+        "math",
+        "sql",
+        "embed",
+        "rerank",
+    )
+
+    def __post_init__(self) -> None:
+        temp = _require_finite(self.temperature, "temperature")
+        if not (0.0 <= temp <= 2.0):
+            raise ValueError(f"temperature must lie in [0.0, 2.0], got {temp}")
+        tp = _require_finite(self.top_p, "top_p")
+        if not (0.0 < tp <= 1.0):
+            raise ValueError(f"top_p must lie in (0.0, 1.0], got {tp}")
+        mp = _require_finite(self.min_p, "min_p")
+        if not (0.0 <= mp <= 1.0):
+            raise ValueError(f"min_p must lie in [0.0, 1.0], got {mp}")
+        rp = _require_finite(self.repeat_penalty, "repeat_penalty")
+        if rp < 1.0:
+            raise ValueError(f"repeat_penalty must be >= 1.0, got {rp}")
+        object.__setattr__(self, "temperature", temp)
+        object.__setattr__(self, "top_p", tp)
+        object.__setattr__(self, "min_p", mp)
+        object.__setattr__(self, "repeat_penalty", rp)
+        object.__setattr__(self, "require_tool_calling", bool(self.require_tool_calling))
+        object.__setattr__(
+            self,
+            "preferred_creative_families",
+            tuple(str(x).strip().lower() for x in self.preferred_creative_families if str(x).strip()),
+        )
+        object.__setattr__(
+            self,
+            "deprioritized_stem_tokens",
+            tuple(str(x).strip().lower() for x in self.deprioritized_stem_tokens if str(x).strip()),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "min_p": self.min_p,
+            "repeat_penalty": self.repeat_penalty,
+            "require_tool_calling": self.require_tool_calling,
+            "preferred_creative_families": list(self.preferred_creative_families),
+            "deprioritized_stem_tokens": list(self.deprioritized_stem_tokens),
+        }
+
+
+@runtime_checkable
+class StoryWriterProtocol(Protocol):
+    """Typed freeform creative writer interface decoupled from rigid JSON/tool schemas."""
+
+    @property
+    def writer_kind(self) -> str:
+        """Identifier of the backing story writer implementation."""
+        ...
+
+    def draft_creative_treatment(
+        self,
+        wish_text: str,
+        *,
+        archetype_hint: str = "",
+        reflection_notes: str = "",
+    ) -> str:
+        """Draft a creative treatment as unconstrained prose with lightweight headings."""
+        ...
+
+    def rewrite_with_editorial_notes(
+        self,
+        draft_text: str,
+        editorial_notes: str,
+    ) -> str:
+        """Revise an existing draft using editorial audit / reflection feedback."""
+        ...
+
+
 @runtime_checkable
 class SeedPrunerProtocol(Protocol):
     """Typed early-stopping interface for candidate seed pruning."""
@@ -288,9 +385,11 @@ class WorldMemoryProtocol(Protocol):
 __all__ = [
     "BackendCompilerProtocol",
     "ClipCriticProtocol",
+    "CreativeModelProfile",
     "MasterClock",
     "RepairRouterProtocol",
     "SeedPrunerProtocol",
+    "StoryWriterProtocol",
     "StyleContract",
     "TemporalGrid",
     "VALID_CLOCK_SOURCES",

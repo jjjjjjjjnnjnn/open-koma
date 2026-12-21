@@ -402,6 +402,106 @@ class TestKomaH3Runtime(unittest.TestCase):
                 chk = measure_wav_peaks(lim)
                 self.assertTrue(chk["passes_true_peak"])
 
+    def test_wave_a1_r12_001_rms_peak_feasible_and_contracts(self) -> None:
+        from koma_h3.audio_acting.acting_router import route_acting_audio
+        from koma_h3.contracts import CreativeModelProfile, StoryWriterProtocol
+        from koma_h3.runtime.chain_bridge import match_block_audio_rms
+        from koma_h3.wish_brain.anime_acting_grammar import (
+            MICRO_ACTING_BEAT_LIBRARY,
+            build_silence_stinger_spec,
+        )
+        from koma_h3.wish_brain.world_state_ledger import WorldStateLedger, WorldStateSnapshot
+
+        def _synth_rms_peak(n: int, target_rms_db: float, target_peak_db: float) -> np.ndarray:
+            target_rms = float(10.0 ** (target_rms_db / 20.0))
+            target_peak = float(10.0 ** (target_peak_db / 20.0))
+            arr = np.zeros(n, dtype=np.float32)
+            arr[0] = target_peak
+            rem_energy = n * (target_rms ** 2) - (target_peak ** 2)
+            self.assertGreater(rem_energy, 0.0)
+            body_amp = float(np.sqrt(rem_energy / float(n - 1)))
+            arr[1:] = body_amp
+            return arr
+
+        # Exact R12-001 B1/B2 pair: peakier B1 (-26.876 / -2.690 dBFS) & smoother B2 (-22.125 / -5.964 dBFS).
+        b1 = _synth_rms_peak(16000, -26.876, -2.690)
+        b2 = _synth_rms_peak(16000, -22.125, -5.964)
+        matched, stats = match_block_audio_rms(
+            [b1, b2],
+            target_dbfs=-18.0,
+            max_gain_db=10.0,
+            peak_ceiling_dbtp=-2.0,
+        )
+        self.assertEqual(stats["effective_peak_ceiling_dbfs"], -2.5)
+        self.assertLessEqual(stats["max_adjacent_delta_after_db"], 0.5)
+        self.assertLessEqual(stats["chain_target_rms_dbfs"], -26.5)
+        for blk in matched:
+            peak_db = 20.0 * float(np.log10(max(1e-7, float(np.max(np.abs(blk))))))
+            self.assertLessEqual(peak_db, -2.499)
+
+        # CreativeModelProfile & StoryWriterProtocol.
+        profile = CreativeModelProfile()
+        self.assertEqual(profile.temperature, 0.90)
+        self.assertFalse(profile.require_tool_calling)
+        json.dumps(profile.to_dict(), allow_nan=False)
+        with self.assertRaises(ValueError):
+            CreativeModelProfile(temperature=2.5)
+
+        class _StubWriter:
+            @property
+            def writer_kind(self) -> str:
+                return "stub"
+
+            def draft_creative_treatment(self, wish_text: str, *, archetype_hint: str = "", reflection_notes: str = "") -> str:
+                return f"【标题】{wish_text}"
+
+            def rewrite_with_editorial_notes(self, draft_text: str, editorial_notes: str) -> str:
+                return f"{draft_text}\n{editorial_notes}"
+
+        self.assertIsInstance(_StubWriter(), StoryWriterProtocol)
+
+        # WorldMem unmotivated_prop_vanish + drop_prop: / cut_location: exemptions.
+        bad_ledger = WorldStateLedger(
+            initial_state=WorldStateSnapshot(
+                block_id="b0",
+                location="studio_stage",
+                active_props=("microphone", "cat_toy"),
+                camera_pose_slug="locked-off-shot",
+                lighting_key="high_key_pastel",
+                timestamp_s=0.0,
+            )
+        )
+        bad_ledger.advance_block("b1", reason="continue", active_props=("microphone",), timestamp_s=5.0)
+        rep = bad_ledger.validate_continuity()
+        self.assertFalse(rep["valid"])
+        self.assertTrue(any(v["code"] == "unmotivated_prop_vanish" and v["key"] == "cat_toy" for v in rep["violations"]))
+
+        drop_ledger = WorldStateLedger(
+            initial_state=WorldStateSnapshot(block_id="b0", location="studio_stage", active_props=("microphone", "cat_toy"))
+        )
+        drop_ledger.advance_block("b1", reason="drop_prop: put cat_toy down", active_props=("microphone",))
+        self.assertTrue(drop_ledger.validate_continuity()["valid"])
+
+        cut_ledger = WorldStateLedger(
+            initial_state=WorldStateSnapshot(block_id="b0", location="studio_stage", active_props=("microphone",))
+        )
+        cut_ledger.advance_block("b1", reason="cut_location: hallway", location="hallway", active_props=())
+        self.assertTrue(cut_ledger.validate_continuity()["valid"])
+
+        # EmoPilot continuous cue synthesis & explicit override.
+        auto_route = route_acting_audio("走吧。", emotion="restrained_tension", acting_complexity=0.65)
+        self.assertTrue(auto_route.acting_cue_emopilot)
+        self.assertEqual(auto_route.to_dict()["acting_cue_emopilot"], auto_route.acting_cue_emopilot)
+        custom_route = route_acting_audio("走吧。", acting_cue="dry half-whisper with slight sigh")
+        self.assertEqual(custom_route.acting_cue_emopilot, "dry half-whisper with slight sigh")
+
+        # Generic non-rain grammar defaults.
+        self.assertEqual(
+            build_silence_stinger_spec().trigger_visual,
+            "macro_close_up_key_prop_and_eye_micro_reaction",
+        )
+        self.assertNotIn("umbrella", MICRO_ACTING_BEAT_LIBRARY["prop_inertia"]["prompt_cue"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,7 @@ from koma_h3.contracts import (
     StyleContract,
 )
 from koma_h3.critic.critic_gates import evaluate_block_gates
+from koma_h3.critic.motion_qa import parse_freezedetect_log
 from koma_h3.harness.conformal_seed_pruner import DualThresholdConformalPruner
 from koma_h3.harness.surgical_repair import DEFECT_TO_REPAIR_ACTION, route_defect
 from koma_h3.runtime.backend_registry import VideoBackendSpec, select_backend
@@ -43,6 +44,12 @@ from koma_h3.wish_brain.director_ir import (
 )
 from koma_h3.wish_brain.intent_parser import WishSpec, parse_wish
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive, SelfResearcher
+from koma_h3.wish_brain.story_room import (
+    DeterministicCreativeWriter,
+    OpenAICompatibleCreativeWriter,
+    discover_local_creative_endpoint,
+    select_creative_model,
+)
 from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
 
 STUDIO_ROOT = Path(__file__).resolve().parents[2]
@@ -477,6 +484,10 @@ class AnytimeDirector:
         world_ledger: WorldStateLedger | None = None,
         master_clock: MasterClock | None = None,
         style_contract: StyleContract | None = None,
+        creative_llm_url: str | None = None,
+        creative_llm_model: str | None = None,
+        offline_story: bool = True,
+        writer: Any | None = None,
     ) -> AnytimeDirectorResult:
         """Execute full Wish -> Research -> K=5 Divergent -> IR -> Loop -> Hero Package pipeline."""
         spec = parse_wish(
@@ -515,6 +526,24 @@ class AnytimeDirector:
         eff_clock = master_clock if master_clock is not None else self._default_master_clock
         eff_style = style_contract if style_contract is not None else self._default_style_contract
 
+        eff_writer = writer
+        if eff_writer is None:
+            if creative_llm_url or not offline_story:
+                discovered = discover_local_creative_endpoint(
+                    explicit_url=creative_llm_url,
+                    offline_only=False,
+                )
+                if discovered is not None:
+                    base_url, model_ids = discovered
+                    chosen_model = creative_llm_model or select_creative_model(model_ids)
+                    if chosen_model:
+                        eff_writer = OpenAICompatibleCreativeWriter(
+                            base_url=base_url,
+                            model=chosen_model,
+                        )
+            if eff_writer is None:
+                eff_writer = DeterministicCreativeWriter()
+
         cast_anchors = eff_ledger.resolve_anchors(spec.cast_ids, include_worlds=True)
         primitives = tuple(self.researcher.research(spec.raw_wish, intent_flags=spec.intent_flags, top_k=6))
         divergent = generate_divergent_concepts(spec, research_primitives=primitives, k=5)
@@ -527,6 +556,8 @@ class AnytimeDirector:
             master_clock=eff_clock,
             style_contract=eff_style,
             world_ledger=eff_ledger,
+            writer=eff_writer,
+            offline_story=offline_story and not bool(creative_llm_url),
         )
         ir_val = validate_director_ir(director_ir)
 
@@ -612,6 +643,16 @@ class AnytimeDirector:
                     metrics,
                     border_luma_ceiling=director_ir.border_luma_ceiling,
                 )
+                if isinstance(metrics.get("freezedetect_log"), str):
+                    fz = parse_freezedetect_log(
+                        metrics["freezedetect_log"],
+                        planned_holds=director_ir.planned_holds,
+                    )
+                    if not fz["passed"]:
+                        gate_ok = False
+                        for dc in fz["defect_codes"]:
+                            if dc not in defect_codes:
+                                defect_codes.append(dc)
 
                 attempt_rec: dict[str, Any] = {
                     "attempt": att,

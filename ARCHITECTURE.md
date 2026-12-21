@@ -42,6 +42,15 @@
 | `RepairRouterProtocol` | `SurgicalRepairAdapter` | Deterministic defect-to-repair routing (blind seed reroll forbidden) |
 | `BackendCompilerProtocol` | `BackendRegistry` dispatchers | Pure-stdlib ComfyUI API workflow JSON compilation |
 | `WorldMemoryProtocol` | `WorldStateLedger` | Immutable anchor resolution + mutable per-block continuity checks |
+| `StoryWriterProtocol` | `DeterministicCreativeWriter` / `OpenAICompatibleCreativeWriter` | Freeform prose drafting (`CreativeModelProfile`: `temp=0.90`, `top_p=0.92`, zero tool-calling/JSON constraint) |
+
+## Soft-Craft Brain (`StoryRoom` -> `ShotDirector` -> `G6 StoryCritic`)
+
+1. **Creative-vs-Code Decoupling (`CreativeModelProfile`)**: Local model discovery prioritizes literary/creative families (`gemma`, `qwen3`, `glm`, `mistral-nemo`, `deepseek-v3`, `llama-3.3`, `yi`) and deprioritizes coder/math/embed models. Prompts use lightweight headings parsed tolerantly instead of rigid JSON schemas.
+2. **5-Step `StoryRoom` (`koma_h3/wish_brain/story_room.py`)**: Design -> Editorial Audit -> 4-stage Cognitive Reversal & Setup-Payoff -> Anti-AI Lint -> Brief Compression (`<= 30%` constraint density) across 6 wish-adaptive archetypes (`folklore_irony_satire`, `intimate_pov_micro_acting`, `absurd_workplace_inversion`, `optical_mystery_reversal`, `kinetic_chase_match_cut`, `tactile_object_subtext`).
+3. **3-Plane `ShotDirector` (`koma_h3/wish_brain/shot_director.py`)**: Produces motivated shot scales, focal lengths, `MotionLexicon`-validated camera slugs, 3-plane staging (`fg`/`mid`/`bg` payoff), archetype-distinct `ColorScript` cues, and `planned_holds` windows passed to `motion_qa.parse_freezedetect_log`.
+4. **Autonomous `G6 StoryCritic` (`koma_h3/critic/story_critic.py`)**: Checks wish fidelity (zero unprompted rain/umbrella/corridor leakage), single climax & causality, show-don't-tell subtext, shot variety, ColorScript contrast, and hold bounds, driving up to `max_rewrites=3` internal `ReFactor` reflection-rewrite loops with zero human pause.
+5. **`WorldMem` Continuity (`WorldStateLedger`)**: Tracks `location`, `camera_pose_slug`, `active_props`, `lighting_key`, and `timestamp_s`, flagging `unmotivated_prop_vanish` inside the same non-empty `location` unless `drop_prop:` or `cut_location:` appears in `reason`.
 
 ## License Separation
 

@@ -119,6 +119,7 @@ class ActingRouteDecision:
     rationale: str = ""
     use_audio_ref: bool = True
     audio_ref_guard_reason: str = ""
+    acting_cue_emopilot: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -135,6 +136,7 @@ class ActingRouteDecision:
             "rationale": self.rationale,
             "use_audio_ref": self.use_audio_ref,
             "audio_ref_guard_reason": self.audio_ref_guard_reason,
+            "acting_cue_emopilot": self.acting_cue_emopilot,
         }
 
 
@@ -207,6 +209,33 @@ def _check_stiff_tts_ref_guard(
     return False, ""
 
 
+_EMOPILOT_BASE_CUES: dict[str, str] = {
+    "neutral": "conversational mid-energy delivery with relaxed breath spacing and grounded end-of-phrase drop",
+    "calm": "steady unhurried cadence, soft exhale before key nouns, understated throwaway ending",
+    "restrained_tension": "controlled low-volume phrasing with tight inhale pauses and held consonants beneath calm surface",
+    "whisper": "close-mic breathy undertone, quiet fragile pacing with deliberate trailing silence between clauses",
+    "sarcastic": "dry measured tempo with slight pitch lift before the punchline and clipped deadpan landing",
+    "cold_irony": "flat cool restraint softening briefly on the pivot word before dropping into quiet certainty",
+    "urgent": "brisk forward-leaning cadence, crisp plosive attacks and clipped recovery breaths",
+    "grief": "fragile unsteady pitch contour, shallow breath catch mid-clause and downward fading cadence",
+    "angry_shout": "sharp compressed onset with forceful projection and abrupt breathless stop",
+    "burst_laugh": "warm rising breath pulse breaking naturally into loose irregular rhythm",
+}
+
+
+def _synthesize_emopilot_cue(emotion: str, complexity: float, duration_s: float) -> str:
+    """Build continuous natural-language acting cues (EmoPilot pattern, no flat discrete tags)."""
+    base = _EMOPILOT_BASE_CUES.get(emotion, _EMOPILOT_BASE_CUES["neutral"])
+    if complexity >= 0.75:
+        intensity = "marked micro-inflection shifts and audible breath tension across phrase turns"
+    elif complexity >= 0.45:
+        intensity = "subtle dynamic swell on the pivot clause with natural micro-hesitation"
+    else:
+        intensity = "light organic inflection avoiding announcer monotony"
+    pace_note = "leaving unhurried silence tails" if duration_s >= 5.0 else "keeping compact beat economy"
+    return f"{base}; {intensity}, {pace_note}"
+
+
 def route_acting_audio(
     line_text: str,
     *,
@@ -223,6 +252,7 @@ def route_acting_audio(
     require_synthetic_or_cc0_anchor: bool = True,
     voice_clone_is_biometric: bool = False,
     voice_anchor_license: str = "synthetic_cc0",
+    acting_cue: str = "",
 ) -> ActingRouteDecision:
     """Route one dialogue beat across H3 native AV, native Text-Cast, Expressive TTS + AddGuide, or Seed-VC + AddGuide."""
     anchor_lic_norm = str(voice_anchor_license or "synthetic_cc0").strip().lower()
@@ -400,6 +430,11 @@ def route_acting_audio(
             "inline_tag": f"<d>[{speaker_id}] {text}</d>",
         })
 
+    resolved_cue = str(acting_cue or "").strip() or _synthesize_emopilot_cue(
+        emo, effective_complexity, float(duration_s)
+    )
+    guide_directives["acting_cue_emopilot"] = resolved_cue
+
     return ActingRouteDecision(
         mode=mode,
         engine=engine,
@@ -414,4 +449,5 @@ def route_acting_audio(
         rationale=rationale,
         use_audio_ref=eff_use_audio_ref,
         audio_ref_guard_reason=guard_reason,
+        acting_cue_emopilot=resolved_cue,
     )
