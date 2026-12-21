@@ -186,27 +186,39 @@ def build_lighting_and_trait_lock_directive(
     border_luma_ceiling: float = 215.0,
 ) -> dict[str, str]:
     """Emit explicit consistency locks fixing W6-001 shadow-pop, invisible mole, and frozen listener."""
-    has_akira = False
-    has_ren = False
-    for anc in anchors:
-        aid = str(getattr(anc, "anchor_id", "") or (anc.get("anchor_id") if isinstance(anc, Mapping) else ""))
-        if aid == "akira_demo":
-            has_akira = True
-        elif aid == "ren_demo":
-            has_ren = True
-
     trait_parts: list[str] = []
-    if has_akira:
-        trait_parts.append(
-            "Akira demo anchor: signature tear mole (nakibokuro) remains clearly visible below his left lower eyelid across all head angles; slate-navy jacket, white shirt buttoned to top collar"
-        )
-    if has_ren:
-        trait_parts.append(
-            "Ren demo anchor: 3 thin silver horizontal rectangular hairpins stacked diagonally above her left ear (viewer's right) (zero mirroring, zero extra mole); open collar, charcoal windbreaker"
-        )
+    for anc in anchors:
+        kind = str(getattr(anc, "kind", "") or (anc.get("kind") if isinstance(anc, Mapping) else ""))
+        if kind and kind != "character":
+            continue
+        aid = str(getattr(anc, "anchor_id", "") or (anc.get("anchor_id") if isinstance(anc, Mapping) else "character"))
+        traits = getattr(anc, "immutable_traits", None)
+        if traits is None and isinstance(anc, Mapping):
+            traits = anc.get("immutable_traits")
+        if not isinstance(traits, Mapping):
+            continue
+        cues: list[str] = []
+        mole_count = traits.get("mole_count")
+        mole_side = str(traits.get("mole_side") or "").replace("_", " ").strip()
+        if mole_count == 1:
+            side_desc = f" {mole_side}" if mole_side else ""
+            cues.append(f"signature tear mole (nakibokuro) remains clearly visible{side_desc} across all head angles")
+        elif mole_count == 0:
+            cues.append("zero extra mole")
+        hairclip = str(traits.get("hairclip_color") or "").strip()
+        if hairclip:
+            cues.append(f"{hairclip} (zero mirroring)")
+        outfit = str(traits.get("outfit") or "").replace("_", " ").strip()
+        collar = str(traits.get("collar") or "").replace("_", " ").strip()
+        if outfit:
+            cues.append(outfit)
+        if collar:
+            cues.append(collar)
+        if cues:
+            trait_parts.append(f"{aid} anchor: {'; '.join(cues)}")
     if not trait_parts:
         trait_parts.append(
-            "preserve locked asymmetric character hairclip, tear-mole count, and collar discipline with zero left-right mirroring"
+            "preserve locked asymmetric character hairclip, tear mole count, and collar discipline with zero left-right mirroring"
         )
 
     lighting_lock = (

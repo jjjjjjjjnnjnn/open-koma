@@ -79,7 +79,30 @@ class CastWorldAnchor:
 
 
 def default_seed_anchors() -> dict[str, CastWorldAnchor]:
-    """Built-in synthetic demo anchors (no binary media assets bundled in repo)."""
+    """Load optional studio_cast_anchors.json overlay, else clean synthetic demo anchors."""
+    overlay_path = STUDIO_ROOT / "config" / "studio_cast_anchors.json"
+    if overlay_path.is_file():
+        payload = json.loads(overlay_path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite)
+        raw_anchors = payload.get("anchors") if isinstance(payload, Mapping) else payload
+        if isinstance(raw_anchors, Mapping) and raw_anchors:
+            loaded: dict[str, CastWorldAnchor] = {}
+            for key, item in raw_anchors.items():
+                if isinstance(item, Mapping):
+                    rec = dict(item)
+                    rec.setdefault("anchor_id", str(key))
+                    anc = CastWorldAnchor.from_dict(rec)
+                    loaded[anc.anchor_id] = anc
+            if loaded:
+                return loaded
+        elif isinstance(raw_anchors, Sequence) and not isinstance(raw_anchors, (str, bytes)):
+            loaded = {}
+            for item in raw_anchors:
+                if isinstance(item, Mapping):
+                    anc = CastWorldAnchor.from_dict(item)
+                    loaded[anc.anchor_id] = anc
+            if loaded:
+                return loaded
+
     return {
         "akira_demo": CastWorldAnchor(
             anchor_id="akira_demo",

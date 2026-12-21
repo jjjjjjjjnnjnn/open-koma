@@ -13,6 +13,7 @@ from typing import Any
 
 from koma_h3._compat.script_anti_ai import lint_short_objects, lint_text_segment
 from koma_h3.audio_acting.acting_router import ActingRouteDecision, route_acting_audio
+from koma_h3.contracts import MasterClock, StyleContract, TemporalGrid
 from koma_h3.wish_brain.anime_acting_grammar import (
     EFF_DPS_TARGET_BAND,
     AtomicSubShot,
@@ -30,8 +31,8 @@ from koma_h3.wish_brain.intent_parser import (
     MIN_BLOCK_SECONDS,
     MIN_NARRATIVE_BLOCKS,
     WishSpec,
-    align_h3_frames,
 )
+from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
 
 FORBIDDEN_NEG_PROMPT_TOKENS = ("black bars", "dark vignette", "muddy shadows")
 
@@ -151,10 +152,15 @@ class DirectorIR:
     steps: int = 8
     target_eff_dps_band: tuple[float, float] = EFF_DPS_TARGET_BAND
     block_count_override: int | None = None
+    temporal_grid_rule: str = "17k+5"
+    master_clock: dict[str, Any] = field(default_factory=lambda: MasterClock().to_dict())
+    style_contract: dict[str, Any] = field(default_factory=lambda: StyleContract().to_dict())
+    world_state_transitions: tuple[dict[str, Any], ...] = ()
+    world_state_valid: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": "1.1",
+            "schema_version": "2.0",
             "ir_id": self.ir_id,
             "title_zh": self.title_zh,
             "wish_raw": self.wish_raw,
@@ -169,6 +175,11 @@ class DirectorIR:
             "steps": self.steps,
             "target_eff_dps_band": [round(self.target_eff_dps_band[0], 2), round(self.target_eff_dps_band[1], 2)],
             "block_count_override": self.block_count_override,
+            "temporal_grid_rule": self.temporal_grid_rule,
+            "master_clock": dict(self.master_clock),
+            "style_contract": dict(self.style_contract),
+            "world_state_transitions": [dict(t) for t in self.world_state_transitions],
+            "world_state_valid": bool(self.world_state_valid),
             "fps": self.fps,
             "total_frames": self.total_frames,
             "total_duration_s": round(self.total_duration_s, 3),
@@ -326,18 +337,45 @@ def compile_director_ir(
     cast_anchors: Sequence[CastWorldAnchor] = (),
     dialogue_overrides: Sequence[Mapping[str, str]] | None = None,
     strict_anti_ai: bool = True,
+    temporal_grid: TemporalGrid | None = None,
+    master_clock: MasterClock | None = None,
+    style_contract: StyleContract | None = None,
+    world_ledger: WorldStateLedger | None = None,
 ) -> DirectorIR:
     """Compile WishSpec + winning ConceptTreatment into validated continuous NarrativeBlocks."""
-    block_frames = tuple(align_h3_frames(f) for f in spec.target_block_frames)
-    if not block_frames:
+    grid = temporal_grid if temporal_grid is not None else TemporalGrid("17k+5", FPS_H3)
+    clock = master_clock if master_clock is not None else MasterClock(
+        source="duration_budget",
+        block_durations_ms=tuple(max(1, int(round(d * 1000.0))) for d in spec.target_block_durations_s),
+    )
+    style_c = style_contract if style_contract is not None else StyleContract(
+        focal_mm=winner.focal_length_mm,
+        max_border_luma=spec.optical_spec.max_border_luma if spec.optical_spec else 215.0,
+        draft_resolution=(spec.width, spec.height),
+        hero_resolution=(spec.target_width, spec.target_height),
+    )
+
+    if not spec.target_block_frames:
         raise ValueError("WishSpec.target_block_frames must not be empty.")
-    n_blocks = len(block_frames)
+    n_blocks = len(spec.target_block_frames)
     if (
         spec.block_count_override is None
         and spec.duration_s >= 15.0
         and not (MIN_NARRATIVE_BLOCKS <= n_blocks <= MAX_NARRATIVE_BLOCKS)
     ):
         raise ValueError(f"Expected {MIN_NARRATIVE_BLOCKS}-{MAX_NARRATIVE_BLOCKS} continuous blocks, got {n_blocks}.")
+
+    aligned_frames: list[int] = []
+    for idx in range(n_blocks):
+        if master_clock is not None and idx < len(master_clock.block_durations_ms):
+            dur_target_s = master_clock.block_durations_ms[idx] / 1000.0
+        elif idx < len(spec.target_block_durations_s) and spec.target_block_durations_s[idx] > 0.0:
+            dur_target_s = float(spec.target_block_durations_s[idx])
+        else:
+            dur_target_s = float(spec.target_block_frames[idx]) / float(FPS_H3)
+        raw_frames = max(1, int(round(dur_target_s * float(grid.fps))))
+        aligned_frames.append(grid.align(raw_frames))
+    block_frames = tuple(aligned_frames)
 
     roles = _block_roles(n_blocks)
     anchor_map = {a.anchor_id: a for a in cast_anchors}
@@ -358,12 +396,15 @@ def compile_director_ir(
     )
     cadence_modes = spec.optical_spec.cadence_modes if spec.optical_spec else ("on-2s", "on-3s")
 
+    seed_world_transitions = world_ledger is not None and len(world_ledger.snapshots) == 0
+    world_anchor = next((a for a in cast_anchors if a.kind == "world"), None)
+
     blocks: list[NarrativeBlock] = []
     start_s = 0.0
     sb_shots_for_lint: list[dict[str, Any]] = []
     for idx in range(n_blocks):
         f_cnt = block_frames[idx]
-        dur_s = round(f_cnt / float(FPS_H3), 3)
+        dur_s = round(f_cnt / float(grid.fps), 3)
         line_obj = raw_lines[idx % len(raw_lines)]
         speaker_id = str(line_obj.get("speaker") or (spec.cast_ids[0] if spec.cast_ids else "akira_demo"))
         emotion = str(line_obj.get("emotion") or "calm")
@@ -429,7 +470,7 @@ def compile_director_ir(
                 start_s=start_s,
                 duration_s=dur_s,
                 frame_count=f_cnt,
-                fps=FPS_H3,
+                fps=grid.fps,
                 camera_framing=framing_cycle[idx % len(framing_cycle)],
                 focal_length_mm=focal_mm,
                 cadence=cadence,
@@ -448,15 +489,40 @@ def compile_director_ir(
                 silence_stinger=stinger_dict,
             )
         )
+        if seed_world_transitions and world_ledger is not None:
+            if idx == 0:
+                init_trans: dict[str, Any] = {}
+                if world_anchor is not None:
+                    init_trans["active_location"] = world_anchor.anchor_id
+                    init_trans["lighting_state"] = str(world_anchor.immutable_traits.get("lighting") or "")
+                    init_trans["palette_drain_or_weather"] = str(world_anchor.immutable_traits.get("time_of_day") or "")
+                world_ledger.advance_block(block_id, init_trans, reason="initial_world_anchor")
+            else:
+                world_ledger.advance_block(block_id, {}, reason="carry_forward_continuity")
         start_s += dur_s
 
     short_lint = lint_short_objects({"title_zh": winner.title, "shots": sb_shots_for_lint})
     if strict_anti_ai and not short_lint["valid"]:
         raise ValueError(f"Dialogue failed koma_h3._compat.script_anti_ai lint: {short_lint['violations']}")
 
+    world_transitions: tuple[dict[str, Any], ...] = ()
+    world_valid = True
+    if world_ledger is not None:
+        world_transitions = world_ledger.transitions
+        world_valid = bool(world_ledger.validate_continuity()["valid"])
+
     total_frames = sum(b.frame_count for b in blocks)
-    total_dur = round(total_frames / float(FPS_H3), 3)
-    id_seed = json.dumps({"wish": spec.raw_wish, "winner": winner.treatment_id, "frames": list(block_frames)}, ensure_ascii=False, sort_keys=True)
+    total_dur = round(total_frames / float(grid.fps), 3)
+    id_seed = json.dumps(
+        {
+            "wish": spec.raw_wish,
+            "winner": winner.treatment_id,
+            "frames": list(block_frames),
+            "grid": grid.to_dict(),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
     ir_hash = hashlib.sha256(id_seed.encode("utf-8")).hexdigest()
 
     return DirectorIR(
@@ -467,13 +533,13 @@ def compile_director_ir(
         physical_concept=winner.physical_concept,
         width=spec.width,
         height=spec.height,
-        fps=FPS_H3,
+        fps=grid.fps,
         total_frames=total_frames,
         total_duration_s=total_dur,
         blocks=tuple(blocks),
         anti_ai_lint=short_lint,
         cast_anchors=tuple(a.to_dict() for a in cast_anchors),
-        border_luma_ceiling=spec.optical_spec.max_border_luma if spec.optical_spec else 215.0,
+        border_luma_ceiling=spec.optical_spec.max_border_luma if spec.optical_spec else style_c.max_border_luma,
         ir_sha256=ir_hash,
         resolution=spec.resolution,
         target_width=spec.target_width,
@@ -482,13 +548,19 @@ def compile_director_ir(
         steps=spec.steps,
         target_eff_dps_band=EFF_DPS_TARGET_BAND,
         block_count_override=spec.block_count_override,
+        temporal_grid_rule=grid.rule,
+        master_clock=clock.to_dict(),
+        style_contract=style_c.to_dict(),
+        world_state_transitions=world_transitions,
+        world_state_valid=world_valid,
     )
 
 
 def validate_director_ir(ir: DirectorIR) -> dict[str, Any]:
-    """Verify continuous block count, 17k+5 alignment, 6 prompt sections, tags, and safe neg prompt."""
+    """Verify continuous block count, temporal grid alignment, 6 prompt sections, tags, and safe neg prompt."""
     errors: list[str] = []
     n = len(ir.blocks)
+    grid = TemporalGrid(ir.temporal_grid_rule, ir.fps)
     if (
         ir.block_count_override is None
         and ir.total_duration_s >= 15.0
@@ -507,9 +579,13 @@ def validate_director_ir(ir: DirectorIR) -> dict[str, Any]:
         "non_diegetic_music",
     )
     for b in ir.blocks:
-        if (b.frame_count - 5) % 17 != 0:
-            errors.append(f"{b.block_id}: frame_count={b.frame_count} not aligned to 17k+5")
-        if ir.total_duration_s >= 15.0 and not (MIN_BLOCK_SECONDS <= b.duration_s <= MAX_BLOCK_SECONDS):
+        if not grid.validate(b.frame_count):
+            errors.append(f"{b.block_id}: frame_count={b.frame_count} not aligned to {grid.rule}")
+        if (
+            grid.rule != "exact_fps"
+            and ir.total_duration_s >= 15.0
+            and not (MIN_BLOCK_SECONDS <= b.duration_s <= MAX_BLOCK_SECONDS)
+        ):
             errors.append(f"{b.block_id}: duration_s={b.duration_s} outside [{MIN_BLOCK_SECONDS}, {MAX_BLOCK_SECONDS}]")
         pdict = b.prompt_sections.to_dict()
         for sec in required_sections:
@@ -523,4 +599,14 @@ def validate_director_ir(ir: DirectorIR) -> dict[str, Any]:
             if bad in neg_low:
                 errors.append(f"{b.block_id}: unsafe negative prompt token '{bad}'")
 
-    return {"valid": len(errors) == 0, "errors": errors, "block_count": n, "total_frames": ir.total_frames}
+    if not ir.world_state_valid:
+        errors.append("world_state continuity validation failed")
+
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "block_count": n,
+        "total_frames": ir.total_frames,
+        "temporal_grid_rule": grid.rule,
+        "world_state_valid": bool(ir.world_state_valid),
+    }

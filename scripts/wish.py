@@ -40,7 +40,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--upscaler", default="auto", choices=("auto", "seedvr2", "real_cugan"), help="4K/HD upscaler selection.")
     ap.add_argument("--blocks", type=int, default=None, help="Optional explicit narrative block count override (1-6).")
     ap.add_argument("--steps", type=int, default=None, choices=(4, 8, 12), help="Sampling step count (4=turbo4, 8=turbo8, 12=base).")
-    ap.add_argument("--backend", default="auto", choices=("auto", "minimax_h3", "wan22_apache"), help="Video backend selection.")
+    ap.add_argument(
+        "--backend",
+        default="auto",
+        choices=(
+            "auto",
+            "minimax_h3",
+            "pi_h3_dwd",
+            "h3_prefix_stream",
+            "wan22_apache",
+            "longlive_v2_apache",
+            "code_render_spec",
+        ),
+        help="Video backend selection.",
+    )
     ap.add_argument("--apache-only", action="store_true", help="Restrict video backend selection to Apache-2.0 weights only.")
     ap.add_argument("--frame0-guide", default="on", choices=("on", "off"), help="Enable Frame-0 AddGuide lighting lock.")
     ap.add_argument("--dry-run", action="store_true", help="Run deterministic offline CPU simulation (zero GPU).")
@@ -75,6 +88,9 @@ def _summarize(result: Any) -> dict[str, Any]:
         "apache_only": bool(result.wish_spec.apache_only),
         "weight_license": str(result.selected_backend.get("weight_license") or ""),
         "frame_rule": str(result.selected_backend.get("frame_rule") or ""),
+        "temporal_grid_rule": str(ir.temporal_grid_rule),
+        "world_state_valid": bool(ir.world_state_valid),
+        "master_clock": dict(ir.master_clock),
         "detected_language": str(result.wish_spec.detected_language),
         "fps": ir.fps,
         "block_count": len(ir.blocks),

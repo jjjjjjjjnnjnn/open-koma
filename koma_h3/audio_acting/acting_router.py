@@ -48,6 +48,15 @@ REPAIR_TO_MODE3_CODES = frozenset({
     "prosody_template_detected",
 })
 
+FORBIDDEN_BIOMETRIC_ANCHOR_TAGS = frozenset({
+    "personal",
+    "biometric",
+    "cloned_real_person",
+    "human_unconsented",
+    "private_voice",
+    "unauthorized",
+})
+
 _EMOTION_PROSODY_TARGETS: dict[str, dict[str, float]] = {
     "neutral": {"min_f0_pitch_iqr_st": 1.6, "min_pause_ratio": 0.08, "max_pause_ratio": 0.42, "target_rms_dbfs": -18.0},
     "calm": {"min_f0_pitch_iqr_st": 1.4, "min_pause_ratio": 0.12, "max_pause_ratio": 0.48, "target_rms_dbfs": -19.0},
@@ -211,8 +220,20 @@ def route_acting_audio(
     voice_cast: VoiceCastSpec | None = None,
     ref_audio_audit: Mapping[str, Any] | None = None,
     ref_is_stiff_tts: bool = False,
+    require_synthetic_or_cc0_anchor: bool = True,
+    voice_clone_is_biometric: bool = False,
+    voice_anchor_license: str = "synthetic_cc0",
 ) -> ActingRouteDecision:
     """Route one dialogue beat across H3 native AV, native Text-Cast, Expressive TTS + AddGuide, or Seed-VC + AddGuide."""
+    anchor_lic_norm = str(voice_anchor_license or "synthetic_cc0").strip().lower()
+    if require_synthetic_or_cc0_anchor and (
+        bool(voice_clone_is_biometric) or anchor_lic_norm in FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
+    ):
+        raise ValueError(
+            "Personal or biometric voice cloning rejected under require_synthetic_or_cc0_anchor=True "
+            f"(voice_clone_is_biometric={voice_clone_is_biometric}, voice_anchor_license={voice_anchor_license!r})"
+        )
+
     text = str(line_text or "").strip()
     emo = str(emotion or "calm").strip().lower()
     pref = str(voice_pref or "auto").strip().lower()
@@ -247,6 +268,16 @@ def route_acting_audio(
         mode = "mode2_expressive_tts_addguide"
         engine = "IndexTTS-2"
         rationale = f"Explicit voice_pref='{pref}' selected IndexTTS-2 expressive synthesis + AddGuide."
+        fallbacks = ("mode2_expressive_tts_addguide:CosyVoice3", "mode1_h3_native_text_cast")
+    elif pref in ("gpt_sovits", "gpt-sovits", "gptsovits", "mode2_gpt_sovits_addguide"):
+        mode = "mode2_gpt_sovits_addguide"
+        engine = "GPT-SoVITS"
+        rationale = f"Explicit voice_pref='{pref}' selected GPT-SoVITS (synthetic/CC0 anchor guarded) + AddGuide."
+        fallbacks = ("mode2_expressive_tts_addguide:CosyVoice3", "mode1_h3_native_text_cast")
+    elif pref in ("chatterbox", "chatterbox_tts", "mode2_chatterbox_addguide"):
+        mode = "mode2_chatterbox_addguide"
+        engine = "Chatterbox"
+        rationale = f"Explicit voice_pref='{pref}' selected Chatterbox (synthetic/CC0 anchor guarded) + AddGuide."
         fallbacks = ("mode2_expressive_tts_addguide:CosyVoice3", "mode1_h3_native_text_cast")
     elif pref in ("cosyvoice3", "cosyvoice", "mode2", "expressive_tts", "mode2_expressive_tts_addguide"):
         mode = "mode2_expressive_tts_addguide"
@@ -297,7 +328,12 @@ def route_acting_audio(
         rationale = f"Simple short beat (emotion='{emo}', complexity={effective_complexity:.2f}, chars={line_len}) fits MiniMax-H3 native AV."
         fallbacks = ("mode2_expressive_tts_addguide:CosyVoice3", "mode3_seedvc_prosody_addguide:Seed-VC")
 
-    add_guide = mode in ("mode2_expressive_tts_addguide", "mode3_seedvc_prosody_addguide")
+    add_guide = mode in (
+        "mode2_expressive_tts_addguide",
+        "mode2_gpt_sovits_addguide",
+        "mode2_chatterbox_addguide",
+        "mode3_seedvc_prosody_addguide",
+    )
     prosody_targets = dict(_EMOTION_PROSODY_TARGETS.get(emo, _EMOTION_PROSODY_TARGETS["neutral"]))
     prosody_targets["max_clip_ratio"] = 0.005
     prosody_targets["max_lip_lag_ms"] = 40.0
@@ -307,6 +343,8 @@ def route_acting_audio(
         "target_sample_rate_hz": 32000,
         "voice_ref_wav": eff_ref_wav,
         "use_audio_ref": eff_use_audio_ref,
+        "require_synthetic_or_cc0_anchor": bool(require_synthetic_or_cc0_anchor),
+        "voice_anchor_license": anchor_lic_norm,
         "preserve_diegetic_ambience": True,
         "mouth_sync_lock": add_guide,
         "duration_s": round(max(1.0, float(duration_s)), 3),
@@ -320,6 +358,20 @@ def route_acting_audio(
             "tts_backend": "CosyVoice3",
             "instruct_hint": f"Natural Mandarin {emo}, non-announcer breath timing, avoid flat cadence.",
             "speaking_rate": 0.94 if emo in ("whisper", "calm", "restrained_tension") else 1.0,
+        })
+    elif engine == "GPT-SoVITS":
+        guide_directives.update({
+            "tts_backend": "GPT-SoVITS",
+            "anchor_policy": "synthetic_or_cc0_only",
+            "emotion_mode": emo,
+            "speaking_rate": 0.95 if emo in ("whisper", "calm", "restrained_tension") else 1.0,
+        })
+    elif engine == "Chatterbox":
+        guide_directives.update({
+            "tts_backend": "Chatterbox",
+            "anchor_policy": "synthetic_or_cc0_only",
+            "exaggeration": 0.35 if emo in ("whisper", "calm", "restrained_tension") else 0.60,
+            "emotion_mode": emo,
         })
     elif engine == "IndexTTS-2":
         guide_directives.update({

@@ -223,3 +223,107 @@ def normalize_seam_audio_rms(
         "cur_rms_before": round(cur_rms, 6),
         "crossfade_samples": float(cf),
     }
+
+
+def match_block_audio_rms(
+    wav_blocks: Any,
+    *,
+    target_dbfs: float = -18.0,
+    max_gain_db: float = 10.0,
+    peak_ceiling_dbtp: float = -2.0,
+    silence_rms_floor: float = 1e-7,
+) -> tuple[list[Any], dict[str, Any]]:
+    """Normalize per-block PCM RMS toward `target_dbfs` with bounded gain and peak ceiling.
+
+    Handles silent or empty blocks safely without NaN/Inf/division-by-zero.
+    Addresses multi-block level jumps (e.g., an 8.58 dB B1->B2 mismatch) while
+    guaranteeing post-gain samples never exceed `peak_ceiling_dbtp`.
+    """
+    import numpy as np
+
+    tgt = float(target_dbfs)
+    gain_cap = abs(float(max_gain_db))
+    ceil_db = float(peak_ceiling_dbtp)
+    floor = float(silence_rms_floor)
+    if not (math.isfinite(tgt) and math.isfinite(gain_cap) and math.isfinite(ceil_db) and math.isfinite(floor)):
+        raise ValueError("match_block_audio_rms parameters must be finite")
+    if ceil_db > 0.0:
+        raise ValueError(f"peak_ceiling_dbtp must be <= 0.0, got {ceil_db}")
+    if floor <= 0.0:
+        raise ValueError(f"silence_rms_floor must be > 0.0, got {floor}")
+
+    peak_lin_ceil = float(10.0 ** (ceil_db / 20.0))
+    matched: list[Any] = []
+    before_dbfs: list[float | None] = []
+    after_dbfs: list[float | None] = []
+    applied_gains_db: list[float] = []
+    silent_indices: list[int] = []
+    peak_limited_indices: list[int] = []
+
+    for idx, raw_blk in enumerate(wav_blocks):
+        arr = np.asarray(raw_blk)
+        if np.issubdtype(arr.dtype, np.integer):
+            info = np.iinfo(arr.dtype)
+            scale = float(max(abs(info.min), info.max))
+            pcm = arr.astype(np.float32) / scale
+        else:
+            pcm = arr.astype(np.float32, copy=True)
+
+        if pcm.size == 0:
+            matched.append(pcm)
+            before_dbfs.append(None)
+            after_dbfs.append(None)
+            applied_gains_db.append(0.0)
+            silent_indices.append(idx)
+            continue
+
+        if not np.all(np.isfinite(pcm)):
+            raise ValueError(f"Non-finite audio sample in block {idx}")
+
+        rms_before = float(np.sqrt(np.mean(np.square(pcm))))
+        if rms_before <= floor:
+            matched.append(pcm)
+            before_dbfs.append(None)
+            after_dbfs.append(None)
+            applied_gains_db.append(0.0)
+            silent_indices.append(idx)
+            continue
+
+        cur_db = 20.0 * math.log10(rms_before)
+        desired_db = tgt - cur_db
+        gain_db = max(-gain_cap, min(gain_cap, desired_db))
+        gain_lin = float(10.0 ** (gain_db / 20.0))
+        out = pcm * gain_lin
+
+        peak_after = float(np.max(np.abs(out)))
+        if peak_after > peak_lin_ceil and peak_after > 0.0:
+            trim = peak_lin_ceil / peak_after
+            out = out * trim
+            gain_db = 20.0 * math.log10(max(floor, gain_lin * trim))
+            peak_limited_indices.append(idx)
+
+        rms_after = float(np.sqrt(np.mean(np.square(out))))
+        before_dbfs.append(round(cur_db, 4))
+        after_dbfs.append(round(20.0 * math.log10(max(floor, rms_after)), 4))
+        applied_gains_db.append(round(gain_db, 4))
+        matched.append(out)
+
+    def _max_adj_delta(vals: list[float | None]) -> float:
+        active = [v for v in vals if v is not None]
+        if len(active) < 2:
+            return 0.0
+        return round(max(abs(active[i + 1] - active[i]) for i in range(len(active) - 1)), 4)
+
+    return matched, {
+        "target_dbfs": tgt,
+        "max_gain_db": gain_cap,
+        "peak_ceiling_dbtp": ceil_db,
+        "block_count": len(matched),
+        "before_rms_dbfs": before_dbfs,
+        "after_rms_dbfs": after_dbfs,
+        "applied_gains_db": applied_gains_db,
+        "max_adjacent_delta_before_db": _max_adj_delta(before_dbfs),
+        "max_adjacent_delta_after_db": _max_adj_delta(after_dbfs),
+        "silent_block_indices": silent_indices,
+        "peak_limited_indices": peak_limited_indices,
+    }

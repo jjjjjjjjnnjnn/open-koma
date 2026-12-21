@@ -19,6 +19,17 @@ from pathlib import Path
 from typing import Any
 
 from koma_h3.audio_acting.acting_router import route_acting_audio
+from koma_h3.contracts import (
+    ClipCriticProtocol,
+    MasterClock,
+    RepairRouterProtocol,
+    SeedPrunerProtocol,
+    StyleContract,
+)
+from koma_h3.critic.critic_gates import evaluate_block_gates
+from koma_h3.harness.conformal_seed_pruner import DualThresholdConformalPruner
+from koma_h3.harness.surgical_repair import DEFECT_TO_REPAIR_ACTION, route_defect
+from koma_h3.runtime.backend_registry import VideoBackendSpec, select_backend
 from koma_h3.wish_brain.cast_world_vault import CastWorldVault
 from koma_h3.wish_brain.concept_divergent import (
     DivergentSelectionResult,
@@ -32,27 +43,15 @@ from koma_h3.wish_brain.director_ir import (
 )
 from koma_h3.wish_brain.intent_parser import WishSpec, parse_wish
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive, SelfResearcher
+from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
 
 STUDIO_ROOT = Path(__file__).resolve().parents[2]
 
 RendererCallback = Callable[[NarrativeBlock, int, int, dict[str, Any], str | None], dict[str, Any]]
 
-_BUILTIN_REPAIR_MAP: dict[str, str] = {
-    "local_visual_defect": "fun_controlnet_masked_inpaint",
-    "audio_flat_or_lip_drift": "add_guide_acting_audio_reinject",
-    "audio_flat_monotone": "add_guide_acting_audio_reinject",
-    "silent_mouth_twitch": "add_guide_acting_audio_reinject",
-    "plastic_3d_ai_slop": "cel_anchor_and_stg_boost",
-    "seam_color_jump": "expand_add_guide_bridge_and_normalize",
-    "asymmetric_trait_flip": "qwen_edit_frame0_anchor",
-    "dead_freeze_motion": "video_t1_noise_branch",
-    "white_border_blowout": "tighten_luma_ceiling",
-    "truncated_vo": "regenerate_voice_first",
-    "cliche_slop": "concept_rediverge",
-    "cadence_eff_dps_out_of_band": "apply_anime_cadence_resample",
-    "lighting_pop_discontinuity": "enable_frame0_guide_lighting_lock",
-    "static_secondary_actor": "inject_listener_reaction_beat",
-    "audio_true_peak_exceeded": "apply_audio_true_peak_limiter",
+_LEGACY_DEFECT_ALIASES: dict[str, str] = {
+    "audio_flat_monotone": "audio_flat_or_lip_drift",
+    "silent_mouth_twitch": "audio_flat_or_lip_drift",
 }
 
 
@@ -119,73 +118,68 @@ class AnytimeDirectorResult:
         }
 
 
-def _try_make_pruner() -> tuple[Any | None, str]:
-    try:
-        from koma_h3.harness import conformal_seed_pruner as csp  # type: ignore[import-not-found]
-    except Exception:
-        return None, "builtin_pruner"
-    cls = getattr(csp, "DualThresholdConformalPruner", None)
-    if cls is None:
-        return None, "builtin_pruner"
-    from_cal = getattr(cls, "from_calibration", None)
-    if callable(from_cal):
-        try:
-            # Nonconformity/loss scores (lower is better): good <= 0.28, bad >= 0.48.
-            pruner = from_cal(
+class ConformalPrunerAdapter:
+    """Typed SeedPrunerProtocol adapter around DualThresholdConformalPruner."""
+
+    backend_name: str = "koma_h3.harness.conformal_seed_pruner"
+
+    def __init__(self, pruner: DualThresholdConformalPruner | None = None) -> None:
+        if pruner is not None:
+            self._pruner = pruner
+        else:
+            # Nonconformity/loss scores (lower is better): good <= 0.24, bad >= 0.50.
+            self._pruner = DualThresholdConformalPruner.from_calibration(
                 good_scores=[0.06, 0.08, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24],
                 bad_scores=[0.50, 0.54, 0.58, 0.62, 0.66, 0.70, 0.74, 0.78, 0.82, 0.86],
                 alpha_accept=0.10,
                 alpha_abort=0.10,
             )
-            return pruner, "koma_h3.harness.conformal_seed_pruner"
-        except Exception:
-            pass
-    try:
-        return cls(tau_accept=0.25, tau_abort=0.52), "koma_h3.harness.conformal_seed_pruner"
-    except Exception:
-        return None, "builtin_pruner"
+
+    def decide_step(self, score: float, step_k: int, max_k: int) -> str:
+        loss_score = max(0.0, min(1.0, 1.0 - float(score)))
+        return self._pruner.decide_step(loss_score, step_k, max_k)
 
 
-def _pruner_decide(pruner: Any | None, score: float, step_k: int, max_k: int) -> str:
-    # Sibling DualThresholdConformalPruner expects nonconformity loss (lower is better).
-    loss_score = max(0.0, min(1.0, 1.0 - float(score)))
-    if pruner is not None:
-        fn = getattr(pruner, "decide_step", None)
-        if callable(fn):
-            try:
-                decision = fn(loss_score, step_k, max_k)
-                if isinstance(decision, str) and decision in ("accept", "continue", "abort"):
-                    return decision
-            except Exception:
-                pass
-    if score >= 0.78:
-        return "accept"
-    if step_k >= max_k - 1 and score < 0.45:
-        return "abort"
-    return "continue"
+class CriticGatesAdapter:
+    """Typed ClipCriticProtocol adapter around evaluate_block_gates."""
+
+    backend_name: str = "koma_h3.critic.critic_gates"
+
+    def evaluate(
+        self,
+        block_id: str,
+        metrics: Mapping[str, Any],
+        *,
+        border_luma_ceiling: float = 215.0,
+    ) -> tuple[bool, list[str]]:
+        norm_metrics = _normalize_critic_metrics(metrics)
+        res = evaluate_block_gates(
+            norm_metrics,
+            thresholds={
+                "max_border_luma_255": border_luma_ceiling,
+                "max_mean_luma_255": border_luma_ceiling,
+            },
+            block_id=block_id,
+        )
+        defects_raw = res.get("defects") or []
+        codes = [
+            str(d["defect_code"]) if isinstance(d, Mapping) else str(d.defect_code)
+            for d in defects_raw
+        ]
+        return bool(res["overall_pass"]), list(dict.fromkeys(codes))
 
 
-def _route_repair_action(defect_code: str) -> tuple[str, str]:
-    try:
-        from koma_h3.harness import surgical_repair as sr  # type: ignore[import-not-found]
-    except Exception:
-        sr = None
-    if sr is not None:
-        for fn_name in ("route_defect", "route_surgical_repair", "select_repair_action", "map_defect_to_repair"):
-            fn = getattr(sr, fn_name, None)
-            if callable(fn):
-                try:
-                    res = fn(defect_code)
-                    if isinstance(res, str) and res:
-                        return res, "koma_h3.harness.surgical_repair"
-                    if isinstance(res, Mapping) and res.get("action"):
-                        return str(res["action"]), "koma_h3.harness.surgical_repair"
-                    action_attr = getattr(res, "action", None)
-                    if action_attr:
-                        return str(action_attr), "koma_h3.harness.surgical_repair"
-                except Exception:
-                    continue
-    return _BUILTIN_REPAIR_MAP.get(defect_code, "fun_controlnet_masked_inpaint"), "builtin_repair_router"
+class SurgicalRepairAdapter:
+    """Typed RepairRouterProtocol adapter around surgical_repair.route_defect."""
+
+    backend_name: str = "koma_h3.harness.surgical_repair"
+
+    def route(self, defect_code: str, *, block_id: str | None = None) -> str:
+        canonical = _LEGACY_DEFECT_ALIASES.get(defect_code, defect_code)
+        if canonical not in DEFECT_TO_REPAIR_ACTION:
+            canonical = "local_visual_defect"
+        directive = route_defect(canonical, block_id=block_id)
+        return directive.action
 
 
 def _normalize_critic_metrics(metrics: Mapping[str, Any]) -> dict[str, Any]:
@@ -199,55 +193,6 @@ def _normalize_critic_metrics(metrics: Mapping[str, Any]) -> dict[str, Any]:
     if "seam_luma_delta_255" not in norm and "seam_luma_delta" in norm:
         norm["seam_luma_delta_255"] = norm["seam_luma_delta"]
     return norm
-
-
-def _evaluate_block_metrics(block: NarrativeBlock, metrics: Mapping[str, Any], ir: DirectorIR) -> tuple[bool, list[str], str]:
-    """Use sibling critic_gates.evaluate_block_gates with normalized metric keys."""
-    norm_metrics = _normalize_critic_metrics(metrics)
-    try:
-        from koma_h3.critic import critic_gates as cg  # type: ignore[import-not-found]
-    except Exception:
-        cg = None
-
-    if cg is not None:
-        fn = getattr(cg, "evaluate_block_gates", None)
-        if callable(fn):
-            try:
-                res = fn(
-                    norm_metrics,
-                    thresholds={"max_border_luma_255": ir.border_luma_ceiling, "max_mean_luma_255": ir.border_luma_ceiling},
-                    block_id=block.block_id,
-                )
-                if isinstance(res, Mapping) and "overall_pass" in res:
-                    defects_raw = res.get("defects") or res.get("defect_traces") or []
-                    codes = [
-                        str(d.get("defect_code") or d.get("code") or d) if isinstance(d, Mapping) else str(getattr(d, "defect_code", d))
-                        for d in defects_raw
-                    ]
-                    return bool(res["overall_pass"]), list(dict.fromkeys(codes)), "koma_h3.critic.critic_gates"
-            except Exception:
-                pass
-
-    defects: list[str] = []
-    if float(norm_metrics.get("border_luma_255", 120.0)) > ir.border_luma_ceiling:
-        defects.append("white_border_blowout")
-    if float(norm_metrics.get("frozen_ratio", 0.0)) >= 0.90:
-        defects.append("dead_freeze_motion")
-    if float(norm_metrics.get("f0_pitch_iqr_st", 2.0)) < 0.75:
-        defects.append("audio_flat_or_lip_drift")
-    if float(norm_metrics.get("abs_lag_ms", 12.0)) > 40.0:
-        defects.append("audio_flat_or_lip_drift")
-    if float(norm_metrics.get("silent_mouth_twitch_score", 0.0)) > 0.25:
-        defects.append("audio_flat_or_lip_drift")
-    if float(norm_metrics.get("clip_ratio", 0.0)) > 0.005:
-        defects.append("truncated_vo")
-    if bool(norm_metrics.get("mirrored_clip", False)):
-        defects.append("asymmetric_trait_flip")
-    if float(norm_metrics.get("seam_luma_delta_255", 0.0)) > 18.0:
-        defects.append("seam_color_jump")
-    if float(norm_metrics.get("intent_score", 90.0)) < 80.0:
-        defects.append("cliche_slop")
-    return len(defects) == 0, list(dict.fromkeys(defects)), "builtin_critic_gates"
 
 
 def _simulated_dry_run_render(
@@ -301,12 +246,9 @@ def _resolve_video_backend(
     *,
     vram_gb: float = 8.0,
     apache_only: bool = False,
-) -> dict[str, Any]:
-    """Lazily resolve video backend via koma_h3.runtime.backend_registry (zero torch)."""
-    from koma_h3.runtime.backend_registry import select_backend
-
-    spec = select_backend(backend=backend, vram_gb=vram_gb, apache_only=apache_only)
-    return spec.to_dict()
+) -> VideoBackendSpec:
+    """Resolve video backend spec via koma_h3.runtime.backend_registry (zero torch)."""
+    return select_backend(backend=backend, vram_gb=vram_gb, apache_only=apache_only)
 
 
 def _make_live_runtime_renderer(
@@ -485,6 +427,12 @@ class AnytimeDirector:
         intel_dir: Path | str | None = None,
         engram_vault: Any | None = None,
         rules_path: Path | str | None = None,
+        pruner: SeedPrunerProtocol | None = None,
+        critic: ClipCriticProtocol | None = None,
+        repair_router: RepairRouterProtocol | None = None,
+        world_ledger: WorldStateLedger | None = None,
+        master_clock: MasterClock | None = None,
+        style_contract: StyleContract | None = None,
     ) -> None:
         self.studio_root = Path(studio_root) if studio_root is not None else STUDIO_ROOT
         self.vault = vault if vault is not None else CastWorldVault(seed_defaults=True)
@@ -493,6 +441,14 @@ class AnytimeDirector:
             engram_vault=engram_vault,
         )
         self.rules_path = rules_path
+        self._pruner: SeedPrunerProtocol = pruner if pruner is not None else ConformalPrunerAdapter()
+        self._critic: ClipCriticProtocol = critic if critic is not None else CriticGatesAdapter()
+        self._repair_router: RepairRouterProtocol = (
+            repair_router if repair_router is not None else SurgicalRepairAdapter()
+        )
+        self._default_world_ledger = world_ledger
+        self._default_master_clock = master_clock
+        self._default_style_contract = style_contract
 
     def direct(
         self,
@@ -518,6 +474,9 @@ class AnytimeDirector:
         max_attempts_per_block: int = 3,
         out_dir: Path | str | None = None,
         renderer_fn: RendererCallback | None = None,
+        world_ledger: WorldStateLedger | None = None,
+        master_clock: MasterClock | None = None,
+        style_contract: StyleContract | None = None,
     ) -> AnytimeDirectorResult:
         """Execute full Wish -> Research -> K=5 Divergent -> IR -> Loop -> Hero Package pipeline."""
         spec = parse_wish(
@@ -537,20 +496,45 @@ class AnytimeDirector:
             apache_only=apache_only,
             rules_path=self.rules_path,
         )
-        selected_backend = _resolve_video_backend(
+        backend_spec = _resolve_video_backend(
             backend=spec.backend,
             vram_gb=8.0,
             apache_only=spec.apache_only,
         )
-        cast_anchors = self.vault.resolve_cast(spec.cast_ids, include_worlds=True)
+        selected_backend = backend_spec.to_dict()
+        temporal_grid = backend_spec.temporal_grid()
+        eff_ledger = (
+            world_ledger
+            if world_ledger is not None
+            else (
+                self._default_world_ledger
+                if self._default_world_ledger is not None
+                else WorldStateLedger(vault=self.vault)
+            )
+        )
+        eff_clock = master_clock if master_clock is not None else self._default_master_clock
+        eff_style = style_contract if style_contract is not None else self._default_style_contract
+
+        cast_anchors = eff_ledger.resolve_anchors(spec.cast_ids, include_worlds=True)
         primitives = tuple(self.researcher.research(spec.raw_wish, intent_flags=spec.intent_flags, top_k=6))
         divergent = generate_divergent_concepts(spec, research_primitives=primitives, k=5)
-        director_ir = compile_director_ir(spec, divergent.winner, cast_anchors=cast_anchors, strict_anti_ai=True)
+        director_ir = compile_director_ir(
+            spec,
+            divergent.winner,
+            cast_anchors=cast_anchors,
+            strict_anti_ai=True,
+            temporal_grid=temporal_grid,
+            master_clock=eff_clock,
+            style_contract=eff_style,
+            world_ledger=eff_ledger,
+        )
         ir_val = validate_director_ir(director_ir)
 
-        pruner, pruner_backend = _try_make_pruner()
-        critic_backend_used = "builtin_critic_gates"
-        repair_backend_used = "builtin_repair_router"
+        pruner_backend = str(getattr(self._pruner, "backend_name", type(self._pruner).__name__))
+        critic_backend_used = str(getattr(self._critic, "backend_name", type(self._critic).__name__))
+        repair_backend_used = str(
+            getattr(self._repair_router, "backend_name", type(self._repair_router).__name__)
+        )
         runtime_info: dict[str, str] = {}
 
         render_cb = renderer_fn
@@ -622,9 +606,12 @@ class AnytimeDirector:
                     passed = False
                     break
                 draft_score = float(metrics.get("draft_score", 0.85))
-                prune_decision = _pruner_decide(pruner, draft_score, att, max_attempts_per_block)
-                gate_ok, defect_codes, c_backend = _evaluate_block_metrics(block, metrics, director_ir)
-                critic_backend_used = c_backend
+                prune_decision = self._pruner.decide_step(draft_score, att, max_attempts_per_block)
+                gate_ok, defect_codes = self._critic.evaluate(
+                    block.block_id,
+                    metrics,
+                    border_luma_ceiling=director_ir.border_luma_ceiling,
+                )
 
                 attempt_rec: dict[str, Any] = {
                     "attempt": att,
@@ -645,8 +632,7 @@ class AnytimeDirector:
 
                 # Surgical defect-to-repair routing (never blind random seed reroll!).
                 primary_defect = defect_codes[0] if defect_codes else "local_visual_defect"
-                next_repair, r_backend = _route_repair_action(primary_defect)
-                repair_backend_used = r_backend
+                next_repair = self._repair_router.route(primary_defect, block_id=block.block_id)
                 attempt_rec["routed_next_repair"] = next_repair
                 attempts.append(attempt_rec)
                 repairs_applied.append(next_repair)

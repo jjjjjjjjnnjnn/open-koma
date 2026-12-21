@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import io
+import json
 import math
 from pathlib import Path
 import struct
@@ -97,6 +98,44 @@ ACOUSTIC_PRESETS: dict[str, AcousticPreset] = {
         default_pan=-0.06,
     ),
 }
+
+
+def _load_acoustic_preset_overlay() -> None:
+    overlay_path = Path(__file__).resolve().parents[2] / "config" / "studio_acoustic_presets.json"
+    if not overlay_path.is_file():
+        return
+    data = json.loads(overlay_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return
+    raw_presets = data.get("presets")
+    if not isinstance(raw_presets, dict) or not raw_presets:
+        return
+    parsed: dict[str, AcousticPreset] = {}
+    for key, val in raw_presets.items():
+        if not isinstance(val, dict):
+            continue
+        taps = tuple((float(t[0]), float(t[1])) for t in val["early_taps_ms"])
+        bp = (float(val["bandpass_hz"][0]), float(val["bandpass_hz"][1]))
+        parsed[str(key)] = AcousticPreset(
+            name=str(val.get("name") or key),
+            peaking_hz=float(val["peaking_hz"]),
+            peaking_db=float(val["peaking_db"]),
+            peaking_q=float(val["peaking_q"]),
+            high_shelf_hz=float(val["high_shelf_hz"]),
+            high_shelf_db=float(val["high_shelf_db"]),
+            early_taps_ms=taps,
+            t60_s=float(val["t60_s"]),
+            bandpass_hz=bp,
+            wet_mix=float(val["wet_mix"]),
+            default_pan=float(val["default_pan"]),
+        )
+    if parsed:
+        if bool(data.get("replace_presets", False)):
+            ACOUSTIC_PRESETS.clear()
+        ACOUSTIC_PRESETS.update(parsed)
+
+
+_load_acoustic_preset_overlay()
 
 
 def _read_wav_stereo_float(path: Path) -> tuple[np.ndarray, int]:
@@ -712,11 +751,16 @@ def remux_video_with_adr_stems(
     *,
     ambience_wav: Path | str | None = None,
     speech_window_s: tuple[float, float] = (1.35, 3.85),
-    preset: str = "rain_platform_umbrella",
+    preset: str | None = None,
     pan: float = -0.16,
     limit_dbfs: float = -1.0,
 ) -> dict[str, Any]:
     """Stream-copy video and remux true split-stem ADR audio (AAC 256k, -1.0 dBFS ceiling)."""
+    if preset is None:
+        if "rain_platform_umbrella" in ACOUSTIC_PRESETS:
+            preset = "rain_platform_umbrella"
+        else:
+            preset = next(iter(ACOUSTIC_PRESETS))
     ffmpeg = find_ffmpeg()
     if ffmpeg is None:
         raise RuntimeError("ffmpeg executable not found; cannot remux ADR stems.")
