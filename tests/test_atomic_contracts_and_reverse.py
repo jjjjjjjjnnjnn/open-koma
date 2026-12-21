@@ -83,6 +83,13 @@ from koma_h3.wish_brain.cast_world_vault import CastWorldVault
 from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
 from koma_h3.wish_brain.director_ir import compile_director_ir, validate_director_ir
 from koma_h3.wish_brain.intent_parser import parse_wish
+from koma_h3.wish_brain.motion_lexicon import (
+    DEFAULT_LEXICON_PATH,
+    EXCLUDED_WEB_PACKS,
+    MotionLexicon,
+    format_optical_directive,
+    match_wish_motion_terms,
+)
 from koma_h3.wish_brain.world_state_ledger import WorldStateLedger, WorldStateSnapshot
 
 
@@ -795,6 +802,7 @@ class TestAtomicContractsAndBackends(unittest.TestCase):
             REPO_ROOT / "koma_h3" / "runtime" / "pi_h3_graph.py",
             REPO_ROOT / "koma_h3" / "runtime" / "prefix_stream_graph.py",
             REPO_ROOT / "koma_h3" / "runtime" / "code_render_spec.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "motion_lexicon.py",
         ]
         for path in targets:
             raw = path.read_bytes()
@@ -828,6 +836,71 @@ class TestAtomicContractsAndBackends(unittest.TestCase):
             self.assertIsNone(win_home_re.search(txt), f"Windows home path in {path.name}")
             self.assertIsNone(posix_home_re.search(txt), f"POSIX home path in {path.name}")
             self.assertIsNone(email_re.search(txt), f"Email found in {path.name}")
+
+
+class TestMotionLexicon(unittest.TestCase):
+    def test_lexicon_168_entries_no_web_packs_and_size_budget(self) -> None:
+        self.assertTrue(DEFAULT_LEXICON_PATH.is_file())
+        raw = DEFAULT_LEXICON_PATH.read_bytes()
+        self.assertLessEqual(len(raw), 120 * 1024)
+        self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
+        self.assertNotIn(b"\r", raw)
+        lex = MotionLexicon()
+        self.assertEqual(len(lex), 168)
+        self.assertEqual(lex.source, "config/motion_prompt_lexicon.json")
+        for entry in lex.entries:
+            self.assertNotIn(entry.pack, EXCLUDED_WEB_PACKS)
+            self.assertIn(entry.domain, ("neural_video", "code_render_isolated"))
+
+    def test_multilingual_cn_en_jp_resolution(self) -> None:
+        lex = MotionLexicon()
+        cn_slugs = {m.entry.slug for m in lex.match_wish_tokens("推镜头 逆光 轮廓光", domain="neural_video")}
+        self.assertTrue({"dolly-in", "backlighting", "rim-light"}.issubset(cn_slugs), cn_slugs)
+
+        en_slugs = {m.entry.slug for m in lex.match_wish_tokens("dolly-in with rim light", domain="neural_video")}
+        self.assertTrue({"dolly-in", "rim-light"}.issubset(en_slugs), en_slugs)
+
+        jp_slugs = {m.entry.slug for m in lex.match_wish_tokens("パン 逆光", domain="neural_video")}
+        self.assertTrue({"pan", "backlighting"}.issubset(jp_slugs), jp_slugs)
+
+        self.assertEqual(lex.resolve_term("希区柯克变焦").slug, "dolly-zoom-vertigo")  # type: ignore[union-attr]
+
+    def test_word_boundary_prevents_japan_expands_matching_pan(self) -> None:
+        hits = match_wish_motion_terms("A quiet street in Japan expands smoothly", domain="neural_video")
+        slugs = {m.entry.slug for m in hits}
+        self.assertNotIn("pan", slugs)
+        self.assertNotIn("whip-pan", slugs)
+
+    def test_domain_isolation_neural_vs_code_render(self) -> None:
+        neural_hits = match_wish_motion_terms("弹性入场 pop-in", domain="neural_video")
+        self.assertEqual(len(neural_hits), 0)
+
+        code_hits = match_wish_motion_terms("弹性入场 pop-in", domain="code_render_isolated")
+        self.assertIn("pop-in", {m.entry.slug for m in code_hits})
+
+    def test_anti_slop_excludes_blacklisted_terms(self) -> None:
+        raw_hits = match_wish_motion_terms("neon sign", domain="neural_video", forbidden_terms=())
+        self.assertIn("neon-sign", {m.entry.slug for m in raw_hits})
+
+        filtered_hits = match_wish_motion_terms("neon sign", domain="neural_video", forbidden_terms=("neon",))
+        self.assertNotIn("neon-sign", {m.entry.slug for m in filtered_hits})
+
+    def test_parse_wish_to_director_ir_injects_optical_lexicon(self) -> None:
+        spec = parse_wish("推镜头 逆光 日漫雨夜对峙 无AI味")
+        slugs = {t["slug"] for t in spec.resolved_motion_terms}
+        self.assertTrue({"dolly-in", "backlighting"}.issubset(slugs), slugs)
+        winner = generate_divergent_concepts(spec, k=3).winner
+        ir = compile_director_ir(spec, winner)
+        det = ir.blocks[0].prompt_sections.detailed_description
+        self.assertIn("[Camera/Optics Lexicon]", det)
+        self.assertIn("Dolly in", det)
+        self.assertTrue(validate_director_ir(ir)["valid"])
+
+        plain_spec = parse_wish("一个简单的日漫场景")
+        self.assertEqual(plain_spec.resolved_motion_terms, ())
+        self.assertEqual(format_optical_directive(()), "")
+        plain_ir = compile_director_ir(plain_spec, generate_divergent_concepts(plain_spec, k=3).winner)
+        self.assertNotIn("[Camera/Optics Lexicon]", plain_ir.blocks[0].prompt_sections.detailed_description)
 
 
 if __name__ == "__main__":

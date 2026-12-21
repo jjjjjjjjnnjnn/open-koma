@@ -36,6 +36,12 @@ from koma_h3.wish_brain.intent_parser import (
     load_taste_cliche_rules,
     parse_wish,
 )
+from koma_h3.wish_brain.motion_lexicon import (
+    MotionLexicon,
+    MotionLexiconEntry,
+    MotionLexiconMatch,
+    match_wish_motion_terms,
+)
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive, SelfResearcher
 
 __all__ = [
@@ -50,6 +56,9 @@ __all__ = [
     "H3PromptSections",
     "HookSpec",
     "MICRO_ACTING_BEAT_LIBRARY",
+    "MotionLexicon",
+    "MotionLexiconEntry",
+    "MotionLexiconMatch",
     "NarrativeBlock",
     "OpticalCraftSpec",
     "REAL_ANIME_GT_TARGETS",
@@ -66,6 +75,7 @@ __all__ = [
     "evaluate_cadence_against_gt",
     "generate_divergent_concepts",
     "load_taste_cliche_rules",
+    "match_wish_motion_terms",
     "parse_wish",
     "validate_director_ir",
 ]

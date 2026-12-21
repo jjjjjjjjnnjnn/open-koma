@@ -91,6 +91,7 @@ def _summarize(result: Any) -> dict[str, Any]:
         "temporal_grid_rule": str(ir.temporal_grid_rule),
         "world_state_valid": bool(ir.world_state_valid),
         "master_clock": dict(ir.master_clock),
+        "resolved_motion_terms": [dict(t) for t in result.wish_spec.resolved_motion_terms],
         "detected_language": str(result.wish_spec.detected_language),
         "fps": ir.fps,
         "block_count": len(ir.blocks),

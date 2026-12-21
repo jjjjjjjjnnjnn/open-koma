@@ -32,6 +32,7 @@ from koma_h3.wish_brain.intent_parser import (
     MIN_NARRATIVE_BLOCKS,
     WishSpec,
 )
+from koma_h3.wish_brain.motion_lexicon import format_optical_directive
 from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
 
 FORBIDDEN_NEG_PROMPT_TOKENS = ("black bars", "dark vignette", "muddy shadows")
@@ -303,6 +304,10 @@ def _build_block_sections(
         transition_out=transition_out,
         hook_action_beat=action_beat if role in ("interrupt_hook", "hook_and_twist", "escalation_twist", "replay_anchor") else "",
     )
+    if spec.resolved_motion_terms:
+        lex_directive = format_optical_directive(spec.resolved_motion_terms)
+        if lex_directive:
+            detailed = f"{detailed}\n{lex_directive}"
 
     stinger_note = (
         f" Post-title dead-silence pause {silence_stinger.pause_duration_s:.2f}s (<={silence_stinger.max_dbfs:.0f} dBFS) before crisp gasp."

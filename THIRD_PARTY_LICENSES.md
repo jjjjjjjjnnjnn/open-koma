@@ -33,3 +33,33 @@ Numeric summary statistics in `config/taste_cliche_rules.json` and `koma_h3/wish
 - Core offline CPU suite: `Python >= 3.10`, `numpy` (BSD-3-Clause).
 - Optional media helpers: `opencv-python-headless` (Apache-2.0 / MIT depending on wheel build), `Pillow` (HPND / MIT-CMU), system `ffmpeg` (LGPL/GPL depending on your local binary build; invoked strictly as an external subprocess).
 - Optional live GPU execution: your local `ComfyUI` installation and `torch` environment.
+
+## 5. Compact Motion & Camera Lexicon (`config/motion_prompt_lexicon.json`)
+
+`config/motion_prompt_lexicon.json` projects the 7 video/animation packs (`camera`, `camera2`, `photo`, `artstyle`, `motion`, `motion2`, `diagram`; 168 entries, web-only packs `ui`/`lp`/`lp2`/`lp3` excluded) from `showheyohtaki/motion-prompt` (`api/v1/catalog.json`, version `1.e0c91c6ecb`), licensed under the MIT License:
+
+```text
+MIT License
+
+Copyright (c) 2026 Shohei Ohtaki
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Upstream acknowledgment: `showheyohtaki/motion-prompt`'s `THIRD-PARTY-NOTICES.md` credits `Seokwoooo/lucian-uxui` (`MIT License`, `Copyright (c) 2026 Seokwoooo`) for the catalog layout and CLI design pattern. No `lucian-uxui` element, style, or script is included in `open-koma`.

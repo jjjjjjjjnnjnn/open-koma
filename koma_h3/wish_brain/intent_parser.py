@@ -13,6 +13,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from koma_h3.wish_brain.motion_lexicon import match_wish_motion_terms
+
 STUDIO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TASTE_RULES_PATH = STUDIO_ROOT / "config" / "taste_cliche_rules.json"
 
@@ -421,6 +423,7 @@ class WishSpec:
     backend: str = "auto"
     apache_only: bool = False
     detected_language: str = "en"
+    resolved_motion_terms: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -438,6 +441,7 @@ class WishSpec:
             "backend": self.backend,
             "apache_only": self.apache_only,
             "detected_language": self.detected_language,
+            "resolved_motion_terms": [dict(t) for t in self.resolved_motion_terms],
             "duration_s": round(self.duration_s, 3),
             "quality": self.quality,
             "voice": self.voice,
@@ -779,6 +783,12 @@ def parse_wish(
         "action_heavy": is_action,
         "mystery_twist": is_mystery,
     }
+    motion_matches = match_wish_motion_terms(
+        raw_wish,
+        domain="neural_video",
+        forbidden_terms=rules["forbidden_ai_plastic_terms"],
+    )
+    resolved_motion_terms = tuple(m.to_dict() for m in motion_matches)
 
     return WishSpec(
         raw_wish=raw_wish,
@@ -809,4 +819,5 @@ def parse_wish(
         backend=str(backend or "auto").strip().lower(),
         apache_only=bool(apache_only),
         detected_language=_detect_language(raw_wish),
+        resolved_motion_terms=resolved_motion_terms,
     )
