@@ -40,7 +40,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from sound_engine import find_ffmpeg  # noqa: E402
-from sound_v2 import render_v2_audio  # noqa: E402
+from sound_v3 import render_v3_audio  # noqa: E402
 
 
 def _slot_frame_to_data_url(path: Path, t_s: float = 0.0) -> str:
@@ -73,6 +73,23 @@ def _resolve_slots(slots_path: Path) -> dict[str, Path]:
     base = slots_path.resolve().parent
     slots = data.get("slots", {})
     mapping: dict[str, Path] = {}
+
+    def _safe(raw: str) -> Path:
+        p = Path(str(raw))
+        if p.is_absolute():
+            raise ValueError(f"Absolute slot paths are forbidden: {raw}")
+        resolved = (base / p).resolve()
+        resolved.relative_to(base)
+        if not resolved.is_file():
+            raise FileNotFoundError(f"Slot file not found: {resolved}")
+        return resolved
+
+    # Storyboard 6-frame wall (SLOT_01_STORYBOARD_FRAMES)
+    sb_paths = slots.get("SLOT_01_STORYBOARD_FRAMES", {}).get("paths") or []
+    for i, raw in enumerate(sb_paths[:6]):
+        if raw:
+            mapping[f"story{i}"] = _safe(str(raw))
+
     spec = (
         ("hero", "SLOT_02_HERO_4K_CLIP", "path"),
         ("before", "SLOT_03_BEFORE_AFTER_FIX", "before_path"),
@@ -84,14 +101,13 @@ def _resolve_slots(slots_path: Path) -> dict[str, Path]:
         raw = slots.get(slot_id, {}).get(field)
         if not raw:
             continue
-        p = Path(str(raw))
-        if p.is_absolute():
-            raise ValueError(f"Absolute slot paths are forbidden: {raw}")
-        resolved = (base / p).resolve()
-        resolved.relative_to(base)
-        if not resolved.is_file():
-            raise FileNotFoundError(f"Slot file not found: {resolved}")
-        mapping[js_key] = resolved
+        mapping[js_key] = _safe(str(raw))
+
+    # Optional local untracked live motion MP4 overrides hero slot during capture
+    local_live_mp4 = base / "assets" / "hero_live_clip.mp4"
+    if local_live_mp4.is_file():
+        mapping["hero"] = local_live_mp4.resolve()
+
     return mapping
 
 
@@ -170,36 +186,62 @@ def _capture_chunk_worker(
             page.wait_for_function("() => window.__ready === true", timeout=20000)
             cdp = page.context.new_cdp_session(page)
 
-            # Preload static image slots once
+            # Preload static image slots once + keep open VideoCapture for live MP4 hero slots
             static_slots: dict[str, Path] = {}
-            video_slots: dict[str, Path] = {}
+            video_caps: dict[str, tuple[cv2.VideoCapture, float, int]] = {}
+            last_vid_idx: dict[str, int] = {}
             for k, sp in slots_map_str.items():
                 pp = Path(sp)
                 if pp.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
                     static_slots[k] = pp
                 else:
-                    video_slots[k] = pp
+                    cap = cv2.VideoCapture(str(pp))
+                    if cap.isOpened():
+                        vfps = float(cap.get(cv2.CAP_PROP_FPS) or 24.0)
+                        vtot = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1))
+                        video_caps[k] = (cap, vfps, vtot)
+                        last_vid_idx[k] = -1
             for k, pp in static_slots.items():
                 url = _slot_frame_to_data_url(pp, 0.0)
                 page.evaluate("([k, u]) => window.__setSlotImage(k, u)", [k, url])
 
-            for idx in range(start_f, end_f):
-                t_s = idx / float(fps)
-                # Inject video-slot frames only when relevant acts are visible
-                if video_slots:
-                    for k, pp in video_slots.items():
-                        url = _slot_frame_to_data_url(pp, t_s)
-                        page.evaluate("([k, u]) => window.__setSlotImage(k, u)", [k, url])
+            # Inject live hero MP4 frames when Act 4 live motion forensics is on screen
+            if fmt == "16x9":
+                hero_win = (21.0, 25.8)
+            elif fmt == "9x16":
+                hero_win = (17.2, 21.4)
+            else:
+                hero_win = (4.15, 6.20)
 
-                page.evaluate(
-                    "([i, tot, l, f, w, h]) => window.__renderFrame(i, tot, l, f, w, h)",
-                    [idx, total_f, lang, fmt, width, height],
-                )
-                shot = cdp.send(
-                    "Page.captureScreenshot",
-                    {"format": "jpeg", "quality": 92, "optimizeForSpeed": True},
-                )
-                proc.stdin.write(base64.b64decode(shot["data"]))
+            try:
+                for idx in range(start_f, end_f):
+                    t_s = idx / float(fps)
+                    if video_caps and hero_win[0] <= t_s <= hero_win[1]:
+                        for k, (cap, vfps, vtot) in video_caps.items():
+                            f_no = int(math.floor(max(0.0, t_s - hero_win[0]) * vfps)) % vtot
+                            if f_no != last_vid_idx[k]:
+                                cap.set(cv2.CAP_PROP_POS_FRAMES, f_no)
+                                ok, bgr = cap.read()
+                                if ok:
+                                    im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                                    buf = io.BytesIO()
+                                    im.save(buf, format="JPEG", quality=88)
+                                    url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                                    page.evaluate("([k, u]) => window.__setSlotImage(k, u)", [k, url])
+                                    last_vid_idx[k] = f_no
+
+                    page.evaluate(
+                        "([i, tot, l, f, w, h]) => window.__renderFrame(i, tot, l, f, w, h)",
+                        [idx, total_f, lang, fmt, width, height],
+                    )
+                    shot = cdp.send(
+                        "Page.captureScreenshot",
+                        {"format": "jpeg", "quality": 92, "optimizeForSpeed": True},
+                    )
+                    proc.stdin.write(base64.b64decode(shot["data"]))
+            finally:
+                for cap, _, _ in video_caps.values():
+                    cap.release()
         finally:
             browser.close()
 
@@ -316,7 +358,7 @@ def _capture_video(
     return round(time.monotonic() - t0, 2)
 
 
-def _capture_covers(scene_html: Path, out_dir: Path) -> dict[str, Any]:
+def _capture_covers(scene_html: Path, out_dir: Path, slots_map: dict[str, Path]) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
     scene_url = scene_html.resolve().as_uri()
@@ -331,6 +373,10 @@ def _capture_covers(scene_html: Path, out_dir: Path) -> dict[str, Any]:
                 page = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
                 page.goto(scene_url, wait_until="load")
                 page.wait_for_function("() => window.__ready === true", timeout=20000)
+                for key in ("story0", "story2", "story4", "after", "loupe4k"):
+                    if key in slots_map:
+                        url = _slot_frame_to_data_url(slots_map[key], 0.0)
+                        page.evaluate("([k, u]) => window.__setSlotImage(k, u)", [key, url])
                 page.evaluate("([f, w, h]) => window.__renderCover(f, w, h)", [fmt, w, h])
                 dest = out_dir / fname
                 page.screenshot(path=str(dest), type="png")
@@ -344,13 +390,14 @@ def _capture_covers(scene_html: Path, out_dir: Path) -> dict[str, Any]:
 
 def _encode_gif(src_mp4: Path, out_gif: Path, ffmpeg_bin: str) -> None:
     pal = out_gif.with_name(f".{out_gif.stem}_pal.png")
+    vf = "fps=10,scale=640:-1:flags=lanczos,hqdn3d=3:3:6:6"
     try:
         subprocess.run(
-            [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src_mp4), "-vf", "fps=15,scale=800:-1:flags=lanczos,palettegen=max_colors=128:stats_mode=diff", str(pal)],
+            [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src_mp4), "-vf", f"{vf},palettegen=max_colors=96:stats_mode=diff", str(pal)],
             check=True,
         )
         subprocess.run(
-            [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src_mp4), "-i", str(pal), "-lavfi", "fps=15,scale=800:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3", "-loop", "0", str(out_gif)],
+            [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src_mp4), "-i", str(pal), "-lavfi", f"{vf}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle", "-loop", "0", str(out_gif)],
             check=True,
         )
     finally:
@@ -418,6 +465,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--4k", dest="uhd", action="store_true", help="Render 16x9 at 3840x2160 @ 60fps")
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--custom-bgm", type=str, default=None, help="Optional user-supplied licensed BGM track")
     p.add_argument("--skip-existing", action="store_true")
     p.add_argument("--out-dir", type=str, default=str(PROMO_DIR / "dist"))
     return p.parse_args()
@@ -436,25 +484,28 @@ def main() -> int:
     w16, h16 = (3840, 2160) if args.uhd else (1920, 1080)
 
     manifest: dict[str, Any] = {
-        "schema_version": "2.0",
+        "schema_version": "3.0",
         "brand": "open-koma",
+        "palette": "obsidian_antique_gold_monograph",
         "fps": args.fps,
-        "engine": "Playwright Chromium WebGL2/GLSL + CSS 3D + SVG -> FFmpeg libx264 CFR",
+        "bpm": 113.0,
+        "engine": "Playwright Chromium Canvas2D Monograph -> FFmpeg libx264 CFR",
         "audio_masters": {},
         "videos": {},
         "covers": {},
         "qa_sheets": [],
     }
+    custom_bgm = Path(args.custom_bgm) if args.custom_bgm else None
 
     if "covers" in fmts:
-        manifest["covers"] = _capture_covers(scene_html, out_dir)
+        manifest["covers"] = _capture_covers(scene_html, out_dir, slots_map)
 
     if "16x9" in fmts:
         for lang in langs:
             wav = out_dir / f"audio_master_v2_{lang}.wav"
-            am = render_v2_audio("16x9", wav, lang=lang, ffmpeg_bin=ff)
+            am = render_v3_audio("16x9", wav, lang=lang, ffmpeg_bin=ff, custom_bgm_path=custom_bgm)
             manifest["audio_masters"][wav.name] = am
-            print(f"[v2-audio] {wav.name}: peak={am['peak_dbfs']} dBFS clip={am['clip_ratio']} silence={am['silence_peak_dbfs']} dBFS", flush=True)
+            print(f"[v3-audio] {wav.name}: peak={am['peak_dbfs']} dBFS clip={am['clip_ratio']} silence={am['silence_peak_dbfs']} dBFS", flush=True)
 
             mp4 = out_dir / f"open_koma_keynote_16x9_{lang}.mp4"
             sec = _capture_video(scene_html, slots_map, mp4, wav, ff, width=w16, height=h16, fps=args.fps, duration_s=50.0, lang=lang, fmt="16x9", workers=args.workers)
@@ -462,68 +513,68 @@ def main() -> int:
             pr["render_seconds"] = sec
             pr["audio_metrics"] = am
             manifest["videos"][mp4.name] = pr
-            print(f"[v2] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
+            print(f"[v3] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
 
             sheet = out_dir / f"qa_sheet_v2_16x9_{lang}.png"
             stamps = [
-                (1.4, "Act1 White Receipt"),
-                (5.2, "Act1->2 Zoom Cut"),
-                (9.2, "Act2 Glass Wish Pill"),
-                (16.2, "Act3 3D Storyboard"),
-                (22.4, "Act4 Glitch Before"),
-                (24.6, "Act4 Prism Scan"),
-                (26.8, "Act4 Fixed Clean"),
-                (31.8, "Act5 8GB GPU Chip"),
-                (38.5, "Act6 4K Glass Lens"),
-                (41.8, "Act6 Lens Sweep"),
-                (44.8, "Act7 Particle Vortex"),
-                (45.8, "Act7 Mark Lock"),
-                (46.3, "SILENCE DROP"),
-                (47.8, "Act7 White End-Card"),
+                (2.2, "Act1 Epicycles"),
+                (5.2, "Act1 Wave #19"),
+                (9.6, "Act2 Gold Circle"),
+                (16.5, "Act3 6-Frame Strip"),
+                (23.2, "Act4 Live H3 Wave"),
+                (27.2, "Act4 Gold Filament"),
+                (29.0, "Act4 Repaired"),
+                (32.8, "Act5 Spectrogram"),
+                (34.6, "Act5 F0 + Duck"),
+                (37.8, "Act6 8GB VRAM"),
+                (41.8, "Act6 4K Reticle"),
+                (45.2, "Act7 Collapse"),
+                (46.0, "SILENCE 0.40s"),
+                (47.8, "Act7 Monograph"),
                 (49.2, "Act7 Tail"),
             ]
             _contact_sheet(mp4, stamps, sheet, cols=5, tile_w=384)
             manifest["qa_sheets"].append(sheet.name)
-            print(f"[v2-qa] {sheet.name}", flush=True)
+            print(f"[v3-qa] {sheet.name}", flush=True)
 
     if "9x16" in fmts:
         for lang in langs:
-            tmp_wav = out_dir / f".v2_9x16_{lang}.wav"
+            tmp_wav = out_dir / f".v3_9x16_{lang}.wav"
             try:
-                am = render_v2_audio("9x16", tmp_wav, lang=lang, ffmpeg_bin=ff)
+                am = render_v3_audio("9x16", tmp_wav, lang=lang, ffmpeg_bin=ff, custom_bgm_path=custom_bgm)
                 mp4 = out_dir / f"open_koma_short_9x16_{lang}.mp4"
                 sec = _capture_video(scene_html, slots_map, mp4, tmp_wav, ff, width=1080, height=1920, fps=args.fps, duration_s=42.0, lang=lang, fmt="9x16", workers=args.workers)
                 pr = _probe_media(mp4, ff)
                 pr["render_seconds"] = sec
                 pr["audio_metrics"] = am
                 manifest["videos"][mp4.name] = pr
-                print(f"[v2] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
+                print(f"[v3] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
 
                 if lang == "zh":
                     sheet = out_dir / "qa_sheet_v2_9x16_zh.png"
                     stamps = [
-                        (1.2, "Act1 Receipt"),
-                        (4.3, "Act1->2 Cut"),
-                        (7.6, "Act2 Wish Pill"),
-                        (14.0, "Act3 Storyboard"),
-                        (20.6, "Act4 Prism Scan"),
-                        (26.6, "Act5 8GB Chip"),
-                        (32.8, "Act6 4K Lens"),
-                        (36.8, "Act7 Vortex"),
-                        (37.8, "SILENCE"),
-                        (40.2, "Act7 White End"),
+                        (2.4, "Act1 Epicycles"),
+                        (7.8, "Act2 Gold Circle"),
+                        (14.0, "Act3 2x3 Strip"),
+                        (19.2, "Act4 Live H3"),
+                        (22.8, "Act4 Filament"),
+                        (27.5, "Act5 Spectrogram"),
+                        (31.4, "Act6 VRAM"),
+                        (34.2, "Act6 4K Reticle"),
+                        (37.8, "SILENCE 0.40s"),
+                        (40.2, "Act7 Monograph"),
                     ]
                     _contact_sheet(mp4, stamps, sheet, cols=5, tile_w=260)
                     manifest["qa_sheets"].append(sheet.name)
-                    print(f"[v2-qa] {sheet.name}", flush=True)
+                    print(f"[v3-qa] {sheet.name}", flush=True)
             finally:
                 if tmp_wav.exists():
                     tmp_wav.unlink()
 
     if "teaser" in fmts:
-        tmp_wav = out_dir / ".v2_teaser.wav"
+        tmp_wav = out_dir / ".v3_teaser.wav"
         try:
-            am = render_v2_audio("teaser_12s", tmp_wav, lang="en", ffmpeg_bin=ff)
+            am = render_v3_audio("teaser_12s", tmp_wav, lang="en", ffmpeg_bin=ff, custom_bgm_path=custom_bgm)
             mp4 = out_dir / "open_koma_readme_teaser_12s.mp4"
             gif = out_dir / "open_koma_readme_teaser_12s.gif"
             sec = _capture_video(scene_html, slots_map, mp4, tmp_wav, ff, width=1280, height=720, fps=args.fps, duration_s=12.0, lang="en", fmt="teaser_12s", workers=min(3, args.workers))
@@ -536,11 +587,11 @@ def main() -> int:
                 "file": gif.name,
                 "bytes": gif.stat().st_size,
                 "size_mb": round(gif.stat().st_size / (1024 * 1024), 3),
-                "resolution": "800x450",
-                "fps": 15.0,
+                "resolution": "640x360",
+                "fps": 10.0,
                 "duration_s": 12.0,
             }
-            print(f"[v2] {mp4.name} ({pr['size_mb']} MB) + {gif.name} ({round(gif.stat().st_size / (1024*1024), 3)} MB) in {sec}s", flush=True)
+            print(f"[v3] {mp4.name} ({pr['size_mb']} MB) + {gif.name} ({round(gif.stat().st_size / (1024*1024), 3)} MB) in {sec}s", flush=True)
         finally:
             if tmp_wav.exists():
                 tmp_wav.unlink()

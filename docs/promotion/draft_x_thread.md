@@ -1,13 +1,13 @@
 # Draft: X Thread (`x`)
 
-> **Posting note**: Attach media (`promo_video/dist/cover_16x9.png` or `promo_video/dist/open_koma_readme_teaser_12s.gif`) directly to the root post or verify each reply individually via the web composer so media doesn't attach to the wrong tweet.
+> **Posting note**: Attach media (`docs/images/hero-live-demo.webp`, `docs/images/method.webp`, or `docs/images/step04-4k-loupe.webp`) directly to the root post or verify each reply individually via the web composer so media doesn't attach to the wrong tweet. Link Release `v0.1.1`: `https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1`.
 
 **1/5 (Root)**
 Closed video APIs charge per roll and give you zero deterministic way to fix a flipped hairpin or a frozen listener.
 
-Open-sourced `open-koma` (`Apache-2.0`, code only, zero weights): a local wish-to-video director harness built for 8 GB laptops.
+Open-sourced `open-koma` v0.1.1 (`Apache-2.0`, code only, zero weights): a local wish-to-video director harness built for 8 GB laptops.
 Your GPU, your director.
-https://github.com/jjjjjjjjnnjnn/open-koma
+https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1
 
 **2/5**
 Instead of blind rerolling, it splits directing from pixel sampling:

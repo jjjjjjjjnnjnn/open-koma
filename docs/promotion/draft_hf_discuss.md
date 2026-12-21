@@ -1,6 +1,6 @@
 # Draft: Hugging Face Discussions (`JiajunRong/open-koma`)
 
-**Title**: `open-koma v0.1.0: Apache-2.0 local wish-to-video director harness for 8 GB GPUs (code only, zero weights)`
+**Title**: `open-koma v0.1.1: Apache-2.0 local wish-to-video director harness for 8 GB GPUs (code only, zero weights)`
 
 **Body**:
 
@@ -9,7 +9,7 @@
 - GitHub: https://github.com/jjjjjjjjnnjnn/open-koma
 - HF repo: https://huggingface.co/JiajunRong/open-koma
 
-### What ships in v0.1.0
+### What ships in v0.1.1
 - `koma_h3/wish_brain/`: parses a single brief into `17k+5` frame-aligned narrative blocks, generates `K=5` distinct treatments, scores out clichés, and outputs six-section prompts with `1.3-2.2s` `<|cutoff|>` sub-shots and listener reaction beats.
 - `koma_h3/harness/`: canonical-hash Pareto DAG, split-conformal seed pruner with Clopper-Pearson audited stopping (`SHADOW` -> `ARMED` -> `DEMOTED_TO_SHADOW`), CRC32 mmap Engram vault, and defect-mapped surgical repair router (blind reroll disabled).
 - `koma_h3/critic/`: 5-axis gates + adversarial fuzz suite (`AWE = 0.0`, `0` false rejects, `25/25` exploits caught, `6/6` benign passed).
@@ -35,7 +35,7 @@
 ### Honest gaps
 - Unseen art styles still drift without a small few-shot style LoRA (`BV1TsUHzjE4g` forensics).
 - Host RAM peaks at `31.7-32.3 GiB` during Ref2VA sequences on a 32 GB laptop; `/free` between stages and closing heavy apps are still required.
-- Preview clips (`cover_16x9.png`, `open_koma_readme_teaser_12s.gif`) are in `promo_video/dist/`; full 60 fps EN/ZH `16:9` and `9:16` MP4s live on GitHub Releases `v0.1.0`.
+- Preview clips (`docs/images/hero-live-demo.webp`, `docs/images/method.webp`, `docs/images/step04-4k-loupe.webp`) showcase original CC0 twilight-station plates; full 60 fps EN/ZH `16:9` and `9:16` Obsidian & Antique-Gold (`113 BPM`) MP4s live on GitHub Releases `v0.1.1`.
 
 Reproduce the offline check in under 30 seconds:
 ```bash

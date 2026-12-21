@@ -1,7 +1,7 @@
 type: promotion_project
 quality: A
 status: verified
-last_review: '2026-12-20'
+last_review: '2026-12-21'
 ai_summary: 'open-koma: Apache-2.0, zero-gacha local video director harness for 8 GB GPUs (code only, zero weights)'
 project_id: open-koma
 name: open-koma
@@ -42,6 +42,12 @@ assets:
   path: README.md
 - kind: hf_card
   path: docs/huggingface/HF_README.md
+- kind: hero_live_demo
+  path: docs/images/hero-live-demo.webp
+- kind: pipeline_diagram
+  path: docs/images/method.webp
+- kind: loupe_4k_compare
+  path: docs/images/step04-4k-loupe.webp
 - kind: demo_video_script
   path: docs/promotion/draft_bilibili_youtube_script.md
 boundaries:
@@ -54,9 +60,11 @@ legacy_docs:
 - docs/huggingface/HF_README.md
 promo_status: staged_not_published
 notes: >-
-  Clean-room v0.1.0 synced with verified Wave 6/6B code and benchmarks (60/60 standalone CPU tests,
-  AWE=0.0, 0 pending markers). Replace local_path when importing into a local Promotion Bus.
-  Staged locally; do not push or post until release gate sign-off.
+  Clean-room v0.1.1 synced with verified Wave 6/6B code, benchmarks, CC0 twilight-station
+  showcase assets (docs/images/*.webp), and placeholder-free Obsidian & Antique-Gold
+  (113 BPM ambient electronic) Release v0.1.1 videos
+  (60/60 standalone CPU tests, AWE=0.0, 0 pending markers). Replace local_path when importing
+  into a local Promotion Bus.
 tags:
 - promotion
 - project

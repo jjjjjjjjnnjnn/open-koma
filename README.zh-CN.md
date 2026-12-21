@@ -1,94 +1,102 @@
-# open-koma
+<h1 align="center">open-koma</h1>
 
-[English](README.md) | [Deutsch](README.de.md) | [中文](README.zh-CN.md) | [日本語](README.ja.md)
+<p align="center">
+  <strong>你的显卡，你的导演。</strong><br/>
+  Apache-2.0 开源、零抽卡本地视频导演框架：在 8GB 消费级显卡上把一句话编译成可控日漫分镜，打破闭源 API 高收费垄断。
+</p>
 
-**你的显卡，你的导演。**
-Apache-2.0 开源、零抽卡本地视频导演框架：在 8GB 消费级显卡上把一句话编译成可控日漫分镜，打破闭源 API 高收费垄断。
+<p align="center">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 雨夜站台原创日漫实测演示" width="100%"/>
+  </a>
+</p>
 
-![open-koma 12 秒预览](promo_video/dist/open_koma_readme_teaser_12s.gif)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/release-v0.1.1-a65d37?style=flat-square" alt="Release v0.1.1"/></a>
+  <a href="#实测数据"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
+  <a href="#-快速上手"><img src="https://img.shields.io/badge/CPU%20tests-60%2F60%20PASS-567846?style=flat-square" alt="CPU tests: 60/60 PASS"/></a>
+  <a href="#实测数据"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
+</p>
 
-[![open-koma Keynote 封面](promo_video/dist/cover_16x9.png)](https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.0)
+<p align="center">
+  <a href="README.md">English</a> | <a href="README.de.md">Deutsch</a> | <a href="README.zh-CN.md">中文</a> | <a href="README.ja.md">日本語</a>
+</p>
 
-完整 60fps 中英双语 `16:9`（`1920x1080`，50s）与 `9:16`（`1080x1920`，42s）发布片位于 [GitHub Releases v0.1.0](https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.0)。
-
-- **开源协议**：本仓库源码、配置 Schema、文档与测试全部采用 `Apache-2.0`。**不包含任何模型权重或媒体二进制文件**。外部模型（`MiniMax-H3`、`SeedVR2`、`Qwen3-TTS-VoiceDesign`、`CosyVoice3`、`Real-CUGAN`、`TAEH3`）由用户按各自上游协议自行下载（详见 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)）。
-- **当前状态**：`v0.1.0` alpha。离线 CPU 测试（独立仓 `60/60`；上游工作室全量 `349/349`）、对抗 Fuzzer（`AWE = 0.0`）以及 RTX 5060 8GB 笔记本 Wave 6/6B 实机测试均已完成。
-- **链接**：[GitHub](https://github.com/jjjjjjjjnnjnn/open-koma) | [Hugging Face](https://huggingface.co/JiajunRong/open-koma)
-
----
-
-## 解决什么问题
-
-闭源视频 API 按次计费、返回不可编辑的黑盒成片。发卡歪了、配角僵成纸片人、参考音是老气播音腔、或者边缘过曝，只能继续盲抽重跑，既烧额度又没有确定性修复路径。
-
-`open-koma` 把“导演编排”和“底层像素采样”拆开：
-
-1. **Wish-Brain（`koma_h3/wish_brain/`）**：把一句话解析成 `17k+5` 帧网格分块，并行发散 `K=5` 套差异化方案，自动扣罚老套视觉/文案陈词，输出带 `1.3-2.2s` `<|cutoff|>` 子镜头与听者反应接力（`受けの芝居`）的六段式提示词。
-2. **Voice-First 选角与分轨 ADR（`koma_h3/audio_acting/`）**：按音高区间与 `4–10kHz` 空气感筛选配音试音（`voice_caster.py`）；拦截年龄音域不符或播音腔参考音防止污染 `<Audio 1>`（`acting_router.py`）；用 `25ms` RMS 静音掩码提取干净环境雨声底噪，防止尾音泄露形成重影回声，再用分轨电容麦 ADR 链 + 侧链闪避 + `-1.0 dBFS` 真峰值限幅合成（`scene_acoustic_mixer.py`）。
-3. **Harness（`koma_h3/harness/`）**：规范哈希 Pareto DAG；Split-Conformal 双阈值裁剪 + Clopper-Pearson 审计状态机（`SHADOW` -> `ARMED` -> `DEMOTED_TO_SHADOW`）；CRC32 mmap Engram 库；按 `defect_code` 路由到定向修补动作（禁用盲目 reroll）。
-4. **Critic 与对抗 Fuzzer（`koma_h3/critic/`）**：5 轴硬门禁，内置对抗 Fuzz 保证 `AWE == 0.0`、`false_rejects == 0`。
-5. **Runtime 与双档 4K（`koma_h3/runtime/`）**：输出 `UnetLoaderGGUFDynamicVRAM` ComfyUI API 工作流，支持三段式卸载、Frame-0 `AddGuide` 锁光与音频锚点，以及双档 4K 超分（8GB 实测优选 `Real-CUGAN 2x` MIT；16–24GB+ 可用 `SeedVR2-3B INT8` Apache-2.0）。
-
----
-
-## 架构图
-
-```mermaid
-flowchart LR
-    W["一句话需求 (CLI)"] --> WB["Wish-Brain: K=5 发散 + 去套路"]
-    WB --> IR["Director IR (17k+5 分块, 1.3-2.2s 子镜头)"]
-    IR --> VC["Voice-First 选角 + 分轨 ADR (-1.0 dBFS)"]
-    IR --> RT["ComfyUI 工作流 (三段式卸载)"]
-    VC --> RT
-    RT --> CP["Conformal 早停 + 审计门禁"]
-    CP --> CG["5 轴硬 Critic (AWE = 0.0)"]
-    CG -->|"defect_code"| SR["定向修补路由 (禁用盲抽)"]
-    SR --> RT
-    CG -->|"pass"| UP["双档 4K (Real-CUGAN 8GB / SeedVR2 16-24GB+)"]
-    UP --> OUT["Hero Package + MP4 (-1.0 dBFS)"]
-```
+<p align="center">
+  <a href="#-更新动态">更新</a> ·
+  <a href="#-流程拆解">流程</a> ·
+  <a href="#-快速上手">快速上手</a> ·
+  <a href="#-输出产物">输出产物</a> ·
+  <a href="#实测数据">实测数据</a> ·
+  <a href="#踩坑证伪与已知边界">局限</a> ·
+  <a href="#-引用">引用</a> ·
+  <a href="https://huggingface.co/JiajunRong/open-koma">Hugging Face</a>
+</p>
 
 ---
 
-## 硬件档位表（`config/h3_profiles.json` v1.1）
+## 🔥 更新动态
 
-| 档位 | GPU / 内存 | 默认 DiT 加载器 | Draft / Hero / 导出 | 卸载策略 | 默认超分 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`rtx5060_8gb_32gb_ram`**（默认） | RTX 5060 8GB 笔记本（`sm_120`），31.64 GiB 内存 | `UnetLoaderGGUFDynamicVRAM` | `832x480` / `1344x768` / `3840x2160` | 三段卸载，`fast_disk=False` | `real_cugan`（8GB 实测通过） |
-| **`tier_24gb_l4_4090`** | L4 / RTX 4090（`sm_89`），24GB 显存，48 GiB 内存 | `UnetLoaderGGUFDynamicVRAM` | `832x480` / `1280x720` / `3840x2160` | 三段卸载（优先 `FP8` DiT） | `seedvr2` |
-| **`tier_48gb_plus`** | 48GB+ 工作站（`sm_90`/`sm_120`），96 GiB 内存 | `UNETLoader` | `1280x720` / `1920x1080` / `3840x2160` | 常驻管线 | `seedvr2` |
+- **2026-12-21（`v0.1.1`）**：全部占位图替换为原创 CC0 雨夜站台日漫静帧与 4K/ADR 实测图表，重渲无占位版**玄黑鎏金科普电影风** 60fps 中英双语发布片（`16:9` 50s / `9:16` 42s，原创 `113 BPM` 氛围电子配乐，支持 `--custom-bgm` 本地替换授权曲目），第二层测试标牌更新为 `60/60`，并重构 README 视觉排版。
+- **2026-12-20（`v0.1.0`）**：首次 clean-room `Apache-2.0` 发布（仅含源码，零模型权重），离线 CPU 单测 `60/60`（上游工作室全量 `349/349`）、对抗 Critic Fuzz `AWE = 0.0` 及 RTX 5060 笔记本 8GB Wave 6/6B 实机测通。
 
 ---
 
-## 实测数据（RTX 5060 笔记本 8GB / 32GB Windows 内存）
+**一句话，一张图，你的硬件。**
+闭源视频 API 按次收费、返回不可编辑的黑盒成片：发卡歪了、配角僵成木头、或者一句台词爆音，只能再交钱盲抽。`open-koma` 把导演编排、选角混音、质检和定向修补拆出像素采样器，让 8GB 笔记本也能在本地把控分镜与音画。
 
-所有实机运行均关闭 `--fast-disk`（`fast_disk=False`），结束后确认 `LISTEN_8188=0`。32GB 笔记本主机内存峰值达到 **`31.7–32.3 GiB`**，跑大图前建议关掉重型浏览器。
-
-| 项目 | 实测结果 | 备注 |
-| :--- | :--- | :--- |
-| 独立仓 `open-koma` 离线 CPU 单测 | **60/60 通过**（`CUDA_VISIBLE_DEVICES=-1`，零顶层 `torch`） | 上游工作室全量：`349/349` 通过 |
-| Critic 对抗 Fuzz | **`AWE = 0.0`**，`0` 误杀（拦截 `25/25`，放行 `6/6`） | `run_critic_fuzz_gate()` |
-| 模型清单 schema `1.2`（`10` 文件，`35.7458 GiB`） | 文件头与 SHA-256 已核验（本仓 `0` 权重） | `config/h3_model_manifest.json` |
-| 主推方案 `arm_e_male_adr`（`1024x576x124f @ 24fps`，`8-step`） | **提示 `463.78s` / 总计 `491.64s`**，`VRAM 7,570 MiB`，`RAM 31,738.68 MiB` | `frozen=0.0`，`luma_jump=0.639`，ADR `peak=-4.602 dBFS`，`clip=0.0` |
-| 联合音视频基线 `arm_b_native_youth_voice`（`1024x576x124f`） | 提示 `497.58s` / 总计 `534.16s`，`VRAM 7,540 MiB` | `peak=-1.411 dBFS`，`clip=0.0` |
-| Voice-First 选角（`Qwen3-TTS-12Hz-1.7B-VoiceDesign`，Apache-2.0） | `63s` 批量跑 5 条正向描述试音；冠军 **`85.03 / 129.3 Hz`** | `air 2.78%`，`tts_risk=0.0`，自动拒掉播音腔与翻车高音 |
-| **`Real-CUGAN 4K`**（`3840x2160 @ 24fps`，`124f`，8GB 胜出） | **`618.89s`**，`VRAM 3,502 MiB`，成片 `14.63 MiB` | `peak=-1.461 dBFS`，`clip=0.0` |
-| `SeedVR2-3B INT8` 4K（8GB 上 `17f` 分块） | `VRAM 7,837 MiB`，每 `17f` 分块 `>420s` | 超出 8GB 实用预算，建议 **`16–24GB+` 显卡** |
-| 动画节奏抽帧（`on-2s`） | **`16.26 -> 12.0 eff_dps`**（独立画面 `84 -> 62`） | `on_2s_pct: 100.0%`，落入商业动画基准带 |
-
-### 实测证伪清单（踩过的坑）
-
-| 尝试方案 | 实际结果 | 处理 |
-| :--- | :--- | :--- |
-| Windows NVMe + 32GB 内存开 `--fast-disk` | `148.2s/it`（慢 `3.7x`），内存未降（`32,227.1 MiB`） | 固定 `fast_disk=False` |
-| `12-step` 基座模型 `CFG=1.0`（`arm_c`） | 音频几乎失真静音（`rms=-39.772 dBFS`） | 联合 AV 保持 `8-step` Turbo |
-| 把 `93.5 Hz` 老气播音腔 TTS 塞进 `<Audio 1>` | 污染角色年龄与音色 | 增加音域守卫 + Voice-First 选角 |
-| VoiceDesign 里写否定词 / Hz 数字 / 声学术语 | 青年男声跳变至 `210.6–403.0 Hz` | 改用正向自然口语描述 |
-| 冷门画风零样本直出（`BV1TsUHzjE4g`） | 画面风格漂移 | 标明 `unseen_style_requires_few_shot_lora: true` |
+<p align="center">
+  <a href="docs/images/gallery-01-station.webp"><img src="docs/images/gallery-01-station.webp" alt="01 雨夜站台远景" width="24%"/></a>
+  <a href="docs/images/gallery-02-umbrella.webp"><img src="docs/images/gallery-02-umbrella.webp" alt="02 暮色共伞镜头" width="24%"/></a>
+  <a href="docs/images/gallery-03-iris-4k.webp"><img src="docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K 瞳孔特写" width="24%"/></a>
+  <a href="docs/images/gallery-04-puddle.webp"><img src="docs/images/gallery-04-puddle.webp" alt="04 雨水波纹细节" width="24%"/></a>
+</p>
 
 ---
 
-## 快速上手
+## 🧭 流程拆解
+
+<p align="center">
+  <img src="docs/images/method.webp" alt="open-koma 端到端架构图" width="100%"/>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>01 · 规划 6 格分镜</strong><br/>
+      Wish-Brain 把一句话编译成 <code>17k+5</code> 帧对齐分块与 <code>K=5</code> 套差异化方案，扣罚陈词，并切出带听者反应接力（<code>受けの芝居</code>）的 <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> 子镜头。<br/><br/>
+      <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="步骤 01 分镜规划" width="100%"/></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>02 · 质检与定向修补</strong><br/>
+      纯 NumPy 五轴 Critic 拦截曝光跳变、色差紫边、白边过曝与人物冻结（<code>25/25</code> 对抗样本全抓，<code>AWE = 0.0</code>），按缺陷码路由到局部修补，禁用盲抽。<br/><br/>
+      <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="步骤 02 质检与定向修补" width="100%"/></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>03 · Voice-First 分轨 ADR</strong><br/>
+      自动选角把青年男声锁进 <code>110-185 Hz</code>（冠军 <code>129.3 Hz</code>，得分 <code>85.03</code>，空气感 <code>2.78%</code>），拦截 <code>93.5 Hz</code> 播音腔参考音；用 <code>25ms</code> RMS 掩码提取干净雨声底噪，侧链闪避 <code>-4.5 dB</code>、峰值限幅 <code>-1.0 dBFS</code>。<br/><br/>
+      <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="步骤 03 Voice-First 选角与分轨 ADR" width="100%"/></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>04 · 4K 与二拍节奏</strong><br/>
+      流式 <code>Real-CUGAN 4K</code>（<code>MIT</code>）在 8GB 显卡上用 <code>618.89s</code> / <code>3,502 MiB</code> 显存将 <code>1024x576</code> 放大至 <code>3840x2160</code>（<code>SeedVR2-3B INT8</code> 面向 <code>16-24GB+</code>）；节奏重采样锁定 <code>on-2s</code>（<code>12.0 eff_dps</code>）。<br/><br/>
+      <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="步骤 04 Real-CUGAN 4K 1:1 放大对比" width="100%"/></a>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  完整 60fps 中英双语 <code>16:9</code>（50s）与 <code>9:16</code>（42s）玄黑鎏金科普电影风发布片（<code>113 BPM</code> 原创氛围电子配乐）位于 <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>。
+</p>
+
+---
+
+## ⚡ 快速上手
+
+### 5 分钟离线 CPU 模式（零显卡、零权重）
 
 ```bash
 git clone https://github.com/jjjjjjjjnnjnn/open-koma.git
@@ -109,7 +117,15 @@ open-koma \
   --json
 ```
 
-按需下载外部权重（先看 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) 里的协议边界）：
+`koma-wish` 是 `open-koma` 的等效命令。无需权重校验 ComfyUI 工作流拓扑：
+
+```bash
+python -X utf8 -B scripts/bench_h3_roofline.py --dry-run
+```
+
+### 按需下载外部权重（用户本地触发）
+
+请先阅读 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)，确认 **MiniMax-H3 Community License** 条款及地域限制。
 
 ```bash
 export COMFYUI_MODELS_ROOT=/path/to/ComfyUI/models
@@ -119,13 +135,81 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 
 ---
 
-## 已知边界与局限
+## 📦 输出产物
 
-- **冷门画风 LoRA 缺口（`BV1TsUHzjE4g`）**：`v0.1.0` 尚未自动化少样本风格 LoRA 训练。
-- **8GB 笔记本边界**：`Real-CUGAN 4K` 可稳跑；`SeedVR2-3B INT8` 更适合 `16–24GB+` 显存。主机内存峰值逼近 `32GB`，阶段间必须调用 `/free`。
-- **协议分离**：本仓库代码是 `Apache-2.0`；外部 `MiniMax-H3` 与 LightX2V Turbo LoRA 走 **MiniMax-H3 Community License**。
-- **仓库不附带素材与权重**：`bench_h3_roofline.py --dry-run` 会如实返回 `anchors_present: false`。
+```text
+open-koma_run/
+├── hero_package.json          # Director IR、17k+5 分块、K=5 方案与去套路评分
+├── workflow_api.json          # UnetLoaderGGUFDynamicVRAM 工作流（三段卸载）
+├── critic_report.json         # 五轴硬门禁、Conformal 状态机与 AWE Fuzz 记录
+├── voice_cast_audit.json      # F0 音域 / 4-10kHz 空气感 / 播音腔拦截日志
+├── audio_adr_master.wav       # 分轨电容麦 ADR + -4.5 dB 雨声闪避（-1.0 dBFS 限幅）
+├── shots_1024x576/            # 单镜头切片与 Frame-0 AddGuide 光照锚点
+└── final_4k_on2s.mp4          # Real-CUGAN 4K（3840x2160）+ on-2s 节奏（12.0 eff_dps）
+```
 
-## 参与贡献与安全
+---
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | [`SECURITY.md`](SECURITY.md) | [`ROADMAP.md`](ROADMAP.md) | [`NOTICE`](NOTICE) | [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)
+## 实测数据
+
+以下数据来自 **RTX 5060 笔记本 8GB（`sm_120`）/ 32GB Windows 内存** 实机运行（`fast_disk=False`，结束确认 `LISTEN_8188=0`）。主机内存峰值 **`31.7-32.3 GiB`**。
+
+| 项目 | 实测结果 | 备注 |
+| :--- | :--- | :--- |
+| 独立仓 `open-koma` 离线 CPU 单测 | **60/60 通过**（`CUDA_VISIBLE_DEVICES=-1`，零顶层 `torch`） | 上游工作室全量：`349/349` 通过 |
+| Critic 对抗 Fuzz | **`AWE = 0.0`**，`0` 误杀（拦截 `25/25`，放行 `6/6`） | `run_critic_fuzz_gate()` |
+| 模型清单 schema `1.2`（`10` 文件，`35.7458 GiB`） | 文件头与 SHA-256 已核验（本仓 `0` 权重） | `config/h3_model_manifest.json` |
+| 主推方案 `arm_e_male_adr`（`1024x576x124f @ 24fps`，`8-step`） | **提示 `463.78s` / 总计 `491.64s`**，`VRAM 7,570 MiB`，`RAM 31,738.68 MiB` | `frozen=0.0`，`luma_jump=0.639`，ADR `peak=-4.602 dBFS`，`clip=0.0` |
+| 联合音视频基线 `arm_b_native_youth_voice` | 提示 `497.58s` / 总计 `534.16s`，`VRAM 7,540 MiB` | `peak=-1.411 dBFS`，`clip=0.0` |
+| Voice-First 选角（`Qwen3-TTS-12Hz-1.7B-VoiceDesign`，Apache-2.0） | `63s` 跑 5 条正向试音；冠军 **`85.03 / 129.3 Hz`** | `air 2.78%`，`tts_risk=0.0` |
+| **`Real-CUGAN 4K`**（`3840x2160 @ 24fps`，`124f`，8GB 胜出） | **`618.89s`**，`VRAM 3,502 MiB`，成片 `14.63 MiB` | `peak=-1.461 dBFS`，`clip=0.0` |
+| `SeedVR2-3B INT8` 4K（8GB `17f` 分块） | `VRAM 7,837 MiB`，每 `17f` 分块 `>420s` | 建议 **`16-24GB+` 显卡** |
+| 动画节奏重采样（`on-2s`） | **`16.26 -> 12.0 eff_dps`**（独立画面 `84 -> 62`） | `on_2s_pct: 100.0%` |
+
+### 硬件档位（`config/h3_profiles.json` v1.1）
+
+| 档位 | GPU / 内存 | 默认 DiT 加载器 | Draft / Hero / 导出 | 卸载策略 | 默认超分 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`rtx5060_8gb_32gb_ram`** | RTX 5060 8GB（`sm_120`），31.64 GiB | `UnetLoaderGGUFDynamicVRAM` | `832x480` / `1344x768` / `3840x2160` | 三段卸载，`fast_disk=False` | `real_cugan` |
+| **`tier_24gb_l4_4090`** | L4 / RTX 4090（`sm_89`），24GB / 48 GiB | `UnetLoaderGGUFDynamicVRAM` | `832x480` / `1280x720` / `3840x2160` | 三段卸载（优先 `FP8`） | `seedvr2` |
+| **`tier_48gb_plus`** | 48GB+（`sm_90`/`sm_120`），96 GiB | `UNETLoader` | `1280x720` / `1920x1080` / `3840x2160` | 常驻 | `seedvr2` |
+
+---
+
+## 踩坑证伪与已知边界
+
+| 尝试方案 | 实际结果 | 处理 |
+| :--- | :--- | :--- |
+| Windows NVMe + 32GB 内存开 `--fast-disk` | `148.2s/it`（慢 `3.7x`），`RAM 32,227.1 MiB` | 固定 `fast_disk=False` |
+| `12-step` 基座模型 `CFG=1.0`（`arm_c`） | 音频几乎静音失真（`rms=-39.772 dBFS`） | 联合 AV 保持 `8-step` Turbo |
+| 把 `93.5 Hz` 老气播音腔 TTS 塞进 `<Audio 1>` | 污染角色年龄音域 | 增加音域守卫 + Voice-First 选角 |
+| VoiceDesign 里写否定词 / Hz 数字 / 术语 | 青年男声跳变到 `210.6-403.0 Hz` | 改用正向自然口语描述 |
+| 8GB 笔记本跑 `SeedVR2-3B INT8` 4K | `VRAM 7,837 MiB`，每 `17f` `>420s` | 8GB 走 `Real-CUGAN`；`SeedVR2` 留给 `16-24GB+` |
+| 冷门画风零样本直出（`BV1TsUHzjE4g`） | 画风漂移 | 标明 `unseen_style_requires_few_shot_lora: true` |
+
+其余边界：仓库不附带任何权重与素材（`bench_h3_roofline.py --dry-run` 如实返回 `anchors_present: false`）；32GB 笔记本跑 Ref2VA 时内存峰值逼近 `31.7-32.3 GiB`，阶段间需调用 `/free`；节奏门禁面向 `on-2s`/`on-3s` 日漫有限动画（`10.9-13.4 eff_dps`），而非 60fps 实拍视频。
+
+---
+
+## 📝 引用
+
+```bibtex
+@software{open_koma_2026,
+  title   = {open-koma: Apache-2.0, zero-gacha local video director harness for 8 GB GPUs},
+  author  = {open-koma contributors},
+  year    = {2026},
+  version = {0.1.1},
+  license = {Apache-2.0},
+  url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
+}
+```
+
+---
+
+## 协议与上游声明
+
+- **源码、配置、Schema、测试**：`Apache-2.0`（[`LICENSE`](LICENSE)、[`NOTICE`](NOTICE)）。
+- **文档配图与预览**：为 `open-koma` 原创生成的 CC0 雨夜站台日漫静帧与实测图，不包含任何 `MiniMax-H3` 权重或不可再分发上游演示视频。
+- **外部模型**（`MiniMax-H3` 与 LightX2V Turbo LoRA 走 **`MiniMax-H3 Community License`**，非 Apache-2.0；`SeedVR2-3B`、`Qwen3-TTS-VoiceDesign`、`CosyVoice3` 为 `Apache-2.0`；`Real-CUGAN`、`TAEH3` 为 `MIT`）：均由用户自行从上游获取，详见 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)。
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ROADMAP.md`](ROADMAP.md)

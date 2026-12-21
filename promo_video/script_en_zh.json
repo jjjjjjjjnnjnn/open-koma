@@ -38,7 +38,7 @@
   },
   "verified_metrics": {
     "license": "Apache-2.0",
-    "offline_cpu_tests": "54/54",
+    "offline_cpu_tests": "60/60",
     "critic_awe": "0.0",
     "exploits_caught": "25/25",
     "false_rejects": "0",
@@ -271,7 +271,7 @@
         "Real-CUGAN 2x (MIT)",
         "Wan-series (PR Welcome)"
       ],
-      "s4_honest_bar": "RTX 5060 8 GB  ·  54/54 OSS CPU Tests PASS  ·  Live Speedup: TBD · W6",
+      "s4_honest_bar": "RTX 5060 8 GB  ·  60/60 OSS CPU Tests PASS  ·  Real-CUGAN 4K Verified",
       "s5_headline": "Built in the open. Apache-2.0.",
       "s5_sub": "Zero bundled weights. Directing decoupled from sampling.",
       "s5_cards": [
@@ -344,7 +344,7 @@
         "Real-CUGAN 2x (MIT)",
         "Wan 系列（欢迎适配 PR）"
       ],
-      "s4_honest_bar": "RTX 5060 8 GB  ·  54/54 开源 CPU 测试通过  ·  实机提速：TBD · W6",
+      "s4_honest_bar": "RTX 5060 8 GB  ·  60/60 开源 CPU 测试通过  ·  Real-CUGAN 4K 已实测",
       "s5_headline": "开放共建，Apache-2.0。",
       "s5_sub": "仓库零权重捆绑，导演编排与底层采样解耦。",
       "s5_cards": [

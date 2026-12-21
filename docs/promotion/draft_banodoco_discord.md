@@ -4,7 +4,7 @@
 
 ## Draft Message
 
-Hey folks — sharing a reproducible local 8 GB VRAM setup I just cleaned up into a small Apache-2.0 harness (`open-koma`, code only, zero weights bundled): https://github.com/jjjjjjjjnnjnn/open-koma
+Hey folks — sharing a reproducible local 8 GB VRAM setup (`open-koma` v0.1.1, Apache-2.0, code only, zero weights bundled): https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1 (architecture diagram: `docs/images/method.webp`, 1:1 4K loupe: `docs/images/step04-4k-loupe.webp`, live demo preview: `docs/images/hero-live-demo.webp`).
 
 What's actually useful for ComfyUI folks here:
 - Switched the default `MiniMax-H3` Ref2VA Q4_K GGUF loader to **`UnetLoaderGGUFDynamicVRAM`** with 3-stage offload (`encode_and_free` -> `sample_and_free` -> `decode_av`), `taeh3.safetensors` under `vae_approx/`, and `-1.0 dBFS` audio true-peak limiting.

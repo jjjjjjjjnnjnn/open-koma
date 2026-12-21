@@ -31,12 +31,41 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "build", "dist"}
+SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "build"}
 ALLOWED_PROMO_BINARIES = {
     "promo_video/dist/open_koma_readme_teaser_12s.gif",
     "promo_video/dist/cover_16x9.png",
     "promo_video/dist/cover_9x16.png",
 }
+ALLOWED_DOCS_IMAGES = {
+    "docs/images/hero-live-demo.webp",
+    "docs/images/gallery-01-station.webp",
+    "docs/images/gallery-02-umbrella.webp",
+    "docs/images/gallery-03-iris-4k.webp",
+    "docs/images/gallery-04-puddle.webp",
+    "docs/images/method.webp",
+    "docs/images/step01-storyboard.webp",
+    "docs/images/step02-repair.webp",
+    "docs/images/step03-voice-adr.webp",
+    "docs/images/step04-4k-loupe.webp",
+}
+ALLOWED_PROMO_ASSETS = {
+    "promo_video/assets/shot_01_wide_station.webp",
+    "promo_video/assets/shot_02_dusk_light.webp",
+    "promo_video/assets/shot_03_quiet_glance.webp",
+    "promo_video/assets/shot_04_rain_detail.webp",
+    "promo_video/assets/shot_05_warm_glow.webp",
+    "promo_video/assets/shot_06_soft_ending.webp",
+    "promo_video/assets/repair_before.webp",
+    "promo_video/assets/repair_after.webp",
+    "promo_video/assets/loupe_base_576p.webp",
+    "promo_video/assets/loupe_4k_real_cugan.webp",
+}
+ALLOWED_CURATED_BINARIES = ALLOWED_PROMO_BINARIES | ALLOWED_DOCS_IMAGES | ALLOWED_PROMO_ASSETS
+GITIGNORED_LOCAL_MEDIA = {
+    "promo_video/assets/hero_live_clip.mp4",
+}
+MAX_CURATED_BINARY_BYTES = 18 * 1024 * 1024
 ALLOWED_PROMO_TEXT = {
     "promo_video/dist/render_manifest_v2.json",
 }
@@ -143,11 +172,19 @@ def _iter_repo_files(root: Path) -> list[Path]:
     for dp, dn, fn in os.walk(root):
         dp_path = Path(dp)
         rel_dp = dp_path.relative_to(root).as_posix()
-        dn[:] = sorted(d for d in dn if d not in SKIP_DIRS and not d.endswith(".egg-info"))
+        dn[:] = sorted(
+            d
+            for d in dn
+            if d not in SKIP_DIRS
+            and not d.endswith(".egg-info")
+            and not (d == "dist" and rel_dp == ".")
+        )
         for name in sorted(fn):
             p = dp_path / name
             rel = p.relative_to(root).as_posix()
-            # Skip gitignored local promo renders & QA sheets, while keeping curated assets & source scripts audited.
+            # Skip gitignored local promo renders, QA sheets & local hero motion clip.
+            if rel in GITIGNORED_LOCAL_MEDIA:
+                continue
             if rel.startswith("promo_video/dist/") and rel not in ALLOWED_PROMO_BINARIES and rel not in ALLOWED_PROMO_TEXT:
                 continue
             _ = rel_dp
@@ -209,15 +246,44 @@ def run_audit(
         if "Apache License" not in lic_head or "Version 2.0" not in lic_head:
             errors.append("license_not_apache_2_0")
 
-    # 2. Binary media/weight ban (curated promo previews explicitly allowlisted)
+    # 2. Binary media/weight ban (curated README/promo previews explicitly allowlisted)
     binaries = [
         p.relative_to(REPO_ROOT).as_posix()
         for p in all_files
         if p.suffix.lower() in FORBIDDEN_BINARY_EXTS
-        and p.relative_to(REPO_ROOT).as_posix() not in ALLOWED_PROMO_BINARIES
+        and p.relative_to(REPO_ROOT).as_posix() not in ALLOWED_CURATED_BINARIES
     ]
     if binaries:
         errors.append(f"forbidden_binary_files:{binaries}")
+
+    curated_breakdown: dict[str, dict[str, Any]] = {
+        "docs_images": {"count": 0, "bytes": 0, "mib": 0.0},
+        "promo_assets": {"count": 0, "bytes": 0, "mib": 0.0},
+        "promo_dist": {"count": 0, "bytes": 0, "mib": 0.0},
+    }
+    curated_total_count = 0
+    curated_total_bytes = 0
+    for p in all_files:
+        rel = p.relative_to(REPO_ROOT).as_posix()
+        if rel not in ALLOWED_CURATED_BINARIES:
+            continue
+        sz = p.stat().st_size
+        curated_total_count += 1
+        curated_total_bytes += sz
+        if rel in ALLOWED_DOCS_IMAGES:
+            grp = "docs_images"
+        elif rel in ALLOWED_PROMO_ASSETS:
+            grp = "promo_assets"
+        else:
+            grp = "promo_dist"
+        curated_breakdown[grp]["count"] += 1
+        curated_breakdown[grp]["bytes"] += sz
+    for grp in curated_breakdown.values():
+        grp["mib"] = round(grp["bytes"] / (1024 * 1024), 3)
+    if curated_total_bytes >= MAX_CURATED_BINARY_BYTES:
+        errors.append(
+            f"curated_binary_over_budget:{curated_total_bytes}>={MAX_CURATED_BINARY_BYTES}"
+        )
 
     # 3. Text hygiene, PII, home paths, hashed token leaks, top-level torch
     bom_files: list[str] = []
@@ -232,7 +298,7 @@ def run_audit(
     pending_hits: list[str] = []
     for p in all_files:
         rel = p.relative_to(REPO_ROOT).as_posix()
-        if rel in ALLOWED_PROMO_BINARIES:
+        if rel in ALLOWED_CURATED_BINARIES:
             continue
         raw = p.read_bytes()
         if raw.startswith(b"\xef\xbb\xbf"):
@@ -291,7 +357,7 @@ def run_audit(
             continue
         txt = rp.read_text(encoding="utf-8")
         for target in READMES:
-            if f"({target})" not in txt:
+            if f"({target})" not in txt and f'href="{target}"' not in txt:
                 readme_link_errors.append(f"{rm}->{target}")
     if readme_link_errors:
         errors.append(f"readme_crosslink_missing:{readme_link_errors}")
@@ -393,6 +459,10 @@ def run_audit(
         "status": "PASS" if not errors else "FAIL",
         "file_count": len(all_files),
         "binary_count": len(binaries),
+        "curated_binary_count": curated_total_count,
+        "curated_binary_bytes": curated_total_bytes,
+        "curated_binary_mib": round(curated_total_bytes / (1024 * 1024), 3),
+        "curated_binary_breakdown": curated_breakdown,
         "pending_marker_count": len(pending_hits),
         "json_checked": json_checked,
         "yaml_status": yaml_status,
@@ -422,7 +492,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             f"[oss-audit] status={report['status']} files={report['file_count']} "
-            f"binaries={report['binary_count']} json={report['json_checked']} "
+            f"binaries={report['binary_count']} curated={report['curated_binary_mib']:.3f}MiB "
+            f"json={report['json_checked']} "
             f"yaml={report['yaml_checked']}({report['yaml_status']}) "
             f"unittest='{report['unittest_summary']}' awe={report['awe']} errors={report['error_count']}"
         )

@@ -123,10 +123,29 @@ class TestPromoPipeline(unittest.TestCase):
             sil = script["formats"][fmt_key]["silence_drop"]
             self.assertAlmostEqual(float(sil["end_s"]) - float(sil["start_s"]), 0.40, places=3)
 
+        self.assertIn("SLOT_01_STORYBOARD_FRAMES", slots["slots"])
         self.assertIn("SLOT_02_HERO_4K_CLIP", slots["slots"])
         self.assertIn("SLOT_03_BEFORE_AFTER_FIX", slots["slots"])
         self.assertIn("SLOT_04_4K_LOUPE_COMPARE", slots["slots"])
-        self.assertIsNone(slots["slots"]["SLOT_02_HERO_4K_CLIP"]["path"])
+        # v0.1.1: all slots populated with tracked relative WebP showcase assets (zero placeholders)
+        sb_slot = slots["slots"]["SLOT_01_STORYBOARD_FRAMES"]
+        self.assertEqual(len(sb_slot["paths"]), 6)
+        self.assertFalse(sb_slot["show_placeholder_badge"])
+        for rel in sb_slot["paths"]:
+            self.assertFalse(Path(rel).is_absolute())
+            self.assertTrue((PROMO_DIR / rel).is_file(), f"Missing asset: {rel}")
+        for sid, fields in (
+            ("SLOT_02_HERO_4K_CLIP", ("path",)),
+            ("SLOT_03_BEFORE_AFTER_FIX", ("before_path", "after_path")),
+            ("SLOT_04_4K_LOUPE_COMPARE", ("base_path", "upscaled_path")),
+        ):
+            sc = slots["slots"][sid]
+            self.assertFalse(sc["show_placeholder_badge"], f"Placeholder badge still enabled on {sid}")
+            for f in fields:
+                rel = sc[f]
+                self.assertIsNotNone(rel, f"Unpopulated slot field {sid}.{f}")
+                self.assertFalse(Path(rel).is_absolute())
+                self.assertTrue((PROMO_DIR / rel).is_file(), f"Missing asset: {rel}")
 
     def test_subtitles_four_languages_valid(self) -> None:
         for lang in ("en", "zh", "de", "ja"):
@@ -237,21 +256,8 @@ class TestPromoPipeline(unittest.TestCase):
         self.assertTrue(html_path.is_file())
         src = html_path.read_text(encoding="utf-8")
 
-        # Extract Layer 1 hero copy strings (must stay 100% universal & jargon-free)
-        hero_keys = (
-            "a1_title",
-            "a2_kicker",
-            "a2_wish",
-            "a3_title",
-            "a3_sub",
-            "a4_title",
-            "a5_title",
-            "a5_sub",
-            "a6_title",
-            "a7_vortex",
-            "a7_slogan",
-            "a7_oss",
-        )
+        # Extract Layer 1 poetic hero copy strings (v3 monograph: poetic/sub/act2Sub/beforeLbl/afterLbl)
+        hero_keys = ("poetic", "sub", "act2Sub", "beforeLbl", "afterLbl")
         forbidden_hero_jargon = (
             "awe",
             "g1_identity",
@@ -269,19 +275,17 @@ class TestPromoPipeline(unittest.TestCase):
             "cutoff",
             "17k+5",
         )
-        hero_hits: list[str] = []
         for k in hero_keys:
             matches = re.findall(rf'{k}:\s*"([^"]*)"', src)
             self.assertGreaterEqual(len(matches), 2, f"Expected EN+ZH hero key {k}")
             for val in matches:
-                hero_hits.append(val)
                 low = val.lower()
                 for j in forbidden_hero_jargon:
                     self.assertNotIn(j, low, f"Jargon '{j}' leaked into Layer 1 hero {k}: {val}")
 
         # Verify locked verbatim EN + ZH slogans in Act 7
-        self.assertIn('a7_slogan: "Your GPU, your director."', src)
-        self.assertIn('a7_slogan: "你的显卡，你的导演。"', src)
+        self.assertIn('poetic: "Your GPU, your director."', src)
+        self.assertIn('poetic: "你的显卡，你的导演。"', src)
         self.assertIn("github.com/jjjjjjjjnnjnn/open-koma", src)
         self.assertIn("huggingface.co/JiajunRong/open-koma", src)
 
@@ -291,8 +295,10 @@ class TestPromoPipeline(unittest.TestCase):
             "Pareto DAG",
             "AWE = 0.0",
             "25/25",
+            "129.3 Hz",
             "RTX 5060 8 GB",
-            "54/54",
+            "7.57 GB",
+            "60/60",
             "DynamicVRAM GGUF",
             "MiniMax-H3",
             "SeedVR2-3B",
@@ -301,6 +307,8 @@ class TestPromoPipeline(unittest.TestCase):
             "GB 45438-2025",
         ):
             self.assertIn(token, src, f"Missing Layer 2 pro-signal token: {token}")
+        self.assertIn("演示画面含 AI 合成实测片段 · 遵循 GB 45438-2025 标识规范", src)
+        self.assertNotIn("54/54", src)
 
         # Verify zero external CDN dependencies (100% offline self-contained)
         self.assertNotIn("https://fonts.googleapis.com", src)
@@ -310,7 +318,7 @@ class TestPromoPipeline(unittest.TestCase):
         v2_dir = PROMO_DIR / "keynote_v2"
         sys.path.insert(0, str(v2_dir))
         try:
-            from sound_v2 import render_v2_audio  # noqa: E402
+            from sound_v3 import render_v3_audio  # noqa: E402
             from capture_60fps import _resolve_slots  # noqa: E402
         finally:
             if str(v2_dir) in sys.path:
@@ -319,7 +327,7 @@ class TestPromoPipeline(unittest.TestCase):
         for lang in ("en", "zh"):
             wav = PROMO_DIR / "dist" / f"audio_master_v2_{lang}.wav"
             if wav.is_file():
-                m = measure_audio_metrics(wav, silence_start_s=46.1, silence_end_s=46.5)
+                m = measure_audio_metrics(wav, silence_start_s=45.80, silence_end_s=46.20)
                 self.assertEqual(m["sample_rate"], 48000)
                 self.assertEqual(m["channels"], 2)
                 self.assertLessEqual(m["peak_dbfs"], -0.5)
@@ -328,8 +336,8 @@ class TestPromoPipeline(unittest.TestCase):
                 self.assertLessEqual(m["silence_peak_dbfs"], -55.0)
             else:
                 with tempfile.TemporaryDirectory() as td:
-                    out = Path(td) / f"v2_{lang}.wav"
-                    m = render_v2_audio("teaser_12s", out, lang=lang)
+                    out = Path(td) / f"v3_{lang}.wav"
+                    m = render_v3_audio("teaser_12s", out, lang=lang)
                     self.assertLessEqual(m["peak_dbfs"], -0.5)
                     self.assertEqual(m["clip_ratio"], 0.0)
 
@@ -379,8 +387,8 @@ class TestPromoPipeline(unittest.TestCase):
                 self.assertEqual(entry["video_codec"], "h264")
                 self.assertEqual(entry["audio_codec"], "aac")
 
-            # #266 Palette Override pixel gate: zero blue-dominant backgrounds across light ivory acts & covers
-            def _border_b_minus_r(arr_rgb: np.ndarray) -> float:
+            # #293 Obsidian & Antique-Gold Monograph pixel gate: zero blue + matte obsidian borders
+            def _border_stats(arr_rgb: np.ndarray) -> tuple[float, float]:
                 border = np.concatenate(
                     [
                         arr_rgb[:24, :, :].reshape(-1, 3),
@@ -390,23 +398,28 @@ class TestPromoPipeline(unittest.TestCase):
                     ],
                     axis=0,
                 ).astype(np.float32)
-                return float(np.mean(border[:, 2] - border[:, 0]))
+                b_minus_r = float(np.mean(border[:, 2] - border[:, 0]))
+                luma = float(np.mean(0.2126 * border[:, 0] + 0.7152 * border[:, 1] + 0.0722 * border[:, 2]))
+                return b_minus_r, luma
 
             for cover_name in ("cover_16x9.png", "cover_9x16.png"):
                 cp = PROMO_DIR / "dist" / cover_name
                 if cp.is_file():
                     arr_c = np.asarray(Image.open(str(cp)).convert("RGB"))
-                    self.assertLessEqual(
-                        _border_b_minus_r(arr_c),
-                        6.0,
-                        f"Blue-dominant border detected in {cover_name}",
-                    )
+                    bmr, luma = _border_stats(arr_c)
+                    self.assertLessEqual(bmr, 4.0, f"Blue-dominant border in {cover_name}: B-R={bmr:.2f}")
+                    self.assertLessEqual(luma, 30.0, f"Non-obsidian bright border in {cover_name}: luma={luma:.2f}")
 
-            for v_name, sample_ts in (
-                ("open_koma_keynote_16x9_en.mp4", (2.0, 9.0, 16.5, 24.5, 31.8, 39.5, 45.0, 48.2)),
-                ("open_koma_keynote_16x9_zh.mp4", (2.0, 9.0, 16.5, 24.5, 31.8, 39.5, 45.0, 48.2)),
-                ("open_koma_short_9x16_zh.mp4", (2.0, 7.6, 14.0, 20.5, 26.6, 32.8, 36.8, 40.2)),
+            for v_name, sample_ts, exp_sil in (
+                ("open_koma_keynote_16x9_en.mp4", (2.2, 9.6, 16.5, 23.2, 27.4, 32.8, 37.8, 41.8, 46.0, 48.0), [45.80, 46.20]),
+                ("open_koma_keynote_16x9_zh.mp4", (2.2, 9.6, 16.5, 23.2, 27.4, 32.8, 37.8, 41.8, 46.0, 48.0), [45.80, 46.20]),
+                ("open_koma_short_9x16_zh.mp4", (2.4, 7.8, 14.0, 19.2, 22.8, 27.5, 31.4, 34.2, 37.8, 40.2), [37.60, 38.00]),
             ):
+                am = mv["videos"][v_name]["audio_metrics"]
+                self.assertEqual(am["silence_window_s"], exp_sil)
+                self.assertLessEqual(float(am["silence_peak_dbfs"]), -55.0)
+                self.assertLessEqual(float(am["peak_dbfs"]), -0.5)
+                self.assertEqual(float(am["clip_ratio"]), 0.0)
                 vp = PROMO_DIR / "dist" / v_name
                 if vp.is_file():
                     cap = cv2.VideoCapture(str(vp))
@@ -416,11 +429,9 @@ class TestPromoPipeline(unittest.TestCase):
                         ok, bgr = cap.read()
                         self.assertTrue(ok, f"Failed reading frame at {ts}s from {v_name}")
                         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-                        self.assertLessEqual(
-                            _border_b_minus_r(rgb),
-                            6.0,
-                            f"Blue-dominant border at {ts}s in {v_name}",
-                        )
+                        bmr, luma = _border_stats(rgb)
+                        self.assertLessEqual(bmr, 4.0, f"Blue-dominant border at {ts}s in {v_name}: B-R={bmr:.2f}")
+                        self.assertLessEqual(luma, 30.0, f"Non-obsidian border at {ts}s in {v_name}: luma={luma:.2f}")
                     cap.release()
 
     def test_hygiene_zero_leaks_and_anti_slop(self) -> None:

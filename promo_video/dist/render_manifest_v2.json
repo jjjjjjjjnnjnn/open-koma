@@ -1,170 +1,186 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "3.0",
   "brand": "open-koma",
+  "palette": "obsidian_antique_gold_monograph",
   "fps": 60,
-  "engine": "Playwright Chromium WebGL2/GLSL + CSS 3D + SVG -> FFmpeg libx264 CFR",
+  "bpm": 113.0,
+  "engine": "Playwright Chromium Canvas2D Monograph -> FFmpeg libx264 CFR",
   "audio_masters": {
     "audio_master_v2_en.wav": {
       "sample_rate": 48000,
       "channels": 2,
       "duration_s": 50.0,
       "peak_dbfs": -1.012,
-      "rms_dbfs": -21.594,
+      "rms_dbfs": -12.293,
       "clip_ratio": 0.0,
       "silence_window_s": [
-        46.1,
-        46.5
+        45.8,
+        46.2
       ],
-      "silence_peak_dbfs": -58.488,
-      "silence_rms_dbfs": -90.385
+      "silence_peak_dbfs": -240.0,
+      "silence_rms_dbfs": -240.0,
+      "bpm": 113.0,
+      "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
     },
     "audio_master_v2_zh.wav": {
       "sample_rate": 48000,
       "channels": 2,
       "duration_s": 50.0,
       "peak_dbfs": -1.012,
-      "rms_dbfs": -21.083,
+      "rms_dbfs": -11.588,
       "clip_ratio": 0.0,
       "silence_window_s": [
-        46.1,
-        46.5
+        45.8,
+        46.2
       ],
-      "silence_peak_dbfs": -61.061,
-      "silence_rms_dbfs": -89.397
+      "silence_peak_dbfs": -240.0,
+      "silence_rms_dbfs": -240.0,
+      "bpm": 113.0,
+      "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
     }
   },
   "videos": {
     "open_koma_keynote_16x9_en.mp4": {
       "file": "open_koma_keynote_16x9_en.mp4",
-      "bytes": 19508707,
-      "size_mb": 18.605,
+      "bytes": 41186810,
+      "size_mb": 39.279,
       "duration_s": 50.0,
       "video_codec": "h264",
       "resolution": "1920x1080",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 171.73,
+      "render_seconds": 399.91,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
         "duration_s": 50.0,
         "peak_dbfs": -1.012,
-        "rms_dbfs": -21.594,
+        "rms_dbfs": -12.293,
         "clip_ratio": 0.0,
         "silence_window_s": [
-          46.1,
-          46.5
+          45.8,
+          46.2
         ],
-        "silence_peak_dbfs": -58.488,
-        "silence_rms_dbfs": -90.385
+        "silence_peak_dbfs": -240.0,
+        "silence_rms_dbfs": -240.0,
+        "bpm": 113.0,
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
       }
     },
     "open_koma_keynote_16x9_zh.mp4": {
       "file": "open_koma_keynote_16x9_zh.mp4",
-      "bytes": 19508818,
-      "size_mb": 18.605,
+      "bytes": 41283392,
+      "size_mb": 39.371,
       "duration_s": 50.0,
       "video_codec": "h264",
       "resolution": "1920x1080",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 195.95,
+      "render_seconds": 452.12,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
         "duration_s": 50.0,
         "peak_dbfs": -1.012,
-        "rms_dbfs": -21.083,
+        "rms_dbfs": -11.588,
         "clip_ratio": 0.0,
         "silence_window_s": [
-          46.1,
-          46.5
+          45.8,
+          46.2
         ],
-        "silence_peak_dbfs": -61.061,
-        "silence_rms_dbfs": -89.397
+        "silence_peak_dbfs": -240.0,
+        "silence_rms_dbfs": -240.0,
+        "bpm": 113.0,
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
       }
     },
     "open_koma_short_9x16_en.mp4": {
       "file": "open_koma_short_9x16_en.mp4",
-      "bytes": 14365547,
-      "size_mb": 13.7,
+      "bytes": 34949898,
+      "size_mb": 33.331,
       "duration_s": 42.0,
       "video_codec": "h264",
       "resolution": "1080x1920",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 212.0,
+      "render_seconds": 236.78,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
         "duration_s": 42.0,
         "peak_dbfs": -1.012,
-        "rms_dbfs": -21.013,
+        "rms_dbfs": -11.815,
         "clip_ratio": 0.0,
         "silence_window_s": [
           37.6,
           38.0
         ],
-        "silence_peak_dbfs": -55.823,
-        "silence_rms_dbfs": -86.461
+        "silence_peak_dbfs": -240.0,
+        "silence_rms_dbfs": -240.0,
+        "bpm": 113.0,
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
       }
     },
     "open_koma_short_9x16_zh.mp4": {
       "file": "open_koma_short_9x16_zh.mp4",
-      "bytes": 14372381,
-      "size_mb": 13.707,
+      "bytes": 34961642,
+      "size_mb": 33.342,
       "duration_s": 42.0,
       "video_codec": "h264",
       "resolution": "1080x1920",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 144.42,
+      "render_seconds": 158.33,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
         "duration_s": 42.0,
         "peak_dbfs": -1.012,
-        "rms_dbfs": -20.785,
+        "rms_dbfs": -11.782,
         "clip_ratio": 0.0,
         "silence_window_s": [
           37.6,
           38.0
         ],
-        "silence_peak_dbfs": -57.054,
-        "silence_rms_dbfs": -87.256
+        "silence_peak_dbfs": -240.0,
+        "silence_rms_dbfs": -240.0,
+        "bpm": 113.0,
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
       }
     },
     "open_koma_readme_teaser_12s.mp4": {
       "file": "open_koma_readme_teaser_12s.mp4",
-      "bytes": 2572412,
-      "size_mb": 2.453,
+      "bytes": 11046028,
+      "size_mb": 10.534,
       "duration_s": 12.0,
       "video_codec": "h264",
       "resolution": "1280x720",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 52.47,
+      "render_seconds": 26.5,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
         "duration_s": 12.0,
         "peak_dbfs": -1.012,
-        "rms_dbfs": -18.728,
+        "rms_dbfs": -12.298,
         "clip_ratio": 0.0,
         "silence_window_s": null,
         "silence_peak_dbfs": null,
-        "silence_rms_dbfs": null
+        "silence_rms_dbfs": null,
+        "bpm": 113.0,
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
       }
     },
     "open_koma_readme_teaser_12s.gif": {
       "file": "open_koma_readme_teaser_12s.gif",
-      "bytes": 3639343,
-      "size_mb": 3.471,
+      "bytes": 2280055,
+      "size_mb": 2.174,
       "resolution": "640x360",
       "fps": 10.0,
       "duration_s": 12.0
@@ -173,11 +189,11 @@
   "covers": {
     "cover_16x9.png": {
       "resolution": "1920x1080",
-      "bytes": 1445536
+      "bytes": 2250351
     },
     "cover_9x16.png": {
       "resolution": "1080x1920",
-      "bytes": 1414148
+      "bytes": 2124835
     }
   },
   "qa_sheets": [

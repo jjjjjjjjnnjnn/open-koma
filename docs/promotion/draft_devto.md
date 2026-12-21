@@ -38,4 +38,4 @@ Early seed pruning cuts wasted sampling, unless the pruner silently kills good c
 - Unseen art styles still drift without a small few-shot style LoRA (`BV1TsUHzjE4g` forensics).
 - License split: `open-koma` code is `Apache-2.0` (zero weights bundled); external `MiniMax-H3` weights stay under the `MiniMax-H3 Community License`.
 
-Repo & 5-minute offline CPU setup: https://github.com/jjjjjjjjnnjnn/open-koma
+Repo, visual walkthrough (`docs/images/hero-live-demo.webp`, `docs/images/method.webp`, `docs/images/step04-4k-loupe.webp`), Release `v0.1.1` videos, & 5-minute offline CPU setup: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1

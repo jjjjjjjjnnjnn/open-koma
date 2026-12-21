@@ -26,6 +26,10 @@ out/
 outputs/
 demo_assets/
 
+# Promo video assets: keep only curated CC0 .webp stills, ignore local mp4/png intermediates
+promo_video/assets/*
+!promo_video/assets/*.webp
+
 # Promo video dist artifacts: ignore heavy renders & QA sheets, keep curated README/HF previews
 promo_video/dist/*
 !promo_video/dist/open_koma_readme_teaser_12s.gif

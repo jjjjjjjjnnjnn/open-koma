@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "description": "Declarative hot-swap media slots for open-koma launch promo. Leave null to render styled procedural cinema placeholder plates, or set relative .mp4/.png paths to blend real clips under the identical film post-grade.",
+  "schema_version": "1.1",
+  "description": "Declarative hot-swap media slots for open-koma Keynote v2. Populated with tracked CC0 warm-twilight WebP showcase assets (zero placeholders). Local assets/hero_live_clip.mp4 overrides slot 02/05 motion during capture when present.",
   "defaults": {
     "post_grade": {
       "vignette_strength": 0.22,
@@ -11,31 +11,43 @@
     }
   },
   "slots": {
+    "SLOT_01_STORYBOARD_FRAMES": {
+      "paths": [
+        "assets/shot_01_wide_station.webp",
+        "assets/shot_02_dusk_light.webp",
+        "assets/shot_03_quiet_glance.webp",
+        "assets/shot_04_rain_detail.webp",
+        "assets/shot_05_warm_glow.webp",
+        "assets/shot_06_soft_ending.webp"
+      ],
+      "fit": "cover",
+      "show_placeholder_badge": false
+    },
     "SLOT_02_HERO_4K_CLIP": {
-      "path": null,
+      "path": "assets/shot_05_warm_glow.webp",
       "fit": "cover",
       "loop": true,
       "start_s": 0.0,
-      "show_placeholder_badge": true,
-      "badge_text": "PLACEHOLDER · DROP 4K CLIP HERE"
+      "show_placeholder_badge": false,
+      "badge_text": ""
     },
     "SLOT_03_BEFORE_AFTER_FIX": {
-      "before_path": null,
-      "after_path": null,
+      "before_path": "assets/repair_before.webp",
+      "after_path": "assets/repair_after.webp",
       "fit": "cover",
       "loop": true,
       "start_s": 0.0,
-      "show_placeholder_badge": true,
-      "badge_text": "PLACEHOLDER · DROP BEFORE/AFTER CLIPS"
+      "show_placeholder_badge": false,
+      "badge_text": ""
     },
     "SLOT_04_4K_LOUPE_COMPARE": {
-      "base_path": null,
-      "upscaled_path": null,
+      "base_path": "assets/loupe_base_576p.webp",
+      "upscaled_path": "assets/loupe_4k_real_cugan.webp",
       "fit": "cover",
       "loop": true,
       "start_s": 0.0,
-      "show_placeholder_badge": true,
-      "badge_text": "PLACEHOLDER · DROP 768p / 4K PLATES"
+      "show_placeholder_badge": false,
+      "badge_text": ""
     }
   }
 }

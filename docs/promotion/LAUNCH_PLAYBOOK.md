@@ -8,7 +8,7 @@ Do not create the repo, push, upload, or post to multiple communities on the sam
 
 | Phase | Day | Channel | Gate / Pre-Check | Cooldown |
 | :--- | :--- | :--- | :--- | :--- |
-| **Phase 0: Staging** | D-1 | GitHub `jjjjjjjjnnjnn/open-koma` + `JiajunRong/open-koma` (HF) | `scripts/oss_preflight_audit.py` exit `0`; `60/60` CPU tests; `AWE == 0.0`; zero weights; Release v0.1.0 MP4s uploaded | — |
+| **Phase 0: Staging** | D-1 | GitHub `jjjjjjjjnnjnn/open-koma` + `JiajunRong/open-koma` (HF) | `scripts/oss_preflight_audit.py` exit `0`; `60/60` CPU tests; `AWE == 0.0`; zero weights; Release `v0.1.1` placeholder-free Obsidian & Antique-Gold (`113 BPM`) MP4s uploaded | — |
 | **Phase 1: Peer Builders** | D0 | Banodoco Discord (`discord.gg/8Wx9dFu5tP`) | Human-authored; attach raw workflow JSON + VRAM/RAM trace + honest limits | 14 d |
 | **Phase 1: Peer Builders** | D1 | Hugging Face Discussions (`huggingface-discuss`) | Explicit `Apache-2.0` vs `MiniMax-H3 Community License` split | 14 d |
 | **Phase 2: Technical Launch** | D3 | `Show HN` (`hacker-news`) | **Human-written, zero AI polish (`ai_text_policy: forbidden`)**; link code + live CPU tests + real failure modes | 30 d |
@@ -31,7 +31,7 @@ Do not create the repo, push, upload, or post to multiple communities on the sam
 - Both channels prohibit AI-generated or AI-polished body copy. Use `draft_show_hn.md` strictly as a **fact sheet and outline**, then type the final post yourself.
 
 ### Bilibili & YouTube Shorts (`45-60s`)
-- Follow `draft_bilibili_youtube_script.md` (rendered Warm-Ivory Keynote v2 MP4s: `50s` `16:9` EN/ZH, `42s` `9:16` EN/ZH, `-1.012 dBFS` peak, `clip_ratio=0.0`, uploaded as GitHub Release `v0.1.0` assets).
+- Follow `draft_bilibili_youtube_script.md` (placeholder-free Obsidian & Antique-Gold `113 BPM` MP4s: `50s` `16:9` EN/ZH, `42s` `9:16` EN/ZH, `-1.012 dBFS` peak, `clip_ratio=0.0`, silence `-240.0 dBFS`, uploaded as GitHub Release `v0.1.1` assets; README uses `docs/images/hero-live-demo.webp`, `docs/images/method.webp`, and `docs/images/step04-4k-loupe.webp`).
 - Keep the Bilibili native AI synthesis label enabled (`GB 45438-2025`).
 - Pin one comment listing the exact upstream license split (`open-koma` = Apache-2.0; `MiniMax-H3` = Community License; zero weights bundled).
 

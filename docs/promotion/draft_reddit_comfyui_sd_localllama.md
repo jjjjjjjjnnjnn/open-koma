@@ -12,7 +12,7 @@
 **Title**: `Got MiniMax-H3 Ref2VA + SeedVR2-3B INT8 4K wired for 8 GB laptops via UnetLoaderGGUFDynamicVRAM (Apache-2.0 harness, no weights)`
 
 **Body (rewrite in personal voice before posting)**:
-I spent the past week decoupling the planning/QA layer above ComfyUI into a standalone Apache-2.0 repo (`open-koma`, code only, no weights): https://github.com/jjjjjjjjnnjnn/open-koma
+I spent the past week decoupling the planning/QA layer above ComfyUI into a standalone Apache-2.0 repo (`open-koma` v0.1.1, code only, no weights): https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1 (visual pipeline: `docs/images/method.webp`; 4K loupe: `docs/images/step04-4k-loupe.webp`; animated preview: `docs/images/hero-live-demo.webp`).
 
 Two concrete ComfyUI gotchas I hit that might save people time:
 1. `cmeka/SeedVR2-GGUF` doesn't load in `ComfyUI-GGUF` because `IMG_ARCH_LIST` lacks `seedvr`/NaDiT. Native `Comfy-Org/SeedVR2` `seedvr2_3b_int8_convrot.safetensors` (`3.2208 GiB`, `Apache-2.0`) + `seedvr2_ema_vae_fp16.safetensors` (`0.4669 GiB`) work directly with `UNETLoader` + `comfy_extras/nodes_seedvr.py` (`SeedVR2TemporalChunk` `4n+1`).
@@ -37,7 +37,7 @@ Caveats: MiniMax-H3 weights remain under the MiniMax-H3 Community License (fetch
 **Body outline**:
 - Lead with concrete failures: flipped asymmetric hairpins, frozen secondary listener, shadow jump mid-shot, `-0.0 dBFS` micro-clipping.
 - Explain `1.3-2.2s` `<|cutoff|>` sub-shots + explicit listener reaction beats + defect-mapped repair instead of changing the seed blindly.
-- Include verified Wave 6/6B numbers on RTX 5060 8 GB (`fast_disk=False`): `arm_e_male_adr` `463.78s` prompt / `491.64s` total (`VRAM 7,570 MiB`, `RAM 31,738.68 MiB`); `Real-CUGAN 4K` `618.89s` at `VRAM 3,502 MiB` (`14.63 MiB` output, `peak=-1.461 dBFS`) vs `SeedVR2-3B INT8` `17f` chunk (`VRAM 7,837 MiB`, `>420s` — `16-24 GB+` tier); `on-2s` cadence `16.26 -> 12.0 eff_dps` (`unique_drawings: 84 -> 62`, `on_2s_pct: 100.0%`).
+- Include verified Wave 6/6B numbers on RTX 5060 8 GB (`fast_disk=False`) and reference `docs/images/step04-4k-loupe.webp` + `docs/images/hero-live-demo.webp`: `arm_e_male_adr` `463.78s` prompt / `491.64s` total (`VRAM 7,570 MiB`, `RAM 31,738.68 MiB`); `Real-CUGAN 4K` `618.89s` at `VRAM 3,502 MiB` (`14.63 MiB` output, `peak=-1.461 dBFS`) vs `SeedVR2-3B INT8` `17f` chunk (`VRAM 7,837 MiB`, `>420s` — `16-24 GB+` tier); `on-2s` cadence `16.26 -> 12.0 eff_dps` (`unique_drawings: 84 -> 62`, `on_2s_pct: 100.0%`).
 - Keep license split and `BV1TsUHzjE4g` unseen-style LoRA gap clear.
 
 ---

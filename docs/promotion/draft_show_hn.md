@@ -6,7 +6,7 @@
 `Show HN: open-koma – Apache-2.0 local video director harness for 8 GB GPUs`
 
 ## URL
-`https://github.com/jjjjjjjjnnjnn/open-koma`
+`https://github.com/jjjjjjjjnnjnn/open-koma` (Release `v0.1.1`: `https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1`; architecture: `docs/images/method.webp`, live demo: `docs/images/hero-live-demo.webp`, 4K loupe: `docs/images/step04-4k-loupe.webp`)
 
 ## Verified Facts to Include (Human-Written)
 - **What it is**: Clean-room Python package (`Apache-2.0`, code only, zero weights) that sits above ComfyUI to plan, prune, critique, and repair anime short-video generation locally.

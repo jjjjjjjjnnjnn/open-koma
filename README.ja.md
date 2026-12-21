@@ -1,84 +1,100 @@
-# open-koma
+<h1 align="center">open-koma</h1>
 
-[English](README.md) | [Deutsch](README.de.md) | [中文](README.zh-CN.md) | [日本語](README.ja.md)
+<p align="center">
+  <strong>あなたのGPUが、あなたの監督になる。</strong><br/>
+  Apache-2.0・ガチャなしのローカル動画ディレクターハーネス：クローズドAPI課金に頼らず、8GB GPU上で一文から制御可能なアニメカットを組み立てる。
+</p>
 
-**あなたのGPUが、あなたの監督になる。**
-Apache-2.0・ガチャなしのローカル動画ディレクターハーネス：クローズドAPI課金に頼らず、8GB GPU上で一文から制御可能なアニメカットを組み立てる。
+<p align="center">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 雨夜の駅アニメーション実測デモ" width="100%"/>
+  </a>
+</p>
 
-![open-koma 12s プレビュー](promo_video/dist/open_koma_readme_teaser_12s.gif)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/release-v0.1.1-a65d37?style=flat-square" alt="Release v0.1.1"/></a>
+  <a href="#実測ベンチマーク"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
+  <a href="#-クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-60%2F60%20PASS-567846?style=flat-square" alt="CPU tests: 60/60 PASS"/></a>
+  <a href="#実測ベンチマーク"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
+</p>
 
-[![open-koma Keynote カバー](promo_video/dist/cover_16x9.png)](https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.0)
+<p align="center">
+  <a href="README.md">English</a> | <a href="README.de.md">Deutsch</a> | <a href="README.zh-CN.md">中文</a> | <a href="README.ja.md">日本語</a>
+</p>
 
-フル 60fps の EN/ZH `16:9`（50s）および `9:16`（42s）MP4 は [GitHub Releases v0.1.0](https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.0) で配布します。
-
-- **ライセンス**：本リポジトリのコード、設定スキーマ、テスト、ドキュメントは `Apache-2.0` です。**モデル重みは同梱していません。** 外部モデル（`MiniMax-H3`、`SeedVR2`、`Qwen3-TTS-VoiceDesign`、`CosyVoice3`、`Real-CUGAN`、`TAEH3`）は各上流ライセンスの下でユーザー自身が取得します（[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)）。
-- **ステータス**：`v0.1.0` alpha。オフライン CPU テスト（単体 `60/60`・上流 `349/349`）、敵対的ファズ（`AWE = 0.0`）、RTX 5060 8 GB 実機 Wave 6/6B 計測を完了しています。
-- **リンク**：[GitHub](https://github.com/jjjjjjjjnnjnn/open-koma) | [Hugging Face](https://huggingface.co/JiajunRong/open-koma)
-
----
-
-## 解決する課題
-
-クローズド動画 API は生成ごとに課金され、ヘアピン反転や聞き手の硬直、声質の違和感、白縁飛びが起きてもガチャを回し直すしかありません。
-
-`open-koma` は演出計画と画素サンプリングを分離します。
-
-1. **Wish-Brain（`koma_h3/wish_brain/`）**：一文を `17k+5` フレーム単位へ分解し、`K=5` 案から定型クリシェを除外。`1.3-2.2s` `<|cutoff|>` サブショットと受けの芝居リレーを含む6セクションプロンプトを生成します。
-2. **Voice-First キャスティング & ADR（`koma_h3/audio_acting/`）**：音高帯と `4–10kHz` エア感で試音を選別（`voice_caster.py`）、不適切な TTS 参照の `<Audio 1>` 混入を防ぎ（`acting_router.py`）、`25ms` RMS マスクで環境音を分離して U87 風 ADR チェーン＋サイドチェインダッキング＋`-1.0 dBFS` リミッターを通します。
-3. **Harness（`koma_h3/harness/`）**：正規化ハッシュ Pareto DAG、Split-Conformal 枝刈り＋Clopper-Pearson 監査ゲート（`SHADOW` -> `ARMED` -> `DEMOTED_TO_SHADOW`）、CRC32 mmap Engram Vault、欠陥コード別の局所修復（再抽選禁止）。
-4. **Critic & Fuzzer（`koma_h3/critic/`）**：5軸ゲートと敵対的ファズ検証（`AWE == 0.0`、`false_rejects == 0`）。
-5. **Runtime & Dual 4K（`koma_h3/runtime/`）**：`UnetLoaderGGUFDynamicVRAM`、3段階オフロード、Frame-0 `AddGuide`、`Real-CUGAN 2x`（8 GB 検証済み）および `SeedVR2-3B INT8`（16–24 GB+ 推奨）。
-
----
-
-## アーキテクチャ
-
-```mermaid
-flowchart LR
-    W["一文の指示 (CLI)"] --> WB["Wish-Brain: K=5 発散 + クリシェ除去"]
-    WB --> IR["Director IR (17k+5 ブロック, 1.3-2.2s カット)"]
-    IR --> VC["Voice-First 選別 + ADR ミキサー (-1.0 dBFS)"]
-    IR --> RT["ComfyUI グラフ (3段階オフロード)"]
-    VC --> RT
-    RT --> CP["Conformal 枝刈り + 監査ゲート"]
-    CP --> CG["5軸 Critic ゲート (AWE = 0.0)"]
-    CG -->|"defect_code"| SR["局所修復ルーター (再抽選禁止)"]
-    SR --> RT
-    CG -->|"pass"| UP["Dual 4K (Real-CUGAN 8 GB / SeedVR2 16-24 GB+)"]
-    UP --> OUT["検証済み Hero Package + MP4 (-1.0 dBFS)"]
-```
+<p align="center">
+  <a href="#-更新情報">更新</a> ·
+  <a href="#-パイプライン">パイプライン</a> ·
+  <a href="#-クイックスタート">クイックスタート</a> ·
+  <a href="#-出力構成">出力</a> ·
+  <a href="#実測ベンチマーク">ベンチマーク</a> ·
+  <a href="#棄却した手法と制約">制約</a> ·
+  <a href="#-引用">引用</a> ·
+  <a href="https://huggingface.co/JiajunRong/open-koma">Hugging Face</a>
+</p>
 
 ---
 
-## 実測ベンチマーク（RTX 5060 Laptop 8 GB / 32 GB Windows RAM）
+## 🔥 更新情報
 
-すべて `fast_disk=False`、終了後 `LISTEN_8188=0`。ホスト RAM ピークは **`31.7–32.3 GiB`** です。
-
-| 項目 | 実測値 | 備考 |
-| :--- | :--- | :--- |
-| `open-koma` 単体 CPU テスト | **60/60 PASS**（トップレベル `torch` なし） | 上流フルスイート：`349/349` PASS |
-| Critic 敵対的ファズ | **`AWE = 0.0`**、`0` 誤拒否（`25/25` 検知、`6/6` 通過） | `run_critic_fuzz_gate()` |
-| マニフェスト `1.2`（`10` ファイル、`35.7458 GiB`） | ヘッダー・SHA-256 検証済み（同梱重み `0`） | `config/h3_model_manifest.json` |
-| 主力 `arm_e_male_adr`（`1024x576x124f @ 24fps`, `8-step`） | **プロンプト `463.78s` / 全体 `491.64s`**、`VRAM 7,570 MiB`、`RAM 31,738.68 MiB` | `frozen=0.0`、`luma_jump=0.639`、ADR `peak=-4.602 dBFS`、`clip=0.0` |
-| Joint-AV 基準 `arm_b_native_youth_voice` | `497.58s` / `534.16s`、`VRAM 7,540 MiB` | `peak=-1.411 dBFS`、`clip=0.0` |
-| Voice-First 選別（`Qwen3-TTS-12Hz-1.7B-VoiceDesign`） | 5テイク `63s`、1位 **`85.03 / 129.3 Hz`** | `air 2.78%`、`tts_risk=0.0` |
-| **`Real-CUGAN 4K`**（`3840x2160 @ 24fps`, `124f`） | **`618.89s`**、`VRAM 3,502 MiB`、`14.63 MiB` | `peak=-1.461 dBFS`、`clip=0.0`（8 GB 採用） |
-| `SeedVR2-3B INT8` 4K（8 GB `17f` チャンク） | `VRAM 7,837 MiB`、`>420s / 17f` | **`16–24 GB+` GPU** 推奨 |
-| ケイデンス（`on-2s`） | **`16.26 -> 12.0 eff_dps`**（`84 -> 62` 枚） | `on_2s_pct: 100.0%` |
-
-### 棄却したアプローチ
-
-| 手法 | 観測された問題 | 対処 |
-| :--- | :--- | :--- |
-| `--fast-disk`（Windows NVMe / 32 GB RAM） | `148.2s/it`（`3.7x` 低速）、RAM `32,227.1 MiB` | `fast_disk=False` 固定 |
-| `12-step` ベース `CFG=1.0`（`arm_c`） | 音声がほぼ無音化（`rms=-39.772 dBFS`） | `8-step` Turbo を維持 |
-| `93.5 Hz` 低音 TTS 参照の `<Audio 1>` 投入 | キャラクターの年齢感が崩壊 | ガード＋Voice-First 選別 |
-| VoiceDesign への否定語・Hz数値・専門語 | 青年男声が `210.6–403.0 Hz` に反転 | 肯定的な自然表現へ変更 |
-| 未知画風のゼロショット生成（`BV1TsUHzjE4g`） | 画風ドリフト | `unseen_style_requires_few_shot_lora: true` |
+- **2026-12-21（`v0.1.1`）**：全プレースホルダーをオリジナル CC0「雨夜の駅」アニメ静止画・4K/ADR 図版へ差し替え、プレースホルダーなしの**黒曜×アンティークゴールド**科学解説風 60fps EN/ZH 動画（`16:9` 50s・`9:16` 42s、オリジナル `113 BPM` アンビエント電子音源・`--custom-bgm` 対応）を再出力。テスト表示を `60/60` へ更新し README 構成を刷新しました。
+- **2026-12-20（`v0.1.0`）**：初回クリーンルーム `Apache-2.0` 公開（コードのみ・重み同梱なし）。単体 CPU テスト `60/60`（上流 `349/349`）、敵対的ファズ `AWE = 0.0`、RTX 5060 8 GB 実機計測 Wave 6/6B 完了。
 
 ---
 
-## クイックスタート
+**一文、ひとつのグラフ、あなたのハードウェア。**
+クローズド動画 API は生成ごとに課金され、ヘアピン反転や聞き手の硬直、音割れが起きてもガチャを回し直すしかありません。`open-koma` は演出計画・キャスティング・検査・局所修復を画素サンプリングから分離し、8 GB ノート GPU 上でローカル制御を実現します。
+
+<p align="center">
+  <a href="docs/images/gallery-01-station.webp"><img src="docs/images/gallery-01-station.webp" alt="01 雨夜の駅ロング" width="24%"/></a>
+  <a href="docs/images/gallery-02-umbrella.webp"><img src="docs/images/gallery-02-umbrella.webp" alt="02 相合傘カット" width="24%"/></a>
+  <a href="docs/images/gallery-03-iris-4k.webp"><img src="docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K 瞳アップ" width="24%"/></a>
+  <a href="docs/images/gallery-04-puddle.webp"><img src="docs/images/gallery-04-puddle.webp" alt="04 水たまりの波紋" width="24%"/></a>
+</p>
+
+---
+
+## 🧭 パイプライン
+
+<p align="center">
+  <img src="docs/images/method.webp" alt="open-koma アーキテクチャ図" width="100%"/>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>01 · 6カットを計画</strong><br/>
+      Wish-Brain が一文を <code>17k+5</code> フレーム単位と <code>K=5</code> 案へ展開し、クリシェを除外。受けの芝居リレー付き <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> サブショットを生成します。<br/><br/>
+      <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="ステップ01 絵コンテ計画" width="100%"/></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>02 · 検知と局所修復</strong><br/>
+      純 NumPy の 5軸ゲートが露出飛び・色収差・白縁・静止を検知（<code>25/25</code>、<code>AWE = 0.0</code>）し、欠陥コード別に局所修復へ送ります。<br/><br/>
+      <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="ステップ02 検査と修復" width="100%"/></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>03 · Voice-First ADR</strong><br/>
+      試音を <code>110-185 Hz</code> 帯域へ選別（1位 <code>129.3 Hz</code>、スコア <code>85.03</code>、エア感 <code>2.78%</code>）し、<code>93.5 Hz</code> の硬い参照音を拒否。<code>25ms</code> RMS マスク雨音を <code>-4.5 dB</code> ダッキングし <code>-1.0 dBFS</code> でリミットします。<br/><br/>
+      <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="ステップ03 Voice-First キャスティングと ADR" width="100%"/></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>04 · 4K と 2コマ打ち</strong><br/>
+      <code>Real-CUGAN 4K</code>（<code>MIT</code>）で 8 GB 上 <code>618.89s</code> / <code>3,502 MiB</code> VRAM にて <code>3840x2160</code> 化（<code>SeedVR2-3B INT8</code> は <code>16-24 GB+</code> 向け）。ケイデンスは <code>on-2s</code>（<code>12.0 eff_dps</code>）。<br/><br/>
+      <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="ステップ04 Real-CUGAN 4K ルーペ比較" width="100%"/></a>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  フル 60fps EN/ZH <code>16:9</code>（50s）および <code>9:16</code>（42s）黒曜×アンティークゴールド動画（<code>113 BPM</code>）は <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a> で配布しています。
+</p>
+
+---
+
+## ⚡ クイックスタート
 
 ```bash
 git clone https://github.com/jjjjjjjjnnjnn/open-koma.git
@@ -108,10 +124,73 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 
 ---
 
-## 制約事項とライセンス
+## 📦 出力構成
 
-- 未知画風には少数のスタイル LoRA が必要です（`v0.1.0` では自動学習未実装）。
-- 8 GB GPU では `Real-CUGAN 4K` を推奨します。`SeedVR2-3B INT8` は `16–24 GB+` 向けです。
-- 本コードは `Apache-2.0`、外部 `MiniMax-H3` 重みは **MiniMax-H3 Community License** です。
+```text
+open-koma_run/
+├── hero_package.json          # Director IR・17k+5 ブロック・K=5 案・クリシェ評価
+├── workflow_api.json          # UnetLoaderGGUFDynamicVRAM ComfyUI グラフ（3段階オフロード）
+├── critic_report.json         # 5軸ゲート・Conformal 状態・AWE ファズ証跡
+├── voice_cast_audit.json      # F0 帯域・4-10 kHz・硬質 TTS 拒否ログ
+├── audio_adr_master.wav       # 分離 ADR＋-4.5 dB 雨音ダッキング（-1.0 dBFS 上限）
+├── shots_1024x576/            # 個別カット・Frame-0 AddGuide 照明アンカー
+└── final_4k_on2s.mp4          # Real-CUGAN 4K（3840x2160）＋ on-2s（12.0 eff_dps）
+```
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | [`SECURITY.md`](SECURITY.md) | [`ROADMAP.md`](ROADMAP.md) | [`NOTICE`](NOTICE) | [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)
+---
+
+## 実測ベンチマーク
+
+**RTX 5060 Laptop 8 GB（`sm_120`）/ 32 GB Windows RAM** 実機計測（`fast_disk=False`、終了後 `LISTEN_8188=0`）。ホスト RAM ピーク **`31.7-32.3 GiB`**。
+
+| 項目 | 実測値 | 備考 |
+| :--- | :--- | :--- |
+| `open-koma` 単体 CPU テスト | **60/60 PASS**（トップレベル `torch` なし） | 上流スイート：`349/349` PASS |
+| Critic 敵対的ファズ | **`AWE = 0.0`**、`0` 誤拒否（`25/25` 検知、`6/6` 通過） | `run_critic_fuzz_gate()` |
+| マニフェスト `1.2`（`10` ファイル、`35.7458 GiB`） | ヘッダー・SHA-256 検証済み（同梱重み `0`） | `config/h3_model_manifest.json` |
+| 主力 `arm_e_male_adr`（`1024x576x124f @ 24fps`, `8-step`） | **プロンプト `463.78s` / 全体 `491.64s`**、`VRAM 7,570 MiB`、`RAM 31,738.68 MiB` | `frozen=0.0`、`luma_jump=0.639`、ADR `peak=-4.602 dBFS`、`clip=0.0` |
+| Joint-AV 基準 `arm_b_native_youth_voice` | `497.58s` / `534.16s`、`VRAM 7,540 MiB` | `peak=-1.411 dBFS`、`clip=0.0` |
+| Voice-First 選別（`Qwen3-TTS-12Hz-1.7B-VoiceDesign`） | 5テイク `63s`、1位 **`85.03 / 129.3 Hz`** | `air 2.78%`、`tts_risk=0.0` |
+| **`Real-CUGAN 4K`**（`3840x2160 @ 24fps`, `124f`） | **`618.89s`**、`VRAM 3,502 MiB`、`14.63 MiB` | `peak=-1.461 dBFS`、`clip=0.0`（8 GB 採用） |
+| `SeedVR2-3B INT8` 4K（8 GB `17f` チャンク） | `VRAM 7,837 MiB`、`>420s / 17f` | **`16-24 GB+` GPU** 推奨 |
+| ケイデンス（`on-2s`） | **`16.26 -> 12.0 eff_dps`**（`84 -> 62` 枚） | `on_2s_pct: 100.0%` |
+
+---
+
+## 棄却した手法と制約
+
+| 手法 | 観測された問題 | 対処 |
+| :--- | :--- | :--- |
+| `--fast-disk`（Windows NVMe / 32 GB RAM） | `148.2s/it`（`3.7x` 低速）、RAM `32,227.1 MiB` | `fast_disk=False` 固定 |
+| `12-step` ベース `CFG=1.0`（`arm_c`） | 音声がほぼ無音化（`rms=-39.772 dBFS`） | `8-step` Turbo 維持 |
+| `93.5 Hz` 低音 TTS 参照の `<Audio 1>` 投入 | キャラクター年齢感の崩壊 | ガード＋Voice-First 選別 |
+| VoiceDesign への否定語・Hz数値・専門語 | 青年男声が `210.6-403.0 Hz` に反転 | 肯定的な自然表現へ変更 |
+| 8 GB 上での `SeedVR2-3B INT8` 4K | `VRAM 7,837 MiB`、`>420s / 17f` | 8 GB は `Real-CUGAN`、`SeedVR2` は `16-24 GB+` |
+| 未知画風のゼロショット生成（`BV1TsUHzjE4g`） | 画風ドリフト | `unseen_style_requires_few_shot_lora: true` |
+
+その他：重み・素材ファイルは非同梱（`bench_h3_roofline.py --dry-run` は `anchors_present: false` を返します）。32 GB 環境では Ref2VA 時に RAM ピークが `31.7-32.3 GiB` に達します。対象リズムは `on-2s`/`on-3s`（`10.9-13.4 eff_dps`）です。
+
+---
+
+## 📝 引用
+
+```bibtex
+@software{open_koma_2026,
+  title   = {open-koma: Apache-2.0, zero-gacha local video director harness for 8 GB GPUs},
+  author  = {open-koma contributors},
+  year    = {2026},
+  version = {0.1.1},
+  license = {Apache-2.0},
+  url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
+}
+```
+
+---
+
+## ライセンスと上流通知
+
+- **コード・設定・スキーマ・テスト**：`Apache-2.0`（[`LICENSE`](LICENSE)、[`NOTICE`](NOTICE)）。
+- **プレビュー画像**：`open-koma` 向けに制作されたオリジナル CC0 静止画。`MiniMax-H3` 重みおよび再配布不可の上流デモ映像は含まれていません。
+- **外部モデル**：`MiniMax-H3` / LightX2V Turbo LoRA は **`MiniMax-H3 Community License`**（Apache-2.0 ではありません）。`SeedVR2-3B` / `Qwen3-TTS-VoiceDesign` / `CosyVoice3` は `Apache-2.0`、`Real-CUGAN` / `TAEH3` は `MIT`。詳細は [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)。
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ROADMAP.md`](ROADMAP.md)
