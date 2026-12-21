@@ -31,6 +31,8 @@ from koma_h3.critic.motion_qa import parse_freezedetect_log
 from koma_h3.harness.conformal_seed_pruner import DualThresholdConformalPruner
 from koma_h3.harness.surgical_repair import DEFECT_TO_REPAIR_ACTION, route_defect
 from koma_h3.runtime.backend_registry import VideoBackendSpec, select_backend
+from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
+from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError
 from koma_h3.wish_brain.cast_world_vault import CastWorldVault
 from koma_h3.wish_brain.concept_divergent import (
     DivergentSelectionResult,
@@ -104,6 +106,9 @@ class AnytimeDirectorResult:
     sibling_backends: dict[str, str] = field(default_factory=dict)
     hero_package_path: str = ""
     selected_backend: dict[str, Any] = field(default_factory=dict)
+    execution_mode: str = "native_in_process"
+    external_daemons_called: int = 0
+    native_writer_kind: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -112,6 +117,9 @@ class AnytimeDirectorResult:
             "dry_run": self.dry_run,
             "autonomous": self.autonomous,
             "verified_pass": self.verified_pass,
+            "execution_mode": self.execution_mode,
+            "external_daemons_called": self.external_daemons_called,
+            "native_writer_kind": self.native_writer_kind,
             "wish_spec": self.wish_spec.to_dict(),
             "research_primitives": [p.to_dict() for p in self.research_primitives],
             "divergent_selection": self.divergent.to_dict(),
@@ -488,6 +496,10 @@ class AnytimeDirector:
         creative_llm_model: str | None = None,
         offline_story: bool = True,
         writer: Any | None = None,
+        execution_mode: str = "native",
+        native_llm_gguf: Path | str | None = None,
+        external_llm_url: str | None = None,
+        allow_external_daemon: bool = False,
     ) -> AnytimeDirectorResult:
         """Execute full Wish -> Research -> K=5 Divergent -> IR -> Loop -> Hero Package pipeline."""
         spec = parse_wish(
@@ -526,12 +538,35 @@ class AnytimeDirector:
         eff_clock = master_clock if master_clock is not None else self._default_master_clock
         eff_style = style_contract if style_contract is not None else self._default_style_contract
 
+        eff_mode_raw = str(execution_mode or "native").strip().lower()
+        if eff_mode_raw in ("native", "native_in_process"):
+            eff_execution_mode = "native_in_process"
+        elif eff_mode_raw == "external_legacy":
+            eff_execution_mode = "external_legacy"
+        else:
+            raise ValueError(
+                f"Unsupported execution_mode {execution_mode!r}; expected 'native' or 'external_legacy'"
+            )
+
+        eff_ext_url = external_llm_url or creative_llm_url
+        if eff_execution_mode == "native_in_process" and eff_ext_url and not allow_external_daemon:
+            raise ExternalServiceForbiddenError(
+                f"External creative LLM URL {eff_ext_url!r} is forbidden in native mode; "
+                "use execution_mode='external_legacy' with allow_external_daemon=True."
+            )
+
+        external_daemons_called = 0
         eff_writer = writer
         if eff_writer is None:
-            if creative_llm_url or not offline_story:
+            use_external = (
+                eff_execution_mode == "external_legacy"
+                and (allow_external_daemon or bool(eff_ext_url))
+            ) or (bool(eff_ext_url) and allow_external_daemon)
+            if use_external:
                 discovered = discover_local_creative_endpoint(
-                    explicit_url=creative_llm_url,
-                    offline_only=False,
+                    explicit_url=eff_ext_url,
+                    offline_only=bool(offline_story and not eff_ext_url),
+                    allow_external_daemon=True,
                 )
                 if discovered is not None:
                     base_url, model_ids = discovered
@@ -541,9 +576,13 @@ class AnytimeDirector:
                             base_url=base_url,
                             model=chosen_model,
                         )
-            if eff_writer is None:
-                eff_writer = DeterministicCreativeWriter()
+                        external_daemons_called = 1
+                if eff_writer is None:
+                    eff_writer = DeterministicCreativeWriter()
+            else:
+                eff_writer = NativeLocalCreativeWriter(gguf_path=native_llm_gguf)
 
+        native_writer_kind = str(getattr(eff_writer, "writer_kind", type(eff_writer).__name__))
         cast_anchors = eff_ledger.resolve_anchors(spec.cast_ids, include_worlds=True)
         primitives = tuple(self.researcher.research(spec.raw_wish, intent_flags=spec.intent_flags, top_k=6))
         divergent = generate_divergent_concepts(spec, research_primitives=primitives, k=5)
@@ -557,7 +596,7 @@ class AnytimeDirector:
             style_contract=eff_style,
             world_ledger=eff_ledger,
             writer=eff_writer,
-            offline_story=offline_story and not bool(creative_llm_url),
+            offline_story=(external_daemons_called == 0),
         )
         ir_val = validate_director_ir(director_ir)
 
@@ -741,10 +780,15 @@ class AnytimeDirector:
                 "critic_gates": critic_backend_used,
                 "surgical_repair": repair_backend_used,
                 "video_backend": str(selected_backend.get("backend_id") or "minimax_h3"),
+                "execution_mode": eff_execution_mode,
+                "native_writer_kind": native_writer_kind,
                 **runtime_info,
             },
             selected_backend=selected_backend,
             hero_package_path=hero_path_str,
+            execution_mode=eff_execution_mode,
+            external_daemons_called=external_daemons_called,
+            native_writer_kind=native_writer_kind,
         )
 
         if out_dir is not None:

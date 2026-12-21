@@ -44,6 +44,45 @@
 | `WorldMemoryProtocol` | `WorldStateLedger` | Immutable anchor resolution + mutable per-block continuity checks |
 | `StoryWriterProtocol` | `DeterministicCreativeWriter` / `OpenAICompatibleCreativeWriter` | Freeform prose drafting (`CreativeModelProfile`: `temp=0.90`, `top_p=0.92`, zero tool-calling/JSON constraint) |
 
+## Zero-Third-Party Native In-Process 4-Stage Architecture
+
+Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside a single `VRAMStageGuard` lifecycle with **zero external daemons** (`external_daemons_called=0`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in legacy bridges (`--execution-mode external_legacy`, `allow_external_daemon=True`).
+
+```text
++-----------------------------------------------------------------------+
+| Stage 0  In-Process Creative GGUF (`native_llm.py`)                   |
+|          NativeLocalCreativeWriter (llama_cpp / transformers GGUF     |
+|          or deterministic fallback; temp=0.90, top_p=0.92, no tools)  |
+|          -> compile_director_ir (StoryRoom -> ShotDirector -> G6)     |
+|          -> unload() + gc.collect() + empty_cache()                   |
++-----------------------------------------------------------------------+
+                                  |
+                                  v
++-----------------------------------------------------------------------+
+| Stage 1  Native In-Process Keyframe (`native_engine.py`)              |
+|          Style-grounded keyframe spec (zero ComfyUI HTTP)             |
+|          -> unload() + zero-residual VRAM check                       |
++-----------------------------------------------------------------------+
+                                  |
+                                  v
++-----------------------------------------------------------------------+
+| Stage 2  Native AV Stream (`native_av_ops.py`)                        |
+|          LayerStreamBudgetPlanner (8/16/24 GB resident vs mmap)       |
+|          + NativePrefixMaskSchedule (39f cosine feather, 65 ticks)    |
+|          + SinkFrameRoPEPhaseShift + MOSAICacheScheduler              |
+|          -> unload() + zero-residual VRAM check                       |
++-----------------------------------------------------------------------+
+                                  |
+                                  v
++-----------------------------------------------------------------------+
+| Stage 3  Audio Acting, Finishing & QA                                 |
+|          CosyVoice3 / EmoPilot (synthetic/CC0 anchors only)           |
+|          + chain_bridge RMS leveling (-2.5 dBFS pre-AAC ceiling)      |
+|          + on-2s cadence + in-process spandrel 4K                     |
+|          + motion_qa.parse_freezedetect_log(..., planned_holds=...)   |
++-----------------------------------------------------------------------+
+```
+
 ## Soft-Craft Brain (`StoryRoom` -> `ShotDirector` -> `G6 StoryCritic`)
 
 1. **Creative-vs-Code Decoupling (`CreativeModelProfile`)**: Local model discovery prioritizes literary/creative families (`gemma`, `qwen3`, `glm`, `mistral-nemo`, `deepseek-v3`, `llama-3.3`, `yi`) and deprioritizes coder/math/embed models. Prompts use lightweight headings parsed tolerantly instead of rigid JSON schemas.

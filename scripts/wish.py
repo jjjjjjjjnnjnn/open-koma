@@ -58,8 +58,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--frame0-guide", default="on", choices=("on", "off"), help="Enable Frame-0 AddGuide lighting lock.")
     ap.add_argument("--dry-run", action="store_true", help="Run deterministic offline CPU simulation (zero GPU).")
     ap.add_argument("--autonomous", action="store_true", help="Enable autonomous repair loop without interactive pauses.")
-    ap.add_argument("--creative-llm-url", default=None, help="Optional OpenAI-compatible local creative LLM base URL.")
-    ap.add_argument("--creative-llm-model", default=None, help="Optional creative LLM model ID override.")
+    ap.add_argument(
+        "--execution-mode",
+        default="native",
+        choices=("native", "external_legacy"),
+        help="Execution mode: zero-daemon native in-process (default) or opt-in external_legacy bridge.",
+    )
+    ap.add_argument("--native-llm-gguf", type=Path, default=None, help="Optional local .gguf path for in-process Stage-0 creative writing.")
+    ap.add_argument("--creative-llm-url", default=None, help="Legacy opt-in OpenAI-compatible external creative LLM URL (requires --execution-mode external_legacy).")
+    ap.add_argument("--creative-llm-model", default=None, help="Legacy opt-in external creative LLM model ID (requires --execution-mode external_legacy).")
     ap.add_argument("--offline-story", action="store_true", help="Force deterministic offline StoryRoom writer (zero network).")
     ap.add_argument("--seed", type=int, default=42, help="Deterministic base seed.")
     ap.add_argument("--out-dir", type=Path, default=None, help="Output directory for hero package JSONs.")
@@ -77,6 +84,9 @@ def _summarize(result: Any) -> dict[str, Any]:
         "dry_run": result.dry_run,
         "autonomous": result.autonomous,
         "verified_pass": result.verified_pass,
+        "execution_mode": str(getattr(result, "execution_mode", "native_in_process")),
+        "external_daemons_called": int(getattr(result, "external_daemons_called", 0)),
+        "native_writer_kind": str(getattr(result, "native_writer_kind", "")),
         "title_zh": ir.title_zh,
         "treatment_id": win.treatment_id,
         "physical_concept": win.physical_concept,
@@ -122,6 +132,13 @@ def _summarize(result: Any) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
+    if args.execution_mode == "native" and (args.creative_llm_url or args.creative_llm_model):
+        print(
+            "[wish] ERROR: --creative-llm-url and --creative-llm-model are forbidden in native mode. "
+            "Use --native-llm-gguf for in-process weights or opt in via --execution-mode external_legacy.",
+            file=sys.stderr,
+        )
+        return 2
     out_dir = args.out_dir if args.out_dir is not None else _default_out_dir(args.wish)
     director = AnytimeDirector(studio_root=STUDIO_ROOT)
     result = director.direct(
@@ -142,9 +159,17 @@ def main(argv: list[str] | None = None) -> int:
         apache_only=args.apache_only,
         dry_run=args.dry_run,
         autonomous=args.autonomous,
+        execution_mode=args.execution_mode,
+        native_llm_gguf=args.native_llm_gguf,
+        external_llm_url=args.creative_llm_url,
         creative_llm_url=args.creative_llm_url,
         creative_llm_model=args.creative_llm_model,
-        offline_story=bool(args.offline_story or (args.dry_run and not args.creative_llm_url)),
+        allow_external_daemon=(args.execution_mode == "external_legacy"),
+        offline_story=bool(
+            args.offline_story
+            or args.execution_mode == "native"
+            or (args.dry_run and not args.creative_llm_url)
+        ),
         seed=args.seed,
         out_dir=out_dir,
     )

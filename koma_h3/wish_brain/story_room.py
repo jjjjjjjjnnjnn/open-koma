@@ -122,11 +122,17 @@ _DEFAULT_CREATIVE_BOOSTS: dict[str, int] = {
     "creative": 36,
     "story": 34,
     "writer": 34,
+    "writer-author": 32,
+    "humanizer": 30,
     "novel": 32,
     "fiction": 30,
     "roleplay": 28,
     "rp": 24,
     "literary": 28,
+    "qwen3.5": 28,
+    "qwen3_5": 28,
+    "gemma-4": 26,
+    "gemma4": 26,
     "gemma": 22,
     "qwen3": 22,
     "glm": 20,
@@ -308,14 +314,16 @@ def discover_local_creative_endpoint(
     explicit_url: str | None = None,
     *,
     offline_only: bool = False,
+    allow_external_daemon: bool = False,
     timeout_s: float = 1.0,
 ) -> tuple[str, list[str]] | None:
     """Probe local OpenAI-compatible creative LLM endpoints using stdlib urllib.
 
     Priority: explicit_url -> env KOMA_CREATIVE_LLM_URL -> LM Studio (1234) -> Ollama (11434).
-    Immediately returns None when offline_only=True.
+    Immediately returns None when offline_only=True or allow_external_daemon=False
+    (zero HTTP/socket probes in default native in-process mode).
     """
-    if offline_only:
+    if offline_only or not allow_external_daemon:
         return None
 
     timeout = max(0.1, min(10.0, float(timeout_s)))

@@ -112,12 +112,30 @@ from koma_h3.runtime.speed_patches import (
     build_speed_patch_bundle,
     compute_packed_prefix_exempt_bounds,
 )
+from koma_h3.runtime.native_vram_stage import (
+    ExternalServiceForbiddenError,
+    NativeExecutionPolicy,
+    StageLifecycleRecord,
+    VRAMStageGuard,
+)
+from koma_h3.runtime.native_av_ops import (
+    LayerStreamBudgetPlanner,
+    MOSAICacheScheduler,
+    NativePrefixMaskSchedule,
+    SinkFrameRoPEPhaseShift,
+)
+from koma_h3.runtime.native_llm import (
+    NativeLocalCreativeWriter,
+    discover_local_gguf_models,
+)
+from koma_h3.runtime.native_engine import NativeFilmEngine
 
 __all__ = [
     "ApgConfig",
     "AudioProtectedCacheSpec",
     "BackendRegistry",
     "DEFAULT_BACKEND_REGISTRY",
+    "ExternalServiceForbiddenError",
     "FXLayerSpec",
     "GuidanceConfig",
     "H3SpeedPatchBundle",
@@ -125,18 +143,27 @@ __all__ = [
     "H3_CANVAS_MULTIPLE",
     "H3_FPS",
     "H3_MAX_PIXELS",
+    "LayerStreamBudgetPlanner",
     "MAX_BORDER_LUMA",
     "MINIMAX_EXTRA_TOKENS",
+    "MOSAICacheScheduler",
     "MemoryTelemetrySampler",
+    "NativeExecutionPolicy",
+    "NativeFilmEngine",
+    "NativeLocalCreativeWriter",
+    "NativePrefixMaskSchedule",
     "NoiseTreeNode",
     "SUPPORTED_FX_KINDS",
     "SageAttention2Spec",
     "SequentialStageExecutor",
+    "SinkFrameRoPEPhaseShift",
+    "StageLifecycleRecord",
     "StagePlan",
     "StageResult",
     "StageSpec",
     "StgConfig",
     "TaehvDraftSpec",
+    "VRAMStageGuard",
     "VideoBackendSpec",
     "VsaSparseSpec",
     "WAN_CANVAS_MULTIPLE",
@@ -166,6 +193,7 @@ __all__ = [
     "compute_packed_prefix_exempt_bounds",
     "compute_rms_match_gain_db",
     "compute_tail_audio_window",
+    "discover_local_gguf_models",
     "free_comfy_memory",
     "h3_temporal_shape",
     "normalize_seam_audio_rms",
