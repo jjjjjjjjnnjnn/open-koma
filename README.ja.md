@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
-    <img src="docs/images/hero-live-demo.webp" alt="open-koma 雨夜の駅アニメーション実測デモ" width="100%"/>
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4カット夕景アニメ実測デモ（1280x720 @ 12fps on-2s、Real-CUGAN 4K由来）" width="100%"/>
   </a>
 </p>
 
@@ -38,7 +38,7 @@
 
 ## 🔥 更新情報
 
-- **2026-12-21（`v0.1.1`）**：全プレースホルダーをオリジナル CC0「雨夜の駅」アニメ静止画・4K/ADR 図版へ差し替え、プレースホルダーなしの**黒曜×アンティークゴールド**科学解説風 60fps EN/ZH 動画（`16:9` 50s・`9:16` 42s、オリジナル `113 BPM` アンビエント電子音源・`--custom-bgm` 対応）を再出力。テスト表示を `60/60` へ更新し README 構成を刷新しました。
+- **2026-12-21（`v0.1.1`）**：全プレースホルダーをオリジナル CC0 **4 カット夕景アニメ実測映像**（`7.75s`・`93` 枚のユニーク `on-2s` 原画 @ `12.0 eff_dps`、Dual-DiT + `Qwen-Image-Edit` + `MiniMax-H3` + `Real-CUGAN 4K 3840x2160` + `Satsuei` 仕上げ；`1280x720` ヒーロー・Release に `4K`/`1080p` MP4 同梱）へ差し替え、**`v3.1` 統合・黒曜×アンティークゴールド** 60fps 動画（7 幕構成 + `113 BPM` 音源 + `--custom-bgm`）を再出力し、テスト表示を `60/60` へ更新、`docs/images/*.webp` 全 10 点を高精細化しました。
 - **2026-12-20（`v0.1.0`）**：初回クリーンルーム `Apache-2.0` 公開（コードのみ・重み同梱なし）。単体 CPU テスト `60/60`（上流 `349/349`）、敵対的ファズ `AWE = 0.0`、RTX 5060 8 GB 実機計測 Wave 6/6B 完了。
 
 ---
@@ -47,10 +47,10 @@
 クローズド動画 API は生成ごとに課金され、ヘアピン反転や聞き手の硬直、音割れが起きてもガチャを回し直すしかありません。`open-koma` は演出計画・キャスティング・検査・局所修復を画素サンプリングから分離し、8 GB ノート GPU 上でローカル制御を実現します。
 
 <p align="center">
-  <a href="docs/images/gallery-01-station.webp"><img src="docs/images/gallery-01-station.webp" alt="01 雨夜の駅ロング" width="24%"/></a>
-  <a href="docs/images/gallery-02-umbrella.webp"><img src="docs/images/gallery-02-umbrella.webp" alt="02 相合傘カット" width="24%"/></a>
-  <a href="docs/images/gallery-03-iris-4k.webp"><img src="docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K 瞳アップ" width="24%"/></a>
-  <a href="docs/images/gallery-04-puddle.webp"><img src="docs/images/gallery-04-puddle.webp" alt="04 水たまりの波紋" width="24%"/></a>
+  <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 夕景の屋上と電車" width="24%"/></a>
+  <a href="docs/images/gallery-02-shoulder-turn.webp"><img src="docs/images/gallery-02-shoulder-turn.webp" alt="02 逆光の振り返り" width="24%"/></a>
+  <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 深紅のリボンと風になびく髪" width="24%"/></a>
+  <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K 夕暮れの微笑み" width="24%"/></a>
 </p>
 
 ---
@@ -89,7 +89,7 @@
 </table>
 
 <p align="center">
-  フル 60fps EN/ZH <code>16:9</code>（50s）および <code>9:16</code>（42s）黒曜×アンティークゴールド動画（<code>113 BPM</code>）は <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a> で配布しています。
+  上部プレビュー（<code>1280x720 @ 12fps on-2s</code>・4 カット）は RTX 5060 実測 <code>Real-CUGAN 4K</code>（<code>3840x2160</code>）マスター（<code>open_koma_anime_showcase_4k.mp4</code>・<code>1080p</code>）から生成。<code>v3.1</code> 黒曜×アンティークゴールド動画とあわせて <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a> で配布しています。
 </p>
 
 ---

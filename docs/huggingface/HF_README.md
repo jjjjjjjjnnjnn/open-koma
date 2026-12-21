@@ -25,7 +25,7 @@ pipeline_tag: text-to-video
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
-    <img src="../../docs/images/hero-live-demo.webp" alt="open-koma live twilight-station anime demo" width="100%"/>
+    <img src="../../docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
@@ -39,17 +39,17 @@ pipeline_tag: text-to-video
 
 - **Code repository**: https://github.com/jjjjjjjjnnjnn/open-koma
 - **Hugging Face repo**: https://huggingface.co/JiajunRong/open-koma
-- **Release assets (`v0.1.1` Obsidian & Antique-Gold 60 fps MP4s, `113 BPM`)**: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1
+- **Release assets (`v0.1.1` `4K`/`1080p` 4-cut anime showcase + `v3.1` Obsidian & Antique-Gold 60 fps MP4s, `113 BPM`)**: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1
 - **Weights bundled here**: **None (`0` bytes).** This repository distributes source code, configs, schemas, original CC0 showcase plates, and offline verification tests only.
 
 **One wish. One graph. Your hardware.**
 Closed video APIs charge per blind reroll and return uneditable clips. `open-koma` separates directing, voice casting, auditing, and surgical repair from pixel sampling so an 8 GB laptop builds structured cel-shaded anime shots locally.
 
 <p align="center">
-  <img src="../../docs/images/gallery-01-station.webp" alt="01 wide rain station" width="24%"/>
-  <img src="../../docs/images/gallery-02-umbrella.webp" alt="02 twilight umbrella shot" width="24%"/>
-  <img src="../../docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K iris crop" width="24%"/>
-  <img src="../../docs/images/gallery-04-puddle.webp" alt="04 rain puddle ripple detail" width="24%"/>
+  <img src="../../docs/images/gallery-01-rooftop-train.webp" alt="01 golden-hour rooftop and passing train" width="24%"/>
+  <img src="../../docs/images/gallery-02-shoulder-turn.webp" alt="02 backlit over-shoulder turn" width="24%"/>
+  <img src="../../docs/images/gallery-03-ribbon-wind.webp" alt="03 macro crimson bow and wind-swept hair" width="24%"/>
+  <img src="../../docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K sunset smile close-up" width="24%"/>
 </p>
 
 ## Pipeline

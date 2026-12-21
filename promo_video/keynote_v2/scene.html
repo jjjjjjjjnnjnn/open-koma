@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>open-koma — Obsidian &amp; Antique-Gold Monograph</title>
+<title>open-koma — Obsidian &amp; Antique-Gold Hybrid Monograph (v3.1)</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
     background: #060608;
@@ -32,7 +32,7 @@
   const GOLD_DEEP = "#C99D55";
   const IVORY = "#F2ECE0";
   const BRONZE = "#6E5B3E";
-  const AXIS = "rgba(230, 197, 136, 0.16)";
+  const AXIS = "rgba(230, 197, 136, 0.18)";
   const AXIS_FAINT = "rgba(230, 197, 136, 0.08)";
 
   const clamp01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x);
@@ -42,7 +42,7 @@
   const easeInOutCubic = (t) => { t = clamp01(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
   const smoothstep = (e0, e1, x) => { const t = clamp01((x - e0) / Math.max(1e-5, e1 - e0)); return t * t * (3 - 2 * t); };
 
-  // Precompute deterministic matte film grain tile (2% whisper noise, zero banding)
+  // Precompute deterministic matte film grain tile (~2% organic whisper noise)
   const grainTile = document.createElement("canvas");
   grainTile.width = 256; grainTile.height = 256;
   (function () {
@@ -53,18 +53,17 @@
     for (let i = 0; i < img.data.length; i += 4) {
       const v = Math.floor(rnd() * 255);
       img.data[i] = v; img.data[i + 1] = Math.max(0, v - 3); img.data[i + 2] = Math.max(0, v - 8);
-      img.data[i + 3] = 9; // ~2% soft organic matte grain
+      img.data[i + 3] = 8;
     }
     gctx.putImageData(img, 0, 0);
   })();
 
-  // Precompute golden acoustic spectrogram data (reproducible scientific FFT look)
-  const SPEC_COLS = 140, SPEC_ROWS = 44;
+  // Precompute golden acoustic spectrogram matrix (deterministic scientific FFT)
+  const SPEC_COLS = 132, SPEC_ROWS = 42;
   const specData = new Float32Array(SPEC_COLS * SPEC_ROWS);
   (function () {
     let s = 129385;
     const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    // Three subtle spoken-syllable bursts inside 0..1 x-axis
     const bursts = [
       { c: 0.24, w: 0.085, f0: 0.26, amp: 1.0 },
       { c: 0.44, w: 0.070, f0: 0.30, amp: 0.88 },
@@ -73,18 +72,15 @@
     for (let x = 0; x < SPEC_COLS; x++) {
       const u = x / (SPEC_COLS - 1);
       for (let y = 0; y < SPEC_ROWS; y++) {
-        const v = y / (SPEC_ROWS - 1); // 0=low freq, 1=high freq
-        // Gentle twilight rain ambience floor across upper mids
+        const v = y / (SPEC_ROWS - 1);
         let e = 0.09 * Math.exp(-Math.pow((v - 0.58) / 0.34, 2)) + rnd() * 0.045;
         for (const b of bursts) {
           const dt = Math.exp(-Math.pow((u - b.c) / b.w, 2));
-          // Harmonic partials at f0, 2f0, 3f0, 4f0
           for (let h = 1; h <= 4; h++) {
             const hf = b.f0 * h * 0.78 + 0.02 * Math.sin(u * 18.0 + h);
             const band = Math.exp(-Math.pow((v - hf) / (0.028 + 0.01 * h), 2));
             e += dt * band * (b.amp / Math.pow(h, 0.72));
           }
-          // Natural consonant air shimmer (4-10 kHz)
           e += dt * 0.20 * Math.exp(-Math.pow((v - 0.78) / 0.14, 2)) * (0.5 + 0.5 * rnd());
         }
         specData[y * SPEC_COLS + x] = clamp01(e);
@@ -92,106 +88,147 @@
     }
   })();
 
-  // Two-layer copy: Layer 1 (poetic jargon-free lower fifth) + Layer 2 (4-corner monospace monograph stamps)
+  // Two-layer hybrid copy:
+  //   Layer 1 (headline/sub/kicker/prompt/shotLabels/beforeLbl/afterLbl/collapse/endSub/cta*) — strictly jargon-free!
+  //   Layer 2 (tel / 4-corner stamps) — exact quiet engineering proof tokens.
   const COPY = {
     en: {
       acts: [
         {
-          roman: "I · UNCONVERGED", fig: "FIG. 01 — BLIND VARIANCE",
-          poetic: "Every blind retry leaves cinema to chance.",
-          sub: "每一次盲抽，都是把镜头交给运气。",
-          tel: "Wish-Brain IR · Zero blind rerolls · 17k+5",
+          roman: "I · COST OF CHANCE", fig: "FIG. 01 — BLIND GACHA",
+          headline: "Still paying to gamble?",
+          sub: "Every retry bills you for a guess.",
+          tel: "Closed APIs · Zero blind rerolls · 17k+5",
         },
         {
-          roman: "II · DECOMPOSITION", fig: "FIG. 02 — PHASE LOCK",
-          poetic: "One sentence, decomposed into shots.",
-          sub: "把一句话，拆解成可控的镜头。",
-          tel: "Pareto DAG · Split-conformal pruner · K=5",
+          roman: "II · ONE SENTENCE", fig: "FIG. 02 — WISH LOCK",
+          headline: "ONE SENTENCE",
+          sub: "",
+          tel: "Wish-Brain IR · 17k+5 frame grid · <|cutoff|> shot grammar",
         },
         {
-          roman: "III · HARMONIC SPLIT", fig: "FIG. 03 — CONTACT SHEET",
-          poetic: "Decompose structure first; every frame earns its place.",
-          sub: "先分解结构，再让每一帧各就各位。",
-          tel: "12fps on-2s cadence · 62 unique / 124f",
+          roman: "III · STORYBOARD", fig: "FIG. 03 — CONTACT SHEET",
+          headline: "Plans every shot before rendering.",
+          sub: "No more blind retries.",
+          tel: "Pareto DAG · 12fps on-2s cadence · 62 unique / 124f",
         },
         {
           roman: "IV · VERIFICATION", fig: "FIG. 04 — SURGICAL REPAIR",
-          poetic: "Spot the defect mathematically. Repair only what broke.",
-          sub: "机器先看穿瑕疵，只修坏掉的那一处。",
+          headline: "Spots glitches. Fixes only what broke.",
+          sub: "",
           tel: "AWE = 0.0 · 25/25 exploits · frozen=0.0 · luma_jump=0.639",
         },
         {
-          roman: "V · ACOUSTIC SPECTRUM", fig: "FIG. 05 — VOICE-FIRST ADR",
-          poetic: "Cast the voice first; let the rain yield to speech.",
-          sub: "先锁定真实声线，再让雨声学会避让。",
-          tel: "Qwen3-TTS 63s · 129.3 Hz F0 (85.03) · rain duck -4.5 dB",
+          roman: "V · LOCAL & VOICE", fig: "FIG. 05 — 8 GB + ADR",
+          headline: "Runs on an 8 GB laptop GPU.",
+          sub: "Zero API bill. 100% local.",
+          tel: "RTX 5060 8 GB · 7.57 GB · DynamicVRAM GGUF · 129.3 Hz · 60/60 CPU tests",
         },
         {
-          roman: "VI · RESOLUTION", fig: "FIG. 06 — 8 GB TO 4K",
-          poetic: "Inside 8 GB VRAM: from intent to crisp 4K.",
-          sub: "8 GB 显存之内，从草图推演至锐利 4K。",
-          tel: "RTX 5060 8 GB · 7.57 GB · DynamicVRAM GGUF · 60/60 CPU tests",
+          roman: "VI · 4K FINISH", fig: "FIG. 06 — OPTICAL LOUPE",
+          headline: "From one line to crisp 4K.",
+          sub: "",
+          tel: "Pluggable backends · MiniMax-H3 · Wan · Real-CUGAN 4K (8 GB) · SeedVR2-3B (16-24 GB+) · ComfyUI",
         },
         {
           roman: "VII · OPEN MONOGRAPH", fig: "FIG. 07 — APACHE-2.0",
-          poetic: "Your GPU, your director.",
+          headline: "Your GPU, your director.",
           sub: "你的显卡，你的导演。",
           tel: "MiniMax-H3 · SeedVR2-3B · Real-CUGAN · 5-min CPU-only PR",
         },
       ],
-      act2Sub: "A LOCAL DIRECTOR HARNESS",
-      beforeLbl: "BEFORE",
-      afterLbl: "AFTER",
+      ledgerTitle: "CLOSED VIDEO API",
+      ledgerTag: "PER-RETRY BILLING",
+      retryPrefix: "RETRY #",
+      currency: "$",
+      ledgerStatus: "× STILL OFF-TARGET",
+      promptText: "“Rainy twilight station. Two friends under one umbrella.”",
+      shotLabels: [
+        "01  WIDE STATION",
+        "02  DUSK LIGHT",
+        "03  QUIET GLANCE",
+        "04  RAIN DETAIL",
+        "05  WARM GLOW",
+        "06  SOFT ENDING",
+      ],
+      beforeLbl: "BEFORE · GLARE",
+      afterLbl: "AFTER · FIXED",
+      collapseLbl: "OPEN · LOCAL · TOGETHER",
+      endSub: "Free & Open Source · Apache-2.0",
+      cta1Title: "Run locally · Apache-2.0",
+      cta1Sub: "Zero API bill · 8 GB GPU ready",
+      cta2Title: "5-min CPU-only PR",
+      cta2Sub: "Add backends, critics, or style LoRA",
       gbFooter: "",
     },
     zh: {
       acts: [
         {
-          roman: "I · 盲抽熵增", fig: "FIG. 01 — HARMONIC CHAOS",
-          poetic: "每一次盲抽，都是把镜头交给运气。",
-          sub: "Every blind retry leaves cinema to chance.",
-          tel: "Wish-Brain IR · Zero blind rerolls · 17k+5",
+          roman: "I · 盲抽代价", fig: "FIG. 01 — BLIND GACHA",
+          headline: "还在花钱盲抽视频？",
+          sub: "每一次重试，都在为失控买单。",
+          tel: "Closed APIs · Zero blind rerolls · 17k+5",
         },
         {
-          roman: "II · 相位收敛", fig: "FIG. 02 — PHASE LOCK",
-          poetic: "把一句话，拆解成可控的镜头。",
-          sub: "One sentence, decomposed into shots.",
-          tel: "Pareto DAG · Split-conformal pruner · K=5",
+          roman: "II · 一句话意图", fig: "FIG. 02 — WISH LOCK",
+          headline: "一句话",
+          sub: "",
+          tel: "Wish-Brain IR · 17k+5 frame grid · <|cutoff|> shot grammar",
         },
         {
-          roman: "III · 谐波分镜", fig: "FIG. 03 — CONTACT SHEET",
-          poetic: "先分解结构，再让每一帧各就各位。",
-          sub: "Decompose structure first; every frame earns its place.",
-          tel: "12fps on-2s cadence · 62 unique / 124f",
+          roman: "III · 导演分镜", fig: "FIG. 03 — CONTACT SHEET",
+          headline: "先当导演排好镜头，再动手生成。",
+          sub: "告别盲抽废片。",
+          tel: "Pareto DAG · 12fps on-2s cadence · 62 unique / 124f",
         },
         {
-          roman: "IV · 瑕疵检出", fig: "FIG. 04 — SURGICAL REPAIR",
-          poetic: "机器先看穿瑕疵，只修坏掉的那一处。",
-          sub: "Spot the defect mathematically. Repair only what broke.",
+          roman: "IV · 定向修复", fig: "FIG. 04 — SURGICAL REPAIR",
+          headline: "自动发现瑕疵，哪处坏修哪处。",
+          sub: "",
           tel: "AWE = 0.0 · 25/25 exploits · frozen=0.0 · luma_jump=0.639",
         },
         {
-          roman: "V · 声学频谱", fig: "FIG. 05 — VOICE-FIRST ADR",
-          poetic: "先锁定真实声线，再让雨声学会避让。",
-          sub: "Cast the voice first; let the rain yield to speech.",
-          tel: "Qwen3-TTS 63s · 129.3 Hz F0 (85.03) · rain duck -4.5 dB",
+          roman: "V · 本地与声线", fig: "FIG. 05 — 8 GB + ADR",
+          headline: "8 GB 笔记本显卡即可本地运行。",
+          sub: "零云端账单，完全属于你。",
+          tel: "RTX 5060 8 GB · 7.57 GB · DynamicVRAM GGUF · 129.3 Hz · 60/60 CPU tests",
         },
         {
-          roman: "VI · 显存推演", fig: "FIG. 06 — 8 GB TO 4K",
-          poetic: "8 GB 显存之内，从草图推演至锐利 4K。",
-          sub: "Inside 8 GB VRAM: from intent to crisp 4K.",
-          tel: "RTX 5060 8 GB · 7.57 GB · DynamicVRAM GGUF · 60/60 CPU tests",
+          roman: "VI · 4K 成片", fig: "FIG. 06 — OPTICAL LOUPE",
+          headline: "从一句话，到锐利 4K 成片。",
+          sub: "",
+          tel: "Pluggable backends · MiniMax-H3 · Wan · Real-CUGAN 4K (8 GB) · SeedVR2-3B (16-24 GB+) · ComfyUI",
         },
         {
           roman: "VII · 开源专著", fig: "FIG. 07 — APACHE-2.0",
-          poetic: "你的显卡，你的导演。",
+          headline: "你的显卡，你的导演。",
           sub: "Your GPU, your director.",
           tel: "MiniMax-H3 · SeedVR2-3B · Real-CUGAN · 5-min CPU-only PR",
         },
       ],
-      act2Sub: "本地开源视频导演框架",
-      beforeLbl: "修复前",
-      afterLbl: "修复后",
+      ledgerTitle: "闭源视频 API",
+      ledgerTag: "按次计费账本",
+      retryPrefix: "抽卡第 ",
+      retrySuffix: " 次",
+      currency: "¥",
+      ledgerStatus: "× 还是不对",
+      promptText: "“雨夜车站，两个朋友共撑一把伞，镜头缓缓推进。”",
+      shotLabels: [
+        "01  远景站台",
+        "02  暮色微光",
+        "03  并肩共伞",
+        "04  雨滴涟漪",
+        "05  暖光特写",
+        "06  柔和收尾",
+      ],
+      beforeLbl: "BEFORE · 过曝瑕疵",
+      afterLbl: "AFTER · 定向修复",
+      collapseLbl: "开源 · 本地 · 共创",
+      endSub: "永久免费开源 · Apache-2.0",
+      cta1Title: "本地运行 · Apache-2.0",
+      cta1Sub: "零云端费用 · 8 GB 显卡直出",
+      cta2Title: "无显卡 5 分钟 PR",
+      cta2Sub: "接入后端 / 质检器 / 风格 LoRA",
       gbFooter: "演示画面含 AI 合成实测片段 · 遵循 GB 45438-2025 标识规范",
     },
   };
@@ -237,18 +274,18 @@
   function glowStroke(fn, mainColor, mainW, glowAlpha = 0.25) {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = `rgba(230, 197, 136, ${glowAlpha * 0.35})`;
-    ctx.lineWidth = mainW * 4.5;
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = `rgba(230, 197, 136, ${glowAlpha * 0.32})`;
+    ctx.lineWidth = mainW * 4.2;
+    ctx.lineCap = "butt"; ctx.lineJoin = "miter";
     fn(); ctx.stroke();
-    ctx.strokeStyle = `rgba(230, 197, 136, ${glowAlpha * 0.75})`;
-    ctx.lineWidth = mainW * 2.0;
+    ctx.strokeStyle = `rgba(230, 197, 136, ${glowAlpha * 0.70})`;
+    ctx.lineWidth = mainW * 1.9;
     fn(); ctx.stroke();
     ctx.restore();
     ctx.save();
     ctx.strokeStyle = mainColor;
     ctx.lineWidth = mainW;
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineCap = "butt"; ctx.lineJoin = "miter";
     fn(); ctx.stroke();
     ctx.restore();
   }
@@ -257,15 +294,14 @@
     ctx.fillStyle = OBSIDIAN;
     ctx.fillRect(0, 0, w, h);
     if (glowAmt > 0.01) {
-      const r = Math.max(w, h) * 0.52;
+      const r = Math.max(w, h) * 0.46;
       const g = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, r);
-      g.addColorStop(0, `rgba(22, 18, 12, ${0.78 * glowAmt})`);
-      g.addColorStop(0.5, `rgba(12, 10, 8, ${0.38 * glowAmt})`);
+      g.addColorStop(0, `rgba(14, 12, 9, ${0.95 * glowAmt})`);
+      g.addColorStop(0.55, `rgba(10, 9, 8, ${0.42 * glowAmt})`);
       g.addColorStop(1, "rgba(6, 6, 8, 0)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     }
-    // Whisper matte grain
     ctx.save();
     const ox = Math.floor((grainShift * 37) % 256);
     const oy = Math.floor((grainShift * 61) % 256);
@@ -275,6 +311,12 @@
       }
     }
     ctx.restore();
+  }
+
+  function measureSpacedText(text, spacingPx) {
+    const chars = Array.from(text);
+    const total = chars.reduce((acc, ch) => acc + ctx.measureText(ch).width, 0);
+    return total + spacingPx * Math.max(0, chars.length - 1);
   }
 
   function drawSpacedText(text, cx, y, spacingPx) {
@@ -291,283 +333,373 @@
     ctx.textAlign = prevAlign;
   }
 
-  function measureSpacedText(text, spacingPx) {
-    const chars = Array.from(text);
-    const total = chars.reduce((acc, ch) => acc + ctx.measureText(ch).width, 0);
-    return total + spacingPx * Math.max(0, chars.length - 1);
-  }
-
   function wrapBalancedLines(text, spacingPx, maxW) {
+    if (!text) return [];
     if (measureSpacedText(text, spacingPx) <= maxW) return [text];
-    // Prefer natural clause split (. / ; / ，) nearest the midpoint
-    const mid = Math.floor(text.length * 0.5);
+    const chars = Array.from(text);
+    const mid = Math.floor(chars.length * 0.5);
     let best = -1;
     let bestDist = Infinity;
-    for (let i = 2; i < text.length - 2; i++) {
-      const ch = text[i];
-      if (ch === "." || ch === ";" || ch === "，" || ch === "；") {
+    for (let i = 2; i < chars.length - 2; i++) {
+      const ch = chars[i];
+      if (ch === "." || ch === ";" || ch === "，" || ch === "；" || ch === ",") {
         const d = Math.abs(i - mid);
         if (d < bestDist) { bestDist = d; best = i + 1; }
       }
     }
     if (best > 0) {
-      const a = text.slice(0, best).trim();
-      const b = text.slice(best).trim();
+      const a = chars.slice(0, best).join("").trim();
+      const b = chars.slice(best).join("").trim();
       if (a && b && measureSpacedText(a, spacingPx) <= maxW && measureSpacedText(b, spacingPx) <= maxW) {
         return [a, b];
       }
     }
-    // Space-delimited fallback nearest midpoint (English)
     if (text.includes(" ")) {
       best = -1; bestDist = Infinity;
-      for (let i = 1; i < text.length - 1; i++) {
-        if (text[i] === " " && Math.abs(i - mid) < bestDist) {
+      for (let i = 1; i < chars.length - 1; i++) {
+        if (chars[i] === " " && Math.abs(i - mid) < bestDist) {
           bestDist = Math.abs(i - mid); best = i;
         }
       }
-      if (best > 0) return [text.slice(0, best).trim(), text.slice(best + 1).trim()];
+      if (best > 0) return [chars.slice(0, best).join("").trim(), chars.slice(best + 1).join("").trim()];
     }
-    // Hard midpoint fallback for CJK
-    return [text.slice(0, mid).trim(), text.slice(mid).trim()];
+    return [chars.slice(0, mid).join("").trim(), chars.slice(mid).join("").trim()];
+  }
+
+  function safeCenter(w, isPort, unit) {
+    return isPort ? (56 * unit + (w - 56 * unit - 132 * unit) * 0.5) : w * 0.5;
+  }
+
+  function drawTopThesis(w, h, act, isPort, alpha = 1.0, isKickerOnly = false) {
+    if (alpha <= 0.01) return;
+    const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
+    const padL = isPort ? 56 * unit : 120 * unit;
+    const padR = isPort ? 132 * unit : 120 * unit;
+    const maxW = w - padL - padR;
+    const cx = safeCenter(w, isPort, unit);
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (isKickerOnly) {
+      const kSize = Math.round((isPort ? 34 : 32) * unit);
+      ctx.font = `400 ${kSize}px ${SERIF}`;
+      ctx.fillStyle = `rgba(230, 197, 136, ${0.84 * alpha})`;
+      drawSpacedText(act.headline, cx, isPort ? 236 * unit : 114 * unit, (isPort ? 10 : 12) * unit);
+      ctx.restore();
+      return;
+    }
+
+    const hSize = Math.round((isPort ? 45 : 44) * unit);
+    const sSize = Math.round((isPort ? 22 : 21) * unit);
+    const hSp = (isPort ? 1.8 : 2.2) * unit;
+    ctx.font = `500 ${hSize}px ${SERIF}`;
+    const lines = wrapBalancedLines(act.headline, hSp, maxW);
+    const lineH = Math.round(hSize * 1.28);
+    const y0 = isPort ? (lines.length > 1 ? 238 : 262) * unit : 108 * unit;
+
+    ctx.fillStyle = `rgba(242, 236, 224, ${0.96 * alpha})`;
+    lines.forEach((ln, i) => drawSpacedText(ln, cx, y0 + i * lineH, hSp));
+
+    if (act.sub) {
+      const subY = y0 + (lines.length - 1) * lineH + Math.round((isPort ? 54 : 50) * unit);
+      ctx.font = `400 ${sSize}px ${SERIF}`;
+      ctx.fillStyle = `rgba(242, 236, 224, ${0.62 * alpha})`;
+      drawSpacedText(act.sub, cx, subY, 1.0 * unit);
+    }
+    ctx.restore();
   }
 
   function drawCornerStamps(w, h, act, lang, isPort, alpha = 1.0, showGb = false, gbText = "") {
     if (alpha <= 0.01) return;
-    const u = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const padX = Math.round((isPort ? 56 : 54) * u);
-    const padTop = Math.round((isPort ? 98 : 38) * u);
-    const padBot = Math.round((isPort ? 316 : 36) * u);
-    const rightSafe = isPort ? Math.round(132 * u) : padX;
-    const fs = Math.max(10, Math.round((isPort ? 15 : 13) * u));
+    const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
+    const padX = Math.round((isPort ? 56 : 56) * unit);
+    const padTop = Math.round((isPort ? 142 : 34) * unit);
+    const padBot = Math.round((isPort ? 316 : 34) * unit);
+    const rightSafe = isPort ? Math.round(132 * unit) : padX;
+    const fs = Math.max(10, Math.round((isPort ? 14 : 11.5) * unit));
 
     ctx.save();
     ctx.font = `400 ${fs}px ${MONO}`;
     ctx.textBaseline = "top";
-    ctx.fillStyle = `rgba(230, 197, 136, ${0.56 * alpha})`;
+    ctx.fillStyle = `rgba(230, 197, 136, ${0.46 * alpha})`;
     ctx.textAlign = "left";
     ctx.fillText(act.roman, padX, padTop);
     ctx.textAlign = "right";
     ctx.fillText(act.fig, w - rightSafe, padTop);
 
     ctx.textBaseline = "bottom";
-    ctx.fillStyle = `rgba(242, 236, 224, ${0.48 * alpha})`;
+    ctx.fillStyle = `rgba(242, 236, 224, ${0.42 * alpha})`;
     ctx.textAlign = "left";
     ctx.fillText("OPEN-KOMA · APACHE-2.0", padX, h - padBot);
 
     ctx.textAlign = "right";
-    ctx.fillStyle = `rgba(230, 197, 136, ${0.52 * alpha})`;
+    ctx.fillStyle = `rgba(230, 197, 136, ${0.44 * alpha})`;
     const tel = (showGb && gbText) ? gbText : act.tel;
     if (isPort && tel.length > 36) {
       const parts = tel.split(" · ");
       const mid = Math.ceil(parts.length / 2);
       ctx.fillText(parts.slice(0, mid).join(" · "), w - rightSafe, h - padBot - fs - 5);
       ctx.fillText(parts.slice(mid).join(" · "), w - rightSafe, h - padBot);
+    } else if (!isPort && tel.length > 86) {
+      ctx.font = `400 ${Math.max(10, Math.round(10.5 * unit))}px ${MONO}`;
+      ctx.fillText(tel, w - rightSafe, h - padBot);
     } else {
       ctx.fillText(tel, w - rightSafe, h - padBot);
     }
     ctx.restore();
   }
 
-  function drawPoeticCaption(w, h, poetic, sub, isPort, alpha = 1.0) {
-    if (alpha <= 0.01) return;
-    const u = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const maxW = isPort ? (w - (56 + 132 + 24) * u) : (w - 220 * u);
-    const cx = isPort ? (56 * u + (w - 56 * u - 132 * u) * 0.5) : w * 0.5;
-    const pSize = Math.round((isPort ? 34 : 34) * u);
-    const sSize = Math.round((isPort ? 18.5 : 18) * u);
-    const pSp = 1.3 * u;
-    const sSp = 0.7 * u;
-
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `400 ${pSize}px ${SERIF}`;
-    const pLines = wrapBalancedLines(poetic, pSp, maxW);
-    const pLineH = Math.round(pSize * 1.34);
-    ctx.font = `400 ${sSize}px ${SERIF}`;
-    const sLines = wrapBalancedLines(sub, sSp, maxW);
-    const sLineH = Math.round(sSize * 1.38);
-
-    const extraH = (pLines.length - 1) * pLineH + (sLines.length - 1) * sLineH;
-    const startY = (isPort ? h - 422 * u : h - 126 * u) - extraH * 0.5;
-
-    ctx.font = `400 ${pSize}px ${SERIF}`;
-    ctx.fillStyle = `rgba(242, 236, 224, ${0.96 * alpha})`;
-    pLines.forEach((ln, i) => drawSpacedText(ln, cx, startY + i * pLineH, pSp));
-
-    const subY0 = startY + pLines.length * pLineH + Math.round(6 * u);
-    ctx.font = `400 ${sSize}px ${SERIF}`;
-    ctx.fillStyle = `rgba(230, 197, 136, ${0.52 * alpha})`;
-    sLines.forEach((ln, i) => drawSpacedText(ln, cx, subY0 + i * sLineH, sSp));
-    ctx.restore();
-  }
-
-  // ---- ACT 1: Erratic Multi-Harmonic Wave & Unconverged Drifting Epicycles ----
-  function renderAct1(w, h, u, t, isPort) {
+  // ---- ACT 1: Pain Point — Unconverged Epicycles + Sharp 1px Hairline Cost Ledger ----
+  function renderAct1(w, h, u, t, isPort, copy) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const cy = isPort ? h * 0.43 : h * 0.44;
-    const cxEpi = isPort ? w * 0.46 : w * 0.25;
-    const wStart = isPort ? w * 0.08 : w * 0.36;
-    const wEnd = isPort ? w * 0.86 : w * 0.88;
+    const padL = isPort ? 62 * unit : 150 * unit;
+    const padR = isPort ? 136 * unit : 150 * unit;
+    const areaW = w - padL - padR;
 
-    // Hairline axis & #01..#19 micro-ticks
-    ctx.save();
-    ctx.strokeStyle = AXIS;
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(isPort ? w * 0.08 : w * 0.12, cy); ctx.lineTo(wEnd, cy); ctx.stroke();
-    ctx.font = `400 ${Math.max(9, Math.round(10.5 * unit))}px ${MONO}`;
-    ctx.fillStyle = "rgba(230,197,136,0.34)";
-    ctx.textAlign = "center";
-    const tickCount = Math.min(19, Math.max(1, Math.floor(1 + u * 18.8)));
-    for (let i = 1; i <= 19; i++) {
-      const tx = lerp(wStart, wEnd, (i - 1) / 18);
-      const act = i <= tickCount;
-      ctx.strokeStyle = act ? "rgba(230,197,136,0.52)" : "rgba(230,197,136,0.12)";
-      ctx.beginPath(); ctx.moveTo(tx, cy - 6 * unit); ctx.lineTo(tx, cy + 6 * unit); ctx.stroke();
-      if (i === 1 || i === 5 || i === 10 || i === 15 || i === 19 || i === tickCount) {
-        ctx.fillStyle = act ? "rgba(230,197,136,0.68)" : "rgba(230,197,136,0.18)";
-        ctx.fillText(`#${String(i).padStart(2, "0")}`, tx, cy + (isPort ? 115 : 158) * unit);
-      }
+    const retryFloat = lerp(1, 19, easeOutCubic(clamp01(u / 0.84)));
+    const retryN = Math.min(19, Math.max(1, Math.round(retryFloat)));
+    const isZh = copy.currency === "¥";
+    const costStart = isZh ? 78 : 10;
+    const costEnd = isZh ? 1500 : 180;
+    const costVal = Math.round(lerp(costStart, costEnd, (retryFloat - 1) / 18));
+    const costFmt = isZh ? `¥${costVal.toLocaleString("en-US")}` : `$${costVal}`;
+
+    let epiCx, epiCy, lX, lY, lW, lH;
+    if (!isPort) {
+      epiCx = padL + areaW * 0.20; epiCy = h * 0.56;
+      lW = areaW * 0.56; lH = 440 * unit;
+      lX = padL + areaW - lW; lY = h * 0.56 - lH * 0.5;
+    } else {
+      epiCx = safeCenter(w, true, unit); epiCy = h * 0.31;
+      lW = areaW; lH = 500 * unit;
+      lX = padL; lY = h * 0.44;
     }
-    ctx.restore();
 
-    // Unconverged drifting epicycle orbits (left cluster on 16:9, upper center on 9:16)
-    const epiY = isPort ? h * 0.27 : cy;
-    const radii = [74, 42, 24, 14].map((r) => r * unit * (isPort ? 0.92 : 1.0));
+    // Drifting unconverged golden epicycle orbits + faint horizontal wave
+    const radii = [108, 62, 34, 18].map((r) => r * unit * (isPort ? 0.90 : 1.0));
     const freqs = [1.0, -2.35, 3.8, -5.2];
-    let px = cxEpi, py = epiY;
+    let px = epiCx, py = epiCy;
     ctx.save();
     for (let k = 0; k < radii.length; k++) {
-      const drift = Math.sin(t * 0.7 + k * 1.4) * 6 * unit * (1 - u * 0.2);
-      const ox = px + drift * 0.3, oy = py;
-      ctx.strokeStyle = k === 0 ? "rgba(230,197,136,0.34)" : "rgba(230,197,136,0.22)";
+      const drift = Math.sin(t * 0.9 + k * 1.4) * 5 * unit;
+      const ox = px + drift * 0.35, oy = py;
+      ctx.strokeStyle = k === 0 ? "rgba(230,197,136,0.34)" : "rgba(230,197,136,0.20)";
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(ox, oy, radii[k], 0, Math.PI * 2); ctx.stroke();
-      const ang = t * freqs[k] * 1.55 + k * 0.8 + u * 2.0;
+      const ang = t * freqs[k] * 1.65 + k * 0.8 + u * 2.2;
       const nx = ox + Math.cos(ang) * radii[k];
       const ny = oy + Math.sin(ang) * radii[k];
-      ctx.strokeStyle = "rgba(230,197,136,0.38)";
+      ctx.strokeStyle = "rgba(230,197,136,0.36)";
       ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(nx, ny); ctx.stroke();
       px = nx; py = ny;
     }
     ctx.fillStyle = GOLD;
-    ctx.beginPath(); ctx.arc(px, py, 3.2 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, 3.4 * unit, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Erratic golden multi-harmonic wave extending right
-    const env = easeOutCubic(clamp01(u / 0.22));
-    const amp = (isPort ? 95 : 132) * unit;
-    glowStroke(() => {
-      ctx.beginPath();
-      const steps = 180;
-      for (let i = 0; i <= steps; i++) {
-        const s = i / steps;
-        if (s > env) break;
-        const x = lerp(wStart, wEnd, s);
-        const w1 = Math.sin(s * 24.0 - t * 3.1) * 0.44;
-        const w2 = Math.sin(s * 43.0 + t * 2.4 + 1.1) * 0.26;
-        const w3 = Math.cos(s * 71.0 - t * 4.2) * 0.16;
-        const chaos = Math.sin(s * 11.0 + u * 6.0) * 0.18;
-        const taper = smoothstep(0.0, 0.08, s) * (1 - 0.15 * s);
-        const y = cy + (w1 + w2 + w3 + chaos) * amp * taper;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-    }, GOLD, 1.6 * unit, 0.28);
-
-    // Subtle floating scatter retry dots
-    ctx.save();
-    for (let i = 0; i < 18; i++) {
-      const sp = (i / 18);
-      const sx = lerp(wStart, wEnd, sp);
-      const sy = cy + Math.sin(i * 4.7 + t * 1.4) * amp * 1.05;
-      ctx.fillStyle = `rgba(230,197,136,${0.18 + 0.16 * Math.sin(t * 2 + i)})`;
-      ctx.beginPath(); ctx.arc(sx, sy, 1.8 * unit, 0, Math.PI * 2); ctx.fill();
+    // Subtle hairline chaotic trace below epicycle (16:9) or behind
+    if (!isPort) {
+      glowStroke(() => {
+        ctx.beginPath();
+        const wy = epiCy + 178 * unit;
+        for (let i = 0; i <= 80; i++) {
+          const s = i / 80;
+          const x = lerp(epiCx - 160 * unit, epiCx + 160 * unit, s);
+          const y = wy + (Math.sin(s * 24 - t * 3.1) * 0.5 + Math.cos(s * 43 + t * 2.4) * 0.3) * 28 * unit;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+      }, "rgba(230,197,136,0.42)", 1.1 * unit, 0.16);
     }
+
+    // Sharp 0px-corner 1px antique-gold hairline monograph ledger (ZERO rounded white box!)
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 10, 8, 0.72)";
+    ctx.fillRect(lX, lY, lW, lH);
+    hairlineFrame(lX, lY, lW, lH, 0.62);
+
+    const inX = lX + (isPort ? 44 : 58) * unit;
+    const inR = lX + lW - (isPort ? 44 : 58) * unit;
+    const inW = inR - inX;
+
+    // Header row
+    const hy = lY + (isPort ? 62 : 56) * unit;
+    ctx.font = `400 ${Math.round((isPort ? 18 : 16) * unit)}px ${MONO}`;
+    ctx.fillStyle = "rgba(230, 197, 136, 0.72)";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(copy.ledgerTitle, inX, hy);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(242, 236, 224, 0.42)";
+    ctx.fillText(copy.ledgerTag, inR, hy);
+
+    ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(inX, hy + 34 * unit); ctx.lineTo(inR, hy + 34 * unit); ctx.stroke();
+
+    // Retry line: 抽卡第 01 -> 19 次 / RETRY #01 -> #19
+    const ry = hy + (isPort ? 114 : 100) * unit;
+    const retryStr = `${copy.retryPrefix}${String(retryN).padStart(2, "0")}${copy.retrySuffix || ""}`;
+    ctx.font = `400 ${Math.round((isPort ? 34 : 30) * unit)}px ${MONO}`;
+    ctx.fillStyle = "rgba(242, 236, 224, 0.86)";
+    ctx.textAlign = "left";
+    ctx.fillText(retryStr, inX, ry);
+
+    // 19-tick retry gauge
+    const tickY = ry + (isPort ? 52 : 46) * unit;
+    for (let i = 1; i <= 19; i++) {
+      const tx = lerp(inX, inR, (i - 1) / 18);
+      const lit = i <= retryN;
+      ctx.strokeStyle = lit ? GOLD : "rgba(230, 197, 136, 0.16)";
+      ctx.lineWidth = (lit ? 2.2 : 1) * unit;
+      ctx.beginPath(); ctx.moveTo(tx, tickY - (lit ? 10 : 6) * unit); ctx.lineTo(tx, tickY + (lit ? 10 : 6) * unit); ctx.stroke();
+    }
+
+    // Big luminous antique-gold escalating cost counter
+    const cyCost = tickY + (isPort ? 118 : 96) * unit;
+    ctx.font = `400 ${Math.round((isPort ? 88 : 84) * unit)}px ${SERIF}`;
+    ctx.fillStyle = GOLD;
+    ctx.textAlign = "left";
+    ctx.fillText(costFmt, inX, cyCost);
+
+    // Subtle baseline divider + dim bronze off-target status
+    const fy = lY + lH - (isPort ? 70 : 62) * unit;
+    ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(inX, fy - 34 * unit); ctx.lineTo(inR, fy - 34 * unit); ctx.stroke();
+
+    const pulse = 0.72 + 0.28 * Math.sin(t * 5.0);
+    ctx.font = `400 ${Math.round((isPort ? 24 : 21) * unit)}px ${MONO}`;
+    ctx.fillStyle = `rgba(176, 138, 84, ${pulse})`;
+    ctx.textAlign = "left";
+    ctx.fillText(copy.ledgerStatus, inX, fy);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(110, 91, 62, 0.85)";
+    ctx.fillText(`${String(retryN).padStart(2, "0")} / 19`, inR, fy);
+
+    // Corner L-ticks inside ledger frame (museum plate precision)
+    ctx.strokeStyle = `rgba(230, 197, 136, 0.85)`;
+    ctx.lineWidth = 1.2;
+    const tk = 10 * unit;
+    [[lX, lY, 1, 1], [lX + lW, lY, -1, 1], [lX, lY + lH, 1, -1], [lX + lW, lY + lH, -1, -1]].forEach(([x, y, sx, sy]) => {
+      ctx.beginPath(); ctx.moveTo(x, y + sy * tk); ctx.lineTo(x, y); ctx.lineTo(x + sx * tk, y); ctx.stroke();
+    });
     ctx.restore();
   }
 
-  // ---- ACT 2: Single Phase-Locked Antique-Gold Circle + Serif open-koma ----
+  // ---- ACT 2: Product UX — Aperture Circle + Live-Typed One-Sentence Prompt ----
   function renderAct2(w, h, u, t, isPort, copy) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const cx = isPort ? (56 * unit + (w - 188 * unit) * 0.5) : w * 0.5;
-    const cy = isPort ? h * 0.43 : h * 0.45;
-    const R = (isPort ? 270 : 215) * unit;
-    const arcU = easeInOutCubic(clamp01(u / 0.62));
+    const cx = safeCenter(w, isPort, unit);
+    const cy = isPort ? h * 0.49 : h * 0.55;
+    const R = (isPort ? 345 : 300) * unit;
+    const arcU = easeInOutCubic(clamp01(u / 0.52));
 
-    // Hairline axes crosshairs (whisper 10%)
+    // Hairline axes + degree compass ticks
     ctx.save();
     ctx.strokeStyle = AXIS_FAINT; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cx - R * 1.55, cy); ctx.lineTo(cx + R * 1.55, cy); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy - R * 1.32); ctx.lineTo(cx, cy + R * 1.32); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - R * 1.48, cy); ctx.lineTo(cx + R * 1.48, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - R * 1.22); ctx.lineTo(cx, cy + R * 1.22); ctx.stroke();
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r0 = R + 12 * unit, r1 = R + (i % 6 === 0 ? 24 : 18) * unit;
+      ctx.strokeStyle = i % 6 === 0 ? "rgba(230,197,136,0.34)" : "rgba(230,197,136,0.14)";
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
     ctx.restore();
 
-    // Collapsing outer ghost orbit settling into circle
-    const ghostA = Math.max(0, 1 - arcU * 1.15) * 0.35;
-    if (ghostA > 0.01) {
-      ctx.save();
-      ctx.strokeStyle = `rgba(230,197,136,${ghostA})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.ellipse(cx, cy, R * lerp(1.65, 1.0, arcU), R * lerp(0.72, 1.0, arcU), u * 1.4, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
+    // Inner quiet aperture circle + main drawing circle
+    ctx.save();
+    ctx.strokeStyle = "rgba(230,197,136,0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 18 * unit, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
 
-    // Hair-thin antique-gold circle (0 -> 2π)
     const startAng = -Math.PI * 0.5;
     const endAng = startAng + Math.PI * 2 * arcU;
     glowStroke(() => {
       ctx.beginPath(); ctx.arc(cx, cy, R, startAng, endAng);
     }, GOLD, 1.5 * unit, 0.28);
 
-    // Tiny glowing orbital dot riding circle rim
-    const ox = cx + Math.cos(endAng + (u > 0.62 ? (u - 0.62) * 2.5 : 0)) * R;
-    const oy = cy + Math.sin(endAng + (u > 0.62 ? (u - 0.62) * 2.5 : 0)) * R;
+    // Orbiting luminous gold spark
+    const spAng = endAng + (u > 0.52 ? (u - 0.52) * 2.1 : 0);
+    const ox = cx + Math.cos(spAng) * R;
+    const oy = cy + Math.sin(spAng) * R;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     const dg = ctx.createRadialGradient(ox, oy, 0, ox, oy, 18 * unit);
-    dg.addColorStop(0, "rgba(255, 240, 200, 0.95)");
-    dg.addColorStop(0.35, "rgba(230, 197, 136, 0.45)");
+    dg.addColorStop(0, "rgba(255, 240, 200, 0.96)");
+    dg.addColorStop(0.4, "rgba(230, 197, 136, 0.45)");
     dg.addColorStop(1, "rgba(230, 197, 136, 0)");
     ctx.fillStyle = dg;
     ctx.beginPath(); ctx.arc(ox, oy, 18 * unit, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Centered wide-tracked serif "open-koma"
-    const tAl = easeOutExpo(clamp01((u - 0.14) / 0.34));
+    // Centered 1px antique-gold horizon rule (NO glassmorphic pill!)
+    const ruleW = (isPort ? 760 : 980) * unit * easeOutExpo(clamp01((u - 0.08) / 0.30));
     ctx.save();
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = `400 ${Math.round((isPort ? 76 : 74) * unit)}px ${SERIF}`;
-    ctx.fillStyle = `rgba(242, 236, 224, ${tAl})`;
-    drawSpacedText("open-koma", cx, cy - 12 * unit, 13 * unit);
-
-    // Thin antique-gold horizontal rule
-    const rw = 148 * unit * easeOutExpo(clamp01((u - 0.22) / 0.36));
-    ctx.strokeStyle = `rgba(230, 197, 136, ${0.58 * tAl})`;
+    ctx.strokeStyle = "rgba(230, 197, 136, 0.56)";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cx - rw * 0.5, cy + 36 * unit); ctx.lineTo(cx + rw * 0.5, cy + 36 * unit); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - ruleW * 0.5, cy + 78 * unit); ctx.lineTo(cx + ruleW * 0.5, cy + 78 * unit); ctx.stroke();
 
-    ctx.font = `400 ${Math.round((isPort ? 20 : 19) * unit)}px ${SERIF}`;
-    ctx.fillStyle = `rgba(230, 197, 136, ${0.80 * tAl})`;
-    drawSpacedText(copy.act2Sub, cx, cy + 68 * unit, 4 * unit);
+    // Subtle wordmark crown above prompt inside circle
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `400 ${Math.round((isPort ? 22 : 20) * unit)}px ${MONO}`;
+    ctx.fillStyle = "rgba(230, 197, 136, 0.62)";
+    drawSpacedText("OPEN-KOMA · INPUT", cx, cy - 110 * unit, 4 * unit);
+
+    // Live-typed natural prompt in crisp warm-ivory serif with 1px blinking gold cursor
+    const fullChars = Array.from(copy.promptText);
+    const typeProg = clamp01((u - 0.10) / 0.42);
+    const shownCount = Math.min(fullChars.length, Math.max(1, Math.floor(typeProg * fullChars.length + 0.001)));
+    const shown = fullChars.slice(0, shownCount).join("");
+    const pSize = Math.round((isPort ? 36 : 36) * unit);
+    const pSp = (isPort ? 1.1 : 1.15) * unit;
+    ctx.font = `400 ${pSize}px ${SERIF}`;
+    const maxPW = isPort ? 780 * unit : 940 * unit;
+    const fullLines = wrapBalancedLines(copy.promptText, pSp, maxPW);
+    const lineH = Math.round(pSize * 1.44);
+    const line1Len = Array.from(fullLines[0] || "").length;
+    const curLine1 = fullLines.length > 1 ? Array.from(fullLines[0]).slice(0, Math.min(line1Len, shownCount)).join("") : shown;
+    const curLine2 = fullLines.length > 1 && shownCount > line1Len ? Array.from(fullLines[1]).slice(0, shownCount - line1Len).join("") : "";
+    const topLY = fullLines.length > 1 ? cy - 26 * unit : cy - 2 * unit;
+
+    ctx.fillStyle = IVORY;
+    drawSpacedText(curLine1, cx, topLY, pSp);
+    let cursorX, cursorY;
+    if (fullLines.length > 1 && shownCount > line1Len) {
+      drawSpacedText(curLine2, cx, topLY + lineH, pSp);
+      cursorX = cx + measureSpacedText(curLine2, pSp) * 0.5 + 8 * unit;
+      cursorY = topLY + lineH;
+    } else {
+      cursorX = cx + measureSpacedText(curLine1, pSp) * 0.5 + 8 * unit;
+      cursorY = topLY;
+    }
+
+    const blink = (typeProg < 0.99 || Math.sin(t * 7.5) > -0.1) ? 1 : 0.15;
+    ctx.fillStyle = `rgba(230, 197, 136, ${blink})`;
+    ctx.fillRect(cursorX, cursorY - pSize * 0.44, Math.max(1.5, 2 * unit), pSize * 0.88);
     ctx.restore();
   }
 
-  // ---- ACT 3: 6 Sharp 1px Gold-Hairline Frames + Phase Curves + 12fps on-2s Pulse ----
-  function renderAct3(w, h, u, t, isPort) {
+  // ---- ACT 3: Architectural 3x2 Gallery Contact Sheet + Role Labels + 12fps Pulse ----
+  function renderAct3(w, h, u, t, isPort, copy) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
     const cols = isPort ? 2 : 3;
     const rows = isPort ? 3 : 2;
     const padL = isPort ? 62 * unit : 150 * unit;
     const padR = isPort ? 136 * unit : 150 * unit;
     const areaW = w - padL - padR;
-    const gapX = (isPort ? 24 : 34) * unit;
-    const gapY = (isPort ? 34 : 36) * unit;
+    const gapX = (isPort ? 28 : 34) * unit;
+    const gapY = (isPort ? 52 : 52) * unit;
     const fw = (areaW - gapX * (cols - 1)) / cols;
     const fh = fw * (9 / 16);
     const totalH = fh * rows + gapY * (rows - 1);
-    const topY = isPort ? h * 0.22 : (h * 0.415 - totalH * 0.5);
+    const topY = isPort ? h * 0.215 : (h * 0.545 - totalH * 0.5);
 
-    // Flowing golden phase curves behind/linking frames
-    const curveU = easeInOutCubic(clamp01((u - 0.12) / 0.72));
+    // Subtle linking golden phase curves behind contact sheet
+    const curveU = easeInOutCubic(clamp01((u - 0.10) / 0.65));
     glowStroke(() => {
       ctx.beginPath();
       const pts = [];
@@ -578,12 +710,11 @@
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) {
         const mx = (pts[i - 1][0] + pts[i][0]) * 0.5;
-        const my = (pts[i - 1][1] + pts[i][1]) * 0.5 - Math.sin(i * 1.3 + t) * 28 * unit;
+        const my = (pts[i - 1][1] + pts[i][1]) * 0.5 - Math.sin(i * 1.3 + t) * 24 * unit;
         ctx.quadraticCurveTo(mx, my, pts[i][0], pts[i][1]);
       }
-    }, `rgba(230,197,136,${0.48 * curveU})`, 1.2 * unit, 0.22 * curveU);
+    }, `rgba(230,197,136,${0.44 * curveU})`, 1.2 * unit, 0.20 * curveU);
 
-    // 6 flat museum contact frames (NO tilted Polaroids!)
     for (let i = 0; i < 6; i++) {
       const c = i % cols, r = Math.floor(i / cols);
       const x = padL + c * (fw + gapX);
@@ -591,69 +722,66 @@
       const au = easeOutCubic(clamp01((u - i * 0.065) / 0.22));
       if (au <= 0.01) continue;
       const img = slotImages[`story${i}`];
-      if (img) {
-        drawCoverImg(img, x, y, fw, fh, au);
-      } else {
-        ctx.fillStyle = `rgba(22, 18, 14, ${au})`;
-        ctx.fillRect(x, y, fw, fh);
-      }
-      hairlineFrame(x, y, fw, fh, 0.58 * au);
+      if (img) drawCoverImg(img, x, y, fw, fh, au);
+      else { ctx.fillStyle = `rgba(22, 18, 14, ${au})`; ctx.fillRect(x, y, fw, fh); }
+      hairlineFrame(x, y, fw, fh, 0.65 * au);
+
       ctx.save();
-      ctx.font = `400 ${Math.max(9, Math.round(10.5 * unit))}px ${MONO}`;
-      ctx.fillStyle = `rgba(230,197,136,${0.56 * au})`;
-      ctx.textAlign = "left";
-      ctx.fillText(`0${i + 1}`, x + 2, y + fh + 14 * unit);
+      ctx.font = `400 ${Math.max(10, Math.round((isPort ? 15 : 13.5) * unit))}px ${MONO}`;
+      ctx.fillStyle = `rgba(230,197,136,${0.76 * au})`;
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText(copy.shotLabels[i], x + 2, y + fh + 9 * unit);
       ctx.restore();
     }
 
-    // Live 12fps on-2s cadence pulse strip underneath
-    const py = topY + totalH + (isPort ? 52 : 42) * unit;
+    // Live 12fps on-2s cadence tick bar underneath
+    const py = topY + totalH + (isPort ? 62 : 52) * unit;
     ctx.save();
     ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + areaW, py); ctx.stroke();
     const pulses = 24;
-    const activePulse = Math.floor((t * 12) % pulses); // authentic 12fps on-2s step!
+    const activePulse = Math.floor((t * 12) % pulses);
     for (let i = 0; i < pulses; i++) {
       const px = lerp(padL, padL + areaW, i / (pulses - 1));
       const isHold = i % 2 === 0;
       const lit = i <= activePulse;
-      const ph = (isHold ? 12 : 5) * unit;
-      ctx.strokeStyle = lit ? (isHold ? GOLD : "rgba(230,197,136,0.45)") : "rgba(230,197,136,0.14)";
+      const ph = (isHold ? 11 : 5) * unit;
+      ctx.strokeStyle = lit ? (isHold ? GOLD : "rgba(230,197,136,0.46)") : "rgba(230,197,136,0.14)";
       ctx.lineWidth = (i === activePulse ? 2.2 : 1) * unit;
       ctx.beginPath(); ctx.moveTo(px, py - ph); ctx.lineTo(px, py + ph * 0.45); ctx.stroke();
     }
-    ctx.font = `400 ${Math.max(9, Math.round(10 * unit))}px ${MONO}`;
-    ctx.fillStyle = "rgba(230,197,136,0.46)";
+    ctx.font = `400 ${Math.max(9, Math.round((isPort ? 12.5 : 11) * unit))}px ${MONO}`;
+    ctx.fillStyle = "rgba(230,197,136,0.52)";
     ctx.textAlign = "left";
-    ctx.fillText("12 FPS · ON-2S CADENCE", padL, py + 24 * unit);
+    ctx.fillText("12 FPS · ON-2S CADENCE  ·  62 UNIQUE / 124 FRAMES", padL, py + 22 * unit);
     ctx.restore();
   }
 
-  // ---- ACT 4: Live Hero Motion Forensics -> Gold Filament Surgical Repair ----
+  // ---- ACT 4: Live H3 Motion Forensics -> 1px Gold Filament Surgical Repair ----
   function renderAct4(w, h, u, t, isPort, copy) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
     const padL = isPort ? 62 * unit : 120 * unit;
     const padR = isPort ? 136 * unit : 120 * unit;
     const areaW = w - padL - padR;
 
-    if (u < 0.50) {
-      // Sub-act A: live hero_live_clip.mp4 (left) + luminance-jump/flicker waveform (right)
-      const au = easeOutCubic(clamp01(u / 0.14));
-      const fadeOut = 1 - smoothstep(0.43, 0.50, u);
+    if (u < 0.443) {
+      // 4a: live animated hero_live_clip.mp4 + hairline critic waveform
+      const au = easeOutCubic(clamp01(u / 0.12));
+      const fadeOut = 1 - smoothstep(0.38, 0.443, u);
       const alpha = au * fadeOut;
       if (alpha <= 0.01) return;
 
       let mx, my, mw, mh, gx, gy, gw, gh;
       if (!isPort) {
-        mw = areaW * 0.52; mh = mw * (9 / 16);
-        mx = padL; my = h * 0.45 - mh * 0.5;
-        gx = mx + mw + 54 * unit; gw = areaW - mw - 54 * unit;
-        gy = my + 30 * unit; gh = mh - 60 * unit;
+        mw = areaW * 0.56; mh = mw * (9 / 16);
+        mx = padL; my = h * 0.56 - mh * 0.5;
+        gx = mx + mw + 52 * unit; gw = areaW - mw - 52 * unit;
+        gy = my + 34 * unit; gh = mh - 68 * unit;
       } else {
         mw = areaW; mh = mw * (9 / 16);
-        mx = padL; my = h * 0.22;
+        mx = padL; my = h * 0.24;
         gx = padL; gw = areaW;
-        gy = my + mh + 70 * unit; gh = 260 * unit;
+        gy = my + mh + 92 * unit; gh = 300 * unit;
       }
 
       const heroImg = slotImages.hero || slotImages.after || slotImages.story4;
@@ -662,27 +790,24 @@
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `400 ${Math.max(9, Math.round(10.5 * unit))}px ${MONO}`;
-      ctx.fillStyle = "rgba(230,197,136,0.52)";
+      ctx.font = `400 ${Math.max(10, Math.round((isPort ? 13.5 : 12) * unit))}px ${MONO}`;
+      ctx.fillStyle = "rgba(230,197,136,0.72)";
       ctx.textAlign = "left";
-      ctx.fillText("LIVE · MINIMAX-H3 1024×576", mx, my - 10 * unit);
+      ctx.fillText("LIVE · MINIMAX-H3  1024×576", mx, my - 12 * unit);
 
-      // Right-hand scientific waveform axes
       ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
-      const midY = gy + gh * 0.52;
+      const midY = gy + gh * 0.54;
       ctx.beginPath(); ctx.moveTo(gx, midY); ctx.lineTo(gx + gw, midY); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + gh); ctx.stroke();
 
-      // Golden threshold ceiling line
       ctx.setLineDash([4, 6]);
-      ctx.strokeStyle = "rgba(230,197,136,0.28)";
+      ctx.strokeStyle = "rgba(230,197,136,0.32)";
       ctx.beginPath(); ctx.moveTo(gx, gy + gh * 0.16); ctx.lineTo(gx + gw, gy + gh * 0.16); ctx.stroke();
       ctx.setLineDash([]);
 
-      // Live luminance-jump & flicker trace
       glowStroke(() => {
         ctx.beginPath();
-        const prog = clamp01(u / 0.42);
+        const prog = clamp01(u / 0.36);
         for (let i = 0; i <= 120; i++) {
           const s = i / 120;
           if (s > prog) break;
@@ -692,23 +817,23 @@
           const y = midY - (flicker + spike) * gh * 0.72;
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
-      }, GOLD, 1.5 * unit, 0.28 * alpha);
+      }, GOLD, 1.6 * unit, 0.28 * alpha);
 
-      ctx.fillStyle = "rgba(242,236,224,0.68)";
-      ctx.fillText("LUMA JUMP  0.639 / 24.0 MAX", gx, gy - 10 * unit);
-      ctx.fillStyle = "rgba(230,197,136,0.52)";
-      ctx.fillText("FROZEN RATIO  0.00   ·   AWE = 0.0 (25/25)", gx, gy + gh + 22 * unit);
+      ctx.fillStyle = "rgba(242,236,224,0.82)";
+      ctx.fillText("LUMA JUMP  0.639 / 24.0 MAX", gx, gy - 12 * unit);
+      ctx.fillStyle = "rgba(230,197,136,0.68)";
+      ctx.fillText("FROZEN  0.00   ·   AWE = 0.0   ·   25/25", gx, gy + gh + 26 * unit);
       ctx.restore();
     } else {
-      // Sub-act B: sharp 1px gold filament scanning repair_before -> repair_after
-      const bu = clamp01((u - 0.50) / 0.50);
-      const alpha = easeOutCubic(clamp01(bu / 0.16));
-      const fw = isPort ? areaW : Math.min(areaW * 0.80, h * 0.56 * (16 / 9));
+      // 4b: repair_before -> repair_after swept by 1px luminous gold filament
+      const bu = clamp01((u - 0.443) / 0.557);
+      const alpha = easeOutCubic(clamp01(bu / 0.14));
+      const fw = isPort ? areaW : Math.min(areaW * 0.78, h * 0.58 * (16 / 9));
       const fh = fw * (9 / 16);
       const fx = isPort ? padL : (w - fw) * 0.5;
-      const fy = isPort ? h * 0.30 : (h * 0.45 - fh * 0.5);
+      const fy = isPort ? h * 0.30 : (h * 0.555 - fh * 0.5);
 
-      const scanU = easeInOutCubic(clamp01((bu - 0.10) / 0.72));
+      const scanU = easeInOutCubic(clamp01((bu - 0.10) / 0.74));
       const sx = fx + scanU * fw;
 
       if (slotImages.before) drawCoverImg(slotImages.before, fx, fy, fw, fh, alpha);
@@ -718,328 +843,396 @@
         drawCoverImg(slotImages.after, fx, fy, fw, fh, alpha);
         ctx.restore();
       }
-      hairlineFrame(fx, fy, fw, fh, 0.72 * alpha);
+      hairlineFrame(fx, fy, fw, fh, 0.74 * alpha);
 
-      // Sharp 1px hairline vertical gold filament + subtle optical glow
-      if (bu > 0.08 && bu < 0.88) {
+      if (bu > 0.06 && bu < 0.90) {
         glowStroke(() => {
-          ctx.beginPath(); ctx.moveTo(sx, fy - 14 * unit); ctx.lineTo(sx, fy + fh + 14 * unit);
-        }, "#FFF0CB", 1.15 * unit, 0.45 * alpha);
+          ctx.beginPath(); ctx.moveTo(sx, fy - 18 * unit); ctx.lineTo(sx, fy + fh + 18 * unit);
+        }, "#FFF0CB", 1.2 * unit, 0.46 * alpha);
+        // Tiny sharp diamond tick on optical filament
+        ctx.save();
+        ctx.fillStyle = "#FFF0CB";
+        const dy = fy + fh * 0.5, d = 5 * unit;
+        ctx.beginPath(); ctx.moveTo(sx, dy - d); ctx.lineTo(sx + d, dy); ctx.lineTo(sx, dy + d); ctx.lineTo(sx - d, dy); ctx.closePath(); ctx.fill();
+        ctx.restore();
       }
 
-      // Whisper-quiet serif labels below frame (NO neon pills!)
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `400 ${Math.max(11, Math.round(13 * unit))}px ${SERIF}`;
-      ctx.fillStyle = "rgba(230,197,136,0.72)";
+      ctx.font = `400 ${Math.max(11, Math.round((isPort ? 15 : 13.5) * unit))}px ${MONO}`;
+      ctx.fillStyle = "rgba(230,197,136,0.82)";
       ctx.textAlign = "left";
-      ctx.fillText(copy.afterLbl, fx, fy + fh + 24 * unit);
+      ctx.fillText(copy.afterLbl, fx, fy + fh + 26 * unit);
       ctx.textAlign = "right";
-      ctx.fillStyle = "rgba(198,172,130,0.62)";
-      ctx.fillText(copy.beforeLbl, fx + fw, fy + fh + 24 * unit);
+      ctx.fillStyle = "rgba(182,148,100,0.72)";
+      ctx.fillText(copy.beforeLbl, fx + fw, fy + fh + 26 * unit);
       ctx.restore();
     }
   }
 
-  // ---- ACT 5: Luminous Antique-Gold Acoustic Spectrogram + F0 Corridor + Rain Ducking ----
+  // ---- ACT 5: Dual Hairline Scientific Instrument (8 GB VRAM Roofline + ADR Spectrogram) ----
   function renderAct5(w, h, u, t, isPort) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const padL = isPort ? 62 * unit : 140 * unit;
-    const padR = isPort ? 136 * unit : 140 * unit;
-    const gw = w - padL - padR;
-    const sh = isPort ? 440 * unit : 340 * unit;
-    const sy = isPort ? h * 0.22 : h * 0.22;
-    const reveal = easeOutCubic(clamp01(u / 0.35));
+    const padL = isPort ? 62 * unit : 120 * unit;
+    const padR = isPort ? 136 * unit : 120 * unit;
+    const areaW = w - padL - padR;
 
-    // Golden spectrogram matrix (direct homage to BV1dwad6cEH8!)
+    let ax, ay, aw, ah, bx, by, bw, bh;
+    if (!isPort) {
+      const gap = 72 * unit;
+      aw = (areaW - gap) * 0.46; ah = 430 * unit;
+      ax = padL; ay = h * 0.57 - ah * 0.5;
+      bw = areaW - aw - gap; bh = 430 * unit;
+      bx = ax + aw + gap; by = ay;
+    } else {
+      aw = areaW; ah = 340 * unit;
+      ax = padL; ay = h * 0.245;
+      bw = areaW; bh = 410 * unit;
+      bx = padL; by = ay + ah + 116 * unit;
+    }
+
+    const reveal = easeOutCubic(clamp01(u / 0.42));
+
+    // --- Instrument A: 8.00 GB VRAM Roofline ---
     ctx.save();
+    const yCeil = ay + ah * 0.16;
+    const yZero = ay + ah - 42 * unit;
+    ctx.font = `400 ${Math.max(10, Math.round((isPort ? 13.5 : 12) * unit))}px ${MONO}`;
+    ctx.fillStyle = "rgba(230,197,136,0.74)";
+    ctx.textAlign = "left";
+    ctx.fillText("A · 8 GB VRAM ROOFLINE", ax, ay - 16 * unit);
+
     ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
-    ctx.strokeRect(padL, sy, gw, sh);
-    const cw = gw / SPEC_COLS, ch = sh / SPEC_ROWS;
+    ctx.beginPath(); ctx.moveTo(ax, ay + 12 * unit); ctx.lineTo(ax, yZero); ctx.lineTo(ax + aw, yZero); ctx.stroke();
+
+    ctx.font = `400 ${Math.max(9, Math.round((isPort ? 12 : 10.5) * unit))}px ${MONO}`;
+    ctx.textAlign = "left";
+    for (const gb of [2, 4, 6, 8]) {
+      const y = lerp(yZero, yCeil, gb / 8);
+      ctx.strokeStyle = gb === 8 ? "rgba(230,197,136,0.62)" : AXIS_FAINT;
+      if (gb === 8) ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.moveTo(ax, y); ctx.lineTo(ax + aw, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = gb === 8 ? "rgba(230,197,136,0.78)" : "rgba(230,197,136,0.36)";
+      ctx.fillText(`${gb}.0 GB`, ax + 6 * unit, y - 6 * unit);
+    }
+
+    let peakX = ax, peakY = yZero;
+    glowStroke(() => {
+      ctx.beginPath();
+      for (let i = 0; i <= 110; i++) {
+        const s = i / 110;
+        if (s > reveal) break;
+        const v = 7.57 * (0.16 + 0.84 * easeOutExpo(s / 0.44)) - 0.14 * Math.sin(s * 14) * Math.max(0, 1 - s);
+        const x = ax + s * aw;
+        const y = lerp(yZero, yCeil, Math.min(7.57, v) / 8);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        peakX = x; peakY = y;
+      }
+    }, GOLD, 2.0 * unit, 0.34);
+
+    ctx.fillStyle = GOLD;
+    ctx.beginPath(); ctx.arc(peakX, peakY, 4 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.textAlign = "right";
+    ctx.fillStyle = IVORY;
+    ctx.font = `400 ${Math.max(10, Math.round((isPort ? 14 : 12.5) * unit))}px ${MONO}`;
+    ctx.fillText("7.57 GB PEAK · RTX 5060 LAPTOP", ax + aw, yCeil - 16 * unit);
+
+    ctx.textAlign = "left";
+    ctx.font = `400 ${Math.max(9, Math.round((isPort ? 12.5 : 11) * unit))}px ${MONO}`;
+    ctx.fillStyle = "rgba(230,197,136,0.56)";
+    ctx.fillText("DynamicVRAM GGUF · 3-Stage Offload · 60/60 CPU tests", ax, yZero + 26 * unit);
+    ctx.restore();
+
+    // --- Vertical subtle center divider on 16:9 ---
+    if (!isPort) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(230,197,136,0.14)";
+      ctx.beginPath(); ctx.moveTo(ax + aw + 36 * unit, ay); ctx.lineTo(ax + aw + 36 * unit, ay + ah); ctx.stroke();
+      ctx.restore();
+    }
+
+    // --- Instrument B: Voice-First ADR Spectrogram + Rain Ducking ---
+    const sh = bh - 108 * unit;
+    ctx.save();
+    ctx.font = `400 ${Math.max(10, Math.round((isPort ? 13.5 : 12) * unit))}px ${MONO}`;
+    ctx.fillStyle = "rgba(230,197,136,0.74)";
+    ctx.textAlign = "left";
+    ctx.fillText("B · VOICE-FIRST ADR SPECTRUM", bx, by - 16 * unit);
+
+    ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
+    ctx.strokeRect(bx, by, bw, sh);
+
+    const cw = bw / SPEC_COLS, ch = sh / SPEC_ROWS;
     ctx.globalCompositeOperation = "lighter";
     for (let x = 0; x < SPEC_COLS; x++) {
       if (x / SPEC_COLS > reveal) break;
       for (let y = 0; y < SPEC_ROWS; y++) {
         const val = specData[y * SPEC_COLS + x];
         if (val < 0.06) continue;
-        const px = padL + x * cw;
-        const py = sy + sh - (y + 1) * ch;
+        const px = bx + x * cw;
+        const py = by + sh - (y + 1) * ch;
         const shimmer = 0.90 + 0.10 * Math.sin(t * 2.2 + x * 0.14);
         const a = val * 0.66 * shimmer;
-        ctx.fillStyle = val > 0.55
-          ? `rgba(248, 224, 170, ${a})`
-          : `rgba(201, 157, 85, ${a * 0.78})`;
-        ctx.fillRect(px, py, cw + 0.5, ch - 0.35);
+        ctx.fillStyle = val > 0.55 ? `rgba(248,224,170,${a})` : `rgba(201,157,85,${a * 0.78})`;
+        ctx.fillRect(px, py, cw + 0.5, ch - 0.3);
       }
     }
     ctx.restore();
 
-    // 110-185 Hz golden voice corridor band
-    const y185 = sy + sh * 0.54;
-    const y110 = sy + sh * 0.78;
+    const y185 = by + sh * 0.52, y110 = by + sh * 0.76, y93 = by + sh * 0.87;
     ctx.save();
     ctx.fillStyle = "rgba(230,197,136,0.06)";
-    ctx.fillRect(padL, y185, gw, y110 - y185);
+    ctx.fillRect(bx, y185, bw, y110 - y185);
     ctx.setLineDash([4, 6]);
     ctx.strokeStyle = "rgba(230,197,136,0.34)";
-    ctx.beginPath(); ctx.moveTo(padL, y185); ctx.lineTo(padL + gw, y185); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(padL, y110); ctx.lineTo(padL + gw, y110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, y185); ctx.lineTo(bx + bw, y185); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, y110); ctx.lineTo(bx + bw, y110); ctx.stroke();
     ctx.setLineDash([]);
 
-    // Rejected 93.5 Hz baritone contour fading to dim bronze
-    const fadeRej = 1 - 0.72 * smoothstep(0.28, 0.65, u);
-    const y93 = sy + sh * 0.87;
-    ctx.strokeStyle = `rgba(110,91,62,${0.82 * fadeRej})`;
+    const fadeRej = 1 - 0.72 * smoothstep(0.32, 0.70, u);
+    ctx.strokeStyle = `rgba(110,91,62,${0.86 * fadeRej})`;
     ctx.lineWidth = 1.4 * unit;
-    ctx.beginPath();
-    ctx.moveTo(padL, y93);
-    ctx.lineTo(padL + gw * reveal, y93 + 3 * unit);
-    ctx.stroke();
-
-    ctx.font = `400 ${Math.max(9, Math.round(10 * unit))}px ${MONO}`;
-    ctx.fillStyle = `rgba(155,128,88,${0.85 * fadeRej})`;
+    ctx.beginPath(); ctx.moveTo(bx, y93); ctx.lineTo(bx + bw * reveal, y93 + 2 * unit); ctx.stroke();
+    ctx.font = `400 ${Math.max(9, Math.round((isPort ? 11.5 : 10) * unit))}px ${MONO}`;
+    ctx.fillStyle = `rgba(165,134,90,${0.85 * fadeRej})`;
     ctx.textAlign = "left";
-    ctx.fillText("REJECTED  93.5 Hz BARITONE", padL + 10 * unit, y93 - 8 * unit);
+    ctx.fillText("REF 93.5 Hz", bx + 8 * unit, y93 - 6 * unit);
 
-    // Locked 129.3 Hz youth F0 contour inside corridor
     const y129 = lerp(y110, y185, (129.3 - 110) / 75);
     glowStroke(() => {
       ctx.beginPath();
-      for (let i = 0; i <= 110; i++) {
-        const s = i / 110;
+      for (let i = 0; i <= 100; i++) {
+        const s = i / 100;
         if (s > reveal) break;
-        const x = padL + s * gw;
-        const mod = Math.sin(s * 17.0) * 10 * unit * (0.4 + 0.6 * Math.sin(s * Math.PI));
-        const y = y129 + mod;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        const x = bx + s * bw;
+        const mod = Math.sin(s * 17.0) * 9 * unit * (0.4 + 0.6 * Math.sin(s * Math.PI));
+        if (i === 0) ctx.moveTo(x, y129 + mod); else ctx.lineTo(x, y129 + mod);
       }
-    }, GOLD, 1.8 * unit, 0.35);
+    }, GOLD, 1.8 * unit, 0.34);
 
-    ctx.fillStyle = "rgba(242,236,224,0.88)";
     ctx.textAlign = "right";
-    ctx.fillText("LOCKED  129.3 Hz  (SCORE 85.03)", padL + gw - 10 * unit, y185 - 10 * unit);
+    ctx.fillStyle = IVORY;
+    ctx.fillText("LOCKED 129.3 Hz (85.03)", bx + bw - 8 * unit, y185 - 8 * unit);
 
-    // Beneath: golden rain-ambience envelope visibly ducking -4.5 dB under speech pulses
-    const ry = sy + sh + (isPort ? 78 : 66) * unit;
-    const rh = (isPort ? 86 : 64) * unit;
+    // Rain ambience envelope ducking -4.5 dB under speech
+    const ry = by + sh + 42 * unit, rh = 44 * unit;
     ctx.strokeStyle = AXIS;
-    ctx.beginPath(); ctx.moveTo(padL, ry + rh); ctx.lineTo(padL + gw, ry + rh); ctx.stroke();
-
+    ctx.beginPath(); ctx.moveTo(bx, ry + rh); ctx.lineTo(bx + bw, ry + rh); ctx.stroke();
     glowStroke(() => {
       ctx.beginPath();
-      for (let i = 0; i <= 140; i++) {
-        const s = i / 140;
+      for (let i = 0; i <= 120; i++) {
+        const s = i / 120;
         if (s > reveal) break;
         const duck =
           Math.exp(-Math.pow((s - 0.24) / 0.085, 2)) +
           Math.exp(-Math.pow((s - 0.44) / 0.070, 2)) +
           Math.exp(-Math.pow((s - 0.68) / 0.115, 2));
-        const level = 0.78 - 0.46 * Math.min(1.0, duck); // visibly ducks ~-4.5 dB
-        const x = padL + s * gw;
+        const level = 0.80 - 0.48 * Math.min(1.0, duck);
+        const x = bx + s * bw;
         const y = ry + rh - level * rh * (0.94 + 0.06 * Math.sin(s * 90 + t * 4));
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
     }, GOLD_DEEP, 1.3 * unit, 0.22);
 
     ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(230,197,136,0.52)";
-    ctx.fillText("RAIN AMBIENCE  ·  SIDECHAIN DUCK -4.5 dB UNDER SPEECH", padL, ry - 10 * unit);
+    ctx.fillStyle = "rgba(230,197,136,0.56)";
+    ctx.fillText("RAIN DUCK -4.5 dB UNDER SPEECH", bx, ry - 10 * unit);
     ctx.restore();
   }
 
-  // ---- ACT 6: Minimalist 8.00 GB VRAM Horizon -> Hairline Optical Reticle 4K Reveal ----
+  // ---- ACT 6: High-Impact 1.45x Circular Optical Reticle 4K Reveal ----
   function renderAct6(w, h, u, t, isPort) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const padL = isPort ? 62 * unit : 150 * unit;
-    const padR = isPort ? 136 * unit : 150 * unit;
+    const padL = isPort ? 62 * unit : 120 * unit;
+    const padR = isPort ? 136 * unit : 120 * unit;
     const areaW = w - padL - padR;
 
-    if (u < 0.36) {
-      // Hairline VRAM curve beneath dashed 8.00 GB ceiling
-      const vu = clamp01(u / 0.36);
-      const fade = 1 - smoothstep(0.84, 1.0, vu);
-      const gh = (isPort ? 340 : 320) * unit;
-      const gy = (isPort ? h * 0.32 : h * 0.43 - gh * 0.5);
-      const yCeil = gy + gh * 0.14;
-      const yZero = gy + gh;
+    const alpha = easeOutCubic(clamp01(u / 0.14));
+    const fw = isPort ? areaW : Math.min(areaW * 0.80, h * 0.62 * (16 / 9));
+    const fh = fw * (9 / 16);
+    const fx = isPort ? padL : (w - fw) * 0.5;
+    const fy = isPort ? h * 0.30 : (h * 0.545 - fh * 0.5);
 
+    const baseImg = slotImages.loupeBase || slotImages.story4;
+    const hiImg = slotImages.loupe4k || slotImages.story4;
+    if (baseImg) drawCoverImg(baseImg, fx, fy, fw, fh, alpha);
+    hairlineFrame(fx, fy, fw, fh, 0.74 * alpha);
+
+    // Smooth optical magnifier glide across BOTH amber eyes (0.54..0.70 X, ~0.44 Y)
+    const rx = fx + fw * (0.61 + 0.085 * Math.sin(u * Math.PI * 1.85 - 0.6));
+    const ry = fy + fh * (0.44 + 0.025 * Math.cos(u * Math.PI * 1.4));
+    const rad = (isPort ? 118 : 158) * unit;
+
+    if (hiImg) {
       ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.strokeStyle = AXIS; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL, yZero); ctx.lineTo(padL + areaW, yZero); ctx.stroke();
-
-      ctx.font = `400 ${Math.max(9, Math.round(10.5 * unit))}px ${MONO}`;
-      ctx.fillStyle = "rgba(230,197,136,0.36)";
-      ctx.textAlign = "right";
-      for (const gb of [2, 4, 6, 8]) {
-        const y = lerp(yZero, yCeil, gb / 8);
-        ctx.fillText(`${gb} GB`, padL - 12 * unit, y + 4 * unit);
-        ctx.strokeStyle = gb === 8 ? "rgba(230,197,136,0.52)" : AXIS_FAINT;
-        if (gb === 8) ctx.setLineDash([6, 6]);
-        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + areaW, y); ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      const traceU = easeOutCubic(clamp01(vu / 0.72));
-      let peakX = padL, peakY = yZero;
-      glowStroke(() => {
-        ctx.beginPath();
-        for (let i = 0; i <= 120; i++) {
-          const s = i / 120;
-          if (s > traceU) break;
-          const v = 7.57 * (0.14 + 0.86 * easeOutExpo(s / 0.42)) - 0.12 * Math.sin(s * 14) * Math.max(0, 1 - s);
-          const x = padL + s * areaW;
-          const y = lerp(yZero, yCeil, Math.min(7.57, v) / 8);
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-          peakX = x; peakY = y;
-        }
-      }, GOLD, 1.8 * unit, 0.30 * fade);
-
-      ctx.fillStyle = GOLD;
-      ctx.beginPath(); ctx.arc(peakX, peakY, 3.6 * unit, 0, Math.PI * 2); ctx.fill();
-      ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(242,236,224,0.84)";
-      ctx.fillText("PEAK  7.57 / 8.00 GB   ·   RTX 5060 LAPTOP", padL + 10 * unit, yCeil - 14 * unit);
-      ctx.restore();
-    } else {
-      // Crisp 1px gold hairline frame + whisper-thin circular optical reticle over real 4K eyes
-      const lu = clamp01((u - 0.36) / 0.64);
-      const alpha = easeOutCubic(clamp01(lu / 0.16));
-      const fw = isPort ? areaW : Math.min(areaW * 0.84, h * 0.56 * (16 / 9));
-      const fh = fw * (9 / 16);
-      const fx = isPort ? padL : (w - fw) * 0.5;
-      const fy = isPort ? h * 0.30 : (h * 0.44 - fh * 0.5);
-
-      const baseImg = slotImages.loupeBase || slotImages.story4;
-      const hiImg = slotImages.loupe4k || slotImages.story4;
-      if (baseImg) drawCoverImg(baseImg, fx, fy, fw, fh, alpha);
-      hairlineFrame(fx, fy, fw, fh, 0.72 * alpha);
-
-      // Sweeping optical reticle right across both amber eyes (0.50 -> 0.72 X, ~0.44 Y)
-      const rx = fx + fw * (0.61 + 0.12 * Math.sin(lu * Math.PI * 1.9 - 0.7));
-      const ry = fy + fh * (0.44 + 0.03 * Math.cos(lu * Math.PI * 1.4));
-      const rad = (isPort ? 105 : 138) * unit;
-
-      if (hiImg) {
-        ctx.save();
-        ctx.beginPath(); ctx.arc(rx, ry, rad, 0, Math.PI * 2); ctx.clip();
-        // True 1.32x crisp 4K crop reveal inside circular reticle
-        const sar = hiImg.width / Math.max(1, hiImg.height);
-        const dar = fw / Math.max(1, fh);
-        let sx = 0, sy = 0, sw = hiImg.width, sh = hiImg.height;
-        if (sar > dar) { sw = hiImg.height * dar; sx = (hiImg.width - sw) * 0.5; }
-        else { sh = hiImg.width / dar; sy = (hiImg.height - sh) * 0.5; }
-        const nx = (rx - fx) / fw;
-        const ny = (ry - fy) / fh;
-        const mag = 1.38;
-        const dx = rx - (nx * fw * mag);
-        const dy = ry - (ny * fh * mag);
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(hiImg, sx, sy, sw, sh, dx, dy, fw * mag, fh * mag);
-        ctx.restore();
-      }
-
-      // Crisp circular optical reticle + subtle luminous halo + micro crosshairs
-      ctx.save();
+      ctx.beginPath(); ctx.arc(rx, ry, rad, 0, Math.PI * 2); ctx.clip();
+      const sar = hiImg.width / Math.max(1, hiImg.height);
+      const dar = fw / Math.max(1, fh);
+      let sx = 0, sy = 0, sw = hiImg.width, sh = hiImg.height;
+      if (sar > dar) { sw = hiImg.height * dar; sx = (hiImg.width - sw) * 0.5; }
+      else { sh = hiImg.width / dar; sy = (hiImg.height - sh) * 0.5; }
+      const nx = (rx - fx) / fw;
+      const ny = (ry - fy) / fh;
+      const mag = 1.45;
       ctx.globalAlpha = alpha;
-      glowStroke(() => {
-        ctx.beginPath(); ctx.arc(rx, ry, rad, 0, Math.PI * 2);
-      }, GOLD, 1.8 * unit, 0.34);
-      ctx.strokeStyle = "rgba(230,197,136,0.48)";
-      ctx.lineWidth = 1.0 * unit;
-      ctx.beginPath(); ctx.arc(rx, ry, rad + 10 * unit, 0, Math.PI * 2); ctx.stroke();
-      for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
-        const ix = rx + Math.cos(ang) * (rad - 10 * unit);
-        const iy = ry + Math.sin(ang) * (rad - 10 * unit);
-        const ox = rx + Math.cos(ang) * (rad + 18 * unit);
-        const oy = ry + Math.sin(ang) * (rad + 18 * unit);
-        ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ox, oy); ctx.stroke();
-      }
-      ctx.font = `400 ${Math.max(10, Math.round(12 * unit))}px ${MONO}`;
-      ctx.fillStyle = "rgba(230,197,136,0.78)";
-      ctx.textAlign = "right";
-      ctx.fillText("REAL-CUGAN 4K · 3840×2160", fx + fw, fy + fh + 22 * unit);
+      ctx.drawImage(hiImg, sx, sy, sw, sh, rx - nx * fw * mag, ry - ny * fh * mag, fw * mag, fh * mag);
       ctx.restore();
     }
+
+    // Crisp circular antique-gold optical reticle + degree arcs + crosshairs
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    glowStroke(() => {
+      ctx.beginPath(); ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+    }, GOLD, 1.8 * unit, 0.36);
+
+    ctx.strokeStyle = "rgba(230,197,136,0.44)";
+    ctx.lineWidth = 1.0 * unit;
+    ctx.beginPath(); ctx.arc(rx, ry, rad + 11 * unit, -0.8, 0.8); ctx.stroke();
+    ctx.beginPath(); ctx.arc(rx, ry, rad + 11 * unit, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
+
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const isCard = i % 4 === 0;
+      const r0 = rad - (isCard ? 12 : 6) * unit;
+      const r1 = rad + (isCard ? 20 : 10) * unit;
+      ctx.strokeStyle = isCard ? GOLD : "rgba(230,197,136,0.34)";
+      ctx.lineWidth = (isCard ? 1.3 : 0.8) * unit;
+      ctx.beginPath(); ctx.moveTo(rx + Math.cos(ang) * r0, ry + Math.sin(ang) * r0); ctx.lineTo(rx + Math.cos(ang) * r1, ry + Math.sin(ang) * r1); ctx.stroke();
+    }
+
+    // Whisper-clean readout beside bezel with sharp 0px matte obsidian strip for guaranteed contrast
+    const rTxt = "1.45× · 4K 3840×2160";
+    ctx.font = `400 ${Math.max(10, Math.round((isPort ? 14 : 12.5) * unit))}px ${MONO}`;
+    const rW = ctx.measureText(rTxt).width + 16 * unit;
+    const rH = 26 * unit;
+    const rX = Math.min(fx + fw - rW - 8 * unit, rx + rad + 20 * unit);
+    const rY = ry - rH * 0.5;
+    ctx.fillStyle = "rgba(6, 6, 8, 0.78)";
+    ctx.fillRect(rX, rY, rW, rH);
+    hairlineFrame(rX, rY, rW, rH, 0.52);
+    ctx.fillStyle = GOLD;
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(rTxt, rX + 8 * unit, rY + rH * 0.5);
+    ctx.textBaseline = "alphabetic";
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(242,236,224,0.58)";
+    ctx.fillText("BASE 576p", fx, fy + fh + 24 * unit);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(230,197,136,0.82)";
+    ctx.fillText("REAL-CUGAN 4K · 3840×2160", fx + fw, fy + fh + 24 * unit);
+    ctx.restore();
   }
 
-  // ---- ACT 7: Collapse -> Exact 0.40s Dead-Air Silence -> Museum Monograph End-Plate ----
-  function renderAct7Collapse(w, h, u, isPort) {
+  // ---- ACT 7: Collapse -> Exact 0.40s Dead-Air Silence -> High-Conversion Monograph End-Plate ----
+  function renderAct7Collapse(w, h, u, isPort, copy) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const cx = isPort ? (56 * unit + (w - 188 * unit) * 0.5) : w * 0.5;
-    const cy = h * 0.48;
+    const cx = safeCenter(w, isPort, unit);
+    const cy = h * 0.47;
     const p = easeInOutCubic(u);
     for (let k = 0; k < 5; k++) {
-      const r = lerp((260 - k * 34) * unit, 34 * unit, p);
+      const r = lerp((290 - k * 38) * unit, 44 * unit, p);
       ctx.save();
-      ctx.strokeStyle = `rgba(230,197,136,${(0.32 - k * 0.04) * (1 - p * 0.35)})`;
+      ctx.strokeStyle = `rgba(230,197,136,${(0.36 - k * 0.04) * (1 - p * 0.30)})`;
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.ellipse(cx, cy, r, r * lerp(0.55 + k * 0.09, 1.0, p), k * 0.5 + p * 2.1, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, r, r * lerp(0.54 + k * 0.09, 1.0, p), k * 0.5 + p * 2.1, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24 * unit);
-    g.addColorStop(0, `rgba(242,236,224,${0.85 * p})`);
+    g.addColorStop(0, `rgba(242,236,224,${0.88 * p})`);
     g.addColorStop(1, "rgba(230,197,136,0)");
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy, 24 * unit, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `400 ${Math.round((isPort ? 22 : 20) * unit)}px ${SERIF}`;
+    ctx.fillStyle = `rgba(230,197,136,${0.76 * smoothstep(0.05, 0.35, u) * (1 - smoothstep(0.82, 1.0, u))})`;
+    drawSpacedText(copy.collapseLbl, cx, cy + 128 * unit, 6 * unit);
+    ctx.restore();
   }
 
   function renderEndPlate(w, h, alpha, lang, isPort, copy, isCover = false) {
     const unit = isPort ? w / 1080 : Math.min(w / 1920, h / 1080);
-    const cx = isPort && !isCover ? (56 * unit + (w - 188 * unit) * 0.5) : w * 0.5;
-    const baseY = isCover ? (isPort ? h * 0.41 : h * 0.38) : (isPort ? h * 0.43 : h * 0.45);
+    const cx = isPort && !isCover ? safeCenter(w, true, unit) : w * 0.5;
+    const baseY = isCover ? (isPort ? h * 0.41 : h * 0.38) : (isPort ? h * 0.39 : h * 0.365);
     const act7 = copy.acts[6];
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // Delicate hair-thin golden aperture circle above wordmark
+    // Golden aperture mark
     const circY = baseY - (isPort ? 98 : 88) * unit;
     glowStroke(() => {
       ctx.beginPath(); ctx.arc(cx, circY, 26 * unit, 0, Math.PI * 2);
-    }, GOLD, 1.2 * unit, 0.25);
+    }, GOLD, 1.2 * unit, 0.28);
     ctx.fillStyle = GOLD;
     ctx.beginPath(); ctx.arc(cx, circY, 2.8 * unit, 0, Math.PI * 2); ctx.fill();
 
     // Wide-tracked classical serif wordmark
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = `400 ${Math.round((isPort ? 76 : 74) * unit)}px ${SERIF}`;
+    ctx.font = `400 ${Math.round((isPort ? 80 : 78) * unit)}px ${SERIF}`;
     ctx.fillStyle = IVORY;
     drawSpacedText("open-koma", cx, baseY, 15 * unit);
 
-    // Thin antique-gold hairline rule
-    ctx.strokeStyle = "rgba(230, 197, 136, 0.48)";
+    ctx.strokeStyle = "rgba(230, 197, 136, 0.52)";
     ctx.lineWidth = 1;
-    const rw = (isPort ? 220 : 250) * unit;
-    ctx.beginPath(); ctx.moveTo(cx - rw * 0.5, baseY + 52 * unit); ctx.lineTo(cx + rw * 0.5, baseY + 52 * unit); ctx.stroke();
+    const rw = (isPort ? 240 : 280) * unit;
+    ctx.beginPath(); ctx.moveTo(cx - rw * 0.5, baseY + 54 * unit); ctx.lineTo(cx + rw * 0.5, baseY + 54 * unit); ctx.stroke();
 
-    // Locked verbatim slogan
-    ctx.font = `400 ${Math.round((isPort ? 34 : 32) * unit)}px ${SERIF}`;
+    // Locked verbatim slogan + Free & Open Source Apache-2.0 sub
+    ctx.font = `400 ${Math.round((isPort ? 38 : 36) * unit)}px ${SERIF}`;
     ctx.fillStyle = GOLD;
-    drawSpacedText(act7.poetic, cx, baseY + 94 * unit, 2.2 * unit);
+    drawSpacedText(act7.headline, cx, baseY + 98 * unit, 2.4 * unit);
 
-    ctx.font = `400 ${Math.round((isPort ? 18 : 16.5) * unit)}px ${SERIF}`;
-    ctx.fillStyle = "rgba(242, 236, 224, 0.44)";
-    drawSpacedText(act7.sub, cx, baseY + 132 * unit, 0.8 * unit);
+    ctx.font = `400 ${Math.round((isPort ? 21 : 19.5) * unit)}px ${SERIF}`;
+    ctx.fillStyle = "rgba(242, 236, 224, 0.72)";
+    drawSpacedText(isCover ? act7.sub : copy.endSub, cx, baseY + 144 * unit, 1.4 * unit);
 
-    // Hairline monochrome URLs (no pills, no neon boxes!)
-    ctx.font = `400 ${Math.max(10, Math.round((isPort ? 15 : 13.5) * unit))}px ${MONO}`;
-    ctx.fillStyle = "rgba(230, 197, 136, 0.62)";
-    if (!isPort || isCover) {
-      const urlLine = "Apache-2.0  ·  github.com/jjjjjjjjnnjnn/open-koma  ·  huggingface.co/JiajunRong/open-koma";
-      if (isPort) {
-        ctx.fillText("Apache-2.0 · github.com/jjjjjjjjnnjnn/open-koma", cx, baseY + 184 * unit);
-        ctx.fillText("huggingface.co/JiajunRong/open-koma", cx, baseY + 210 * unit);
-      } else {
-        ctx.fillText(urlLine, cx, baseY + 182 * unit);
-      }
+    // Hairline-ruled repository URLs
+    ctx.font = `400 ${Math.max(11, Math.round((isPort ? 16 : 15) * unit))}px ${MONO}`;
+    ctx.fillStyle = "rgba(230, 197, 136, 0.76)";
+    if (isPort) {
+      ctx.fillText("github.com/jjjjjjjjnnjnn/open-koma", cx, baseY + 206 * unit);
+      ctx.fillText("huggingface.co/JiajunRong/open-koma", cx, baseY + 236 * unit);
+    } else if (isCover) {
+      ctx.fillText("Apache-2.0  ·  github.com/jjjjjjjjnnjnn/open-koma  ·  huggingface.co/JiajunRong/open-koma", cx, baseY + 186 * unit);
     } else {
-      ctx.fillText("Apache-2.0 · github.com/jjjjjjjjnnjnn/open-koma", cx, baseY + 182 * unit);
-      ctx.fillText("huggingface.co/JiajunRong/open-koma", cx, baseY + 206 * unit);
+      ctx.fillText("github.com/jjjjjjjjnnjnn/open-koma   ·   huggingface.co/JiajunRong/open-koma", cx, baseY + 202 * unit);
     }
 
-    // Cover-only 3 hairline-framed real twilight-station anime frames
-    if (isCover) {
+    // Two sharp 0px-corner 1px antique-gold hairline callout boxes (end-plate only)
+    if (!isCover) {
+      let bx1, by1, bw, bh, bx2, by2;
+      if (!isPort) {
+        bw = 420 * unit; bh = 104 * unit;
+        const gap = 36 * unit;
+        bx1 = cx - bw - gap * 0.5; by1 = baseY + 266 * unit;
+        bx2 = cx + gap * 0.5; by2 = by1;
+      } else {
+        bw = 740 * unit; bh = 112 * unit;
+        bx1 = cx - bw * 0.5; by1 = baseY + 302 * unit;
+        bx2 = bx1; by2 = by1 + bh + 28 * unit;
+      }
+      const boxes = [
+        [bx1, by1, copy.cta1Title, copy.cta1Sub],
+        [bx2, by2, copy.cta2Title, copy.cta2Sub],
+      ];
+      boxes.forEach(([x, y, t1, t2]) => {
+        ctx.fillStyle = "rgba(12, 10, 8, 0.72)";
+        ctx.fillRect(x, y, bw, bh);
+        hairlineFrame(x, y, bw, bh, 0.66);
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = `500 ${Math.round((isPort ? 22 : 19) * unit)}px ${SERIF}`;
+        ctx.fillStyle = IVORY;
+        drawSpacedText(t1, x + bw * 0.5, y + bh * 0.37, 1.0 * unit);
+        ctx.font = `400 ${Math.round((isPort ? 15 : 13) * unit)}px ${MONO}`;
+        ctx.fillStyle = "rgba(230, 197, 136, 0.70)";
+        ctx.fillText(t2, x + bw * 0.5, y + bh * 0.71);
+      });
+    } else {
       const frames = [slotImages.story0, slotImages.after || slotImages.story2, slotImages.loupe4k || slotImages.story4];
       const fw = (isPort ? 270 : 280) * unit;
       const fh = fw * (9 / 16);
@@ -1072,7 +1265,7 @@
     const dur = fmt === "teaser_12s" ? 12.0 : (isPort ? 42.0 : 50.0);
     const t = (frameIdx / Math.max(1, totalFrames)) * dur;
 
-    // 113.0 BPM bar-aligned boundaries (1 bar = 2.123894 s)
+    // 113.0 BPM bar-aligned boundaries
     let B;
     if (fmt === "teaser_12s") {
       B = { a1: [0, 2.12], a2: [2.12, 4.25], a3: [-10, -9], a4: [4.25, 7.60], a5: [-10, -9], a6: [7.60, 9.60], col: [-10, -9], sil: [-10, -9], end: [9.60, 12.0] };
@@ -1085,54 +1278,53 @@
     const inR = (r, x) => x >= r[0] && x < r[1];
     const loc = (r, x) => clamp01((x - r[0]) / Math.max(0.01, r[1] - r[0]));
 
-    // Silence drop = pure pitch obsidian (#060608, zero chrome!)
     if (inR(B.sil, t)) {
       ctx.fillStyle = OBSIDIAN;
       ctx.fillRect(0, 0, w, h);
       return;
     }
 
-    drawObsidianBg(w, h, w * 0.5, h * 0.44, inR(B.end, t) ? 0.85 : 1.0, frameIdx);
+    drawObsidianBg(w, h, w * 0.5, h * 0.50, inR(B.end, t) ? 0.85 : 1.0, frameIdx);
 
     if (inR(B.a1, t)) {
       const u = loc(B.a1, t);
       const a = smoothstep(0.0, 0.08, u) * (1 - smoothstep(0.92, 1.0, u));
-      ctx.save(); ctx.globalAlpha = a; renderAct1(w, h, u, t, isPort); ctx.restore();
+      ctx.save(); ctx.globalAlpha = a; renderAct1(w, h, u, t, isPort, copy); ctx.restore();
+      drawTopThesis(w, h, copy.acts[0], isPort, a, false);
       drawCornerStamps(w, h, copy.acts[0], lang, isPort, a);
-      drawPoeticCaption(w, h, copy.acts[0].poetic, copy.acts[0].sub, isPort, a);
     } else if (inR(B.a2, t)) {
       const u = loc(B.a2, t);
       const a = smoothstep(0.0, 0.10, u) * (1 - smoothstep(0.92, 1.0, u));
       ctx.save(); ctx.globalAlpha = a; renderAct2(w, h, u, t, isPort, copy); ctx.restore();
+      drawTopThesis(w, h, copy.acts[1], isPort, a, true);
       drawCornerStamps(w, h, copy.acts[1], lang, isPort, a);
-      drawPoeticCaption(w, h, copy.acts[1].poetic, copy.acts[1].sub, isPort, a);
     } else if (inR(B.a3, t)) {
       const u = loc(B.a3, t);
       const a = smoothstep(0.0, 0.08, u) * (1 - smoothstep(0.92, 1.0, u));
-      ctx.save(); ctx.globalAlpha = a; renderAct3(w, h, u, t, isPort); ctx.restore();
+      ctx.save(); ctx.globalAlpha = a; renderAct3(w, h, u, t, isPort, copy); ctx.restore();
+      drawTopThesis(w, h, copy.acts[2], isPort, a, false);
       drawCornerStamps(w, h, copy.acts[2], lang, isPort, a);
-      drawPoeticCaption(w, h, copy.acts[2].poetic, copy.acts[2].sub, isPort, a);
     } else if (inR(B.a4, t)) {
       const u = loc(B.a4, t);
       const a = smoothstep(0.0, 0.08, u) * (1 - smoothstep(0.92, 1.0, u));
       ctx.save(); ctx.globalAlpha = a; renderAct4(w, h, u, t, isPort, copy); ctx.restore();
+      drawTopThesis(w, h, copy.acts[3], isPort, a, false);
       drawCornerStamps(w, h, copy.acts[3], lang, isPort, a);
-      drawPoeticCaption(w, h, copy.acts[3].poetic, copy.acts[3].sub, isPort, a);
     } else if (inR(B.a5, t)) {
       const u = loc(B.a5, t);
       const a = smoothstep(0.0, 0.08, u) * (1 - smoothstep(0.92, 1.0, u));
       ctx.save(); ctx.globalAlpha = a; renderAct5(w, h, u, t, isPort); ctx.restore();
+      drawTopThesis(w, h, copy.acts[4], isPort, a, false);
       drawCornerStamps(w, h, copy.acts[4], lang, isPort, a);
-      drawPoeticCaption(w, h, copy.acts[4].poetic, copy.acts[4].sub, isPort, a);
     } else if (inR(B.a6, t)) {
       const u = loc(B.a6, t);
       const a = smoothstep(0.0, 0.08, u) * (1 - smoothstep(0.92, 1.0, u));
-      ctx.save(); ctx.globalAlpha = a; renderAct6(w, h, fmt === "teaser_12s" ? 0.37 + u * 0.63 : u, t, isPort); ctx.restore();
+      ctx.save(); ctx.globalAlpha = a; renderAct6(w, h, u, t, isPort); ctx.restore();
+      drawTopThesis(w, h, copy.acts[5], isPort, a, false);
       drawCornerStamps(w, h, copy.acts[5], lang, isPort, a);
-      drawPoeticCaption(w, h, copy.acts[5].poetic, copy.acts[5].sub, isPort, a);
     } else if (inR(B.col, t)) {
       const u = loc(B.col, t);
-      renderAct7Collapse(w, h, u, isPort);
+      renderAct7Collapse(w, h, u, isPort, copy);
     } else {
       const u = loc(B.end, t);
       const a = easeOutExpo(clamp01(u / 0.22));

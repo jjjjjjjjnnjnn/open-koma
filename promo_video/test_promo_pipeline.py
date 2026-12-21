@@ -256,8 +256,22 @@ class TestPromoPipeline(unittest.TestCase):
         self.assertTrue(html_path.is_file())
         src = html_path.read_text(encoding="utf-8")
 
-        # Extract Layer 1 poetic hero copy strings (v3 monograph: poetic/sub/act2Sub/beforeLbl/afterLbl)
-        hero_keys = ("poetic", "sub", "act2Sub", "beforeLbl", "afterLbl")
+        # Extract Layer 1 hybrid hero copy strings (v3.1: headline/sub/promptText/shotLabels/beforeLbl/afterLbl/collapseLbl/endSub/cta*)
+        hero_keys = (
+            "headline",
+            "sub",
+            "promptText",
+            "beforeLbl",
+            "afterLbl",
+            "collapseLbl",
+            "endSub",
+            "cta1Title",
+            "cta1Sub",
+            "cta2Title",
+            "cta2Sub",
+            "ledgerTitle",
+            "ledgerStatus",
+        )
         forbidden_hero_jargon = (
             "awe",
             "g1_identity",
@@ -284,8 +298,8 @@ class TestPromoPipeline(unittest.TestCase):
                     self.assertNotIn(j, low, f"Jargon '{j}' leaked into Layer 1 hero {k}: {val}")
 
         # Verify locked verbatim EN + ZH slogans in Act 7
-        self.assertIn('poetic: "Your GPU, your director."', src)
-        self.assertIn('poetic: "你的显卡，你的导演。"', src)
+        self.assertIn('headline: "Your GPU, your director."', src)
+        self.assertIn('headline: "你的显卡，你的导演。"', src)
         self.assertIn("github.com/jjjjjjjjnnjnn/open-koma", src)
         self.assertIn("huggingface.co/JiajunRong/open-koma", src)
 

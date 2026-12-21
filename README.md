@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
-    <img src="docs/images/hero-live-demo.webp" alt="open-koma live twilight-station anime demo" width="100%"/>
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
@@ -38,7 +38,7 @@
 
 ## 🔥 Updates
 
-- **2026-12-21 (`v0.1.1`)**: Replaced all placeholder frames with original CC0 twilight-station anime stills and live 4K/ADR verification graphics, rebuilt placeholder-free **Obsidian & Antique-Gold** scientific-cinema release videos (`60 fps` EN/ZH `16:9` 50s & `9:16` 42s, original `113 BPM` ambient electronic score with `--custom-bgm` swap support), updated Layer-2 test badge to `60/60`, and redesigned the README layout.
+- **2026-12-21 (`v0.1.1`)**: Replaced all placeholder frames with an original CC0 **4-cut golden-hour Japanese anime showcase** (`7.75s`, `93` unique `on-2s` drawings @ `12.0 eff_dps`, Dual-DiT + `Qwen-Image-Edit` lock + `MiniMax-H3` + `Real-CUGAN 4K 3840x2160` + `Satsuei` polish; `1280x720` animated hero + full `4K`/`1080p` MP4s on Releases), rebuilt **v3.1 hybrid Obsidian & Antique-Gold** 60 fps promo videos (7-act functional structure + `BV1dwad6cEH8`-style monograph hairlines + original `113 BPM` score with `--custom-bgm`), updated Layer-2 badge to `60/60`, and upgraded all 10 `docs/images/*.webp` diagrams to high-DPI obsidian-gold plates.
 - **2026-12-20 (`v0.1.0`)**: Initial clean-room Apache-2.0 release (`open-koma` code only, zero weights), verified offline CPU suite (`60/60` standalone; `349/349` upstream studio suite), adversarial critic fuzz (`AWE = 0.0`), and Wave 6/6B live RTX 5060 Laptop 8 GB benchmarks.
 
 ---
@@ -47,10 +47,10 @@
 Closed video APIs charge per blind reroll and return uneditable clips where one flipped hairclip, frozen listener, or clipped dialogue line ruins the take. `open-koma` splits directing, voice casting, auditing, and surgical repair from pixel sampling so an 8 GB laptop builds structured cel-shaded anime shots locally without burning API credits.
 
 <p align="center">
-  <a href="docs/images/gallery-01-station.webp"><img src="docs/images/gallery-01-station.webp" alt="01 wide rain station" width="24%"/></a>
-  <a href="docs/images/gallery-02-umbrella.webp"><img src="docs/images/gallery-02-umbrella.webp" alt="02 twilight umbrella shot" width="24%"/></a>
-  <a href="docs/images/gallery-03-iris-4k.webp"><img src="docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K iris crop" width="24%"/></a>
-  <a href="docs/images/gallery-04-puddle.webp"><img src="docs/images/gallery-04-puddle.webp" alt="04 rain puddle ripple detail" width="24%"/></a>
+  <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 golden-hour rooftop and passing train" width="24%"/></a>
+  <a href="docs/images/gallery-02-shoulder-turn.webp"><img src="docs/images/gallery-02-shoulder-turn.webp" alt="02 backlit over-shoulder turn" width="24%"/></a>
+  <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 macro crimson bow and wind-swept hair" width="24%"/></a>
+  <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K sunset smile close-up" width="24%"/></a>
 </p>
 
 ---
@@ -89,7 +89,7 @@ Closed video APIs charge per blind reroll and return uneditable clips where one 
 </table>
 
 <p align="center">
-  Full 60 fps EN/ZH <code>16:9</code> (50s) and <code>9:16</code> (42s) Obsidian &amp; Antique-Gold promo MP4s (<code>113 BPM</code> original ambient electronic score) ship on <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>.
+  Top hero preview (<code>1280x720 @ 12fps on-2s</code>, 4 cuts) is supersampled from the full <code>Real-CUGAN 4K</code> (<code>3840x2160</code>) anime showcase (<code>open_koma_anime_showcase_4k.mp4</code> &amp; <code>1080p</code>), shipping alongside the <code>v3.1</code> Obsidian &amp; Antique-Gold 60 fps promo MP4s on <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>.
 </p>
 
 ---

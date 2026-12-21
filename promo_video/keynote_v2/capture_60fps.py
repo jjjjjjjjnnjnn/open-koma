@@ -205,11 +205,11 @@ def _capture_chunk_worker(
                 url = _slot_frame_to_data_url(pp, 0.0)
                 page.evaluate("([k, u]) => window.__setSlotImage(k, u)", [k, url])
 
-            # Inject live hero MP4 frames when Act 4 live motion forensics is on screen
+            # Inject live hero MP4 frames when Act 4a live motion forensics is on screen
             if fmt == "16x9":
-                hero_win = (21.0, 25.8)
+                hero_win = (21.0, 25.3)
             elif fmt == "9x16":
-                hero_win = (17.2, 21.4)
+                hero_win = (17.2, 21.0)
             else:
                 hero_win = (4.15, 6.20)
 
@@ -466,6 +466,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--custom-bgm", type=str, default=None, help="Optional user-supplied licensed BGM track")
+    p.add_argument("--reuse-audio", action="store_true", help="Reuse existing verified audio_master_v2_{en,zh}.wav")
+    p.add_argument("--skip-covers", action="store_true", help="Keep existing cover_{16x9,9x16}.png untouched")
     p.add_argument("--skip-existing", action="store_true")
     p.add_argument("--out-dir", type=str, default=str(PROMO_DIR / "dist"))
     return p.parse_args()
@@ -481,18 +483,28 @@ def main() -> int:
 
     langs = ("en", "zh") if args.lang == "both" else (args.lang,)
     fmts = ("covers", "16x9", "9x16", "teaser") if args.fmt == "all" else (args.fmt,)
+    if args.skip_covers:
+        fmts = tuple(f for f in fmts if f != "covers")
     w16, h16 = (3840, 2160) if args.uhd else (1920, 1080)
 
+    mp = out_dir / "render_manifest_v2.json"
+    existing_covers: dict[str, Any] = {}
+    if mp.is_file():
+        try:
+            existing_covers = json.loads(mp.read_text(encoding="utf-8")).get("covers", {})
+        except Exception:
+            existing_covers = {}
+
     manifest: dict[str, Any] = {
-        "schema_version": "3.0",
+        "schema_version": "3.1",
         "brand": "open-koma",
-        "palette": "obsidian_antique_gold_monograph",
+        "palette": "obsidian_antique_gold_hybrid_monograph",
         "fps": args.fps,
         "bpm": 113.0,
-        "engine": "Playwright Chromium Canvas2D Monograph -> FFmpeg libx264 CFR",
+        "engine": "Playwright Chromium Canvas2D Hybrid Monograph -> FFmpeg libx264 CFR",
         "audio_masters": {},
         "videos": {},
-        "covers": {},
+        "covers": existing_covers if args.skip_covers else {},
         "qa_sheets": [],
     }
     custom_bgm = Path(args.custom_bgm) if args.custom_bgm else None
@@ -501,11 +513,19 @@ def main() -> int:
         manifest["covers"] = _capture_covers(scene_html, out_dir, slots_map)
 
     if "16x9" in fmts:
+        from sound_engine import measure_audio_metrics
+
         for lang in langs:
             wav = out_dir / f"audio_master_v2_{lang}.wav"
-            am = render_v3_audio("16x9", wav, lang=lang, ffmpeg_bin=ff, custom_bgm_path=custom_bgm)
+            if args.reuse_audio and wav.is_file() and custom_bgm is None:
+                am = measure_audio_metrics(wav, silence_start_s=45.80, silence_end_s=46.20)
+                am["bpm"] = 113.0
+                am["key"] = "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
+                am["reused"] = True
+            else:
+                am = render_v3_audio("16x9", wav, lang=lang, ffmpeg_bin=ff, custom_bgm_path=custom_bgm)
             manifest["audio_masters"][wav.name] = am
-            print(f"[v3-audio] {wav.name}: peak={am['peak_dbfs']} dBFS clip={am['clip_ratio']} silence={am['silence_peak_dbfs']} dBFS", flush=True)
+            print(f"[v3.1-audio] {wav.name}: peak={am['peak_dbfs']} dBFS clip={am['clip_ratio']} silence={am['silence_peak_dbfs']} dBFS", flush=True)
 
             mp4 = out_dir / f"open_koma_keynote_16x9_{lang}.mp4"
             sec = _capture_video(scene_html, slots_map, mp4, wav, ff, width=w16, height=h16, fps=args.fps, duration_s=50.0, lang=lang, fmt="16x9", workers=args.workers)
@@ -513,29 +533,29 @@ def main() -> int:
             pr["render_seconds"] = sec
             pr["audio_metrics"] = am
             manifest["videos"][mp4.name] = pr
-            print(f"[v3] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
+            print(f"[v3.1] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
 
             sheet = out_dir / f"qa_sheet_v2_16x9_{lang}.png"
             stamps = [
-                (2.2, "Act1 Epicycles"),
-                (5.2, "Act1 Wave #19"),
-                (9.6, "Act2 Gold Circle"),
-                (16.5, "Act3 6-Frame Strip"),
-                (23.2, "Act4 Live H3 Wave"),
-                (27.2, "Act4 Gold Filament"),
-                (29.0, "Act4 Repaired"),
-                (32.8, "Act5 Spectrogram"),
-                (34.6, "Act5 F0 + Duck"),
-                (37.8, "Act6 8GB VRAM"),
-                (41.8, "Act6 4K Reticle"),
+                (2.2, "Act1 Ledger #07"),
+                (5.2, "Act1 Ledger #19"),
+                (9.8, "Act2 Live Wish"),
+                (16.5, "Act3 3x2 Storyboard"),
+                (23.0, "Act4a Live H3"),
+                (27.0, "Act4b Filament"),
+                (29.0, "Act4b Fixed"),
+                (32.8, "Act5 8GB+ADR"),
+                (34.8, "Act5 Spectrum"),
+                (38.0, "Act6 4K Reticle"),
+                (41.8, "Act6 Eyes 1.45x"),
                 (45.2, "Act7 Collapse"),
                 (46.0, "SILENCE 0.40s"),
-                (47.8, "Act7 Monograph"),
+                (47.8, "Act7 Callouts"),
                 (49.2, "Act7 Tail"),
             ]
             _contact_sheet(mp4, stamps, sheet, cols=5, tile_w=384)
             manifest["qa_sheets"].append(sheet.name)
-            print(f"[v3-qa] {sheet.name}", flush=True)
+            print(f"[v3.1-qa] {sheet.name}", flush=True)
 
     if "9x16" in fmts:
         for lang in langs:
@@ -548,25 +568,25 @@ def main() -> int:
                 pr["render_seconds"] = sec
                 pr["audio_metrics"] = am
                 manifest["videos"][mp4.name] = pr
-                print(f"[v3] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
+                print(f"[v3.1] {mp4.name} -> {pr['resolution']} @ {pr['fps']}fps {pr['duration_s']}s ({pr['size_mb']} MB) in {sec}s", flush=True)
 
                 if lang == "zh":
                     sheet = out_dir / "qa_sheet_v2_9x16_zh.png"
                     stamps = [
-                        (2.4, "Act1 Epicycles"),
-                        (7.8, "Act2 Gold Circle"),
+                        (2.8, "Act1 Ledger"),
+                        (8.0, "Act2 Live Wish"),
                         (14.0, "Act3 2x3 Strip"),
-                        (19.2, "Act4 Live H3"),
-                        (22.8, "Act4 Filament"),
-                        (27.5, "Act5 Spectrogram"),
-                        (31.4, "Act6 VRAM"),
-                        (34.2, "Act6 4K Reticle"),
+                        (19.0, "Act4a Live H3"),
+                        (22.8, "Act4b Filament"),
+                        (27.5, "Act5 8GB+ADR"),
+                        (32.0, "Act6 4K Reticle"),
+                        (34.6, "Act6 Eyes"),
                         (37.8, "SILENCE 0.40s"),
-                        (40.2, "Act7 Monograph"),
+                        (40.2, "Act7 Callouts"),
                     ]
                     _contact_sheet(mp4, stamps, sheet, cols=5, tile_w=260)
                     manifest["qa_sheets"].append(sheet.name)
-                    print(f"[v3-qa] {sheet.name}", flush=True)
+                    print(f"[v3.1-qa] {sheet.name}", flush=True)
             finally:
                 if tmp_wav.exists():
                     tmp_wav.unlink()

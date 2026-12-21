@@ -39,10 +39,10 @@ ALLOWED_PROMO_BINARIES = {
 }
 ALLOWED_DOCS_IMAGES = {
     "docs/images/hero-live-demo.webp",
-    "docs/images/gallery-01-station.webp",
-    "docs/images/gallery-02-umbrella.webp",
-    "docs/images/gallery-03-iris-4k.webp",
-    "docs/images/gallery-04-puddle.webp",
+    "docs/images/gallery-01-rooftop-train.webp",
+    "docs/images/gallery-02-shoulder-turn.webp",
+    "docs/images/gallery-03-ribbon-wind.webp",
+    "docs/images/gallery-04-smile-4k.webp",
     "docs/images/method.webp",
     "docs/images/step01-storyboard.webp",
     "docs/images/step02-repair.webp",

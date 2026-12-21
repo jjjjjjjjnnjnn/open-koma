@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
-    <img src="docs/images/hero-live-demo.webp" alt="open-koma Live-Demo am Regenbahnhof" width="100%"/>
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-Schnitt-Anime-Demo zur goldenen Stunde (1280x720 @ 12fps on-2s, aus Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
@@ -38,7 +38,7 @@
 
 ## 🔥 Updates
 
-- **2026-12-21 (`v0.1.1`)**: Alle Platzhalter durch originale CC0-Anime-Stills (Regenbahnhof in der Dämmerung) und 4K/ADR-Grafiken ersetzt, platzhalterfreie **Obsidian-&-Altgold-Videos** (60 fps EN/ZH `16:9` 50s & `9:16` 42s, originaler `113-BPM`-Ambient-Electronic-Score mit `--custom-bgm`-Option) neu gerendert, Test-Hinweis auf `60/60` aktualisiert und das README-Layout neu aufgebaut.
+- **2026-12-21 (`v0.1.1`)**: Alle Platzhalter durch eine originale CC0-**4-Schnitt-Anime-Sequenz zur goldenen Stunde** ersetzt (`7.75s`, `93` eindeutige `on-2s`-Zeichnungen @ `12.0 eff_dps`, Dual-DiT + `Qwen-Image-Edit` + `MiniMax-H3` + `Real-CUGAN 4K 3840x2160` + `Satsuei`-Finish; `1280x720`-Hero & `4K`/`1080p`-MP4s auf Releases), hybride **v3.1 Obsidian-&-Altgold-Videos** (7-Akt-Struktur + `113-BPM`-Score + `--custom-bgm`) neu gerendert, Test-Hinweis auf `60/60` aktualisiert und alle 10 `docs/images/*.webp`-Grafiken auf Obsidian-Gold hochskaliert.
 - **2026-12-20 (`v0.1.0`)**: Erstveröffentlichung als Clean-Room `Apache-2.0`-Repo (ohne Modellgewichte), Offline-CPU-Tests `60/60` (Upstream `349/349`), Critic-Fuzzer `AWE = 0.0` und Live-Messungen auf RTX 5060 Laptop 8 GB (Wave 6/6B).
 
 ---
@@ -47,10 +47,10 @@
 Geschlossene Video-APIs rechnen pro Zufallsversuch ab und liefern Blackbox-Clips, bei denen ein gespiegelter Haarschmuck, eine eingefrorene Zuhörerfigur oder übersteuerte Dialoge den ganzen Take kosten. `open-koma` trennt Regie, Stimmcasting, Prüfung und gezielte Reparatur vom Pixel-Sampling, sodass bereits ein 8-GB-Laptop strukturierte Anime-Szenen lokal steuert.
 
 <p align="center">
-  <a href="docs/images/gallery-01-station.webp"><img src="docs/images/gallery-01-station.webp" alt="01 Weiter Regenbahnhof" width="24%"/></a>
-  <a href="docs/images/gallery-02-umbrella.webp"><img src="docs/images/gallery-02-umbrella.webp" alt="02 Dämmerung unterm Schirm" width="24%"/></a>
-  <a href="docs/images/gallery-03-iris-4k.webp"><img src="docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K Iris-Ausschnitt" width="24%"/></a>
-  <a href="docs/images/gallery-04-puddle.webp"><img src="docs/images/gallery-04-puddle.webp" alt="04 Pfützenwellen im Regen" width="24%"/></a>
+  <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 Schuldach und vorbeifahrender Zug" width="24%"/></a>
+  <a href="docs/images/gallery-02-shoulder-turn.webp"><img src="docs/images/gallery-02-shoulder-turn.webp" alt="02 Blick über die Schulter im Gegenlicht" width="24%"/></a>
+  <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 Rote Schleife und wehendes Haar" width="24%"/></a>
+  <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K Lächeln im Sonnenuntergang" width="24%"/></a>
 </p>
 
 ---
@@ -89,7 +89,7 @@ Geschlossene Video-APIs rechnen pro Zufallsversuch ab und liefern Blackbox-Clips
 </table>
 
 <p align="center">
-  Vollständige 60-fps-Obsidian-&amp;-Altgold-MP4s (EN/ZH, <code>16:9</code> 50s &amp; <code>9:16</code> 42s, <code>113 BPM</code>) liegen unter <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>.
+  Die Hero-Vorschau (<code>1280x720 @ 12fps on-2s</code>, 4 Schnitte) stammt vom lokalen <code>Real-CUGAN 4K</code>-Master (<code>3840x2160</code>; <code>open_koma_anime_showcase_4k.mp4</code> &amp; <code>1080p</code>), zusammen mit den <code>v3.1</code> Obsidian-&amp;-Altgold-MP4s unter <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>.
 </p>
 
 ---

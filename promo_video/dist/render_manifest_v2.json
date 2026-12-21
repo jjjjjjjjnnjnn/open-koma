@@ -1,10 +1,10 @@
 {
-  "schema_version": "3.0",
+  "schema_version": "3.1",
   "brand": "open-koma",
-  "palette": "obsidian_antique_gold_monograph",
+  "palette": "obsidian_antique_gold_hybrid_monograph",
   "fps": 60,
   "bpm": 113.0,
-  "engine": "Playwright Chromium Canvas2D Monograph -> FFmpeg libx264 CFR",
+  "engine": "Playwright Chromium Canvas2D Hybrid Monograph -> FFmpeg libx264 CFR",
   "audio_masters": {
     "audio_master_v2_en.wav": {
       "sample_rate": 48000,
@@ -20,7 +20,8 @@
       "silence_peak_dbfs": -240.0,
       "silence_rms_dbfs": -240.0,
       "bpm": 113.0,
-      "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
+      "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)",
+      "reused": true
     },
     "audio_master_v2_zh.wav": {
       "sample_rate": 48000,
@@ -36,21 +37,22 @@
       "silence_peak_dbfs": -240.0,
       "silence_rms_dbfs": -240.0,
       "bpm": 113.0,
-      "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
+      "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)",
+      "reused": true
     }
   },
   "videos": {
     "open_koma_keynote_16x9_en.mp4": {
       "file": "open_koma_keynote_16x9_en.mp4",
-      "bytes": 41186810,
-      "size_mb": 39.279,
+      "bytes": 41097946,
+      "size_mb": 39.194,
       "duration_s": 50.0,
       "video_codec": "h264",
       "resolution": "1920x1080",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 399.91,
+      "render_seconds": 248.16,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
@@ -65,20 +67,21 @@
         "silence_peak_dbfs": -240.0,
         "silence_rms_dbfs": -240.0,
         "bpm": 113.0,
-        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)",
+        "reused": true
       }
     },
     "open_koma_keynote_16x9_zh.mp4": {
       "file": "open_koma_keynote_16x9_zh.mp4",
-      "bytes": 41283392,
-      "size_mb": 39.371,
+      "bytes": 41177024,
+      "size_mb": 39.269,
       "duration_s": 50.0,
       "video_codec": "h264",
       "resolution": "1920x1080",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 452.12,
+      "render_seconds": 196.0,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
@@ -93,20 +96,21 @@
         "silence_peak_dbfs": -240.0,
         "silence_rms_dbfs": -240.0,
         "bpm": 113.0,
-        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)"
+        "key": "A minor (Am9-Fmaj7-Cmaj9-G6/E7sus4)",
+        "reused": true
       }
     },
     "open_koma_short_9x16_en.mp4": {
       "file": "open_koma_short_9x16_en.mp4",
-      "bytes": 34949898,
-      "size_mb": 33.331,
+      "bytes": 34923642,
+      "size_mb": 33.306,
       "duration_s": 42.0,
       "video_codec": "h264",
       "resolution": "1080x1920",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 236.78,
+      "render_seconds": 265.73,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
@@ -126,15 +130,15 @@
     },
     "open_koma_short_9x16_zh.mp4": {
       "file": "open_koma_short_9x16_zh.mp4",
-      "bytes": 34961642,
-      "size_mb": 33.342,
+      "bytes": 34955758,
+      "size_mb": 33.336,
       "duration_s": 42.0,
       "video_codec": "h264",
       "resolution": "1080x1920",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 158.33,
+      "render_seconds": 178.27,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
@@ -154,15 +158,15 @@
     },
     "open_koma_readme_teaser_12s.mp4": {
       "file": "open_koma_readme_teaser_12s.mp4",
-      "bytes": 11046028,
-      "size_mb": 10.534,
+      "bytes": 10697623,
+      "size_mb": 10.202,
       "duration_s": 12.0,
       "video_codec": "h264",
       "resolution": "1280x720",
       "fps": 60.0,
       "audio_codec": "aac",
       "audio_hz": 48000,
-      "render_seconds": 26.5,
+      "render_seconds": 27.31,
       "audio_metrics": {
         "sample_rate": 48000,
         "channels": 2,
@@ -179,8 +183,8 @@
     },
     "open_koma_readme_teaser_12s.gif": {
       "file": "open_koma_readme_teaser_12s.gif",
-      "bytes": 2280055,
-      "size_mb": 2.174,
+      "bytes": 1929284,
+      "size_mb": 1.84,
       "resolution": "640x360",
       "fps": 10.0,
       "duration_s": 12.0

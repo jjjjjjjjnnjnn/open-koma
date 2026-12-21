@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
-    <img src="docs/images/hero-live-demo.webp" alt="open-koma 雨夜站台原创日漫实测演示" width="100%"/>
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4镜头黄金夕阳日漫实测演示（1280x720 @ 12fps on-2s，源自 Real-CUGAN 4K 超分母版）" width="100%"/>
   </a>
 </p>
 
@@ -38,7 +38,7 @@
 
 ## 🔥 更新动态
 
-- **2026-12-21（`v0.1.1`）**：全部占位图替换为原创 CC0 雨夜站台日漫静帧与 4K/ADR 实测图表，重渲无占位版**玄黑鎏金科普电影风** 60fps 中英双语发布片（`16:9` 50s / `9:16` 42s，原创 `113 BPM` 氛围电子配乐，支持 `--custom-bgm` 本地替换授权曲目），第二层测试标牌更新为 `60/60`，并重构 README 视觉排版。
+- **2026-12-21（`v0.1.1`）**：全部占位图替换为原创 CC0 **4 镜头黄金夕阳日漫实测短片**（`7.75s`、`93` 张唯一 `on-2s` 画格 @ `12.0 eff_dps`，双 DiT + `Qwen-Image-Edit` 锁角色 + `MiniMax-H3` + `Real-CUGAN 4K 3840x2160` + `Satsuei` 后期；主页 `1280x720` 动态展示，Release 附完整 `4K`/`1080p` MP4），重渲 **`v3.1` 融合玄黑鎏金版** 60fps 发布片（7 幕功能结构 + `BV1dwad6cEH8` 图谱细线 + 原创 `113 BPM` 配乐与 `--custom-bgm`），第二层测试标牌更新为 `60/60`，并升级全部 10 张高分辨率玄黑鎏金 `docs/images/*.webp` 图版。
 - **2026-12-20（`v0.1.0`）**：首次 clean-room `Apache-2.0` 发布（仅含源码，零模型权重），离线 CPU 单测 `60/60`（上游工作室全量 `349/349`）、对抗 Critic Fuzz `AWE = 0.0` 及 RTX 5060 笔记本 8GB Wave 6/6B 实机测通。
 
 ---
@@ -47,10 +47,10 @@
 闭源视频 API 按次收费、返回不可编辑的黑盒成片：发卡歪了、配角僵成木头、或者一句台词爆音，只能再交钱盲抽。`open-koma` 把导演编排、选角混音、质检和定向修补拆出像素采样器，让 8GB 笔记本也能在本地把控分镜与音画。
 
 <p align="center">
-  <a href="docs/images/gallery-01-station.webp"><img src="docs/images/gallery-01-station.webp" alt="01 雨夜站台远景" width="24%"/></a>
-  <a href="docs/images/gallery-02-umbrella.webp"><img src="docs/images/gallery-02-umbrella.webp" alt="02 暮色共伞镜头" width="24%"/></a>
-  <a href="docs/images/gallery-03-iris-4k.webp"><img src="docs/images/gallery-03-iris-4k.webp" alt="03 Real-CUGAN 4K 瞳孔特写" width="24%"/></a>
-  <a href="docs/images/gallery-04-puddle.webp"><img src="docs/images/gallery-04-puddle.webp" alt="04 雨水波纹细节" width="24%"/></a>
+  <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 天台夕阳与驶过电车" width="24%"/></a>
+  <a href="docs/images/gallery-02-shoulder-turn.webp"><img src="docs/images/gallery-02-shoulder-turn.webp" alt="02 过肩逆光回眸" width="24%"/></a>
+  <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 绯红领结与微风飘发" width="24%"/></a>
+  <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K 夕阳微笑特写" width="24%"/></a>
 </p>
 
 ---
@@ -89,7 +89,7 @@
 </table>
 
 <p align="center">
-  完整 60fps 中英双语 <code>16:9</code>（50s）与 <code>9:16</code>（42s）玄黑鎏金科普电影风发布片（<code>113 BPM</code> 原创氛围电子配乐）位于 <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>。
+  顶部动态预览（<code>1280x720 @ 12fps on-2s</code>，4 镜头）下采样自本机 RTX 5060 实测的 <code>Real-CUGAN 4K</code>（<code>3840x2160</code>）日漫母版（<code>open_koma_anime_showcase_4k.mp4</code> 与 <code>1080p</code>），与 <code>v3.1</code> 融合玄黑鎏金 60fps 发布片一并发布于 <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>。
 </p>
 
 ---
