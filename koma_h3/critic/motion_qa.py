@@ -871,6 +871,229 @@ def evaluate_motion_qa_bundle(
     return result
 
 
+_STATIC_CAMERA_CLAIM_RE = re.compile(
+    r"^(?:static|locked(?:[-_\s]*off)?(?:[-_\s]*shot)?|tripod|still|hold|fixed|none|freeze|静帧|固定|锁机)$",
+    re.IGNORECASE,
+)
+
+
+def reconcile_camera_claim_vs_motion(
+    claimed_camera_move: str,
+    measured_mean_diff: float,
+    measured_active_ratio: float | None = None,
+    *,
+    min_move_diff: float = 0.0025,
+    min_active_ratio: float = 0.15,
+) -> dict[str, Any]:
+    """Fail when a dynamic camera claim contradicts near-zero measured frame motion."""
+    claim = str(claimed_camera_move or "").strip()
+    if not _is_finite_number(measured_mean_diff) or not _is_finite_number(min_move_diff):
+        return {
+            "passed": False,
+            "valid": False,
+            "mismatch_detected": False,
+            "defect_code": "non_finite_motion_input",
+            "defect_codes": ["non_finite_motion_input"],
+            "claimed_camera_move": claim,
+            "measured_mean_diff": None,
+            "measured_active_ratio": None,
+            "reason": "non_finite_motion_metric",
+        }
+    if measured_active_ratio is not None and not _is_finite_number(measured_active_ratio):
+        return {
+            "passed": False,
+            "valid": False,
+            "mismatch_detected": False,
+            "defect_code": "non_finite_motion_input",
+            "defect_codes": ["non_finite_motion_input"],
+            "claimed_camera_move": claim,
+            "measured_mean_diff": round(float(measured_mean_diff), 6),
+            "measured_active_ratio": None,
+            "reason": "non_finite_active_ratio",
+        }
+
+    mean_d = float(measured_mean_diff)
+    act_r = float(measured_active_ratio) if measured_active_ratio is not None else None
+    is_dynamic_claim = bool(claim) and not bool(_STATIC_CAMERA_CLAIM_RE.match(claim))
+    too_still = mean_d < float(min_move_diff) or (act_r is not None and act_r < float(min_active_ratio))
+    mismatch = is_dynamic_claim and too_still
+    return {
+        "passed": not mismatch,
+        "valid": True,
+        "mismatch_detected": mismatch,
+        "defect_code": "dead_freeze_motion" if mismatch else None,
+        "defect_codes": ["dead_freeze_motion"] if mismatch else [],
+        "claimed_camera_move": claim,
+        "is_dynamic_claim": is_dynamic_claim,
+        "measured_mean_diff": round(mean_d, 6),
+        "measured_active_ratio": None if act_r is None else round(act_r, 4),
+        "min_move_diff": float(min_move_diff),
+        "reason": "dynamic_claim_without_motion" if mismatch else "ok",
+    }
+
+
+def audit_black_frames_with_whitelist(
+    black_intervals: Sequence[tuple[float, float] | Mapping[str, Any]],
+    planned_black_beats: Sequence[tuple[float, float] | Mapping[str, Any]] = (),
+    *,
+    max_unplanned_black_s: float = 0.15,
+) -> dict[str, Any]:
+    """Audit black-frame intervals while exempting deliberate planned black rests."""
+    if not _is_finite_number(max_unplanned_black_s) or float(max_unplanned_black_s) < 0.0:
+        return {
+            "passed": False,
+            "valid": False,
+            "defect_codes": ["unplanned_black_frame"],
+            "black_intervals": [],
+            "unplanned_black_intervals": [],
+            "total_unplanned_black_s": 0.0,
+            "reason": "invalid_threshold",
+        }
+    allowed = float(max_unplanned_black_s)
+    try:
+        whitelisted = _normalize_planned_holds(planned_black_beats)
+        parsed_blacks = _normalize_planned_holds(black_intervals)
+    except ValueError:
+        return {
+            "passed": False,
+            "valid": False,
+            "defect_codes": ["unplanned_black_frame"],
+            "black_intervals": [],
+            "unplanned_black_intervals": [],
+            "total_unplanned_black_s": 0.0,
+            "reason": "non_finite_black_interval",
+        }
+
+    details: list[dict[str, Any]] = []
+    unplanned: list[dict[str, Any]] = []
+    total_unplanned = 0.0
+    for st, en in parsed_blacks:
+        dur = max(0.0, en - st)
+        unpl_s = _subtract_intervals(st, en, whitelisted)
+        total_unplanned += unpl_s
+        entry = {
+            "start": round(st, 4),
+            "end": round(en, 4),
+            "duration": round(dur, 4),
+            "unplanned_duration": round(unpl_s, 4),
+            "whitelisted": unpl_s <= 1e-6,
+        }
+        details.append(entry)
+        if unpl_s > allowed:
+            unplanned.append(entry)
+
+    passed = len(unplanned) == 0
+    return {
+        "passed": passed,
+        "valid": True,
+        "defect_codes": [] if passed else ["unplanned_black_frame"],
+        "black_intervals": details,
+        "unplanned_black_intervals": unplanned,
+        "total_unplanned_black_s": round(total_unplanned, 4),
+        "max_unplanned_black_s": allowed,
+        "reason": "ok" if passed else "unplanned_black_duration_exceeded",
+    }
+
+
+def check_pixel_frame_text_clutter(
+    frame_rgb_u8: Any,
+    *,
+    max_text_band_edge_density: float = 0.24,
+) -> dict[str, Any]:
+    """Detect high-frequency text/signage/UI clutter in horizontal bands via pure NumPy."""
+    if not _is_finite_number(max_text_band_edge_density) or float(max_text_band_edge_density) <= 0.0:
+        return {
+            "passed": False,
+            "valid": False,
+            "defect_codes": ["first_frame_text_clutter"],
+            "band_edge_densities": {},
+            "peak_band_edge_density": None,
+            "worst_band": None,
+            "reason": "invalid_threshold",
+        }
+    try:
+        raw = np.asarray(frame_rgb_u8)
+    except Exception:
+        return {
+            "passed": False,
+            "valid": False,
+            "defect_codes": ["first_frame_text_clutter"],
+            "band_edge_densities": {},
+            "peak_band_edge_density": None,
+            "worst_band": None,
+            "reason": "invalid_frame_array",
+        }
+    if raw.dtype == bool or not np.issubdtype(raw.dtype, np.number) or raw.ndim not in (2, 3):
+        return {
+            "passed": False,
+            "valid": False,
+            "defect_codes": ["first_frame_text_clutter"],
+            "band_edge_densities": {},
+            "peak_band_edge_density": None,
+            "worst_band": None,
+            "reason": "invalid_frame_shape",
+        }
+
+    arr = (raw.astype(np.float32) / 255.0) if raw.dtype == np.uint8 else raw.astype(np.float32, copy=False)
+    if arr.size == 0 or not np.all(np.isfinite(arr)):
+        return {
+            "passed": False,
+            "valid": False,
+            "defect_codes": ["first_frame_text_clutter"],
+            "band_edge_densities": {},
+            "peak_band_edge_density": None,
+            "worst_band": None,
+            "reason": "non_finite_frame_values",
+        }
+    if arr.ndim == 3:
+        if arr.shape[-1] < 3:
+            gray = np.mean(arr, axis=-1)
+        else:
+            gray = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
+    else:
+        gray = arr
+    gray = np.clip(gray, 0.0, 1.0)
+    h, w = gray.shape
+    if h < 8 or w < 8:
+        return {
+            "passed": True,
+            "valid": True,
+            "defect_codes": [],
+            "band_edge_densities": {"top": 0.0, "center": 0.0, "bottom": 0.0},
+            "peak_band_edge_density": 0.0,
+            "worst_band": None,
+            "reason": "ok",
+        }
+
+    gx = np.abs(np.diff(gray, axis=1, prepend=gray[:, :1]))
+    gy = np.abs(np.diff(gray, axis=0, prepend=gray[:1, :]))
+    strong_edge = (gx + gy) > 0.22
+
+    top_end = max(1, int(round(h * 0.18)))
+    bot_start = min(h - 1, int(round(h * 0.82)))
+    ctr_start = max(0, int(round(h * 0.30)))
+    ctr_end = min(h, max(ctr_start + 1, int(round(h * 0.70))))
+
+    densities = {
+        "top": round(float(np.mean(strong_edge[:top_end, :])), 4),
+        "center": round(float(np.mean(strong_edge[ctr_start:ctr_end, :])), 4),
+        "bottom": round(float(np.mean(strong_edge[bot_start:, :])), 4),
+    }
+    worst_band = max(densities, key=lambda k: densities[k])
+    peak = densities[worst_band]
+    passed = peak <= float(max_text_band_edge_density)
+    return {
+        "passed": passed,
+        "valid": True,
+        "defect_codes": [] if passed else ["first_frame_text_clutter"],
+        "band_edge_densities": densities,
+        "peak_band_edge_density": peak,
+        "worst_band": worst_band,
+        "max_text_band_edge_density": float(max_text_band_edge_density),
+        "reason": "ok" if passed else f"text_band_edge_density_exceeded:{worst_band}",
+    }
+
+
 __all__ = [
     "parse_freezedetect_log",
     "compute_motion_curve",
@@ -878,5 +1101,8 @@ __all__ = [
     "verify_cross_block_rms_continuity",
     "check_action_gag_diversity",
     "check_first_frame_cleanliness",
+    "reconcile_camera_claim_vs_motion",
+    "audit_black_frames_with_whitelist",
+    "check_pixel_frame_text_clutter",
     "evaluate_motion_qa_bundle",
 ]

@@ -155,16 +155,42 @@ def build_casting_variants(
     *,
     k: int = 5,
     base_seed: int = 20261221,
+    setting_context: str = "neutral_everyday",
+    archetype: str = "",
 ) -> list[VoiceTakeVariant]:
     """Generate K positive-phrased acting variants derived from one line + VoiceCastSpec.
 
     Avoids numeric Hz literals, acoustic jargon, and negative constraints inside
     `instruct_zh`, which push Qwen3-TTS-1.7B-VoiceDesign toward female/unnatural pitch.
+    Defaults stay setting-agnostic unless `setting_context` or `archetype` explicitly
+    calls for rain/station flavor.
     """
     count = max(1, int(k))
     f_lo, f_hi = voice_cast.expected_f0_band_hz
     age = int(voice_cast.age_years)
     age_zh = "十七" if age == 17 else str(age)
+
+    ctx_blob = f"{setting_context or ''} {archetype or ''}".lower()
+    use_rain_station = any(tok in ctx_blob for tok in ("rain", "雨", "station", "站台"))
+
+    if use_rain_station:
+        casual_slot = (
+            "casual_after_school",
+            f"{age_zh}岁少年男声，自然松弛像晚自习雨夜随口回应同班同学，中低音区清澈平稳，句间留有自然呼吸。",
+        )
+        quiet_slot = (
+            "gentle_tired_corridor",
+            f"{age_zh}岁少年男声，略带晚自习后的轻微倦意与克制，语调柔和自然，像雨夜站台里低声说的一句话。",
+        )
+    else:
+        casual_slot = (
+            "casual_everyday",
+            f"{age_zh}岁少年男声，自然松弛像日常随口回应身边同伴，中低音区清澈平稳，句间留有自然呼吸。",
+        )
+        quiet_slot = (
+            "gentle_tired_corridor",
+            f"{age_zh}岁少年男声，略带忙完一天后的轻微倦意与克制，语调柔和自然，像安静走廊里低声说的一句话。",
+        )
 
     # Modeled after verified natural demo_take_A (116.6 Hz, iqr=4.34st, tts_risk=0.00).
     micro_styles = (
@@ -172,10 +198,7 @@ def build_casting_variants(
             "cool_youth_polite",
             f"{age_zh}岁高中男生清冷青年男声，表面温和客气、咬字干净平稳，语速偏慢克制，带一点藏得很深的纵容。",
         ),
-        (
-            "casual_after_school",
-            f"{age_zh}岁少年男声，自然松弛像晚自习雨夜随口回应同班同学，中低音区清澈平稳，句间留有自然呼吸。",
-        ),
+        casual_slot,
         (
             "soft_close_restrained",
             f"{age_zh}岁高中男生低柔克制的少年男声，贴近话筒轻声开口，冷静平淡里带着淡淡温和，尾音自然落下。",
@@ -184,10 +207,7 @@ def build_casting_variants(
             "clean_casual_understated",
             f"{age_zh}岁高中男生清亮干净的少年男声，吐字利落松弛，前半句随意带过，后半句轻声收住。",
         ),
-        (
-            "gentle_tired_corridor",
-            f"{age_zh}岁少年男声，略带晚自习后的轻微倦意与克制，语调柔和自然，像雨夜站台里低声说的一句话。",
-        ),
+        quiet_slot,
     )
 
     variants: list[VoiceTakeVariant] = []

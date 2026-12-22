@@ -7,7 +7,7 @@ ColorScripts, and planned hold windows aligned to `koma_h3.critic.motion_qa`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +15,67 @@ from koma_h3.wish_brain.motion_lexicon import MotionLexicon, get_default_motion_
 from koma_h3.wish_brain.story_room import StoryScript
 
 VALID_SHOT_SCALES: tuple[str, ...] = ("EWS", "WS", "MS", "MCU", "OTS", "CU", "ECU")
+
+FLAT_2D_UNSAFE_MOVES: frozenset[str] = frozenset({
+    "orbit",
+    "360-orbit",
+    "dolly-zoom-vertigo",
+    "bullet-time",
+    "fpv-drone",
+})
+
+_FLAT_2D_SAFE_REMAP: dict[str, tuple[str, ...]] = {
+    "orbit": ("pan", "locked-off-shot"),
+    "360-orbit": ("pan", "locked-off-shot"),
+    "orbit-arc-shot": ("pan", "locked-off-shot"),
+    "dolly-zoom-vertigo": ("dolly-in", "rack-focus"),
+    "bullet-time": ("freeze-frame", "locked-off-shot"),
+    "fpv-drone": ("tracking-shot", "pan"),
+    "fpv-drone-shot": ("tracking-shot", "pan"),
+}
+
+RHYTHM_TEMPLATES: dict[str, dict[str, Any]] = {
+    "rule_of_three_comedy": {
+        "pattern": ("setup", "repeat", "subvert"),
+        "hold_beats_s": (0.25, 0.25, 0.70),
+        "recommended_cut": "smash_cut",
+    },
+    "ma_tension_pocket": {
+        "pattern": ("stillness", "dead_air", "reveal"),
+        "hold_beats_s": (0.60, 0.45, 0.35),
+        "recommended_cut": "silence_drop",
+    },
+    "smash_flop_cut": {
+        "pattern": ("epic_build", "instant_cut", "deadpan_hold"),
+        "hold_beats_s": (0.20, 0.0, 0.85),
+        "recommended_cut": "smash_cut",
+    },
+    "sakuga_velocity_peak": {
+        "pattern": ("anticipation", "on1s_burst", "hang_time"),
+        "hold_beats_s": (0.15, 0.0, 0.55),
+        "recommended_cut": "j_cut",
+    },
+}
+
+_AXIS_BRIDGE_SCALES: frozenset[str] = frozenset({"OTS", "EWS", "WS", "ESTABLISHING"})
+
+
+@dataclass(frozen=True)
+class ActorBlockingBox:
+    """Normalized screen-space blocking & facing descriptor for axis continuity checks."""
+
+    actor_id: str
+    bbox_norm: tuple[float, float, float, float]
+    screen_side: str  # "left" | "center" | "right"
+    facing: str  # "left" | "right" | "lens"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "actor_id": self.actor_id,
+            "bbox_norm": [round(float(v), 4) for v in self.bbox_norm],
+            "screen_side": self.screen_side,
+            "facing": self.facing,
+        }
 
 
 @dataclass(frozen=True)
@@ -78,6 +139,9 @@ class ShotDesign:
     prelap_s: float
     planned_hold_s: float
     micro_acting_beats: tuple[str, ...]
+    reads: tuple[str, ...] = ()
+    rhythm_template: str = ""
+    blocking_boxes: tuple[ActorBlockingBox, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -94,6 +158,9 @@ class ShotDesign:
             "prelap_s": round(self.prelap_s, 3),
             "planned_hold_s": round(self.planned_hold_s, 3),
             "micro_acting_beats": list(self.micro_acting_beats),
+            "reads": list(self.reads),
+            "rhythm_template": self.rhythm_template,
+            "blocking_boxes": [bb.to_dict() for bb in self.blocking_boxes],
         }
 
 
@@ -523,11 +590,103 @@ def _planned_hold_for_beat(archetype: str, beat_role: str, duration_s: float, is
     return round(min(raw, cap), 3)
 
 
+def _select_rhythm_template(archetype: str, beat_role: str, is_climax: bool) -> str:
+    if archetype == "absurd_workplace_inversion":
+        return "smash_flop_cut" if (is_climax or beat_role in ("reversal", "payoff")) else "rule_of_three_comedy"
+    if archetype == "kinetic_chase_match_cut":
+        return "sakuga_velocity_peak"
+    if archetype == "folklore_irony_satire":
+        return "ma_tension_pocket" if (is_climax or beat_role == "title_drop") else "rule_of_three_comedy"
+    if is_climax or beat_role in ("reversal", "title_drop"):
+        return "ma_tension_pocket"
+    return "ma_tension_pocket" if archetype in ("optical_mystery_reversal", "tactile_object_subtext") else "rule_of_three_comedy"
+
+
+def _build_blocking_boxes(eyeline_axis: str, shot_scale: str) -> tuple[ActorBlockingBox, ...]:
+    if eyeline_axis == "direct_lens_pov":
+        return (
+            ActorBlockingBox(actor_id="primary", bbox_norm=(0.30, 0.14, 0.72, 0.92), screen_side="center", facing="lens"),
+        )
+    if "right_to_left" in eyeline_axis:
+        return (
+            ActorBlockingBox(actor_id="primary", bbox_norm=(0.56, 0.16, 0.88, 0.90), screen_side="right", facing="left"),
+            ActorBlockingBox(actor_id="secondary", bbox_norm=(0.12, 0.18, 0.42, 0.88), screen_side="left", facing="right"),
+        )
+    if shot_scale == "OTS":
+        return (
+            ActorBlockingBox(actor_id="foreground_shoulder", bbox_norm=(0.04, 0.25, 0.36, 0.98), screen_side="left", facing="right"),
+            ActorBlockingBox(actor_id="target", bbox_norm=(0.52, 0.16, 0.86, 0.88), screen_side="right", facing="left"),
+        )
+    return (
+        ActorBlockingBox(actor_id="primary", bbox_norm=(0.14, 0.16, 0.46, 0.90), screen_side="left", facing="right"),
+        ActorBlockingBox(actor_id="secondary", bbox_norm=(0.58, 0.18, 0.88, 0.88), screen_side="right", facing="left"),
+    )
+
+
+def _axis_polarity(eyeline_axis: str) -> str:
+    low = str(eyeline_axis or "").strip().lower()
+    if "left_to_right" in low or low == "l2r":
+        return "left_to_right"
+    if "right_to_left" in low or low == "r2l":
+        return "right_to_left"
+    return "neutral"
+
+
+def validate_axis_180_continuity(shot_designs: Sequence[ShotDesign | Mapping[str, Any]]) -> dict[str, Any]:
+    """Detect unmotivated 180-degree line flips across consecutive same-scene shots."""
+    violations: list[dict[str, Any]] = []
+    axis_flips: list[dict[str, Any]] = []
+    for idx in range(1, len(shot_designs)):
+        prev = shot_designs[idx - 1]
+        curr = shot_designs[idx]
+
+        def _get(obj: ShotDesign | Mapping[str, Any], key: str, default: Any = "") -> Any:
+            return obj.get(key, default) if isinstance(obj, Mapping) else getattr(obj, key, default)
+
+        prev_scene = str(_get(prev, "scene_id", "") or "")
+        curr_scene = str(_get(curr, "scene_id", "") or "")
+        if prev_scene and curr_scene and prev_scene != curr_scene:
+            continue
+
+        prev_axis = str(_get(prev, "eyeline_axis", ""))
+        curr_axis = str(_get(curr, "eyeline_axis", ""))
+        p_pol = _axis_polarity(prev_axis)
+        c_pol = _axis_polarity(curr_axis)
+        if p_pol == "neutral" or c_pol == "neutral" or p_pol == c_pol:
+            continue
+
+        prev_scale = str(_get(prev, "shot_scale", "")).strip().upper()
+        curr_scale = str(_get(curr, "shot_scale", "")).strip().upper()
+        bridged = (prev_scale in _AXIS_BRIDGE_SCALES) or (curr_scale in _AXIS_BRIDGE_SCALES) or ("neutral" in prev_axis.lower()) or ("neutral" in curr_axis.lower())
+        if not bridged:
+            rec = {
+                "from_block": int(_get(prev, "block_index", idx - 1)),
+                "to_block": int(_get(curr, "block_index", idx)),
+                "from_axis": prev_axis,
+                "to_axis": curr_axis,
+                "from_scale": prev_scale,
+                "to_scale": curr_scale,
+                "reason": "unmotivated_180_axis_flip_without_bridge",
+            }
+            violations.append(rec)
+            axis_flips.append(rec)
+
+    valid = len(violations) == 0
+    return {
+        "valid": valid,
+        "passed": valid,
+        "violations": violations,
+        "axis_flips": axis_flips,
+        "defect_codes": [] if valid else ["axis_180_flip"],
+    }
+
+
 def plan_directorial_shots(
     spec: Any,
     story_script: StoryScript,
     *,
     lexicon: MotionLexicon | None = None,
+    is_flat_2d_style: bool = False,
 ) -> tuple[ShotDesign, ...]:
     """Compile a StoryScript into motivated ShotDesign directives with valid MotionLexicon slugs."""
     del spec
@@ -567,6 +726,9 @@ def plan_directorial_shots(
         focal_mm = _SCALE_FOCAL_MM.get(shot_scale, 40)
         cam_cands = cam_plan[idx % len(cam_plan)]
         cam_slug = _resolve_camera_slug(lex, cam_cands)
+        if is_flat_2d_style and (cam_slug in FLAT_2D_UNSAFE_MOVES or cam_slug in _FLAT_2D_SAFE_REMAP):
+            safe_alts = _FLAT_2D_SAFE_REMAP.get(cam_slug, ("pan", "locked-off-shot"))
+            cam_slug = _resolve_camera_slug(lex, safe_alts, fallback="pan")
 
         # Pick ColorScript cue so multi-block shorts visibly shift at turn/climax/title-drop.
         if beat.role == "title_drop" and len(color_plan) >= 2:
@@ -592,7 +754,7 @@ def plan_directorial_shots(
         elif shot_scale == "OTS":
             eyeline_axis = "ots_locked_180"
         else:
-            eyeline_axis = "left_to_right_180" if idx % 2 == 0 else "right_to_left_180"
+            eyeline_axis = "left_to_right_180"
 
         if beat.block_index in dialogue_by_block:
             cut_mode, prelap_s = dialogue_by_block[beat.block_index]
@@ -609,6 +771,12 @@ def plan_directorial_shots(
         )
         hold_s = _planned_hold_for_beat(arch, beat.role, float(beat.duration_s), beat.is_climax)
         micro_acting = _build_micro_acting_beats(arch, beat.role, beat.is_climax)
+        rhythm_tmpl = _select_rhythm_template(arch, beat.role, beat.is_climax)
+        reads = tuple(
+            f"read_{i + 1}:{item.split(':', 1)[0].strip()}"
+            for i, item in enumerate(micro_acting)
+        )
+        blocking_boxes = _build_blocking_boxes(eyeline_axis, shot_scale)
         motivation = f"motivate {beat.role} ({beat.cognitive_stage}) via {shot_scale} {focal_mm}mm {cam_slug}"
 
         shots.append(
@@ -626,6 +794,9 @@ def plan_directorial_shots(
                 prelap_s=round(prelap_s, 3),
                 planned_hold_s=hold_s,
                 micro_acting_beats=micro_acting,
+                reads=reads,
+                rhythm_template=rhythm_tmpl,
+                blocking_boxes=blocking_boxes,
             )
         )
 
@@ -662,10 +833,14 @@ def export_planned_hold_windows(
 
 
 __all__ = [
+    "ActorBlockingBox",
     "ColorScriptCue",
+    "FLAT_2D_UNSAFE_MOVES",
+    "RHYTHM_TEMPLATES",
     "ShotDesign",
     "StagingPlanes",
     "VALID_SHOT_SCALES",
     "export_planned_hold_windows",
     "plan_directorial_shots",
+    "validate_axis_180_continuity",
 ]

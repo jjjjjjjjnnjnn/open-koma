@@ -13,6 +13,7 @@ import argparse
 import json
 import math
 import os
+from pathlib import Path
 import re
 import shutil
 import statistics
@@ -1006,10 +1007,422 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
+EVIDENCE_CONFIDENCE_TIERS: tuple[str, ...] = ("high", "medium", "low", "unknown")
+
+_GB45438_LABEL1_RE = re.compile(rb"label\s*[:=]\s*[\"']?1\b", re.IGNORECASE)
+_REAL_MATERIAL_CLASSES: frozenset[str] = frozenset({"live_action", "film_footage", "screen_capture"})
+_AI_REFERENCE_CLASSES: frozenset[str] = frozenset({"ai_video", "avatar", "cg_3d"})
+
+
+def build_storyboard_grid_cmd(
+    video_path: str,
+    out_jpg: str,
+    duration: float,
+    *,
+    max_frames: int = 20,
+    cols: int = 4,
+    scale_width: int = 420,
+) -> list[str]:
+    """Build an ffmpeg command list rendering an overview grid contact sheet."""
+    dur = max(0.5, _safe_float(duration, 0.5))
+    n = min(max(1, int(max_frames)), max(6, int(math.ceil(dur / 1.5))))
+    c = max(1, int(cols))
+    rows = int(math.ceil(n / float(c)))
+    fps_sample = max(0.1, n / dur)
+    w = max(64, int(scale_width))
+    return [
+        "ffmpeg",
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(video_path),
+        "-vf",
+        f"fps={fps_sample:.4f},scale={w}:-2,tile={c}x{rows}",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "3",
+        str(out_jpg),
+    ]
+
+
+def build_shot_triptych_cmd(
+    video_path: str,
+    start_s: float,
+    end_s: float,
+    out_jpg: str,
+    *,
+    scale_width: int = 480,
+) -> list[str]:
+    """Build an ffmpeg command extracting first/mid/last frames tiled horizontally."""
+    s = max(0.0, _safe_float(start_s, 0.0))
+    e = max(s + 0.05, _safe_float(end_s, s + 0.05))
+    dur = e - s
+    t1 = min(e, s + min(0.12, dur * 0.12))
+    t2 = s + dur * 0.50
+    t3 = max(s, e - min(0.12, dur * 0.12))
+    w = max(64, int(scale_width))
+    return [
+        "ffmpeg",
+        "-y",
+        "-v",
+        "error",
+        "-ss",
+        f"{t1:.3f}",
+        "-i",
+        str(video_path),
+        "-ss",
+        f"{t2:.3f}",
+        "-i",
+        str(video_path),
+        "-ss",
+        f"{t3:.3f}",
+        "-i",
+        str(video_path),
+        "-filter_complex",
+        f"[0:v]frames=1,scale={w}:-2[v0];"
+        f"[1:v]frames=1,scale={w}:-2[v1];"
+        f"[2:v]frames=1,scale={w}:-2[v2];"
+        "[v0][v1][v2]hstack=inputs=3[out]",
+        "-map",
+        "[out]",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "3",
+        str(out_jpg),
+    ]
+
+
+def build_dense_tiles_cmd(
+    video_path: str,
+    start_s: float,
+    end_s: float,
+    out_jpg: str,
+    *,
+    every_s: float = 0.08,
+    scale_width: int = 384,
+) -> list[str]:
+    """Build an ffmpeg dense contact-sheet command for 0.05-0.1s reveal inspection."""
+    s = max(0.0, _safe_float(start_s, 0.0))
+    e = max(s + 0.05, _safe_float(end_s, s + 0.1))
+    dur = e - s
+    step = max(0.03, min(1.0, _safe_float(every_s, 0.08)))
+    count = max(1, int(math.ceil(dur / step)))
+    cols = min(5, count)
+    rows = int(math.ceil(count / float(cols)))
+    fps_val = 1.0 / step
+    w = max(64, int(scale_width))
+    return [
+        "ffmpeg",
+        "-y",
+        "-v",
+        "error",
+        "-ss",
+        f"{s:.3f}",
+        "-t",
+        f"{dur:.3f}",
+        "-i",
+        str(video_path),
+        "-vf",
+        f"fps={fps_val:.4f},scale={w}:-2,tile={cols}x{rows}",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "3",
+        str(out_jpg),
+    ]
+
+
+def build_whitelist_scrub_cmd(
+    src: str,
+    dst: str,
+    *,
+    video_codec: str = "copy",
+    audio_codec: str = "copy",
+) -> list[str]:
+    """Build an ffmpeg whitelist stream-copy metadata-scrub command."""
+    return [
+        "ffmpeg",
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(src),
+        "-map_metadata",
+        "-1",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-c:v",
+        str(video_codec),
+        "-c:a",
+        str(audio_codec),
+        str(dst),
+    ]
+
+
+def scan_media_bytes_for_hidden_metadata(raw_bytes: bytes) -> dict[str, Any]:
+    """Scan raw container bytes for SEI/DSE, AIGC/GB45438, and GPMD telemetry markers."""
+    data = bytes(raw_bytes or b"")
+    low = data.lower()
+
+    x264_sei = (
+        b"x264" in low
+        or b"sei_user_data" in low
+        or b"\x00\x00\x00\x01\x06" in data
+        or b"\x00\x00\x01\x06" in data
+    )
+    adts_dse = False
+    pos = 0
+    while True:
+        idx = data.find(b"\xff", pos)
+        if idx < 0 or idx + 8 > len(data):
+            break
+        if (data[idx + 1] & 0xF6) == 0xF0 and (data[idx + 7] & 0xE0) == 0x80:
+            adts_dse = True
+            break
+        pos = idx + 1
+    aac_dse = adts_dse or b"aac_dse" in low or b"libfdk" in low or b"DSE" in data
+    aigc_found = b"aigc" in low
+    gb_label_1 = bool(_GB45438_LABEL1_RE.search(data))
+    gpmd_found = b"gpmd" in low
+
+    markers: list[str] = []
+    if x264_sei:
+        markers.append("x264_sei")
+    if aac_dse:
+        markers.append("aac_dse")
+    if aigc_found:
+        markers.append("aigc")
+    if gb_label_1:
+        markers.append("label_1")
+    if gpmd_found:
+        markers.append("gpmd")
+
+    return {
+        "byte_length": len(data),
+        "x264_sei_detected": x264_sei,
+        "aac_dse_detected": aac_dse,
+        "aigc_marker_detected": aigc_found,
+        "gb45438_label_1_detected": gb_label_1,
+        "gpmd_detected": gpmd_found,
+        "markers_found": markers,
+        "has_hidden_metadata": bool(markers),
+        "scrub_recommended": bool(markers),
+    }
+
+
+def evaluate_provenance_evidence(probe_meta: Mapping[str, Any]) -> dict[str, Any]:
+    """Fuse container provenance, transcode invalidation, and real-vs-reference separation."""
+    transcoded = [_sanitize_text_value(x) for x in (probe_meta.get("transcoded_hints") or ())]
+    aigc_hints = [_sanitize_text_value(x) for x in (probe_meta.get("aigc_hints") or ())]
+    visual_reviewed = bool(probe_meta.get("visual_reviewed", False))
+    cadence_24_30 = bool(probe_meta.get("cadence_24_to_30_detected", False))
+    shot_count = _safe_int(probe_meta.get("shot_count", 1), 1)
+    fps = _safe_float(probe_meta.get("fps"), 30.0)
+    raw_conf = probe_meta.get("raw_ai_confidence")
+
+    sensor_noise_valid = len(transcoded) == 0
+    is_single_shot = shot_count <= 1
+    single_shot_cap_applied = is_single_shot and not aigc_hints and not cadence_24_30
+    confidence_cap = 0.70 if single_shot_cap_applied else 1.0
+
+    # Derive evidence_confidence in 4-tier enum without overclaiming when unreviewed.
+    if aigc_hints and cadence_24_30:
+        tier = "high"
+    elif aigc_hints or cadence_24_30 or (visual_reviewed and sensor_noise_valid):
+        tier = "medium"
+    elif transcoded or visual_reviewed or fps >= 48.0:
+        tier = "low"
+    else:
+        tier = "unknown"
+
+    capped_conf: float | None = None
+    if isinstance(raw_conf, (int, float)) and not isinstance(raw_conf, bool) and math.isfinite(float(raw_conf)):
+        capped_conf = round(min(confidence_cap, max(0.0, float(raw_conf))), 4)
+
+    real_materials: list[str] = []
+    ai_references: list[str] = []
+    for item in probe_meta.get("assets") or ():
+        if not isinstance(item, Mapping):
+            continue
+        label = sanitize_source_label(str(item.get("label") or item.get("name") or "asset"))
+        kind = str(item.get("kind") or item.get("visual_class") or "").strip().lower()
+        if kind in _REAL_MATERIAL_CLASSES or bool(item.get("requires_original_pixels", False)):
+            if label not in real_materials:
+                real_materials.append(label)
+        elif kind in _AI_REFERENCE_CLASSES or kind == "reference":
+            if label not in ai_references:
+                ai_references.append(label)
+
+    for shot in probe_meta.get("shots") or ():
+        if not isinstance(shot, Mapping):
+            continue
+        made = str(shot.get("made_class") or shot.get("taxonomy") or "").strip().lower()
+        s_label = f"shot_{_safe_int(shot.get('index'), 0):03d}"
+        if made in _REAL_MATERIAL_CLASSES and s_label not in real_materials:
+            real_materials.append(s_label)
+        elif made in _AI_REFERENCE_CLASSES and s_label not in ai_references:
+            ai_references.append(s_label)
+
+    notes: list[str] = []
+    if not sensor_noise_valid:
+        notes.append("Platform transcode invalidated sensor-noise evidence.")
+    if single_shot_cap_applied:
+        notes.append("Single-shot anti-false-positive cap applied (confidence <= 0.70).")
+    if not visual_reviewed:
+        notes.append("No visual frame review completed; avoid definitive live-action vs AI claims.")
+
+    result = {
+        "evidence_confidence": tier,
+        "sensor_noise_evidence_valid": sensor_noise_valid,
+        "transcoded_hints": transcoded,
+        "aigc_hints": aigc_hints,
+        "cadence_24_to_30_detected": cadence_24_30,
+        "single_shot_cap_applied": single_shot_cap_applied,
+        "confidence_cap": confidence_cap,
+        "ai_confidence_capped": capped_conf,
+        "visual_reviewed": visual_reviewed,
+        "real_materials_required": real_materials,
+        "ai_reference_assets": ai_references,
+        "notes": notes,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def render_layered_video_md_bundle(
+    probe_result: Mapping[str, Any],
+    out_dir: Path | str | None = None,
+) -> dict[str, str]:
+    """Emit compact VIDEO.md plus 6 lazy sub-docs under video/*.md (UTF-8 LF)."""
+    meta = probe_result.get("metadata") if isinstance(probe_result.get("metadata"), Mapping) else probe_result
+    audio_raw = probe_result.get("audio_stats") if isinstance(probe_result.get("audio_stats"), Mapping) else (
+        probe_result.get("audio") if isinstance(probe_result.get("audio"), Mapping) else {}
+    )
+    shots = list(probe_result.get("shots") or ())
+    cadence = probe_result.get("cadence_report") if isinstance(probe_result.get("cadence_report"), Mapping) else None
+    source_label = sanitize_source_label(str(probe_result.get("source_label") or meta.get("source_name") or "reference_clip"))
+    fps = _safe_float(meta.get("fps"), 30.0)
+    if fps <= 0.0:
+        fps = 30.0
+
+    priors = extract_structural_priors(meta, shots, audio_raw, cadence_report=cadence)
+    prov = evaluate_provenance_evidence({
+        **dict(meta),
+        "shots": shots,
+        "shot_count": len(shots),
+        "cadence_24_to_30_detected": bool(cadence.get("detected", False)) if cadence else False,
+        "assets": list(probe_result.get("assets") or ()),
+        "visual_reviewed": bool(probe_result.get("visual_reviewed", False)),
+    })
+
+    timeline_lines = [
+        "# Timeline (`video/timeline.md`)",
+        "",
+        "| # | Time (`@start-@end`) | Duration | Story Beat | `made~` | Transition |",
+        "|---:|---|---:|---|---|---|",
+    ]
+    if shots:
+        for idx, sh in enumerate(shots, 1):
+            s = _safe_float(sh.get("start"), 0.0)
+            e = _safe_float(sh.get("end"), s)
+            d = _safe_float(sh.get("duration"), max(0.0, e - s))
+            sf = _safe_int(sh.get("start_frame"), int(round(s * fps)))
+            ef = _safe_int(sh.get("end_frame"), int(round(e * fps)))
+            beat = _sanitize_text_value(sh.get("story_beat") or "<pending>")
+            made = _sanitize_text_value(sh.get("made_class") or "<pending>")
+            tr = _sanitize_text_value(sh.get("transition") or "<pending>")
+            timeline_lines.append(
+                f"| {_safe_int(sh.get('index'), idx)} | {_format_timestamp(s)}-{_format_timestamp(e)} (`@{sf}-@{ef}`) | {d:.2f}s | {beat} | `{made}` | `{tr}` |"
+            )
+    else:
+        timeline_lines.append("| 0 | 0:00.00-0:00.00 (`@0-@0`) | 0.00s | `<pending>` | `<pending>` | `<pending>` |")
+
+    cast_lines = [
+        "# Cast & Material Separation (`video/cast.md`)",
+        "",
+        f"- **License Guard:** `{LICENSE_GUARD_TAG}`",
+        f"- **Evidence Confidence:** `{prov['evidence_confidence']}`",
+        f"- **Real Materials Required (do not AI-generate):** `{prov['real_materials_required'] or ['<none_flagged>']}`",
+        f"- **AI Reference Assets:** `{prov['ai_reference_assets'] or ['<none_flagged>']}`",
+        "- **Cast / Setting Notes:** `<pending_visual_review>`",
+    ]
+
+    rhythm_lines = [
+        "# Rhythm & Frame Anchors (`video/rhythm.md`)",
+        "",
+        f"- **FPS:** `{priors['fps']}` | **Shots:** `{priors['shot_count']}` | **Cuts/min:** `{priors['cuts_per_minute']}`",
+        f"- **Shot Duration Stats (s):** `{json.dumps(priors['shot_duration_stats'], allow_nan=False)}`",
+        f"- **Normalized Cut Points:** `{priors['normalized_cut_points']}`",
+        f"- **Likely 24->30 Pulldown:** `{str(priors['cadence_hints']['likely_24_to_30']).lower()}`",
+    ]
+
+    sound_lines = [
+        "# Sound & Silence Map (`video/sound.md`)",
+        "",
+        f"- **Has Audio:** `{str(bool(meta.get('has_audio', False))).lower()}`",
+        f"- **Mean / Max Volume (dB):** `{audio_raw.get('mean_volume_db')}` / `{audio_raw.get('max_volume_db')}`",
+        f"- **Silence Count / Ratio:** `{priors['silence_count']}` / `{priors['silence_ratio']}`",
+        f"- **Silence Windows:** `{json.dumps(priors['silence_windows'], allow_nan=False)}`",
+        "- **Source Prior:** `<pending_audio_review>`",
+    ]
+
+    packaging_lines = [
+        "# Packaging Layer Isolation (`video/packaging.md`)",
+        "",
+        "- **Isolation Rule:** Keep subtitles, corner marks, UI cards, and stickers strictly out of generative video prompts.",
+        f"- **Overlay Items Flagged:** `{len(probe_result.get('packaging') or ())}`",
+        "- **Notes:** Overlay timing stays aligned to `@frame` markers in `video/rhythm.md`.",
+    ]
+
+    remake_lines = [
+        "# Clean-Room Remake Plan (`video/remake.md`)",
+        "",
+        f"- **License Guard:** `{LICENSE_GUARD_TAG}` (structural rhythm and taxonomy ideas only; zero copied pixels or dialogue).",
+        f"- **Suggested Source FPS:** `{priors['cadence_hints']['suggested_source_fps']}`",
+        "- **Generation Unit Grouping:** Merge short contiguous same-setting shots only when camera axis and cast remain locked.",
+        "- **Real vs Reference Rule:** Original captures require user-supplied files; generative shots take clean-room `cast` references.",
+    ]
+
+    summary_md = render_video_md_scaffold(meta, shots, audio_raw, source_label=source_label)
+    layered_index = (
+        "\n## 6. Layered Sub-Documents (Lazy Load)\n\n"
+        "- [`video/timeline.md`](video/timeline.md)\n"
+        "- [`video/cast.md`](video/cast.md)\n"
+        "- [`video/rhythm.md`](video/rhythm.md)\n"
+        "- [`video/sound.md`](video/sound.md)\n"
+        "- [`video/packaging.md`](video/packaging.md)\n"
+        "- [`video/remake.md`](video/remake.md)\n"
+    )
+    bundle: dict[str, str] = {
+        "VIDEO.md": summary_md.rstrip("\n") + "\n" + layered_index,
+        "video/timeline.md": "\n".join(timeline_lines).rstrip("\n") + "\n",
+        "video/cast.md": "\n".join(cast_lines).rstrip("\n") + "\n",
+        "video/rhythm.md": "\n".join(rhythm_lines).rstrip("\n") + "\n",
+        "video/sound.md": "\n".join(sound_lines).rstrip("\n") + "\n",
+        "video/packaging.md": "\n".join(packaging_lines).rstrip("\n") + "\n",
+        "video/remake.md": "\n".join(remake_lines).rstrip("\n") + "\n",
+    }
+
+    if out_dir is not None:
+        base = Path(out_dir)
+        for rel_path, content in bundle.items():
+            dst = base / rel_path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(content, encoding="utf-8", newline="\n")
+
+    return bundle
+
+
 __all__ = [
     "VISUAL_TAXONOMY_11",
     "AI_EDIT_KINDS_7",
     "TRANSITION_KINDS_10",
+    "EVIDENCE_CONFIDENCE_TIERS",
     "LICENSE_GUARD_TAG",
     "sanitize_source_label",
     "parse_ffprobe_json",
@@ -1017,6 +1430,13 @@ __all__ = [
     "parse_scene_cuts",
     "detect_24_to_30_cadence",
     "render_video_md_scaffold",
+    "render_layered_video_md_bundle",
+    "build_storyboard_grid_cmd",
+    "build_shot_triptych_cmd",
+    "build_dense_tiles_cmd",
+    "build_whitelist_scrub_cmd",
+    "scan_media_bytes_for_hidden_metadata",
+    "evaluate_provenance_evidence",
     "extract_structural_priors",
     "main",
 ]

@@ -120,6 +120,8 @@ class ActingRouteDecision:
     use_audio_ref: bool = True
     audio_ref_guard_reason: str = ""
     acting_cue_emopilot: str = ""
+    voice_binding_token: str = ""
+    jl_cut_schedule: dict[str, int] = field(default_factory=lambda: {"prelap_ms": 0, "overhang_ms": 0})
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -137,6 +139,11 @@ class ActingRouteDecision:
             "use_audio_ref": self.use_audio_ref,
             "audio_ref_guard_reason": self.audio_ref_guard_reason,
             "acting_cue_emopilot": self.acting_cue_emopilot,
+            "voice_binding_token": self.voice_binding_token,
+            "jl_cut_schedule": {
+                "prelap_ms": int(self.jl_cut_schedule.get("prelap_ms", 0)),
+                "overhang_ms": int(self.jl_cut_schedule.get("overhang_ms", 0)),
+            },
         }
 
 
@@ -253,6 +260,8 @@ def route_acting_audio(
     voice_clone_is_biometric: bool = False,
     voice_anchor_license: str = "synthetic_cc0",
     acting_cue: str = "",
+    voice_binding_token: str = "",
+    jl_cut_schedule: Mapping[str, int] | None = None,
 ) -> ActingRouteDecision:
     """Route one dialogue beat across H3 native AV, native Text-Cast, Expressive TTS + AddGuide, or Seed-VC + AddGuide."""
     anchor_lic_norm = str(voice_anchor_license or "synthetic_cc0").strip().lower()
@@ -434,6 +443,14 @@ def route_acting_audio(
         emo, effective_complexity, float(duration_s)
     )
     guide_directives["acting_cue_emopilot"] = resolved_cue
+    norm_jl = {
+        "prelap_ms": max(0, int((jl_cut_schedule or {}).get("prelap_ms", 0))),
+        "overhang_ms": max(0, int((jl_cut_schedule or {}).get("overhang_ms", 0))),
+    }
+    binding_tok = str(voice_binding_token or "").strip()
+    if binding_tok:
+        guide_directives["voice_binding_token"] = binding_tok
+    guide_directives["jl_cut_schedule"] = dict(norm_jl)
 
     return ActingRouteDecision(
         mode=mode,
@@ -450,4 +467,6 @@ def route_acting_audio(
         use_audio_ref=eff_use_audio_ref,
         audio_ref_guard_reason=guard_reason,
         acting_cue_emopilot=resolved_cue,
+        voice_binding_token=binding_tok,
+        jl_cut_schedule=norm_jl,
     )

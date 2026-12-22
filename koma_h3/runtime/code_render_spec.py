@@ -251,12 +251,210 @@ def build_code_render_workflow(
     }
 
 
+SUPPORTED_CODE_RENDER_STACKS: tuple[str, ...] = (
+    "canvas_2d",
+    "svg_d3",
+    "three_js",
+    "glsl_shader",
+    "manim",
+)
+_COMMERCIAL_LOCK_IN_TOKENS: tuple[str, ...] = (
+    "after_effects",
+    "after effects",
+    "nuke_commercial",
+    "cinema4d",
+    "cinema 4d",
+    "houdini_commercial",
+    "premiere_pro",
+)
+
+
+def compile_frame_rhythm_table(
+    events: Sequence[Mapping[str, Any]],
+    *,
+    fps: int = 24,
+) -> list[dict[str, Any]]:
+    """Compile exact `@N` integer-frame onset/settle/hold/exit rows for code-rendered beats."""
+    fps_i = int(fps)
+    if fps_i <= 0:
+        raise ValueError(f"fps must be positive, got {fps!r}")
+    rows: list[dict[str, Any]] = []
+    for idx, ev in enumerate(events):
+        if not isinstance(ev, Mapping):
+            raise TypeError(f"Event at index {idx} must be a mapping")
+        ev_id = str(ev.get("id") or ev.get("name") or f"event_{idx:02d}").strip()
+        if "onset_frame" in ev or "start_frame" in ev:
+            onset = max(0, int(ev.get("onset_frame", ev.get("start_frame", 0))))
+        else:
+            onset = max(0, int(round(float(ev.get("onset_s", ev.get("start_s", 0.0))) * fps_i)))
+
+        if "settle_frame" in ev:
+            settle = max(onset, int(ev["settle_frame"]))
+        elif "settle_frames" in ev:
+            settle = onset + max(0, int(ev["settle_frames"]))
+        else:
+            settle = onset + max(0, int(round(float(ev.get("settle_s", 0.25)) * fps_i)))
+
+        if "hold_end_frame" in ev:
+            hold_end = max(settle, int(ev["hold_end_frame"]))
+        elif "hold_frames" in ev:
+            hold_end = settle + max(0, int(ev["hold_frames"]))
+        else:
+            hold_end = settle + max(0, int(round(float(ev.get("hold_s", 0.5)) * fps_i)))
+
+        if "exit_frame" in ev:
+            exit_f = max(hold_end, int(ev["exit_frame"]))
+        elif "exit_frames" in ev:
+            exit_f = hold_end + max(0, int(ev["exit_frames"]))
+        else:
+            exit_f = hold_end + max(0, int(round(float(ev.get("exit_s", 0.25)) * fps_i)))
+
+        rows.append({
+            "index": idx,
+            "id": ev_id,
+            "render_domain": CODE_RENDER_DOMAIN,
+            "fps": fps_i,
+            "onset_frame": onset,
+            "settle_frame": settle,
+            "hold_end_frame": hold_end,
+            "exit_frame": exit_f,
+            "total_frames": max(1, exit_f - onset),
+            "onset_tag": f"@{onset}",
+            "settle_tag": f"@{settle}",
+            "hold_end_tag": f"@{hold_end}",
+            "exit_tag": f"@{exit_f}",
+        })
+    return rows
+
+
+def route_code_render_stack(
+    visual_hints: Mapping[str, Any] | Sequence[str] | str,
+) -> dict[str, Any]:
+    """Route programmatic motion hints to an open-source stack (`code_render_isolated`)."""
+    if isinstance(visual_hints, Mapping):
+        parts = [f"{k}:{v}" for k, v in visual_hints.items() if v]
+        blob = " ".join(parts).lower()
+    elif isinstance(visual_hints, str):
+        blob = visual_hints.lower()
+    else:
+        blob = " ".join(str(x) for x in visual_hints).lower()
+
+    rejected_lock_in = [tok for tok in _COMMERCIAL_LOCK_IN_TOKENS if tok in blob]
+
+    if any(k in blob for k in ("manim", "equation", "latex", "theorem", "proof", "calculus", "derivation")):
+        stack = "manim"
+        rationale = "Mathematical/equation choreography routes to Manim CE (MIT)."
+        license_hint = "MIT"
+    elif any(k in blob for k in ("glsl", "shader", "raymarch", "caustics", "fluid", "noise_field", "fragment")):
+        stack = "glsl_shader"
+        rationale = "Continuous field/optical math routes to WebGL/GLSL shader pass."
+        license_hint = "WebStandard/Apache-2.0"
+    elif any(k in blob for k in ("three_js", "three.js", "3d", "camera_orbit", "mesh", "perspective", "webgl")):
+        stack = "three_js"
+        rationale = "3D geometric staging routes to Three.js (MIT)."
+        license_hint = "MIT"
+    elif any(k in blob for k in ("svg", "d3", "chart", "diagram", "timeline", "node_graph", "infographic")):
+        stack = "svg_d3"
+        rationale = "Crisp vector diagrams/charts route to SVG + D3 (ISC)."
+        license_hint = "ISC"
+    else:
+        stack = "canvas_2d"
+        rationale = "Default deterministic 2D procedural choreography routes to HTML Canvas 2D."
+        license_hint = "WebStandard/Apache-2.0"
+
+    return {
+        "stack": stack,
+        "supported_stacks": list(SUPPORTED_CODE_RENDER_STACKS),
+        "render_domain": CODE_RENDER_DOMAIN,
+        "license_hint": license_hint,
+        "commercial_seat_lock_in": False,
+        "rejected_lock_in_hints": rejected_lock_in,
+        "rationale": rationale,
+    }
+
+
+def verify_seam_vector_ledger(
+    transitions: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Verify motion-vector direction continuity across consecutive shot seams."""
+    violations: list[dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
+    checked = 0
+
+    for idx, tr in enumerate(transitions):
+        if not isinstance(tr, Mapping):
+            violations.append({"index": idx, "code": "invalid_transition_entry"})
+            continue
+        mode = str(tr.get("continuity_mode") or "match_cut").strip().lower()
+        out_vec = tr.get("out_vector", tr.get("exit_vector"))
+        in_vec = tr.get("in_vector", tr.get("entry_vector"))
+        max_angle = float(tr.get("max_angle_deg", 45.0))
+        entry: dict[str, Any] = {
+            "index": idx,
+            "from_shot": str(tr.get("from_shot") or f"shot_{idx}"),
+            "to_shot": str(tr.get("to_shot") or f"shot_{idx + 1}"),
+            "continuity_mode": mode,
+            "angle_deg": None,
+            "ok": True,
+        }
+        if mode in ("hard_cut", "axis_flip_cut", "fade_to_black"):
+            entries.append(entry)
+            continue
+
+        if out_vec is None or in_vec is None or len(out_vec) < 2 or len(in_vec) < 2:
+            entry["ok"] = False
+            violations.append({"index": idx, "code": "missing_seam_vector"})
+            entries.append(entry)
+            continue
+
+        ox, oy = float(out_vec[0]), float(out_vec[1])
+        ix, iy = float(in_vec[0]), float(in_vec[1])
+        if not all(math.isfinite(v) for v in (ox, oy, ix, iy, max_angle)):
+            entry["ok"] = False
+            violations.append({"index": idx, "code": "non_finite_seam_vector"})
+            entries.append(entry)
+            continue
+
+        mag_o = math.hypot(ox, oy)
+        mag_i = math.hypot(ix, iy)
+        checked += 1
+        if mag_o <= 1e-6 or mag_i <= 1e-6:
+            entry["angle_deg"] = 0.0
+            entries.append(entry)
+            continue
+
+        cos_theta = max(-1.0, min(1.0, (ox * ix + oy * iy) / (mag_o * mag_i)))
+        angle_deg = math.degrees(math.acos(cos_theta))
+        entry["angle_deg"] = round(angle_deg, 3)
+        if angle_deg > max_angle:
+            entry["ok"] = False
+            violations.append({
+                "index": idx,
+                "code": "seam_vector_direction_break",
+                "angle_deg": round(angle_deg, 3),
+                "max_angle_deg": round(max_angle, 3),
+            })
+        entries.append(entry)
+
+    return {
+        "valid": len(violations) == 0,
+        "transition_count": len(transitions),
+        "checked_count": checked,
+        "entries": entries,
+        "violations": violations,
+    }
+
+
 __all__ = [
     "CODE_RENDER_DOMAIN",
+    "SUPPORTED_CODE_RENDER_STACKS",
     "SUPPORTED_EASINGS",
     "build_code_render_workflow",
     "compile_code_render_spec",
+    "compile_frame_rhythm_table",
     "compute_frames_per_beat",
     "damped_spring_response",
     "evaluate_easing",
+    "route_code_render_stack",
+    "verify_seam_vector_ledger",
 ]

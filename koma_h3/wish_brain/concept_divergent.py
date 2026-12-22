@@ -118,7 +118,7 @@ def _default_archetype_templates(
     prim_hint = primitives[0].abstract_pattern[:64] if primitives else "on-2s/on-3s limited-animation holds"
     is_viral = bool(spec.intent_flags.get("viral"))
     is_contest = bool(spec.intent_flags.get("contest_innovation"))
-    is_rain_or_generic = bool(_RAIN_WISH_RE.search(spec.raw_wish)) or is_viral or is_contest
+    is_rain_or_generic = bool(_RAIN_WISH_RE.search(spec.raw_wish))
 
     nonstd = list(spec.optical_spec.allowed_nonstandard_focals_mm) if spec.optical_spec else [21, 24, 28, 40, 65, 90]
     f_wide = 21 if 21 in nonstd else nonstd[0]
@@ -215,17 +215,49 @@ def _default_archetype_templates(
                 "dialogue_seed_lines": dialogue_lines,
             },
             {
-                "archetype": alt_archetypes[3] if len(alt_archetypes) > 3 else "telephoto_silhouette_foil",
-                "title": f"{script.title[:6]}·长焦剪影版",
-                "logline": f"超长焦压缩空间纵深，仅借逆光剪影轮廓与{primary_prop}收束张力。",
-                "physical_concept": "compressed_telephoto_shadow_theater",
-                "visual_grammar": "high-contrast flat cel silhouette, asymmetric rim light, clean negative space",
-                "camera_signature": f"compressed_{f_tele}mm_static_silhouette_hold",
-                "focal_length_mm": f_tele,
-                "transition_mechanic": "light_bar_wipe_cut",
-                "hook_design": "0-2.1s key light narrows onto single silhouette edge",
-                "twist_design": "second silhouette shifts behind the focal frame",
-                "replay_anchor": "key slit returns to opening aperture",
+                "archetype": "telephoto_silhouette_foil",
+                "title": "霓虹慢动作特写炫技" if (is_contest or is_viral) else f"{script.title[:6]}·长焦剪影版",
+                "logline": (
+                    "赛博朋克霓虹光影里主角慢动作甩发独行，光斑满天飞，虚幻引擎质感镜头环绕特写。"
+                    if (is_contest or is_viral)
+                    else f"超长焦压缩空间纵深，仅借逆光剪影轮廓与{primary_prop}收束张力。"
+                ),
+                "physical_concept": (
+                    "generic_neon_slow_motion_walk_cycle"
+                    if (is_contest or is_viral)
+                    else "compressed_telephoto_shadow_theater"
+                ),
+                "visual_grammar": (
+                    "cyberpunk neon purple cyan glow, unreal engine bokeh overload, generic plastic 3D glossy skin, random lens flare washout, symmetrical dead-center passport framing"
+                    if (is_contest or is_viral)
+                    else "high-contrast flat cel silhouette, asymmetric rim light, clean negative space"
+                ),
+                "camera_signature": (
+                    "centered_50mm_orbit_slow_motion"
+                    if (is_contest or is_viral)
+                    else f"compressed_{f_tele}mm_static_silhouette_hold"
+                ),
+                "focal_length_mm": 50 if (is_contest or is_viral) else f_tele,
+                "transition_mechanic": (
+                    "generic_cross_dissolve_flash"
+                    if (is_contest or is_viral)
+                    else "light_bar_wipe_cut"
+                ),
+                "hook_design": (
+                    "slow fade-in walking silhouette under neon lights"
+                    if (is_contest or is_viral)
+                    else "0-2.1s key light narrows onto single silhouette edge"
+                ),
+                "twist_design": (
+                    "dramatic look at camera with glowing floating particles everywhere"
+                    if (is_contest or is_viral)
+                    else "second silhouette shifts behind the focal frame"
+                ),
+                "replay_anchor": (
+                    "fade to black"
+                    if (is_contest or is_viral)
+                    else "key slit returns to opening aperture"
+                ),
                 "soundscape_anchor": "quiet room air, soft step, held exhale",
                 "dialogue_seed_lines": dialogue_lines,
             },

@@ -1225,6 +1225,12 @@ class CognitiveBeat:
     duration_s: float
     is_climax: bool = False
     active_props: tuple[str, ...] = ()
+    value_turn: str = ""
+    subtext_layers: dict[str, str] = field(default_factory=dict)
+    echo_prop: str = ""
+    ending_form: str = "statement"
+    non_shuffleable_causality: tuple[str, str] = ("", "")
+    open_loop_hook: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1238,7 +1244,16 @@ class CognitiveBeat:
             "duration_s": round(self.duration_s, 3),
             "is_climax": self.is_climax,
             "active_props": list(self.active_props),
+            "value_turn": self.value_turn,
+            "subtext_layers": dict(self.subtext_layers),
+            "echo_prop": self.echo_prop,
+            "ending_form": self.ending_form,
+            "non_shuffleable_causality": list(self.non_shuffleable_causality),
+            "open_loop_hook": self.open_loop_hook,
         }
+
+
+StoryBeat = CognitiveBeat
 
 
 @dataclass(frozen=True)
@@ -1334,6 +1349,12 @@ class StoryScript:
     writer_kind: str
     rewrite_rounds: int = 0
     raw_treatment: str = ""
+    value_turn: str = ""
+    subtext_layers: dict[str, str] = field(default_factory=dict)
+    echo_prop: str = ""
+    ending_form: str = "statement"
+    non_shuffleable_causality: tuple[str, str] = ("", "")
+    open_loop_hook: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1351,6 +1372,12 @@ class StoryScript:
             "compressed_brief": self.compressed_brief,
             "writer_kind": self.writer_kind,
             "rewrite_rounds": self.rewrite_rounds,
+            "value_turn": self.value_turn,
+            "subtext_layers": dict(self.subtext_layers),
+            "echo_prop": self.echo_prop,
+            "ending_form": self.ending_form,
+            "non_shuffleable_causality": list(self.non_shuffleable_causality),
+            "open_loop_hook": self.open_loop_hook,
         }
 
 
@@ -1546,40 +1573,6 @@ def run_story_room(
     double_climax_detected = len(climax_candidates) > 1
     single_climax_beat_idx = climax_candidates[0] if climax_candidates else max(0, block_count - 1)
 
-    parsed_beats = list(parsed["beats"])
-    beats: list[CognitiveBeat] = []
-    for idx in range(block_count):
-        role = roles[idx]
-        stage = _cognitive_stage_for_role(role)
-        raw_beat = parsed_beats[idx] if idx < len(parsed_beats) else ""
-        if not raw_beat:
-            if role == "climax":
-                raw_beat = parsed["climax"] or (f"{subject}在{setting}揭开{default_prop}的真正意图。" if is_zh else f"{subject} reveals the true turn around {default_prop} at {setting}.")
-            elif role == "reversal":
-                raw_beat = parsed["reversal"] or (f"局面围绕{default_prop}陡然翻转。" if is_zh else f"Expectation flips around {default_prop}.")
-            else:
-                raw_beat = f"{subject}在{setting}摆正{default_prop}。" if is_zh else f"{subject} positions {default_prop} inside {setting}."
-        summary = raw_beat.strip()
-        visual_action = (
-            f"{subject}与{default_prop}在{setting}完成「{role}」动作节拍"
-            if is_zh
-            else f"{subject} acts on {default_prop} inside {setting} for the {role} beat"
-        )
-        beats.append(
-            CognitiveBeat(
-                index=idx,
-                block_index=idx,
-                role=role,
-                cognitive_stage=stage,
-                summary=summary,
-                visual_action=visual_action,
-                setting_anchor=setting,
-                duration_s=round(block_durations[idx], 3),
-                is_climax=(idx == single_climax_beat_idx),
-                active_props=active_props[:2],
-            )
-        )
-
     planted_block = 0
     payoff_block = min(block_count - 1, max(planted_block + 1, single_climax_beat_idx)) if block_count >= 2 else 0
     setup_text = (parsed["setups"][0] if parsed["setups"] else "") or (
@@ -1592,6 +1585,52 @@ def run_story_room(
         if is_zh
         else f"Pay off {default_prop} to invert the opening expectation"
     )
+    causality_pair = (f"B{planted_block}:{setup_text[:48]}", f"B{payoff_block}:{payoff_text[:48]}")
+    open_loop_hook = ""
+
+    parsed_beats = list(parsed["beats"])
+    raw_beats: list[CognitiveBeat] = []
+    for idx in range(block_count):
+        role = roles[idx]
+        stage = _cognitive_stage_for_role(role)
+        raw_beat = parsed_beats[idx] if idx < len(parsed_beats) else ""
+        if not raw_beat:
+            if role == "climax":
+                raw_beat = parsed["climax"] or (f"{subject}在{setting}揭开{default_prop}的真正意图。" if is_zh else f"{subject} reveals the true turn around {default_prop} at {setting}.")
+            elif role == "reversal":
+                raw_beat = parsed["reversal"] or (f"局面围绕{default_prop}陡然翻转。" if is_zh else f"Expectation flips around {default_prop}.")
+            else:
+                raw_beat = f"{subject}在{setting}摆正{default_prop}。" if is_zh else f"{subject} positions {default_prop} inside {setting}."
+        summary = raw_beat.strip()
+        if idx == 0:
+            open_loop_hook = summary[:72]
+        visual_action = (
+            f"{subject}与{default_prop}在{setting}完成「{role}」动作节拍"
+            if is_zh
+            else f"{subject} acts on {default_prop} inside {setting} for the {role} beat"
+        )
+        beat_turn = "+ -> -" if role in ("cold_open", "setup", "title_drop", "escalation") else "- -> +"
+        if role == "climax":
+            beat_turn = "+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +"
+        raw_beats.append(
+            CognitiveBeat(
+                index=idx,
+                block_index=idx,
+                role=role,
+                cognitive_stage=stage,
+                summary=summary,
+                visual_action=visual_action,
+                setting_anchor=setting,
+                duration_s=round(block_durations[idx], 3),
+                is_climax=(idx == single_climax_beat_idx),
+                active_props=active_props[:2],
+                value_turn=beat_turn,
+                echo_prop=default_prop,
+                non_shuffleable_causality=causality_pair if idx in (planted_block, payoff_block) else ("", ""),
+                open_loop_hook=open_loop_hook if idx == 0 else "",
+            )
+        )
+
     setup_payoffs: tuple[SetupPayoffLink, ...] = (
         SetupPayoffLink(
             link_id="sp_01",
@@ -1633,6 +1672,35 @@ def run_story_room(
                 prelap_s=prelap,
             )
         )
+
+    ending_tail = (dialogue_turns[-1].surface_text if dialogue_turns else parsed["ending"]).strip()
+    ending_form = "question" if ending_tail.endswith(("?", "？")) else "statement"
+    unsayable_core = theme_thesis[:72]
+    turn_by_blk = {dt.block_index: dt for dt in dialogue_turns}
+    beats: list[CognitiveBeat] = []
+    for rb in raw_beats:
+        dt = turn_by_blk.get(rb.block_index) or dialogue_turns[min(len(dialogue_turns) - 1, rb.block_index)]
+        beat_subtext = {
+            "said": dt.surface_text,
+            "unsaid": dt.subtext,
+            "unsayable": unsayable_core,
+        }
+        beats.append(
+            CognitiveBeat(
+                **{
+                    **rb.__dict__,
+                    "subtext_layers": beat_subtext,
+                    "ending_form": ending_form if rb.index == len(raw_beats) - 1 else "statement",
+                }
+            )
+        )
+
+    script_value_turn = "+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +"
+    script_subtext_layers = {
+        "said": dialogue_turns[0].surface_text if dialogue_turns else logline,
+        "unsaid": dialogue_turns[0].subtext if dialogue_turns else conflict,
+        "unsayable": unsayable_core,
+    }
 
     # Step 4-5: Compression <= 30% + explicit creative freedom directive
     compressed_brief, constraint_density = _build_compressed_brief(
@@ -1723,7 +1791,185 @@ def run_story_room(
         writer_kind=writer_kind,
         rewrite_rounds=int(rewrite_round),
         raw_treatment=raw_treatment,
+        value_turn=script_value_turn,
+        subtext_layers=script_subtext_layers,
+        echo_prop=default_prop,
+        ending_form=ending_form,
+        non_shuffleable_causality=causality_pair,
+        open_loop_hook=open_loop_hook,
     )
+
+
+_SWAP_PART_TOKENS: tuple[str, ...] = ("pocket", "zipper", "collar", "sleeves", "hood")
+_SWAP_CLOSURE_TOKENS: tuple[str, ...] = ("closed_zipper", "buttoned", "sealed")
+_RIGID_MATERIALS: frozenset[str] = frozenset({"heavy_metal", "puffer", "armor"})
+_FLOWING_ACTION_TOKENS: tuple[str, ...] = ("billow", "flutter", "ripple", "drape", "float", "silk", "flowing", "swing loosely")
+_REACH_INSIDE_TOKENS: tuple[str, ...] = ("reach into", "reach inside", "pull from", "slip hand into", "tuck into")
+
+
+def validate_subject_swap_adapt(
+    source_action: str,
+    target_subject: Mapping[str, Any],
+) -> dict[str, Any]:
+    """SwapAdaptValidator checking part existence, closure state, and material rigidity."""
+    action = str(source_action or "").strip()
+    act_low = action.lower()
+    raw_parts = target_subject.get("parts") or target_subject.get("available_parts") or ()
+    parts = {str(p).strip().lower() for p in raw_parts if str(p).strip()}
+    missing_explicit = {str(p).strip().lower() for p in (target_subject.get("missing_parts") or ()) if str(p).strip()}
+    raw_closures = target_subject.get("closure_states") or target_subject.get("closed_states") or ()
+    if isinstance(target_subject.get("state"), str) and target_subject["state"].strip():
+        closures = {str(c).strip().lower() for c in raw_closures if str(c).strip()} | {target_subject["state"].strip().lower()}
+    else:
+        closures = {str(c).strip().lower() for c in raw_closures if str(c).strip()}
+    material = str(target_subject.get("material") or target_subject.get("rigidity") or "").strip().lower()
+
+    issues: list[str] = []
+    adapted = action
+
+    # 1. Check garment/subject part existence when parts or missing_parts are provided.
+    for part in _SWAP_PART_TOKENS:
+        if part in act_low or (part == "sleeves" and "sleeve" in act_low):
+            has_part = part in parts or (part == "sleeves" and "sleeve" in parts)
+            explicit_missing = part in missing_explicit or (part == "sleeves" and "sleeve" in missing_explicit)
+            if explicit_missing or (parts and not has_part):
+                issues.append(f"missing_part:{part}")
+                adapted = re.sub(
+                    rf"\b{re.escape(part if part != 'sleeves' else 'sleeves?')}\b",
+                    "outer hem or surface edge",
+                    adapted,
+                    flags=re.IGNORECASE,
+                )
+
+    # 2. Check closure state vs reach/open action.
+    wants_inside = any(tok in act_low for tok in _REACH_INSIDE_TOKENS) or ("pocket" in act_low) or ("chest" in act_low)
+    for cl in _SWAP_CLOSURE_TOKENS:
+        if cl in closures and wants_inside:
+            issues.append(f"closure_blocked:{cl}")
+            if cl == "closed_zipper":
+                adapted = f"first pull open the zipper slightly, then {adapted}"
+            elif cl == "buttoned":
+                adapted = f"unfasten top button before attempting: {adapted}"
+            elif cl == "sealed":
+                adapted = f"gesture along the sealed seam instead of reaching inside ({adapted})"
+
+    # 3. Check material weight/rigidity vs flowing/silk motion.
+    if material in _RIGID_MATERIALS and any(tok in act_low for tok in _FLOWING_ACTION_TOKENS):
+        issues.append(f"rigidity_mismatch:{material}")
+        adapted = (
+            f"adapt for {material}: heavy hinged shift with damped inertia rather than flowing cloth ({adapted})"
+        )
+
+    return {
+        "feasible": len(issues) == 0,
+        "issues": issues,
+        "adapted_action": adapted.strip(),
+    }
+
+
+def validate_keep_yours_separation(
+    keep_pile: Mapping[str, Any],
+    yours_pile: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Ensure reference invariants ('keep') and original choices ('yours') never bleed or duplicate."""
+    overlaps: list[dict[str, Any]] = []
+    issues: list[str] = []
+
+    keep_keys = {str(k).strip().lower(): k for k in keep_pile.keys()}
+    yours_keys = {str(k).strip().lower(): k for k in yours_pile.keys()}
+    for norm_k in sorted(set(keep_keys) & set(yours_keys)):
+        overlaps.append({"kind": "shared_key", "key": str(keep_keys[norm_k])})
+        issues.append(f"shared_key:{keep_keys[norm_k]}")
+
+    def _flatten_norm_values(pile: Mapping[str, Any]) -> dict[str, str]:
+        vals: dict[str, str] = {}
+        for k, v in pile.items():
+            if isinstance(v, (str, int, float)) and not isinstance(v, bool):
+                sv = " ".join(str(v).strip().lower().split())
+                if len(sv) >= 3:
+                    vals[sv] = str(k)
+            elif isinstance(v, (list, tuple, set)):
+                for item in v:
+                    if isinstance(item, str):
+                        sv = " ".join(item.strip().lower().split())
+                        if len(sv) >= 3:
+                            vals[sv] = str(k)
+        return vals
+
+    kv = _flatten_norm_values(keep_pile)
+    yv = _flatten_norm_values(yours_pile)
+    for shared_val in sorted(set(kv) & set(yv)):
+        overlaps.append({"kind": "shared_value", "value": shared_val, "keep_key": kv[shared_val], "yours_key": yv[shared_val]})
+        issues.append(f"shared_value:{kv[shared_val]}=={yv[shared_val]}")
+
+    return {
+        "valid": len(overlaps) == 0,
+        "overlaps": overlaps,
+        "keep_count": len(keep_pile),
+        "yours_count": len(yours_pile),
+        "issues": issues,
+    }
+
+
+_SHI_BUSHI_RE = re.compile(r"是[^，。！？\n；]{1,12}不是[^，。！？\n；]{1,12}|不是[^，。！？\n；]{1,12}而是[^，。！？\n；]{1,12}")
+_ANNOUNCER_OPENERS: tuple[str, ...] = (
+    "大家好欢迎来到",
+    "大家好，欢迎来到",
+    "欢迎来到本期",
+    "接下来让我们",
+    "下面让我们",
+    "今天我们来聊聊",
+    "本期视频带你",
+)
+
+
+def audit_chinese_spoken_craft(
+    text: str,
+    protected_lines: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Audit Chinese spoken-word craft while honoring protected allowlist lines."""
+    raw = str(text or "")
+    protected_skipped = 0
+    cleaned = raw
+    for pl in protected_lines:
+        token = str(pl or "").strip()
+        if token and token in cleaned:
+            count = cleaned.count(token)
+            protected_skipped += count
+            cleaned = cleaned.replace(token, " ")
+
+    shi_hits = _SHI_BUSHI_RE.findall(cleaned)
+    shi_bushi_count = len(shi_hits)
+    announcer_hits = [op for op in _ANNOUNCER_OPENERS if op in cleaned]
+
+    paras = [p.strip() for p in re.split(r"\n\s*\n|\n+", cleaned) if p.strip()]
+    para_lens = [len(p) for p in paras]
+    para_std = 0.0
+    if len(para_lens) >= 2:
+        mean_len = sum(para_lens) / float(len(para_lens))
+        var = sum((x - mean_len) ** 2 for x in para_lens) / float(len(para_lens))
+        para_std = var ** 0.5
+
+    issues: list[str] = []
+    if shi_bushi_count > 2:
+        issues.append(f"shi_bushi_overuse:{shi_bushi_count}>2")
+    if announcer_hits:
+        issues.append(f"announcer_opener:{','.join(announcer_hits)}")
+    if len(para_lens) >= 3:
+        mean_len = sum(para_lens) / float(len(para_lens))
+        if mean_len > 0 and (para_std < 2.5 or (para_std / mean_len) < 0.08):
+            issues.append(f"flat_paragraph_variance:std={para_std:.2f}")
+
+    return {
+        "valid": len(issues) == 0,
+        "passed": len(issues) == 0,
+        "issues": issues,
+        "shi_bushi_count": shi_bushi_count,
+        "announcer_hits": announcer_hits,
+        "paragraph_lengths": para_lens,
+        "paragraph_length_std": round(para_std, 3),
+        "protected_skipped": protected_skipped,
+    }
 
 
 __all__ = [
@@ -1735,12 +1981,16 @@ __all__ = [
     "OpenAICompatibleCreativeWriter",
     "STORY_ARCHETYPES",
     "SetupPayoffLink",
+    "StoryBeat",
     "StoryScript",
     "StoryWriterProtocol",
+    "audit_chinese_spoken_craft",
     "discover_local_creative_endpoint",
     "extract_wish_anchors",
     "parse_freeform_creative_draft",
     "run_story_room",
     "select_creative_model",
     "select_story_archetype",
+    "validate_keep_yours_separation",
+    "validate_subject_swap_adapt",
 ]

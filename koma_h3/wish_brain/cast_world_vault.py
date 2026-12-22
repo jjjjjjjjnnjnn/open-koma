@@ -45,12 +45,14 @@ class CastWorldAnchor:
     voice_profile: str = ""
     immutable_traits: dict[str, Any] = field(default_factory=dict)
     style_notes: str = ""
+    look_id: str = "default"
 
     def __post_init__(self) -> None:
         if self.kind not in ("character", "world"):
             raise ValueError(f"Unsupported anchor kind '{self.kind}' for {self.anchor_id}")
         object.__setattr__(self, "image_anchor", _validate_rel_posix_path(self.image_anchor, field_name="image_anchor"))
         object.__setattr__(self, "voice_ref_wav", _validate_rel_posix_path(self.voice_ref_wav, field_name="voice_ref_wav"))
+        object.__setattr__(self, "look_id", str(self.look_id or "default").strip() or "default")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -62,6 +64,7 @@ class CastWorldAnchor:
             "voice_profile": self.voice_profile,
             "immutable_traits": dict(self.immutable_traits),
             "style_notes": self.style_notes,
+            "look_id": self.look_id,
         }
 
     @classmethod
@@ -75,7 +78,81 @@ class CastWorldAnchor:
             voice_profile=str(data.get("voice_profile") or ""),
             immutable_traits=dict(data.get("immutable_traits") or {}),
             style_notes=str(data.get("style_notes") or ""),
+            look_id=str(data.get("look_id") or "default").strip() or "default",
         )
+
+
+REQUIRED_TURNAROUND_VIEWS: tuple[str, ...] = ("front", "three_quarter", "side_profile", "back")
+REQUIRED_TURNAROUND_EXPRESSIONS: tuple[str, ...] = ("neutral", "smile", "angry", "surprised", "tense", "soft")
+REQUIRED_THUMBNAIL_SCALES: tuple[int, ...] = (1, 2, 3)
+
+
+@dataclass(frozen=True)
+class TurnaroundSheetSpec:
+    """Character turnaround & expression sheet spec guarding identity consistency."""
+
+    views: tuple[str, ...] = REQUIRED_TURNAROUND_VIEWS
+    expressions: tuple[str, ...] = REQUIRED_TURNAROUND_EXPRESSIONS
+    neutral_studio_light: bool = True
+    scale_locked_bg: bool = True
+    zero_baked_text: bool = True
+    thumbnail_scales_checked: tuple[int, ...] = REQUIRED_THUMBNAIL_SCALES
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "views": list(self.views),
+            "expressions": list(self.expressions),
+            "neutral_studio_light": bool(self.neutral_studio_light),
+            "scale_locked_bg": bool(self.scale_locked_bg),
+            "zero_baked_text": bool(self.zero_baked_text),
+            "thumbnail_scales_checked": list(self.thumbnail_scales_checked),
+        }
+
+
+def validate_turnaround_sheet(spec: TurnaroundSheetSpec | Mapping[str, Any]) -> dict[str, Any]:
+    """Validate turnaround coverage, lighting neutrality, scale lock, and thumbnail legibility."""
+    if isinstance(spec, TurnaroundSheetSpec):
+        views = tuple(str(v).strip().lower() for v in spec.views if str(v).strip())
+        expressions = tuple(str(e).strip().lower() for e in spec.expressions if str(e).strip())
+        neutral_light = bool(spec.neutral_studio_light)
+        scale_locked = bool(spec.scale_locked_bg)
+        zero_text = bool(spec.zero_baked_text)
+        scales = tuple(int(s) for s in spec.thumbnail_scales_checked)
+    elif isinstance(spec, Mapping):
+        views = tuple(str(v).strip().lower() for v in (spec.get("views") or ()) if str(v).strip())
+        expressions = tuple(str(e).strip().lower() for e in (spec.get("expressions") or ()) if str(e).strip())
+        neutral_light = bool(spec.get("neutral_studio_light", False))
+        scale_locked = bool(spec.get("scale_locked_bg", False))
+        zero_text = bool(spec.get("zero_baked_text", False))
+        scales = tuple(int(s) for s in (spec.get("thumbnail_scales_checked") or ()))
+    else:
+        raise TypeError(f"Expected TurnaroundSheetSpec or Mapping, got {type(spec).__name__}")
+
+    issues: list[str] = []
+    missing_views = [v for v in REQUIRED_TURNAROUND_VIEWS if v not in views]
+    if missing_views:
+        issues.append(f"missing_views:{','.join(missing_views)}")
+    missing_exprs = [e for e in REQUIRED_TURNAROUND_EXPRESSIONS if e not in expressions]
+    if missing_exprs:
+        issues.append(f"missing_expressions:{','.join(missing_exprs)}")
+    if not neutral_light:
+        issues.append("neutral_studio_light_required")
+    if not scale_locked:
+        issues.append("scale_locked_bg_required")
+    if not zero_text:
+        issues.append("zero_baked_text_required")
+    missing_scales = [s for s in REQUIRED_THUMBNAIL_SCALES if s not in scales]
+    if missing_scales:
+        issues.append(f"missing_thumbnail_scales:{','.join(str(s) for s in missing_scales)}")
+
+    return {
+        "valid": len(issues) == 0,
+        "issues": issues,
+        "missing_views": missing_views,
+        "missing_expressions": missing_exprs,
+        "expression_count": len(set(expressions)),
+        "thumbnail_scales_checked": list(scales),
+    }
 
 
 def default_seed_anchors() -> dict[str, CastWorldAnchor]:
@@ -181,20 +258,37 @@ class CastWorldVault:
     def register(self, anchor: CastWorldAnchor) -> None:
         self._anchors[anchor.anchor_id] = anchor
 
-    def resolve_cast(self, cast_ids: Sequence[str], *, include_worlds: bool = True) -> list[CastWorldAnchor]:
+    def resolve_cast(
+        self,
+        cast_ids: Sequence[str],
+        *,
+        include_worlds: bool = True,
+        fallback_world_id: str | None = None,
+    ) -> list[CastWorldAnchor]:
         resolved: list[CastWorldAnchor] = []
         seen: set[str] = set()
+        requested_ids: list[str] = []
         for cid in cast_ids:
             key = str(cid).strip()
+            if key:
+                requested_ids.append(key)
             anc = self._anchors.get(key)
             if anc is not None and anc.anchor_id not in seen:
                 resolved.append(anc)
                 seen.add(anc.anchor_id)
         if include_worlds and not any(a.kind == "world" for a in resolved):
-            station = self._anchors.get("rain_station_demo")
-            if station is not None and station.anchor_id not in seen:
-                resolved.append(station)
-                seen.add(station.anchor_id)
+            target_world: str | None = None
+            if fallback_world_id is not None:
+                cand = str(fallback_world_id).strip()
+                target_world = cand or None
+            elif requested_ids and all(rid.endswith("_demo") for rid in requested_ids):
+                # Legacy demo compatibility only when every requested anchor is *_demo.
+                target_world = "rain_station_demo"
+            if target_world is not None:
+                world_anc = self._anchors.get(target_world)
+                if world_anc is not None and world_anc.kind == "world" and world_anc.anchor_id not in seen:
+                    resolved.append(world_anc)
+                    seen.add(world_anc.anchor_id)
         return resolved
 
     def verify_files_exist(self, studio_root: Path | str | None = None) -> dict[str, dict[str, bool]]:

@@ -10,6 +10,7 @@ calling any external daemon:
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 import importlib.util
 import math
 import os
@@ -276,9 +277,118 @@ class MOSAICacheScheduler:
         }
 
 
+class MultiShotNarrativeRoPE:
+    """Disjoint RoPE coordinate schedule separating multi-shot scenes via inter-shot jumps."""
+
+    @staticmethod
+    def compute_narrative_rope_schedule(
+        shot_frame_counts: Sequence[int],
+        inter_shot_jump: int = 64,
+        head_dim: int = 128,
+        theta_base: float = 10000.0,
+    ) -> dict[str, Any]:
+        counts = [int(c) for c in shot_frame_counts]
+        if not counts:
+            raise ValueError("shot_frame_counts must be non-empty")
+        for idx, c in enumerate(counts):
+            if c < 1:
+                raise ValueError(f"shot_frame_counts[{idx}] must be >= 1, got {c}")
+        jump = int(inter_shot_jump)
+        hd = int(head_dim)
+        tb = float(theta_base)
+        if jump < 0:
+            raise ValueError(f"inter_shot_jump must be >= 0, got {jump}")
+        if hd < 2 or hd % 2 != 0:
+            raise ValueError(f"head_dim must be a positive even integer, got {hd}")
+        if not (math.isfinite(tb) and tb > 1.0):
+            raise ValueError(f"theta_base must be finite and > 1.0, got {tb}")
+
+        num_pairs = hd // 2
+        two_pi = 2.0 * math.pi
+        cursor = 0
+        shots: list[dict[str, Any]] = []
+        for idx, frame_count in enumerate(counts):
+            start_pos = cursor
+            end_pos = start_pos + frame_count
+            raw_offsets: list[float] = []
+            wrapped_offsets: list[float] = []
+            for pair_i in range(num_pairs):
+                inv_freq = tb ** (-2.0 * pair_i / float(hd))
+                phase = float(start_pos) * inv_freq
+                wrapped = ((phase + math.pi) % two_pi) - math.pi
+                raw_offsets.append(round(phase, 8))
+                wrapped_offsets.append(round(wrapped, 8))
+            shots.append({
+                "shot_index": idx,
+                "frame_count": frame_count,
+                "rope_start_pos": start_pos,
+                "rope_end_pos": end_pos,
+                "gap_before": 0 if idx == 0 else jump,
+                "phase_offsets_rad": wrapped_offsets,
+                "raw_phase_offsets_rad": raw_offsets,
+            })
+            cursor = end_pos + jump
+
+        total_virtual_span = shots[-1]["rope_end_pos"]
+        return {
+            "shot_count": len(shots),
+            "inter_shot_jump": jump,
+            "head_dim": hd,
+            "theta_base": tb,
+            "total_virtual_span": total_virtual_span,
+            "shots": shots,
+        }
+
+
+class WindowPromptSpanPlanner:
+    """Contiguous temporal prompt-window planner mapping per-shot prompts onto frame spans."""
+
+    @staticmethod
+    def build_temporal_prompt_windows(
+        shot_specs: Sequence[Mapping[str, Any]],
+    ) -> dict[str, Any]:
+        if not shot_specs:
+            raise ValueError("shot_specs must be non-empty")
+        windows: list[dict[str, Any]] = []
+        cursor = 0
+        for idx, spec in enumerate(shot_specs):
+            if not isinstance(spec, Mapping):
+                raise TypeError(f"shot_specs[{idx}] must be a mapping")
+            raw_fc = spec.get("frame_count", spec.get("frames", 0))
+            fc = int(raw_fc)
+            if fc < 1:
+                raise ValueError(f"shot_specs[{idx}] frame_count must be >= 1, got {raw_fc!r}")
+            overlap = max(0, int(spec.get("overlap_frames", 0))) if idx > 0 else 0
+            start_f = max(0, cursor - min(overlap, cursor))
+            end_f = start_f + fc
+            shot_id = str(spec.get("shot_id") or spec.get("id") or f"shot_{idx:02d}").strip()
+            prompt = str(spec.get("prompt") or spec.get("text") or "").strip()
+            weight = float(spec.get("token_weight_hint", 1.0))
+            if not math.isfinite(weight) or weight < 0.0:
+                raise ValueError(f"shot_specs[{idx}] token_weight_hint must be finite and >= 0")
+            windows.append({
+                "window_index": idx,
+                "shot_id": shot_id,
+                "start_frame": start_f,
+                "end_frame": end_f,
+                "frame_count": fc,
+                "overlap_prev_frames": overlap if idx > 0 else 0,
+                "prompt": prompt,
+                "token_weight_hint": round(weight, 4),
+            })
+            cursor = end_f
+        return {
+            "window_count": len(windows),
+            "total_timeline_frames": cursor,
+            "windows": windows,
+        }
+
+
 __all__ = [
     "LayerStreamBudgetPlanner",
     "MOSAICacheScheduler",
+    "MultiShotNarrativeRoPE",
     "NativePrefixMaskSchedule",
     "SinkFrameRoPEPhaseShift",
+    "WindowPromptSpanPlanner",
 ]

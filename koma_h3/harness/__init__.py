@@ -25,8 +25,10 @@ from koma_h3.harness.surgical_repair import (
     FORBIDDEN_REPAIR_ACTIONS,
     RepairDirective,
     build_repair_plan,
+    check_monotonic_no_longer_cut,
     route_defect,
     route_defects,
+    select_risk_segment_first,
 )
 from koma_h3.harness.video_blackboard import (
     DEFAULT_FRONTIER_STATUSES,
@@ -76,4 +78,6 @@ __all__ = [
     "route_defect",
     "route_defects",
     "build_repair_plan",
+    "check_monotonic_no_longer_cut",
+    "select_risk_segment_first",
 ]

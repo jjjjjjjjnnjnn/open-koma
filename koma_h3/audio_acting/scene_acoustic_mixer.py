@@ -10,7 +10,9 @@ DSP chain:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+import hashlib
 import io
 import json
 import math
@@ -922,4 +924,253 @@ def remux_video_with_scene_audio(
         "status": "ok",
         "output_mp4": dst.name,
         "audio_report": mix_report,
+    }
+
+
+FROZEN_BACKGROUND_BEDS: tuple[str, ...] = ("mx", "amx")
+_STEM_KEY_TO_FIELD: dict[str, str] = {
+    "dx": "dx_sha256",
+    "mx": "mx_sha256",
+    "fx_base": "fx_base_sha256",
+    "fx_additions": "fx_additions_sha256",
+    "amx": "amx_sha256",
+}
+FORBIDDEN_FOLEY_EVENTS: frozenset[str] = frozenset({
+    "air_swing",
+    "subtitle_popup",
+    "text_card",
+})
+
+
+@dataclass(frozen=True)
+class FourBedStemManifest:
+    """Immutable cryptographic manifest for DX/MX/FX/AMX four-bed audio stems."""
+
+    dx_sha256: str
+    mx_sha256: str
+    fx_base_sha256: str
+    fx_additions_sha256: str
+    amx_sha256: str
+    ma_silence_pockets: tuple[tuple[float, float], ...] = ()
+    jl_cut_offsets: dict[str, int] = field(default_factory=dict)
+    frozen_background_beds: tuple[str, ...] = FROZEN_BACKGROUND_BEDS
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "dx_sha256": self.dx_sha256,
+            "mx_sha256": self.mx_sha256,
+            "fx_base_sha256": self.fx_base_sha256,
+            "fx_additions_sha256": self.fx_additions_sha256,
+            "amx_sha256": self.amx_sha256,
+            "ma_silence_pockets": [[round(float(a), 4), round(float(b), 4)] for a, b in self.ma_silence_pockets],
+            "jl_cut_offsets": {str(k): int(v) for k, v in self.jl_cut_offsets.items()},
+            "frozen_background_beds": list(self.frozen_background_beds),
+        }
+
+
+def _digest_stem_input(value: Any) -> str:
+    if value is None:
+        return hashlib.sha256(b"").hexdigest()
+    if isinstance(value, str):
+        txt = value.strip()
+        if len(txt) == 64 and all(ch in "0123456789abcdefABCDEF" for ch in txt):
+            return txt.lower()
+        p = Path(txt)
+        if txt and len(txt) < 512 and p.is_file():
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+        return hashlib.sha256(txt.encode("utf-8")).hexdigest()
+    if isinstance(value, Path):
+        if value.is_file():
+            return hashlib.sha256(value.read_bytes()).hexdigest()
+        return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return hashlib.sha256(bytes(value)).hexdigest()
+    if isinstance(value, np.ndarray):
+        arr = np.ascontiguousarray(value)
+        h = hashlib.sha256()
+        h.update(f"{arr.dtype.str}:{arr.shape}".encode("ascii"))
+        h.update(arr.tobytes())
+        return h.hexdigest()
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def _normalize_pockets(
+    pockets: Sequence[Mapping[str, Any] | Sequence[float]],
+) -> tuple[tuple[float, float], ...]:
+    out: list[tuple[float, float]] = []
+    for item in pockets:
+        if isinstance(item, Mapping):
+            s = float(item.get("start_s", item.get("start", 0.0)))
+            e = float(item.get("end_s", item.get("end", 0.0)))
+        elif isinstance(item, Sequence) and not isinstance(item, (str, bytes)) and len(item) >= 2:
+            s = float(item[0])
+            e = float(item[1])
+        else:
+            raise ValueError(f"Unsupported silence pocket entry: {item!r}")
+        if not (math.isfinite(s) and math.isfinite(e)):
+            raise ValueError(f"Silence pocket bounds must be finite, got {(s, e)!r}")
+        if e > s:
+            out.append((max(0.0, s), max(0.0, e)))
+    return tuple(out)
+
+
+def build_four_bed_manifest(
+    *,
+    dx: Any = None,
+    mx: Any = None,
+    fx_base: Any = None,
+    fx_additions: Any = None,
+    amx: Any = None,
+    ma_silence_pockets: Sequence[Mapping[str, Any] | Sequence[float]] = (),
+    jl_cut_offsets: Mapping[str, int] | None = None,
+    frozen_background_beds: Sequence[str] = FROZEN_BACKGROUND_BEDS,
+) -> FourBedStemManifest:
+    """Build a FourBedStemManifest from arrays, file paths, bytes, or hex digests."""
+    frozen = tuple(str(b).strip().lower() for b in frozen_background_beds if str(b).strip())
+    if not frozen:
+        frozen = FROZEN_BACKGROUND_BEDS
+    jl_map = {str(k): int(v) for k, v in (jl_cut_offsets or {}).items()}
+    return FourBedStemManifest(
+        dx_sha256=_digest_stem_input(dx),
+        mx_sha256=_digest_stem_input(mx),
+        fx_base_sha256=_digest_stem_input(fx_base),
+        fx_additions_sha256=_digest_stem_input(fx_additions),
+        amx_sha256=_digest_stem_input(amx),
+        ma_silence_pockets=_normalize_pockets(ma_silence_pockets),
+        jl_cut_offsets=jl_map,
+        frozen_background_beds=frozen,
+    )
+
+
+def verify_frozen_stem_immutability(
+    before_manifest: FourBedStemManifest | Mapping[str, Any],
+    after_manifest: FourBedStemManifest | Mapping[str, Any],
+) -> dict[str, Any]:
+    """Verify frozen background stems (default `mx`, `amx`) remain bit-identical."""
+    before_d = before_manifest.to_dict() if isinstance(before_manifest, FourBedStemManifest) else dict(before_manifest)
+    after_d = after_manifest.to_dict() if isinstance(after_manifest, FourBedStemManifest) else dict(after_manifest)
+    raw_frozen = before_d.get("frozen_background_beds") or FROZEN_BACKGROUND_BEDS
+    frozen_beds = [str(b).strip().lower() for b in raw_frozen if str(b).strip()]
+    mutated: list[str] = []
+    before_hashes: dict[str, str] = {}
+    after_hashes: dict[str, str] = {}
+    for bed in frozen_beds:
+        key = _STEM_KEY_TO_FIELD.get(bed, f"{bed}_sha256")
+        b_hash = str(before_d.get(key, "")).strip().lower()
+        a_hash = str(after_d.get(key, "")).strip().lower()
+        before_hashes[bed] = b_hash
+        after_hashes[bed] = a_hash
+        if not b_hash or b_hash != a_hash:
+            mutated.append(bed)
+    return {
+        "immutable": len(mutated) == 0,
+        "frozen_beds": frozen_beds,
+        "mutated_beds": mutated,
+        "before": before_hashes,
+        "after": after_hashes,
+    }
+
+
+def validate_contact_only_foley(
+    foley_events: Sequence[Mapping[str, Any]],
+    *,
+    contact_event_only: bool = True,
+) -> dict[str, Any]:
+    """Validate foley cues so non-diegetic UI/air sounds and ungrounded hits are rejected."""
+    violations: list[dict[str, Any]] = []
+    accepted = 0
+    for idx, ev in enumerate(foley_events):
+        if not isinstance(ev, Mapping):
+            violations.append({"index": idx, "reason": "event_not_mapping"})
+            continue
+        raw_kind = str(ev.get("event_type") or ev.get("kind") or ev.get("type") or ev.get("name") or "").strip().lower()
+        if raw_kind in FORBIDDEN_FOLEY_EVENTS:
+            violations.append({"index": idx, "event_type": raw_kind, "reason": f"forbidden_foley_kind:{raw_kind}"})
+            continue
+        if contact_event_only:
+            c_frame = ev.get("contact_frame")
+            c_surface = str(ev.get("contact_surface") or "").strip()
+            has_frame = isinstance(c_frame, int) and not isinstance(c_frame, bool) and c_frame >= 0
+            if not has_frame:
+                violations.append({"index": idx, "event_type": raw_kind, "reason": "missing_or_invalid_contact_frame"})
+                continue
+            if not c_surface:
+                violations.append({"index": idx, "event_type": raw_kind, "reason": "missing_contact_surface"})
+                continue
+        accepted += 1
+    return {
+        "valid": len(violations) == 0,
+        "contact_event_only": bool(contact_event_only),
+        "accepted_count": accepted,
+        "rejected_count": len(violations),
+        "violations": violations,
+    }
+
+
+def apply_ma_silence_pockets(
+    stereo: Any,
+    sample_rate: int,
+    pockets: Sequence[Mapping[str, Any] | Sequence[float]],
+    *,
+    fade_ms: float = 15.0,
+    floor_db: float = -72.0,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Carve dramatic ma silence pockets using click-free cosine fades down to `floor_db`."""
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    f_ms = float(fade_ms)
+    fl_db = float(floor_db)
+    if not (math.isfinite(f_ms) and f_ms >= 0.0):
+        raise ValueError(f"fade_ms must be finite and >= 0, got {fade_ms!r}")
+    if not (math.isfinite(fl_db) and fl_db <= 0.0):
+        raise ValueError(f"floor_db must be finite and <= 0, got {floor_db!r}")
+
+    arr = np.asarray(stereo, dtype=np.float64)
+    if arr.ndim not in (1, 2):
+        raise ValueError(f"Expected 1D or 2D audio array, got shape {arr.shape}")
+    out = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0).copy()
+    n_samples = int(out.shape[0])
+    gain = np.ones(n_samples, dtype=np.float64)
+    floor_lin = float(10.0 ** (fl_db / 20.0))
+    req_fade = max(0, int(round(sr * (f_ms / 1000.0))))
+
+    applied: list[dict[str, Any]] = []
+    if n_samples > 0:
+        norm_pockets = _normalize_pockets(pockets)
+        for s_sec, e_sec in norm_pockets:
+            s_idx = max(0, min(n_samples, int(round(s_sec * sr))))
+            e_idx = max(0, min(n_samples, int(round(e_sec * sr))))
+            span = e_idx - s_idx
+            if span <= 0:
+                continue
+            eff_fade = min(req_fade, span // 2)
+            env = np.full(span, floor_lin, dtype=np.float64)
+            if eff_fade > 0:
+                t_in = np.linspace(0.0, math.pi, eff_fade, endpoint=True)
+                t_out = np.linspace(0.0, math.pi, eff_fade, endpoint=True)
+                # Cosine ramp from 1.0 -> floor_lin and back floor_lin -> 1.0.
+                env[:eff_fade] = floor_lin + (1.0 - floor_lin) * (0.5 * (1.0 + np.cos(t_in)))
+                env[span - eff_fade :] = floor_lin + (1.0 - floor_lin) * (0.5 * (1.0 - np.cos(t_out)))
+            gain[s_idx:e_idx] = np.minimum(gain[s_idx:e_idx], env)
+            applied.append({
+                "start_s": round(s_idx / float(sr), 4),
+                "end_s": round(e_idx / float(sr), 4),
+                "start_sample": s_idx,
+                "end_sample": e_idx,
+                "fade_samples": eff_fade,
+            })
+
+    if out.ndim == 1:
+        out *= gain
+    else:
+        out *= gain[:, None]
+    return out, {
+        "sample_rate": sr,
+        "num_samples": n_samples,
+        "fade_ms": f_ms,
+        "floor_db": fl_db,
+        "floor_linear": round(floor_lin, 8),
+        "pockets_applied": len(applied),
+        "applied": applied,
     }

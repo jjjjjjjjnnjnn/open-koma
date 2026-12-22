@@ -459,10 +459,71 @@ def match_wish_motion_terms(
     )
 
 
+MURCH_CUT_PRIORITIES: tuple[str, ...] = (
+    "emotion",
+    "story",
+    "rhythm",
+    "eye_trace",
+    "two_d_plane",
+    "three_d_continuity",
+)
+
+_AUDIO_CUT_SMASH_TOKENS: frozenset[str] = frozenset({
+    "whip-pan", "smash-cut", "speed-ramp", "crash-zoom", "jump-cut", "match-cut",
+})
+_AUDIO_CUT_JCUT_TOKENS: frozenset[str] = frozenset({
+    "dolly-in", "rack-focus", "over-the-shoulder", "establishing-shot", "pov-shot", "extreme-close-up", "insert-shot",
+})
+_AUDIO_CUT_LCUT_TOKENS: frozenset[str] = frozenset({
+    "pull-back", "crane-up", "pan", "tilt", "long-take", "locked-off-shot", "tracking-shot", "follow-shot", "freeze-frame",
+})
+
+
+def suggest_audio_cut_binding(slug: str) -> dict[str, Any]:
+    """Recommend audio cut transition mode aligned to Murch's Rule of Six priorities."""
+    norm = str(slug or "").strip().lower().replace(" ", "-")
+    if norm in _AUDIO_CUT_SMASH_TOKENS or any(tok in norm for tok in ("whip", "smash", "crash", "jump-cut")):
+        return {
+            "slug": norm,
+            "audio_cut_mode": "smash-cut",
+            "prelap_s": 0.0,
+            "overhang_s": 0.0,
+            "murch_priority": "rhythm",
+            "rationale": "Abrupt kinetic cut lands best on an instant hard audio impact or dead-air drop.",
+        }
+    if norm in _AUDIO_CUT_JCUT_TOKENS or any(tok in norm for tok in ("dolly-in", "rack-focus", "shoulder", "establish")):
+        return {
+            "slug": norm,
+            "audio_cut_mode": "J-cut",
+            "prelap_s": 0.35,
+            "overhang_s": 0.0,
+            "murch_priority": "story",
+            "rationale": "Incoming audio prelap motivates the reveal or gaze shift before the visual cut lands.",
+        }
+    if norm in _AUDIO_CUT_LCUT_TOKENS or any(tok in norm for tok in ("pull-back", "crane", "long-take", "locked-off")):
+        return {
+            "slug": norm,
+            "audio_cut_mode": "L-cut",
+            "prelap_s": 0.0,
+            "overhang_s": 0.28,
+            "murch_priority": "emotion",
+            "rationale": "Letting outgoing dialogue or room tone trail across the cut sustains emotional resonance.",
+        }
+    return {
+        "slug": norm,
+        "audio_cut_mode": "hard-cut",
+        "prelap_s": 0.0,
+        "overhang_s": 0.0,
+        "murch_priority": "eye_trace",
+        "rationale": "Default clean frame-synced cut when motion slug has no directional prelap bias.",
+    }
+
+
 __all__ = [
     "CODE_RENDER_PACKS",
     "DEFAULT_LEXICON_PATH",
     "EXCLUDED_WEB_PACKS",
+    "MURCH_CUT_PRIORITIES",
     "MotionLexicon",
     "MotionLexiconEntry",
     "MotionLexiconMatch",
@@ -470,4 +531,5 @@ __all__ = [
     "format_optical_directive",
     "get_default_motion_lexicon",
     "match_wish_motion_terms",
+    "suggest_audio_cut_binding",
 ]

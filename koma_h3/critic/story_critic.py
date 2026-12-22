@@ -8,6 +8,8 @@ autonomous internal rewrite rounds with zero human interruption.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import hashlib
+import json
 import re
 from typing import Any
 
@@ -29,6 +31,122 @@ _WEATHER_BOILERPLATE_RE = re.compile(
     r"rain|umbrella|corridor|rainy\s*station|雨夜|雨伞|撑伞|下雨|淋雨|走廊|站台|regen|schirm|korridor|雨の夜",
     re.IGNORECASE,
 )
+
+_SOUNDSCAPE_SPEECH_LEAK_RE = re.compile(
+    r"(?:target\s+voice\s+level|true-peak|dbfs|<d>|</d>|\bgasp\b|\bspeech\b|\bdialogue\b|\bwhispered\s+words\b)",
+    re.IGNORECASE,
+)
+_WARM_TEXT_RE = re.compile(r"warm\s*gold|golden\s*hour|candlelight|amber\s*lamp|暖金|烛光|昏黄", re.IGNORECASE)
+_COOL_TEXT_RE = re.compile(r"cool[-_\s]*cyan|icy\s*blue|fluorescent\s*grey|冷青|冰蓝|冷灰", re.IGNORECASE)
+
+
+def compute_scope_digest(payload: Mapping[str, Any]) -> str:
+    """Compute canonical SHA-256 review-invalidation digest for a review scope payload."""
+    canon = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def _check_axis_180_fallback(shot_designs: Sequence[ShotDesign]) -> dict[str, Any]:
+    """Check eyeline axis flips safely whether or not shot_director exposes validator."""
+    try:
+        from koma_h3.wish_brain import shot_director as sd_mod
+
+        fn = getattr(sd_mod, "validate_axis_180_continuity", None)
+        if callable(fn):
+            res = fn(shot_designs)
+            if isinstance(res, Mapping):
+                return dict(res)
+    except Exception:
+        pass
+
+    violations: list[dict[str, Any]] = []
+    bridge_scales = {"OTS", "EWS", "WS", "ESTABLISHING", "NEUTRAL"}
+    for idx in range(1, len(shot_designs)):
+        prev_s = shot_designs[idx - 1]
+        cur_s = shot_designs[idx]
+        p_ax = str(getattr(prev_s, "eyeline_axis", "") or "").lower()
+        c_ax = str(getattr(cur_s, "eyeline_axis", "") or "").lower()
+        p_sc = str(getattr(prev_s, "shot_scale", "") or "").upper()
+        c_sc = str(getattr(cur_s, "shot_scale", "") or "").upper()
+        if (
+            ("left_to_right" in p_ax and "right_to_left" in c_ax)
+            or ("right_to_left" in p_ax and "left_to_right" in c_ax)
+        ) and not (p_sc in bridge_scales or c_sc in bridge_scales or "neutral" in c_ax):
+            violations.append({
+                "from_block": getattr(prev_s, "block_index", idx - 1),
+                "to_block": getattr(cur_s, "block_index", idx),
+                "from_axis": p_ax,
+                "to_axis": c_ax,
+            })
+    return {"valid": len(violations) == 0, "violations": violations}
+
+
+def _collect_additive_diagnostics(
+    spec: Any,
+    story_script: StoryScript,
+    shot_designs: Sequence[ShotDesign],
+) -> dict[str, Any]:
+    soundscape_texts: list[str] = []
+    if isinstance(spec, Mapping) and spec.get("soundscape"):
+        soundscape_texts.append(str(spec["soundscape"]))
+    elif getattr(spec, "overall_soundscape", None):
+        soundscape_texts.append(str(getattr(spec, "overall_soundscape")))
+    for beat in story_script.beats:
+        for attr in ("overall_soundscape", "soundscape"):
+            val = getattr(beat, attr, None)
+            if val:
+                soundscape_texts.append(str(val))
+    leak_hits = sorted({
+        m.group(0).lower()
+        for txt in soundscape_texts
+        for m in _SOUNDSCAPE_SPEECH_LEAK_RE.finditer(txt)
+    })
+
+    axis_res = _check_axis_180_fallback(shot_designs)
+
+    lighting_mismatches: list[dict[str, Any]] = []
+    for idx, shot in enumerate(shot_designs):
+        beat_text = ""
+        if idx < len(story_script.beats):
+            b = story_script.beats[idx]
+            beat_text = f"{b.summary} {b.visual_action} {b.setting_anchor}"
+        kt = int(getattr(shot.color_script, "key_temp_k", 5500))
+        if kt <= 4200 and _COOL_TEXT_RE.search(beat_text) and not _WARM_TEXT_RE.search(beat_text):
+            lighting_mismatches.append({
+                "block_index": shot.block_index,
+                "key_temp_k": kt,
+                "issue": "warm_color_script_vs_cool_prompt",
+            })
+        elif kt >= 6000 and _WARM_TEXT_RE.search(beat_text) and not _COOL_TEXT_RE.search(beat_text):
+            lighting_mismatches.append({
+                "block_index": shot.block_index,
+                "key_temp_k": kt,
+                "issue": "cool_color_script_vs_warm_prompt",
+            })
+
+    turns_present = [
+        str(getattr(b, "value_turn", "") or "").strip()
+        for b in story_script.beats
+        if str(getattr(b, "value_turn", "") or "").strip()
+    ]
+    return {
+        "soundscape_speech_leak": {
+            "detected": len(leak_hits) > 0,
+            "hits": leak_hits,
+        },
+        "axis_180_flip": {
+            "detected": not bool(axis_res.get("valid", True)),
+            "violations": list(axis_res.get("violations") or ()),
+        },
+        "lighting_color_script_mismatch": {
+            "detected": len(lighting_mismatches) > 0,
+            "mismatches": lighting_mismatches,
+        },
+        "value_turn": {
+            "present": len(turns_present) > 0,
+            "count": len(turns_present),
+        },
+    }
 
 
 def _wish_corpus(story_script: StoryScript, shot_designs: Sequence[ShotDesign]) -> str:
@@ -262,6 +380,17 @@ def evaluate_story_and_directing(
         elif code == "planned_holds_bound":
             reflection_parts.append(f"[planned_holds_bound] {reason}: bound planned_hold_s inside <= 50% of block duration and <= 35% total.")
 
+    diagnostics = _collect_additive_diagnostics(spec, story_script, shot_designs)
+    scope_digest = compute_scope_digest({
+        "title": story_script.title,
+        "archetype": story_script.archetype,
+        "beats": [b.summary for b in story_script.beats],
+        "shots": [
+            {"scale": s.shot_scale, "cam": s.camera_move_slug, "palette": s.color_script.palette_name}
+            for s in shot_designs
+        ],
+    })
+
     return {
         "gate": "G6_story_directing",
         "passed": passed,
@@ -270,6 +399,8 @@ def evaluate_story_and_directing(
         "defect_codes": defect_codes,
         "reflection_delta": "\n".join(reflection_parts),
         "planned_hold_windows": [[st, en] for st, en in windows],
+        "diagnostics": diagnostics,
+        "scope_digest": scope_digest,
         "torch_loaded": False,
     }
 
@@ -371,6 +502,7 @@ def run_autonomous_story_loop(
 
 
 __all__ = [
+    "compute_scope_digest",
     "evaluate_story_and_directing",
     "run_autonomous_story_loop",
 ]

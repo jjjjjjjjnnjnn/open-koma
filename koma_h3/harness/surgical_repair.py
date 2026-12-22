@@ -21,6 +21,12 @@ DEFECT_TO_REPAIR_ACTION: dict[str, str] = {
     "lighting_pop_discontinuity": "enable_frame0_guide_lighting_lock",
     "static_secondary_actor": "inject_listener_reaction_beat",
     "audio_true_peak_exceeded": "apply_audio_true_peak_limiter",
+    "double_climax": "compress_to_single_climax_beat",
+    "unprompted_rain_leak": "purge_unprompted_setting_anchor",
+    "axis_180_flip": "insert_neutral_or_ots_axis_bridge",
+    "multi_character_blend": "enforce_spatial_cast_separation_and_turnaround",
+    "object_permanence_fail": "lock_world_ledger_prop_anchor",
+    "soundscape_speech_leak": "sanitize_soundscape_and_recast_actor_lines",
 }
 
 FORBIDDEN_REPAIR_ACTIONS: frozenset[str] = frozenset({
@@ -44,6 +50,12 @@ _ACTION_PRIORITY: dict[str, int] = {
     "apply_anime_cadence_resample": 8,
     "expand_add_guide_bridge_and_normalize": 9,
     "apply_audio_true_peak_limiter": 10,
+    "compress_to_single_climax_beat": 1,
+    "purge_unprompted_setting_anchor": 2,
+    "enforce_spatial_cast_separation_and_turnaround": 3,
+    "lock_world_ledger_prop_anchor": 3,
+    "sanitize_soundscape_and_recast_actor_lines": 4,
+    "insert_neutral_or_ots_axis_bridge": 5,
 }
 
 _DEFAULT_ACTION_PARAMS: dict[str, dict[str, Any]] = {
@@ -80,6 +92,30 @@ _DEFAULT_ACTION_PARAMS: dict[str, dict[str, Any]] = {
         "ffmpeg_filter": "alimiter=limit=0.89125:level=false:attack=5:release=50",
         "preserve_sync": True,
     },
+    "compress_to_single_climax_beat": {
+        "max_climax_beats": 1,
+        "merge_secondary_peaks_into_setup": True,
+    },
+    "purge_unprompted_setting_anchor": {
+        "strip_unprompted_weather_setting_tokens": True,
+        "rebind_to_wish_anchors": True,
+    },
+    "insert_neutral_or_ots_axis_bridge": {
+        "allowed_bridge_scales": ["OTS", "EWS", "WS", "establishing"],
+        "preserve_180_axis": True,
+    },
+    "enforce_spatial_cast_separation_and_turnaround": {
+        "require_turnaround_sheet_views": ["front", "three_quarter", "side_profile", "back"],
+        "enforce_disjoint_blocking_boxes": True,
+    },
+    "lock_world_ledger_prop_anchor": {
+        "require_explicit_drop_prop_or_cut_location": True,
+        "propagate_active_props_across_blocks": True,
+    },
+    "sanitize_soundscape_and_recast_actor_lines": {
+        "strip_numeric_voice_targets_and_dbfs": True,
+        "route_dialogue_through_acting_router": True,
+    },
 }
 
 _SEVERITY_RANK: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -105,6 +141,7 @@ class DefectTrace:
     message: str
     block_id: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    evidence_rationale: str = ""
 
     def __post_init__(self) -> None:
         if self.defect_code not in DEFECT_TO_REPAIR_ACTION:
@@ -132,6 +169,7 @@ class DefectTrace:
             "message": self.message,
             "block_id": self.block_id,
             "metadata": dict(self.metadata),
+            "evidence_rationale": self.evidence_rationale,
         }
         json.dumps(payload, allow_nan=False)
         return payload
@@ -149,6 +187,7 @@ class DefectTrace:
             message=str(data.get("message", "")),
             block_id=None if data.get("block_id") is None else str(data["block_id"]),
             metadata=dict(data.get("metadata") or {}),
+            evidence_rationale=str(data.get("evidence_rationale", "")),
         )
 
 
@@ -300,6 +339,119 @@ def build_repair_plan(
     return plan
 
 
+def _extract_gate_pass_map(report: Mapping[str, Any]) -> dict[str, bool]:
+    src = report.get("gates") if isinstance(report.get("gates"), Mapping) else report
+    out: dict[str, bool] = {}
+    for k, v in src.items():
+        if isinstance(v, bool):
+            out[str(k)] = v
+        elif isinstance(v, Mapping) and isinstance(v.get("passed"), bool):
+            out[str(k)] = v["passed"]
+    return out
+
+
+def check_monotonic_no_longer_cut(
+    before_gates: Mapping[str, Any],
+    after_gates: Mapping[str, Any],
+    target_defect: str,
+) -> dict[str, Any]:
+    """Accept a surgical patch iff target defect resolved and zero passing gates regressed."""
+    b_map = _extract_gate_pass_map(before_gates)
+    a_map = _extract_gate_pass_map(after_gates)
+    target = str(target_defect or "").strip()
+
+    regressions = sorted(k for k, was_ok in b_map.items() if was_ok and a_map.get(k) is False)
+    improved_gates = sorted(k for k, was_ok in b_map.items() if not was_ok and a_map.get(k) is True)
+
+    after_defects = {str(c) for c in (after_gates.get("defect_codes") or ())}
+    if target in a_map:
+        target_resolved = bool(a_map[target])
+    elif target in after_defects:
+        target_resolved = False
+    elif "defect_codes" in after_gates and isinstance(after_gates.get("defect_codes"), Sequence):
+        target_resolved = True
+    elif improved_gates:
+        target_resolved = True
+    else:
+        target_resolved = False
+
+    accepted = bool(target_resolved and len(regressions) == 0)
+    if accepted:
+        reason = "ok"
+    elif regressions:
+        reason = f"gate_regression:{','.join(regressions)}"
+    else:
+        reason = f"target_unresolved:{target}"
+
+    result = {
+        "accepted": accepted,
+        "target_defect": target,
+        "target_resolved": target_resolved,
+        "regressions": regressions,
+        "improved_gates": improved_gates,
+        "reason": reason,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def select_risk_segment_first(blocks: Sequence[Mapping[str, Any] | Any]) -> int:
+    """Deterministically select the 0-based index of the highest-risk narrative block."""
+    if not blocks:
+        raise ValueError("blocks must be non-empty")
+
+    best_idx = 0
+    best_score = -1.0
+    for idx, blk in enumerate(blocks):
+        if isinstance(blk, Mapping):
+            get_v = blk.get
+        else:
+            def get_v(key: str, default: Any = None, _b: Any = blk) -> Any:
+                return getattr(_b, key, default)
+
+        score = 0.0
+        raw_risk = get_v("risk_score")
+        if isinstance(raw_risk, (int, float)) and not isinstance(raw_risk, bool) and math.isfinite(float(raw_risk)):
+            score += float(raw_risk) * 10.0
+
+        defects = get_v("defect_codes") or ()
+        score += 6.0 * len(defects) if isinstance(defects, Sequence) and not isinstance(defects, (str, bytes)) else 0.0
+
+        if bool(get_v("is_climax", False)):
+            score += 5.0
+        role = str(get_v("role") or get_v("beat_role") or "").lower()
+        if role in ("climax", "escalation_twist", "interrupt_hook", "hook_and_twist"):
+            score += 4.0
+        elif role == "reversal":
+            score += 2.5
+
+        cast_n = get_v("cast_count")
+        if isinstance(cast_n, int) and cast_n >= 2:
+            score += 2.5 * (cast_n - 1)
+        elif bool(get_v("multi_character", False)):
+            score += 3.0
+        else:
+            refs = get_v("ref_images") or ()
+            if isinstance(refs, Sequence) and not isinstance(refs, (str, bytes)) and len(refs) >= 2:
+                score += 2.0
+
+        dlg = str(get_v("dialogue_zh") or get_v("dialogue") or "")
+        if len(dlg) >= 14:
+            score += 1.5
+        if bool(get_v("has_fast_motion", False)) or bool(get_v("camera_complexity", False)):
+            score += 2.0
+        dur = get_v("duration_s")
+        if isinstance(dur, (int, float)) and not isinstance(dur, bool) and math.isfinite(float(dur)):
+            score += min(2.0, max(0.0, float(dur) / 6.0))
+
+        # Strictly '>' preserves lowest index on exact tie (deterministic!).
+        if score > best_score:
+            best_score = score
+            best_idx = idx
+
+    return best_idx
+
+
 __all__ = [
     "DEFECT_TO_REPAIR_ACTION",
     "FORBIDDEN_REPAIR_ACTIONS",
@@ -308,4 +460,6 @@ __all__ = [
     "route_defect",
     "route_defects",
     "build_repair_plan",
+    "check_monotonic_no_longer_cut",
+    "select_risk_segment_first",
 ]

@@ -441,10 +441,171 @@ def compose_fx_stack(
     return out
 
 
+@dataclass(frozen=True)
+class PackagingOverlayItem:
+    """One non-diegetic packaging overlay isolated from AI generation prompts."""
+
+    item_id: str
+    text: str
+    start_s: float
+    duration_s: float
+    region: str = "lower_third"
+    kind: str = "subtitle"
+    bg_luma_0_255: float | None = None
+    has_backing_plate: bool = True
+    overlaps_face_bbox: bool = False
+    text_hex: str = "#F5F0E4"
+    plate_hex: str = "#0C0C10"
+    prompt_isolated: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "item_id": self.item_id,
+            "text": self.text,
+            "start_s": round(float(self.start_s), 4),
+            "duration_s": round(float(self.duration_s), 4),
+            "region": self.region,
+            "kind": self.kind,
+            "bg_luma_0_255": None if self.bg_luma_0_255 is None else round(float(self.bg_luma_0_255), 2),
+            "has_backing_plate": bool(self.has_backing_plate),
+            "overlaps_face_bbox": bool(self.overlaps_face_bbox),
+            "text_hex": self.text_hex,
+            "plate_hex": self.plate_hex,
+            "prompt_isolated": bool(self.prompt_isolated),
+        }
+
+
+@dataclass(frozen=True)
+class PackagingTimelineSpec:
+    """Timeline packaging overlay plan strictly separated from AI image/video prompts."""
+
+    items: tuple[PackagingOverlayItem, ...] = ()
+    opaque_stage_hex: str = "#111318"
+    fps: int = 24
+    total_duration_s: float = 0.0
+    isolated_from_ai_prompts: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "items": [item.to_dict() for item in self.items],
+            "opaque_stage_hex": self.opaque_stage_hex,
+            "fps": int(self.fps),
+            "total_duration_s": round(float(self.total_duration_s), 4),
+            "isolated_from_ai_prompts": bool(self.isolated_from_ai_prompts),
+        }
+
+
+def _hex_luma_0_255(hex_color: str) -> float | None:
+    raw = str(hex_color or "").strip()
+    if not raw.startswith("#"):
+        return None
+    body = raw[1:]
+    if len(body) == 3 and all(ch in "0123456789abcdefABCDEF" for ch in body):
+        body = "".join(ch * 2 for ch in body)
+    if len(body) != 6 or not all(ch in "0123456789abcdefABCDEF" for ch in body):
+        return None
+    r = int(body[0:2], 16)
+    g = int(body[2:4], 16)
+    b = int(body[4:6], 16)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def validate_packaging_readability(
+    spec: PackagingTimelineSpec,
+    *,
+    bright_sky_luma_thresh: float = 200.0,
+    flash_stage_max_luma: float = 64.0,
+) -> dict[str, Any]:
+    """Audit packaging overlays for duration, sky contrast, face occlusion, and white-flash safety."""
+    violations: list[dict[str, Any]] = []
+    item_reports: list[dict[str, Any]] = []
+
+    if not spec.isolated_from_ai_prompts:
+        violations.append({"item_id": "*", "code": "packaging_not_isolated_from_prompts"})
+
+    stage_luma = _hex_luma_0_255(spec.opaque_stage_hex)
+    if stage_luma is None:
+        violations.append({
+            "item_id": "*",
+            "code": "invalid_opaque_stage_hex",
+            "opaque_stage_hex": spec.opaque_stage_hex,
+        })
+    elif stage_luma > float(flash_stage_max_luma):
+        violations.append({
+            "item_id": "*",
+            "code": "white_flash_opaque_stage_guard",
+            "opaque_stage_hex": spec.opaque_stage_hex,
+            "opaque_stage_luma": round(stage_luma, 2),
+            "max_allowed_luma": float(flash_stage_max_luma),
+        })
+
+    for item in spec.items:
+        item_codes: list[str] = []
+        text_clean = str(item.text or "").strip()
+        char_count = len(text_clean)
+        min_dur = round(max(0.7, 0.09 * char_count), 4) if char_count > 0 else 0.0
+        start_s = float(item.start_s)
+        dur_s = float(item.duration_s)
+
+        if not item.prompt_isolated:
+            item_codes.append("item_not_prompt_isolated")
+        if not (math.isfinite(start_s) and start_s >= 0.0 and math.isfinite(dur_s) and dur_s > 0.0):
+            item_codes.append("invalid_timing")
+        elif char_count > 0 and dur_s + 1e-6 < min_dur:
+            item_codes.append("duration_below_readability_floor")
+        if (
+            spec.total_duration_s > 0.0
+            and math.isfinite(start_s)
+            and math.isfinite(dur_s)
+            and start_s + dur_s > float(spec.total_duration_s) + 1e-6
+        ):
+            item_codes.append("exceeds_total_duration")
+
+        if item.overlaps_face_bbox:
+            item_codes.append("face_occlusion")
+
+        text_luma = _hex_luma_0_255(item.text_hex)
+        if (
+            item.bg_luma_0_255 is not None
+            and math.isfinite(float(item.bg_luma_0_255))
+            and float(item.bg_luma_0_255) >= float(bright_sky_luma_thresh)
+            and not item.has_backing_plate
+            and (text_luma is None or text_luma >= 140.0)
+        ):
+            item_codes.append("bright_sky_low_contrast")
+
+        if item.kind == "white_flash" and (stage_luma is None or stage_luma > float(flash_stage_max_luma)):
+            item_codes.append("white_flash_without_dark_stage")
+
+        for code in item_codes:
+            violations.append({"item_id": item.item_id, "code": code})
+        item_reports.append({
+            "item_id": item.item_id,
+            "char_count": char_count,
+            "duration_s": round(dur_s, 4) if math.isfinite(dur_s) else 0.0,
+            "min_duration_s": min_dur,
+            "ok": len(item_codes) == 0,
+            "codes": item_codes,
+        })
+
+    return {
+        "valid": len(violations) == 0,
+        "item_count": len(spec.items),
+        "isolated_from_ai_prompts": bool(spec.isolated_from_ai_prompts),
+        "opaque_stage_hex": spec.opaque_stage_hex,
+        "opaque_stage_luma": None if stage_luma is None else round(stage_luma, 2),
+        "item_reports": item_reports,
+        "violations": violations,
+    }
+
+
 __all__ = [
     "FXLayerSpec",
     "MAX_BORDER_LUMA",
+    "PackagingOverlayItem",
+    "PackagingTimelineSpec",
     "SUPPORTED_FX_KINDS",
     "compose_fx_stack",
     "compute_border_mean_luma",
+    "validate_packaging_readability",
 ]

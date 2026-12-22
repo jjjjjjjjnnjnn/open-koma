@@ -342,7 +342,7 @@ class TestEngramVault(unittest.TestCase):
 
 
 class TestSurgicalRepair(unittest.TestCase):
-    def test_all_thirteen_defect_mappings_and_no_blind_reroll(self) -> None:
+    def test_all_nineteen_defect_mappings_and_no_blind_reroll(self) -> None:
         expected = {
             "local_visual_defect": "fun_controlnet_masked_inpaint",
             "audio_flat_or_lip_drift": "add_guide_acting_audio_reinject",
@@ -357,7 +357,14 @@ class TestSurgicalRepair(unittest.TestCase):
             "lighting_pop_discontinuity": "enable_frame0_guide_lighting_lock",
             "static_secondary_actor": "inject_listener_reaction_beat",
             "audio_true_peak_exceeded": "apply_audio_true_peak_limiter",
+            "double_climax": "compress_to_single_climax_beat",
+            "unprompted_rain_leak": "purge_unprompted_setting_anchor",
+            "axis_180_flip": "insert_neutral_or_ots_axis_bridge",
+            "multi_character_blend": "enforce_spatial_cast_separation_and_turnaround",
+            "object_permanence_fail": "lock_world_ledger_prop_anchor",
+            "soundscape_speech_leak": "sanitize_soundscape_and_recast_actor_lines",
         }
+        self.assertEqual(len(expected), 19)
         self.assertEqual(DEFECT_TO_REPAIR_ACTION, expected)
         for code, action in expected.items():
             d = route_defect(code, block_id="b01")

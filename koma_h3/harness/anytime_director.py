@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -808,3 +809,114 @@ class AnytimeDirector:
             result = AnytimeDirectorResult(**{**result.__dict__, "hero_package_path": rel_hero})
 
         return result
+
+
+class UCB1DirectionSelector:
+    """Deterministic UCB1 bandit selector over candidate creative/repair directions."""
+
+    def __init__(self, arms: Sequence[str] = (), *, exploration_c: float = 1.41421356237) -> None:
+        c = float(exploration_c)
+        if not math.isfinite(c) or c < 0.0:
+            raise ValueError(f"exploration_c must be finite and >= 0.0, got {exploration_c!r}")
+        self.exploration_c = c
+        self.counts: dict[str, int] = {}
+        self.totals: dict[str, float] = {}
+        self.total_pulls: int = 0
+        for arm in arms:
+            self.register_arm(arm)
+
+    def register_arm(self, arm_id: str) -> None:
+        key = str(arm_id or "").strip()
+        if not key:
+            raise ValueError("arm_id must be non-empty")
+        self.counts.setdefault(key, 0)
+        self.totals.setdefault(key, 0.0)
+
+    def record(self, arm_id: str, reward: float) -> None:
+        r = float(reward)
+        if not math.isfinite(r):
+            raise ValueError(f"reward must be finite, got {reward!r}")
+        self.register_arm(arm_id)
+        key = str(arm_id).strip()
+        self.counts[key] += 1
+        self.totals[key] += r
+        self.total_pulls += 1
+
+    def score(self, arm_id: str) -> float:
+        key = str(arm_id or "").strip()
+        n = self.counts.get(key, 0)
+        if n <= 0 or self.total_pulls <= 0:
+            return float("inf")
+        mean = self.totals[key] / float(n)
+        return mean + self.exploration_c * math.sqrt(math.log(max(1, self.total_pulls)) / float(n))
+
+    def select(self, arm_ids: Sequence[str] | None = None) -> str:
+        pool = [str(a).strip() for a in (arm_ids if arm_ids is not None else list(self.counts.keys())) if str(a).strip()]
+        if not pool:
+            raise ValueError("No arms available for UCB1 selection")
+        for key in pool:
+            self.register_arm(key)
+        # Deterministic tie-breaking: first unpulled in given order, then highest score + lexicographical key.
+        unpulled = [k for k in pool if self.counts[k] == 0]
+        if unpulled:
+            return unpulled[0]
+        scored = sorted(pool, key=lambda k: (-self.score(k), k))
+        return scored[0]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "exploration_c": round(self.exploration_c, 6),
+            "total_pulls": self.total_pulls,
+            "arms": {
+                k: {
+                    "count": self.counts[k],
+                    "mean_reward": round(self.totals[k] / float(self.counts[k]), 6) if self.counts[k] > 0 else 0.0,
+                }
+                for k in sorted(self.counts)
+            },
+        }
+
+
+def record_reflection_delta_credit(
+    history: list[dict[str, Any]] | Sequence[Mapping[str, Any]],
+    defect_code: str,
+    score_before: float,
+    score_after: float,
+) -> dict[str, Any]:
+    """Record ReFactor-style credit assignment for one surgical repair delta."""
+    code = str(defect_code or "").strip()
+    if not code:
+        raise ValueError("defect_code must be non-empty")
+    sb = float(score_before)
+    sa = float(score_after)
+    if not (math.isfinite(sb) and math.isfinite(sa)):
+        raise ValueError("score_before and score_after must be finite")
+    delta = round(sa - sb, 4)
+    if delta > 0.0:
+        outcome = "improved"
+        credit_weight = 1.0
+    elif delta < 0.0:
+        outcome = "regressed"
+        credit_weight = -1.0
+    else:
+        outcome = "neutral"
+        credit_weight = 0.0
+
+    entry: dict[str, Any] = {
+        "step_index": len(history),
+        "defect_code": code,
+        "score_before": round(sb, 4),
+        "score_after": round(sa, 4),
+        "delta": delta,
+        "outcome": outcome,
+        "credit_weight": credit_weight,
+    }
+    if isinstance(history, list):
+        history.append(entry)
+    matching = [float(h["delta"]) for h in history if str(h.get("defect_code")) == code and "delta" in h]
+    if not isinstance(history, list):
+        matching.append(delta)
+    entry["defect_mean_delta"] = round(sum(matching) / float(len(matching)), 4)
+    entry["history_len"] = len(history) if isinstance(history, list) else len(history) + 1
+    json.dumps(entry, allow_nan=False)
+    return entry

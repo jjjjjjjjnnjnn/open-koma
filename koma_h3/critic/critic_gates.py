@@ -19,6 +19,30 @@ GATE_NAMES: tuple[str, ...] = (
     "G5_taste_intent",
 )
 
+AP_HARD_GATES: tuple[str, ...] = (
+    "G1_identity",
+    "G2_visual_physics",
+    "G3_audio_acting",
+    "G4_continuity",
+    "G5_taste_intent",
+)
+
+AN_SOFT_METRICS: tuple[str, ...] = (
+    "intent_score",
+    "eff_dps",
+    "color_script_contrast",
+    "creative_surprise_score",
+    "aesthetic_harmony_score",
+    "pacing_rhythm_score",
+)
+
+_INTRINSIC_FAITHFULNESS_SLOTS: tuple[tuple[str, str], ...] = (
+    ("motion_order_ok", "dead_freeze_motion"),
+    ("object_permanence_ok", "object_permanence_fail"),
+    ("multi_character_non_blending_ok", "multi_character_blend"),
+    ("physical_gravity_ok", "local_visual_defect"),
+)
+
 DEFAULT_GATE_THRESHOLDS: dict[str, Any] = {
     # G1 Identity & asymmetric trait lock
     "max_identity_color_drift": 0.08,
@@ -1171,9 +1195,122 @@ def evaluate_block_gates(
     return result
 
 
+def evaluate_gate_status_strict(
+    gate_results: Mapping[str, Any],
+    *,
+    required_gates: tuple[str, ...] | list[str] = GATE_NAMES,
+    technical_decode_ok: bool | None = None,
+) -> dict[str, Any]:
+    """Return strict 4-state gate verdict (`PASS`/`FAIL`/`UNKNOWN`/`NOT_RUN`).
+
+    A passing technical decode never waives `NOT_RUN`, `UNKNOWN`, or `FAIL`
+    verdicts on acting, story, or other required hard gates.
+    """
+    ordered_keys = list(dict.fromkeys([*required_gates, *gate_results.keys()]))
+    statuses: dict[str, str] = {}
+    for key in ordered_keys:
+        raw = gate_results.get(key)
+        if raw is None:
+            statuses[key] = "NOT_RUN"
+        elif isinstance(raw, bool):
+            statuses[key] = "PASS" if raw else "FAIL"
+        elif isinstance(raw, str):
+            norm = raw.strip().upper()
+            if norm in ("PASS", "PASSED", "OK", "TRUE"):
+                statuses[key] = "PASS"
+            elif norm in ("FAIL", "FAILED", "ERROR", "FALSE"):
+                statuses[key] = "FAIL"
+            elif norm in ("NOT_RUN", "SKIPPED", "PENDING"):
+                statuses[key] = "NOT_RUN"
+            else:
+                statuses[key] = "UNKNOWN"
+        elif isinstance(raw, Mapping):
+            if "status" in raw:
+                st = str(raw["status"]).strip().upper()
+                statuses[key] = st if st in ("PASS", "FAIL", "UNKNOWN", "NOT_RUN") else "UNKNOWN"
+            elif isinstance(raw.get("passed"), bool):
+                statuses[key] = "PASS" if raw["passed"] else "FAIL"
+            else:
+                statuses[key] = "UNKNOWN"
+        else:
+            statuses[key] = "UNKNOWN"
+
+    failed = [k for k, v in statuses.items() if v == "FAIL"]
+    unknown = [k for k, v in statuses.items() if v == "UNKNOWN"]
+    not_run = [k for k, v in statuses.items() if v == "NOT_RUN"]
+
+    if failed:
+        overall = "FAIL"
+    elif unknown:
+        overall = "UNKNOWN"
+    elif not_run:
+        overall = "NOT_RUN"
+    else:
+        overall = "PASS"
+
+    result = {
+        "overall_status": overall,
+        "overall_pass": overall == "PASS",
+        "technical_decode_ok": technical_decode_ok,
+        "decode_waives_missing_gates": False,
+        "gates": statuses,
+        "failed_gates": failed,
+        "unknown_gates": unknown,
+        "not_run_gates": not_run,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def evaluate_intrinsic_faithfulness(metrics: Mapping[str, Any]) -> dict[str, Any]:
+    """Evaluate VBench-2.0 intrinsic faithfulness slots with evidence-before-score rationale."""
+    if not isinstance(metrics, Mapping):
+        raise ValueError("metrics must be a mapping")
+    slots: dict[str, str] = {}
+    rationale: list[str] = []
+    defects: list[str] = []
+    pass_count = 0
+
+    for slot_key, defect_code in _INTRINSIC_FAITHFULNESS_SLOTS:
+        raw = metrics.get(slot_key)
+        note = str(metrics.get(f"{slot_key}_evidence") or "").strip()
+        if raw is None:
+            slots[slot_key] = "NOT_RUN"
+            rationale.append(f"{slot_key}: NOT_RUN (missing observation; fail-closed)")
+        elif isinstance(raw, bool):
+            if raw:
+                slots[slot_key] = "PASS"
+                pass_count += 1
+                rationale.append(f"{slot_key}: PASS{(' — ' + note) if note else ''}")
+            else:
+                slots[slot_key] = "FAIL"
+                defects.append(defect_code)
+                rationale.append(f"{slot_key}: FAIL{(' — ' + note) if note else ''}")
+        else:
+            slots[slot_key] = "UNKNOWN"
+            rationale.append(f"{slot_key}: UNKNOWN (non-boolean value {raw!r})")
+
+    strict = evaluate_gate_status_strict(slots, required_gates=[k for k, _ in _INTRINSIC_FAITHFULNESS_SLOTS])
+    score_0_100 = round(100.0 * (pass_count / float(len(_INTRINSIC_FAITHFULNESS_SLOTS))), 2)
+    result = {
+        "rationale": rationale,
+        "slots": slots,
+        "overall_status": strict["overall_status"],
+        "passed": strict["overall_pass"],
+        "score_0_100": score_0_100,
+        "defect_codes": sorted(set(defects)),
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
 __all__ = [
     "GATE_NAMES",
+    "AP_HARD_GATES",
+    "AN_SOFT_METRICS",
     "DEFAULT_GATE_THRESHOLDS",
     "estimate_eff_dps_from_frames",
     "evaluate_block_gates",
+    "evaluate_gate_status_strict",
+    "evaluate_intrinsic_faithfulness",
 ]

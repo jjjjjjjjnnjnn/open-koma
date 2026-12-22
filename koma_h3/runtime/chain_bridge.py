@@ -366,3 +366,76 @@ def match_block_audio_rms(
         "silent_block_indices": silent_indices,
         "peak_limited_indices": peak_limited_indices,
     }
+
+
+def compute_timeline_duration_ledger(
+    clip_durations_s: list[float] | tuple[float, ...],
+    transitions: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+) -> dict[str, Any]:
+    """Track net master duration distinguishing overlap transitions vs additive overlays.
+
+    `overlap_transition` (or crossfade/dissolve) shortens total timeline duration by
+    the clamped overlap duration, while `additive_overlay` (and hard cut) preserves
+    timeline duration unchanged.
+    """
+    durs = [float(d) for d in clip_durations_s]
+    for idx, d in enumerate(durs):
+        if not (math.isfinite(d) and d >= 0.0):
+            raise ValueError(f"clip_durations_s[{idx}] must be finite and >= 0, got {d!r}")
+
+    raw_sum = sum(durs)
+    total_overlap_reduction = 0.0
+    additive_overlay_span = 0.0
+    rows: list[dict[str, Any]] = []
+
+    tr_list = list(transitions or ())
+    for idx, tr in enumerate(tr_list):
+        kind_raw = str(tr.get("kind") or tr.get("type") or "hard_cut").strip().lower()
+        dur_raw = float(tr.get("duration_s", tr.get("overlap_s", 0.0)))
+        if not (math.isfinite(dur_raw) and dur_raw >= 0.0):
+            raise ValueError(f"transitions[{idx}] duration must be finite and >= 0, got {dur_raw!r}")
+
+        if kind_raw in ("overlap_transition", "crossfade", "dissolve", "wipe"):
+            from_i = int(tr.get("from_index", idx))
+            if 0 <= from_i < len(durs) - 1:
+                clamped = min(dur_raw, durs[from_i], durs[from_i + 1])
+            elif len(durs) == 1:
+                clamped = min(dur_raw, durs[0])
+            else:
+                clamped = 0.0
+            total_overlap_reduction += clamped
+            rows.append({
+                "index": idx,
+                "kind": "overlap_transition",
+                "raw_duration_s": round(dur_raw, 6),
+                "applied_delta_s": round(-clamped, 6),
+                "preserves_duration": False,
+            })
+        elif kind_raw in ("additive_overlay", "overlay", "flash_overlay", "j_cut", "l_cut"):
+            additive_overlay_span += dur_raw
+            rows.append({
+                "index": idx,
+                "kind": "additive_overlay",
+                "raw_duration_s": round(dur_raw, 6),
+                "applied_delta_s": 0.0,
+                "preserves_duration": True,
+            })
+        else:
+            rows.append({
+                "index": idx,
+                "kind": kind_raw,
+                "raw_duration_s": round(dur_raw, 6),
+                "applied_delta_s": 0.0,
+                "preserves_duration": True,
+            })
+
+    effective = max(0.0, raw_sum - total_overlap_reduction)
+    return {
+        "clip_count": len(durs),
+        "raw_sum_duration_s": round(raw_sum, 6),
+        "overlap_reduction_s": round(total_overlap_reduction, 6),
+        "additive_overlay_span_s": round(additive_overlay_span, 6),
+        "effective_duration_s": round(effective, 6),
+        "transition_count": len(rows),
+        "transitions": rows,
+    }

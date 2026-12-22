@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import hashlib
 import json
+import re
 from typing import Any
 
 from koma_h3._compat.script_anti_ai import lint_short_objects, lint_text_segment
@@ -17,10 +18,12 @@ from koma_h3.contracts import MasterClock, StyleContract, TemporalGrid
 from koma_h3.wish_brain.anime_acting_grammar import (
     EFF_DPS_TARGET_BAND,
     AtomicSubShot,
+    build_h3_actor_casting_line,
     build_lighting_and_trait_lock_directive,
     build_silence_stinger_spec,
     decompose_atomic_subshots,
     enrich_prompt_with_acting_grammar,
+    sanitize_soundscape_no_speech,
 )
 from koma_h3.wish_brain.cast_world_vault import CastWorldAnchor
 from koma_h3.wish_brain.concept_divergent import ConceptTreatment
@@ -267,10 +270,16 @@ def _build_block_sections(
     transition_out: str,
     route: ActingRouteDecision,
     shot_design: ShotDesign | None = None,
+    speaker_label: str = "S1",
 ) -> tuple[H3PromptSections, list[str], tuple[AtomicSubShot, ...], dict[str, str], dict[str, Any]]:
     subj_def, ref_images = _format_subject_definitions(anchors)
     border_ceil = spec.optical_spec.max_border_luma if spec.optical_spec else 215.0
-    lock_directives = build_lighting_and_trait_lock_directive(anchors=anchors, border_luma_ceiling=border_ceil)
+    cs_obj = shot_design.color_script if shot_design is not None else None
+    lock_directives = build_lighting_and_trait_lock_directive(
+        anchors=anchors,
+        border_luma_ceiling=border_ceil,
+        color_script=cs_obj,
+    )
     sub_shots = decompose_atomic_subshots(
         duration_s,
         block_id=block_id,
@@ -282,22 +291,48 @@ def _build_block_sections(
     silence_stinger = build_silence_stinger_spec(enabled=(idx == 0))
     _ = total_blocks
 
+    shadow_continuity = (
+        f"matched {cs_obj.palette_name} shadow plane ({cs_obj.shadow_hex}, key={cs_obj.key_temp_k}K)"
+        if cs_obj is not None
+        else "matched frame-0 shadow plane"
+    )
     if role in ("interrupt_hook", "hook_and_twist"):
         summary = f"Opening {spec.hook_spec.interrupt_window_s[1]:.1f}s pattern-interrupt hook establishing '{winner.physical_concept}'." if spec.hook_spec else f"Opening continuous establishing action introducing '{winner.physical_concept}'."
-        retention = "First narrative block: lock character silhouette, eye hex, hairclip/tear-mole side, and cool overcast cel palette from reference pictures."
+        retention = f"First narrative block: lock character silhouette, eye hex, hairclip/tear-mole side, and {shadow_continuity} from reference pictures."
         action_beat = winner.hook_design or "Immediate physical anomaly breaks stillness inside the first two seconds."
     elif role == "escalation_twist":
         summary = f"Core reversal revealing the physical rule behind '{winner.title}' without melodrama."
-        retention = f"Strict continuity from block {idx:02d}: preserve exact outfit collar, lighting direction, border luma <= {border_ceil:.0f}, and spatial axis."
+        retention = f"Strict continuity from block {idx:02d}: preserve exact outfit collar, lighting direction, {shadow_continuity}, border luma <= {border_ceil:.0f}, and spatial axis."
         action_beat = winner.twist_design or "Perspective shift exposes the hidden contradiction cleanly."
     elif role == "replay_anchor":
         summary = "Closing beat lands a calm visual-acoustic seam echoing frame 0 for instant replay value."
-        retention = f"Lock exact character geometry and prop position from block {idx:02d}; echo opening aperture angle from block 01."
+        retention = f"Lock exact character geometry and prop position from block {idx:02d}; echo opening aperture angle from block 01 with {shadow_continuity}."
         action_beat = winner.replay_anchor or "Final stillness mirrors opening frame geometry at inverted scale."
     else:
         summary = f"Continuous narrative beat ({role}) advancing physical tension through observable action."
-        retention = f"Preserve continuity from block {idx:02d}: zero mirrored hairclip/mole flip, matched cool-cyan shadow plane, zero haze."
+        retention = f"Preserve continuity from block {idx:02d}: zero mirrored hairclip/mole flip, {shadow_continuity}, zero haze."
         action_beat = f"Measured hand/eye movement anchored in {winner.physical_concept}; camera tracks off-axis without zoom spam."
+
+    anchor_by_id = {a.anchor_id: a for a in anchors}
+    spk_anc = anchor_by_id.get(speaker_id)
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", dialogue_zh))
+    world_anc = next((a for a in anchors if a.kind == "world"), None)
+    spatial_hint = (
+        f"inside {world_anc.display_name_zh or world_anc.anchor_id}"
+        if world_anc is not None
+        else "close mid-ground room plane"
+    )
+    actor_casting_line = build_h3_actor_casting_line(
+        speaker_id,
+        dialogue_zh,
+        speaker_label=speaker_label,
+        age_type=(spk_anc.display_name_zh if (spk_anc is not None and spk_anc.display_name_zh) else "lead character"),
+        pitch="controlled natural register",
+        timbre="dry intimate room presence",
+        cadence_subtext=f"{emotion}, understated natural pause",
+        spatial_distance=spatial_hint,
+        language_tag="Mandarin" if has_cjk else "English",
+    )
 
     cadence_note = f"limited-animation cadence ({cadence}), flat 2D cel shading with crisp dark-ink linework" if (spec.optical_spec and spec.optical_spec.cel_flat_optics) else f"stylized motion cadence ({cadence})"
     detailed = enrich_prompt_with_acting_grammar(
@@ -313,6 +348,7 @@ def _build_block_sections(
         lock_directives=lock_directives,
         transition_out=transition_out,
         hook_action_beat=action_beat if role in ("interrupt_hook", "hook_and_twist", "escalation_twist", "replay_anchor") else "",
+        actor_casting_line=actor_casting_line,
     )
     if spec.resolved_motion_terms:
         lex_directive = format_optical_directive(spec.resolved_motion_terms)
@@ -329,19 +365,15 @@ def _build_block_sections(
         )
         detailed = f"{detailed}\n{stage_line}"
 
-    stinger_note = (
-        f" Post-title dead-silence pause {silence_stinger.pause_duration_s:.2f}s (<={silence_stinger.max_dbfs:.0f} dBFS) before crisp gasp."
-        if silence_stinger.enabled
-        else ""
+    raw_soundscape = (
+        f"Diegetic only: {winner.soundscape_anchor}; natural cloth rustle and room tone"
+        + (f"; post-title quiet dead-air pause {silence_stinger.pause_duration_s:.2f}s" if silence_stinger.enabled else "")
     )
-    soundscape = (
-        f"Diegetic only: {winner.soundscape_anchor}; natural cloth rustle and room tone; "
-        f"target voice level {route.prosody_targets.get('target_rms_dbfs', -19.0):.1f} dBFS, true-peak <= -2.0 dBTP with clean breathing pauses.{stinger_note}"
-    )
+    soundscape = sanitize_soundscape_no_speech(raw_soundscape)
     music = (
         "none — diegetic silence and room acoustics carry emotional tension"
         if role in ("interrupt_hook", "hook_and_twist", "escalation_twist", "replay_anchor")
-        else "sparse single-note felt piano harmonic bed below -28 dBFS, no trailer risers or whoosh hits"
+        else "sparse single-note felt piano harmonic bed, no trailer risers or whoosh hits"
     )
 
     sections = H3PromptSections(
@@ -440,6 +472,7 @@ def compile_director_ir(
     world_anchor = next((a for a in cast_anchors if a.kind == "world"), None)
 
     blocks: list[NarrativeBlock] = []
+    speaker_label_map: dict[str, str] = {}
     start_s = 0.0
     sb_shots_for_lint: list[dict[str, Any]] = []
     for idx in range(n_blocks):
@@ -447,6 +480,9 @@ def compile_director_ir(
         dur_s = round(f_cnt / float(grid.fps), 3)
         line_obj = raw_lines[idx % len(raw_lines)]
         speaker_id = str(line_obj.get("speaker") or (spec.cast_ids[0] if spec.cast_ids else "akira_demo"))
+        if speaker_id not in speaker_label_map:
+            speaker_label_map[speaker_id] = f"S{len(speaker_label_map) + 1}"
+        speaker_label = speaker_label_map[speaker_id]
         emotion = str(line_obj.get("emotion") or "calm")
         dialogue_zh = str(line_obj.get("text") or "").strip()
 
@@ -509,6 +545,7 @@ def compile_director_ir(
             transition_out=trans_out,
             route=route,
             shot_design=shot_design,
+            speaker_label=speaker_label,
         )
         blocks.append(
             NarrativeBlock(
@@ -687,3 +724,202 @@ def validate_director_ir(ir: DirectorIR) -> dict[str, Any]:
         "temporal_grid_rule": grid.rule,
         "world_state_valid": bool(ir.world_state_valid),
     }
+
+
+_PACKAGING_TOKEN_RE = re.compile(
+    r"\b(?:subtitle[s]?|caption[s]?|title\s*card|lower\s*third|watermark|logo\s*overlay|end\s*card)\b"
+    r"|字幕|片名卡|角标|水印|片尾卡片",
+    re.IGNORECASE,
+)
+_SEEDANCE_NEG_LEAK_RE = re.compile(r"\b(?:don't|do\s+not|no\s+change|never\s+change)\b", re.IGNORECASE)
+_DIALOGUE_TAG_RE = re.compile(r"<d>.*?</d>", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_packaging_terms(text: str) -> str:
+    return " ".join(_PACKAGING_TOKEN_RE.sub("", str(text or "")).split())
+
+
+def compile_block_prompt_dialect(block: NarrativeBlock, dialect: str = "minimax_h3") -> dict[str, Any]:
+    """Compile one NarrativeBlock into a backend-specific prompt dialect (pure stdlib)."""
+    mode = str(dialect or "minimax_h3").strip().lower()
+    sec = block.prompt_sections
+    lighting_world = _strip_packaging_terms(block.consistency_locks.get("lighting_lock", "consistent frame-0 world lighting"))
+    camera_light = f"{block.focal_length_mm}mm {block.camera_framing}, subtle lens highlight control, no exposure pump"
+
+    if mode == "minimax_h3":
+        never_line = (
+            "never break locked hairclip/mole side, never add sudden diagonal shadow pop, "
+            "never freeze secondary listener, never bake overlay graphics or watermark"
+        )
+        prompt = (
+            f"{sec.render()}\n\n"
+            f"[world_lighting]\n{lighting_world}\n\n"
+            f"[camera_lighting]\n{camera_light}\n\n"
+            f"[never]\n{never_line}"
+        )
+        return {
+            "dialect": mode,
+            "prompt": prompt,
+            "sections": {
+                "world_lighting": lighting_world,
+                "camera_lighting": camera_light,
+                "never": never_line,
+            },
+            "word_count": len(prompt.split()),
+            "warnings": [],
+            "packaging_excluded": True,
+        }
+
+    if mode == "wan22_apache":
+        subj = _strip_packaging_terms(f"{block.speaker_id} in steady cel silhouette, {block.cadence}")
+        motion = _strip_packaging_terms(
+            _DIALOGUE_TAG_RE.sub("", f"{block.emotion} micro-acting, controlled hand and eye follow-through")
+        )
+        cam = _strip_packaging_terms(f"{block.focal_length_mm}mm {block.camera_framing}, steady axis")
+        light = _strip_packaging_terms(lighting_world.split("(")[0].strip() or "consistent frame-0 natural light")
+        # Enforce strict <= 100 words, zero <d>, zero soundscape, zero music.
+        raw_parts = [
+            f"Subject: {subj}.",
+            f"Motion: {motion}.",
+            f"Camera: {cam}.",
+            f"Lighting: {light}.",
+        ]
+        joined = _DIALOGUE_TAG_RE.sub("", " ".join(raw_parts))
+        words = joined.split()
+        if len(words) > 100:
+            words = words[:100]
+        prompt = " ".join(words)
+        return {
+            "dialect": mode,
+            "prompt": prompt,
+            "sections": {"subject": subj, "motion": motion, "camera": cam, "lighting": light},
+            "word_count": len(words),
+            "warnings": [] if len(joined.split()) <= 100 else ["trimmed_to_100_words"],
+            "packaging_excluded": True,
+        }
+
+    if mode == "seedance_style":
+        s_anchor = _strip_packaging_terms(f"Maintain locked {block.speaker_id} traits, outfit, and prop geometry across frames.")
+        s_action = _strip_packaging_terms(f"Advance {block.role} action with {block.emotion} posture and responsive listener glance.")
+        s_cam = _strip_packaging_terms(f"Hold {block.focal_length_mm}mm {block.camera_framing} moving smoothly along axis to {block.transition_out}.")
+        s_light = _strip_packaging_terms(f"Keep steady exposure and shadow tone matching frame 0 throughout ({lighting_world}).")
+        blocks_4 = [
+            f"[Subject Anchor] {s_anchor}",
+            f"[Action Progression] {s_action}",
+            f"[Camera & Space] {s_cam}",
+            f"[Lighting Continuity] {s_light}",
+        ]
+        prompt = "\n".join(blocks_4)
+        warnings: list[str] = []
+        hits = _SEEDANCE_NEG_LEAK_RE.findall(prompt)
+        if hits:
+            warnings.extend(f"banned_negative_phrase:{h.lower()}" for h in hits)
+            prompt = _SEEDANCE_NEG_LEAK_RE.sub("keep steady", prompt)
+        return {
+            "dialect": mode,
+            "prompt": prompt,
+            "sections": {
+                "subject_anchor": s_anchor,
+                "action_progression": s_action,
+                "camera_space": s_cam,
+                "lighting_continuity": s_light,
+            },
+            "word_count": len(prompt.split()),
+            "warnings": warnings,
+            "positive_only_clean": len(hits) == 0,
+            "packaging_excluded": True,
+        }
+
+    if mode == "kling_style":
+        voice_tag = f"@{block.speaker_id}"
+        lines: list[str] = []
+        if block.sub_shots:
+            for i, ss in enumerate(block.sub_shots, start=1):
+                cue = _strip_packaging_terms(ss.prompt_directive)
+                t0 = block.start_s + ss.start_s
+                t1 = block.start_s + ss.end_s
+                voice_bit = f" {voice_tag}: \"{block.dialogue_zh}\"" if (i == 1 and block.dialogue_zh) else ""
+                lines.append(f"Shot {i} [{t0:.2f}-{t1:.2f}s] {block.focal_length_mm}mm {ss.reaction_relay_role}: {cue}{voice_bit}")
+        else:
+            t0 = block.start_s
+            t1 = block.start_s + block.duration_s
+            lines.append(
+                f"Shot 1 [{t0:.2f}-{t1:.2f}s] {block.focal_length_mm}mm {block.camera_framing}: "
+                f"{block.role} {block.emotion} {voice_tag}: \"{block.dialogue_zh}\""
+            )
+        prompt = "\n".join(lines)
+        return {
+            "dialect": mode,
+            "prompt": prompt,
+            "sections": {"voice_tag": voice_tag, "shot_count": len(lines)},
+            "word_count": len(prompt.split()),
+            "warnings": [],
+            "packaging_excluded": True,
+        }
+
+    raise ValueError(f"Unsupported prompt dialect '{dialect}'. Expected minimax_h3|wan22_apache|seedance_style|kling_style.")
+
+
+def _extract_scene_key(block: NarrativeBlock) -> str:
+    txt = block.prompt_sections.subject_definitions
+    m = re.search(r"\(World:([^/\s\)]+)", txt)
+    return m.group(1).strip() if m else "default_scene"
+
+
+def group_generation_units(
+    blocks: Sequence[NarrativeBlock],
+    *,
+    max_blocks_per_unit: int = 2,
+) -> list[dict[str, Any]]:
+    """Group contiguous compatible same-scene/cast blocks into G1/G2 generation units.
+
+    Separates `first_frame_prompt` (full anchor/BG/outfit lock) from `motion_delta_prompt`
+    (stripping repeated static background/outfit tokens) and excludes packaging layers.
+    """
+    if not blocks:
+        return []
+    cap = max(1, int(max_blocks_per_unit))
+    groups: list[list[NarrativeBlock]] = []
+    for blk in blocks:
+        key = (tuple(sorted(blk.ref_images)), _extract_scene_key(blk))
+        if groups:
+            prev = groups[-1][-1]
+            prev_key = (tuple(sorted(prev.ref_images)), _extract_scene_key(prev))
+            compatible = (key == prev_key) and (len(groups[-1]) < cap) and ("scene_cut" not in prev.transition_out.lower())
+        else:
+            compatible = False
+        if compatible:
+            groups[-1].append(blk)
+        else:
+            groups.append([blk])
+
+    units: list[dict[str, Any]] = []
+    for u_idx, grp in enumerate(groups, start=1):
+        head = grp[0]
+        first_frame = _strip_packaging_terms(
+            f"{head.prompt_sections.subject_definitions} | {head.consistency_locks.get('lighting_lock', '')} | "
+            f"{head.focal_length_mm}mm {head.camera_framing}"
+        )
+        # Collect static outfit/background tokens from head to strip from delta lines.
+        static_tokens = {
+            tok
+            for tok in re.findall(r"[A-Za-z0-9_#=-]{6,}", head.prompt_sections.subject_definitions)
+            if "=" in tok or tok.startswith("#")
+        }
+        delta_parts: list[str] = []
+        for blk in grp:
+            raw_delta = f"{blk.block_id} ({blk.role}): {blk.emotion} action, {blk.cadence}, cut->{blk.transition_out}"
+            cleaned_delta = _strip_packaging_terms(raw_delta)
+            for st_tok in static_tokens:
+                cleaned_delta = cleaned_delta.replace(st_tok, "")
+            delta_parts.append(" ".join(cleaned_delta.split()))
+        units.append({
+            "unit_id": f"G{u_idx}",
+            "block_ids": [b.block_id for b in grp],
+            "scene_key": _extract_scene_key(head),
+            "ref_images": list(head.ref_images),
+            "first_frame_prompt": first_frame,
+            "motion_delta_prompt": " | ".join(delta_parts),
+            "packaging_excluded": True,
+        })
+    return units

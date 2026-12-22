@@ -180,12 +180,126 @@ def build_silence_stinger_spec(
     )
 
 
+VISIBLE_MICRO_ACTING_MAP: dict[str, dict[str, Any]] = {
+    "happy": {
+        "physical_cues": (
+            "outer eye corners crinkle slightly",
+            "cheeks lift while breath opens through relaxed lips",
+            "shoulders drop 1cm into easy posture",
+        ),
+        "reads_min_hold_s": 0.45,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+    "sad": {
+        "physical_cues": (
+            "inner brows angle gently upward",
+            "gaze lowers toward hands or tabletop before slow blink",
+            "exhale drops chest softly with slack fingers",
+        ),
+        "reads_min_hold_s": 0.65,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+    "angry": {
+        "physical_cues": (
+            "brows press flat over narrowed pupils",
+            "jaw muscles tighten and chin tucks 2 degrees",
+            "knuckles grip prop firmly while breath clips short",
+        ),
+        "reads_min_hold_s": 0.40,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+    "shocked": {
+        "physical_cues": (
+            "upper eyelids snap wide revealing iris margin",
+            "torso locks crisp stillness on 2-frame hold after intake breath",
+            "fingertips freeze mid-gesture before 0.3s settle",
+        ),
+        "reads_min_hold_s": 0.35,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+    "nervous": {
+        "physical_cues": (
+            "pupils dart laterally twice while head stays still",
+            "thumb rubs prop edge with shallow quick chest rise",
+            "lips press flat then part for silent swallow",
+        ),
+        "reads_min_hold_s": 0.50,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+    "calm": {
+        "physical_cues": (
+            "unclenched jaw with steady horizontal eye line",
+            "slow rhythmic breath lifts collarbone ~2%",
+            "unhurried blink every ~3.3s with grounded shoulders",
+        ),
+        "reads_min_hold_s": 0.60,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+    "smug": {
+        "physical_cues": (
+            "one lip corner tilts up 2mm while brows stay level",
+            "eyelids lower half-beat before chin lifts slightly",
+            "fingers tap prop rim once with relaxed wrist",
+        ),
+        "reads_min_hold_s": 0.50,
+        "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2},
+    },
+}
+
+_ABSTRACT_EMOTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("happy", re.compile(r"\bhappy\b|\bjoyful\b|开心|高兴|喜悦", re.IGNORECASE)),
+    ("sad", re.compile(r"\bsad\b|\bdepressed\b|\bgrief\b|悲伤|难过|伤心", re.IGNORECASE)),
+    ("angry", re.compile(r"\bangry\b|\bfurious\b|愤怒|生气", re.IGNORECASE)),
+    ("shocked", re.compile(r"\bshocked\b|\bstunned\b|震惊|惊呆", re.IGNORECASE)),
+    ("nervous", re.compile(r"\bnervous\b|\banxious\b|紧张|焦虑", re.IGNORECASE)),
+    ("calm", re.compile(r"\bcalm\b|\bcomposed\b|平静|冷静", re.IGNORECASE)),
+    ("smug", re.compile(r"\bsmug\b|\barrogant\b|得意|自鸣得意", re.IGNORECASE)),
+)
+
+
+def audit_no_abstract_emotion_labels(motion_prompt: str) -> dict[str, Any]:
+    """Flag bare abstract emotion adjectives in motion prompts and offer physical replacements."""
+    raw = str(motion_prompt or "")
+    found: list[str] = []
+    replacements: dict[str, list[str]] = {}
+    for canonical, pat in _ABSTRACT_EMOTION_PATTERNS:
+        if pat.search(raw):
+            found.append(canonical)
+            replacements[canonical] = list(VISIBLE_MICRO_ACTING_MAP[canonical]["physical_cues"])
+    return {
+        "valid": len(found) == 0,
+        "passed": len(found) == 0,
+        "abstract_labels": found,
+        "replacements": replacements,
+    }
+
+
+def build_colored_ink_lineart_directive(
+    *,
+    base_ink_hex: str = "#2A2320",
+    forbid_pure_black_ink: bool = True,
+    brows_over_bangs: bool = False,
+) -> str:
+    """Emit cel colored-ink line-art directive avoiding harsh #000000 outlines."""
+    ink = str(base_ink_hex or "#2A2320").strip().upper()
+    if forbid_pure_black_ink and ink in ("#000000", "#000"):
+        ink = "#2A2320"
+    parts = [f"colored-ink cel lineart ({ink}, 1.8-2.4px irotresu contour)"]
+    if forbid_pure_black_ink:
+        parts.append("forbid pure #000000 black ink outlines")
+    if brows_over_bangs:
+        parts.append("render subtle brows_over_bangs ink lines for crisp anime micro-expression readability")
+    return "; ".join(parts)
+
+
 def build_lighting_and_trait_lock_directive(
     *,
     anchors: Sequence[Any] = (),
     border_luma_ceiling: float = 215.0,
+    color_script: Any = None,
+    legacy_cool_cyan: bool = False,
 ) -> dict[str, str]:
-    """Emit explicit consistency locks fixing W6-001 shadow-pop, invisible mole, and frozen listener."""
+    """Emit explicit consistency locks grounded in ColorScript (no hardcoded cool-cyan leak)."""
     trait_parts: list[str] = []
     for anc in anchors:
         kind = str(getattr(anc, "kind", "") or (anc.get("kind") if isinstance(anc, Mapping) else ""))
@@ -221,10 +335,46 @@ def build_lighting_and_trait_lock_directive(
             "preserve locked asymmetric character hairclip, tear mole count, and collar discipline with zero left-right mirroring"
         )
 
-    lighting_lock = (
-        f"consistent overcast cool-cyan fluorescent key plane and soft chin shadow band locked identically from frame 0 through final frame "
-        f"(zero sudden diagonal shadow jump or exposure pop, highlight luma <= {border_luma_ceiling:.0f}, subtle Tokako edge bloom only)"
-    )
+    def _cs_val(key: str, default: Any = "") -> Any:
+        if color_script is None:
+            return default
+        if isinstance(color_script, Mapping):
+            return color_script.get(key, default)
+        return getattr(color_script, key, default)
+
+    if color_script is not None:
+        pal = str(_cs_val("palette_name", "custom_palette"))
+        dom = str(_cs_val("dominant_hex", "")).strip()
+        shd = str(_cs_val("shadow_hex", "")).strip()
+        key_k = _cs_val("key_temp_k", "")
+        rim_k = _cs_val("rim_temp_k", "")
+        sat = str(_cs_val("saturation_band", "")).strip()
+        cs_bits = [f"palette={pal}"]
+        if dom:
+            cs_bits.append(f"dom={dom}")
+        if shd:
+            cs_bits.append(f"shadow={shd}")
+        if key_k != "":
+            cs_bits.append(f"key={key_k}K")
+        if rim_k != "":
+            cs_bits.append(f"rim={rim_k}K")
+        if sat:
+            cs_bits.append(f"sat={sat}")
+        lighting_lock = (
+            f"ColorScript-locked key and shadow plane ({', '.join(cs_bits)}) locked identically from frame 0 through final frame "
+            f"(zero sudden diagonal shadow jump or exposure pop, highlight luma <= {border_luma_ceiling:.0f}, subtle Tokako edge bloom only)"
+        )
+    elif legacy_cool_cyan:
+        lighting_lock = (
+            f"consistent overcast cool-cyan fluorescent key plane and soft chin shadow band locked identically from frame 0 through final frame "
+            f"(zero sudden diagonal shadow jump or exposure pop, highlight luma <= {border_luma_ceiling:.0f}, subtle Tokako edge bloom only)"
+        )
+    else:
+        lighting_lock = (
+            f"neutral frame-0-to-final exposure and consistent shadow band locked identically from frame 0 through final frame "
+            f"(zero sudden diagonal shadow jump or exposure pop, highlight luma <= {border_luma_ceiling:.0f}, subtle Tokako edge bloom only)"
+        )
+
     listener_lock = (
         "uke-no-shibai reaction relay: secondary listener MUST execute visible micro-acting (eye-lead glance, 2-3f blink, subtle shoulder settle or breath exhale) — never a frozen cardboard cutout"
     )
@@ -357,16 +507,22 @@ def enrich_prompt_with_acting_grammar(
     lock_directives: Mapping[str, str],
     transition_out: str,
     hook_action_beat: str = "",
+    actor_casting_line: str = "",
 ) -> str:
     """Emit detailed_description with atomic <|cutoff|> sub-shots, micro-acting & locks."""
     lines: list[str] = [
         f"[consistency_locks] {lock_directives.get('lighting_lock', '')} | {lock_directives.get('tear_mole_and_trait_lock', '')} | {lock_directives.get('listener_reaction_lock', '')}"
     ]
     dialogue_slot = max(0, min(len(sub_shots) - 1, 1 if len(sub_shots) >= 3 else 0))
+    rendered_dialogue = (
+        actor_casting_line.strip()
+        if str(actor_casting_line or "").strip()
+        else f"<d>[{speaker_id}] {dialogue_zh}</d>"
+    )
     for i, ss in enumerate(sub_shots):
         extra_hook = f" {hook_action_beat}" if (i == 0 and hook_action_beat) else ""
         if i == dialogue_slot:
-            speech_tag = f" Dialogue ({emotion}, acting_mode={acting_mode}:{acting_engine}): <d>[{speaker_id}] {dialogue_zh}</d>"
+            speech_tag = f" Dialogue ({emotion}, acting_mode={acting_mode}:{acting_engine}): {rendered_dialogue}"
         else:
             speech_tag = ""
         exit_note = f" Cut axis -> {transition_out}." if i == len(sub_shots) - 1 else " Single-subject relay cut."
@@ -482,7 +638,8 @@ def check_impact_frame_budget(
 _SOUNDSCAPE_SPEECH_RE = re.compile(
     r"(?:close[- ]?mic\s+)?(?:dry\s+)?(?:mandarin\s+|chinese\s+|japanese\s+|english\s+)?"
     r"(?:speech|dialogue|voiceover|voice\s*line|voice\s*level|narration|spoken\s+word(?:s)?|dry\s+voice|vocals?|talking|whisper(?:ed)?\s+line)"
-    r"|台词|对白|旁白|人声|念白|说话声|干声",
+    r"|true[- ]?peak|\bdBTP\b|\bdBFS\b|\bgasp(?:s|ing|ed)?\b|\binhale(?:d|s)?\b"
+    r"|台词|对白|旁白|人声|念白|说话声|干声|喘气声|倒吸",
     re.IGNORECASE,
 )
 
@@ -525,5 +682,5 @@ def sanitize_soundscape_no_speech(text: str) -> str:
             continue
         kept.append(s)
     if not kept:
-        return "rain tapping clear vinyl umbrella canopy, distant wet corridor room tone, soft concrete water drips"
+        return "quiet diegetic room tone, subtle cloth rustle, soft ambient air"
     return "; ".join(kept)
