@@ -59,6 +59,8 @@ pipeline_tag: text-to-video
 
 ## How One Wish Becomes a Directed Film
 
+The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour rooftop, commuter train passing, serene turn and smile."`
+
 <p align="center">
   <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/method.webp" alt="open-koma end-to-end 5-stage pipeline diagram" width="100%"/>
 </p>
@@ -73,24 +75,24 @@ pipeline_tag: text-to-video
   <tr>
     <td width="50%" valign="top">
       <strong>01 · Plan &amp; staging</strong><br/>
-      <code>StoryRoom</code>, <code>K=5</code> treatments, <code>17k+5</code>/<code>4n+1</code> blocks, <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> sub-shots.<br/><br/>
+      <code>StoryRoom</code>, <code>K=5</code> treatments, <code>17k+5</code>/<code>4n+1</code> blocks, four rooftop cuts (<code>1.25s</code> / <code>1.75s</code> / <code>1.67s</code> / <code>3.08s</code>) split by <code>&lt;|cutoff|&gt;</code>.<br/><br/>
       <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/step01-storyboard.webp" alt="Step 01 storyboard planning" width="100%"/>
     </td>
     <td width="50%" valign="top">
       <strong>02 · Spot &amp; repair</strong><br/>
-      Pure-NumPy critics (<code>25/25</code> G1-G5 + <code>9/9</code> Wave D fuzz, <code>AWE = 0.0</code>) route <code>19</code> deterministic fixes.<br/><br/>
+      Pure-NumPy critics (<code>34/34</code> exploits: <code>25</code> G1-G5 + <code>9</code> Wave D, <code>AWE = 0.0</code>) route <code>19</code> deterministic fixes.<br/><br/>
       <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/step02-repair.webp" alt="Step 02 critic catch and surgical repair" width="100%"/>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>03 · Voice-First &amp; 4-bed stems</strong><br/>
-      <code>129.3 Hz</code> winner (<code>85.03</code>), immutable <code>mx</code>/<code>amx</code> stems, contact-only foley, <em>Ma</em> pockets.<br/><br/>
+      <code>110-185 Hz</code> synthetic audition, <code>129.3 Hz</code> winner (<code>85.03</code>), immutable <code>mx</code>/<code>amx</code> stems, contact-only foley, <code>-72.0 dB</code> <em>Ma</em> pocket.<br/><br/>
       <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/step03-voice-adr.webp" alt="Step 03 Voice-First casting and split-stem ADR" width="100%"/>
     </td>
     <td width="50%" valign="top">
       <strong>04 · 4K &amp; on-2s</strong><br/>
-      In-process <code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>) on 8 GB GPUs (<code>SeedVR2-3B INT8</code> for <code>16-24 GB+</code>).<br/><br/>
+      In-process <code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>, <code>2.45x</code>-<code>3.64x</code> sharpness) on 8 GB GPUs (<code>SeedVR2-3B INT8</code> for <code>16-24 GB+</code>).<br/><br/>
       <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/step04-4k-loupe.webp" alt="Step 04 Real-CUGAN 4K 1:1 loupe comparison" width="100%"/>
     </td>
   </tr>

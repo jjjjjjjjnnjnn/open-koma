@@ -56,16 +56,16 @@
 
 ## 一句话如何变成成片（5 步拆解）
 
-以一条非雨景愿望为例：`"做一个 30 秒木版水墨讽刺短片：黄鼠狼暮色提灯讨封。"`
+以上方 4 镜头、`7.75s` 黄金夕阳短片背后的非雨景愿望为例：`"黄金夕阳的屋顶，通勤列车驶过，她回眸，安静地笑。"`
 
 <p align="center">
   <img src="docs/images/method.webp" alt="open-koma 5 阶段端到端架构图" width="100%"/>
 </p>
 
 1. **`StoryRoom` 5 步编剧 + `G6` 审稿（`koma_h3/wish_brain/story_room.py`, `critic/story_critic.py`）**
-   自动选定 `folklore_irony_satire` 原型，只提取用户真实关键词（`黄鼠狼`、`灯笼`、`暮色`），以高创造力自由文本模式（`temp=0.90`, `top_p=0.92`，不强绑 JSON schema）写出单高潮与因果闭环（`value_turn`、`subtext_layers`：`said`/`unsaid`/`unsayable`、`echo_prop`、`open_loop_hook`），过 `script_anti_ai` 与中文口语检查，并将约束密度压至 `<= 30%`。`G6` 在内部自动重写最多 `3` 轮，无需人工介入。
+   从 6 种愿望自适应原型中选定其一，只提取用户真实关键词（`屋顶`、`通勤列车`、`回眸`、`微笑`），以高创造力自由文本模式（`temp=0.90`, `top_p=0.92`，不强绑 JSON schema）写出单高潮与因果闭环（`value_turn`、`subtext_layers`：`said`/`unsaid`/`unsayable`、`echo_prop`、`open_loop_hook`），过 `script_anti_ai` 与中文口语检查，并将约束密度压至 `<= 30%`。`G6` 在内部自动重写最多 `3` 轮，无需人工介入。
 2. **`ShotDirector` 3 层调度、`ColorScript`、`Axis180` 与 4 方言 `DirectorIR`（`shot_director.py`, `director_ir.py`）**
-   规划景别推进（`WS -> MCU -> MS -> OTS -> ECU -> WS`）、三层景深（前景屋檐遮挡、中景提灯动作、背景屋脊同伴回收反转）、矿物水墨 `ColorScript` 跳变、`FLAT_2D_UNSAFE_MOVES` 自动改写及 `validate_axis_180_continuity`。输出 `17k+5`（`minimax_h3`）或 `4n+1`（`wan22_apache`）时间网格，合并同场 `G1`/`G2` `generation_units`，并编译 4 种提示词方言（`minimax_h3`、`<=100` 词静音 `wan22_apache`、正向词 `seedance_style`、`kling_style`）。
+   规划景别推进（`WS -> MCU -> ECU -> CU`，`28/50/85/85 mm`）、三层景深（前景栏杆、中景人物、背景落日云层）、统一的黄金时刻 `ColorScript` 主光、`FLAT_2D_UNSAFE_MOVES` 自动改写及 `validate_axis_180_continuity`。输出 `17k+5`（`minimax_h3`）或 `4n+1`（`wan22_apache`）时间网格，合并同场 `G1`/`G2` `generation_units`，并编译 4 种提示词方言（`minimax_h3`、`<=100` 词静音 `wan22_apache`、正向词 `seedance_style`、`kling_style`）。
 3. **声先导配音与 4 轨 `DX/MX/FX/AMX` + *Ma* 留白（`koma_h3/audio_acting/`）**
    强制 `require_synthetic_or_cc0_anchor=True`（禁止克隆真人生物声纹），打分筛选音色并分配持续 `(S1)`/`(S2)` 角色标记，把人声与 `dBFS` 指标彻底移出 `overall_soundscape`；用 `FourBedStemManifest` 锁住不可变背景轨（`mx`/`amx`），拦截非接触拟音，并用余弦淡入淡出切出无爆音 *Ma* 静默口袋（`R16-001` 实测下降 `72.0 dB`），预留 `-2.5 dBFS` 编码余量。
 4. **续接消缝、4K 超分与 `on-2s` 抽帧节奏（`koma_h3/runtime/`）**
@@ -77,24 +77,24 @@
   <tr>
     <td width="50%" valign="top">
       <strong>01 · 规划分镜与三层调度</strong><br/>
-      <code>StoryRoom</code>、<code>K=5</code> 差异化提案、<code>17k+5</code>/<code>4n+1</code> 帧对齐，以及带听者反应拍点的 <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> 原子子镜。<br/><br/>
+      <code>StoryRoom</code>、<code>K=5</code> 差异化提案、<code>17k+5</code>/<code>4n+1</code> 帧对齐，以及由 <code>&lt;|cutoff|&gt;</code> 切开的四个屋顶镜头（<code>1.25s</code> / <code>1.75s</code> / <code>1.67s</code> / <code>3.08s</code>）。<br/><br/>
       <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="步骤 01 分镜规划" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>02 · 抓错与 19 路由定向修补</strong><br/>
-      纯 NumPy 质检器拦截阴影跳变、白边过曝、纸片人听者与越轴（<code>25/25</code> G1-G5 对抗用例 + Wave D Fuzz，<code>AWE = 0.0</code>）。<br/><br/>
+      纯 NumPy 质检器拦截眩光、色散边、白边过曝、纸片人听者与越轴（<code>34/34</code> 对抗用例：<code>25</code> 条 G1-G5 + <code>9</code> 条 Wave D，<code>AWE = 0.0</code>）。<br/><br/>
       <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="步骤 02 缺陷检测与定向修补" width="100%"/></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>03 · 声先导与 4 轨分干声</strong><br/>
-      试音打分锁定温区（优胜 <code>129.3 Hz</code> / <code>85.03</code>）、冻结 <code>mx</code>/<code>amx</code> 背景轨、仅允许接触拟音，切出无爆音 <em>Ma</em> 静默。<br/><br/>
+      合成音色试音锁定 <code>110-185 Hz</code> 温区（优胜 <code>129.3 Hz</code> / <code>85.03</code>）、冻结 <code>mx</code>/<code>amx</code> 背景轨、仅允许接触拟音，切出 <code>-72.0 dB</code> 无爆音 <em>Ma</em> 静默。<br/><br/>
       <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="步骤 03 声先导选角与分轨混音" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>04 · 4K 超分与 on-2s 节奏</strong><br/>
-      进程内 <code>spandrel</code> <code>Real-CUGAN 4K</code>（<code>MIT</code>）在 8GB 卡直出 <code>3840x2160</code>（<code>SeedVR2-3B INT8</code> 面向 <code>16-24GB+</code>），控制 <code>on-2s</code> 抽帧。<br/><br/>
+      进程内 <code>spandrel</code> <code>Real-CUGAN 4K</code>（<code>MIT</code>）在 8GB 卡直出 <code>3840x2160</code>（锐度 <code>2.45x</code>-<code>3.64x</code>；<code>SeedVR2-3B INT8</code> 面向 <code>16-24GB+</code>），控制 <code>on-2s</code> 抽帧。<br/><br/>
       <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="步骤 04 Real-CUGAN 4K 细节对比" width="100%"/></a>
     </td>
   </tr>
@@ -229,7 +229,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 - **2026-12-22（`v0.4.0`）**：上线零守护原生骨架（Wave C1）、5 层开源技能融合（Wave D0-D2）、`R16-001` RTX 5060 实测（`0` 守护调用、`spandrel` 4K `3.642x`、4 轨 + `-72.0 dB` *Ma* 留白）及 Wave D3.1 清零非雨景泄漏（`48->0`、`54->0`）。
 - **2026-12-21（`v0.3.0`）**：原子契约（`TemporalGrid`/`MasterClock`/`StyleContract`）、自治 `StoryRoom`/`ShotDirector`/`G6`、MIT `motion-prompt` 词表（`168` 词）、`WorldMem` 道具守卫、`VIDEO.md` 探针与 `R12-001` 消缝及 RMS 修复。
 - **2026-12-21（`v0.2.0`）**：`BackendRegistry`、`wan22_apache`（`4n+1`）、纯 NumPy `compositor_fx`、`style_lora_recipe`、中英德日意图解析与共形校准器。
-- **2026-12-21（`v0.1.1`）**：原创 CC0 4 镜头黄金夕阳日漫实测短片（`7.75s`、`Real-CUGAN 4K`）与高分黑金图版。
+- **2026-12-21（`v0.1.1`）**：原创 CC0 4 镜头黄金夕阳日漫实测短片（`7.75s`、`Real-CUGAN 4K`）与首版高分图版（`v0.4.2` 起统一重绘）。
 - **2026-12-20（`v0.1.0`）**：首次 clean-room `Apache-2.0` 发布（`60/60` 单测、`AWE = 0.0`）。
 
 ---

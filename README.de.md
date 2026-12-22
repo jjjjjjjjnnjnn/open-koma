@@ -56,16 +56,16 @@
 
 ## Wie aus einem Wunsch ein Film wird
 
-Beispielwunsch ohne Regen-Klischee: `"Ein 30-sekundiger Holzschnitt-Satire-Kurzfilm über einen Fuchs mit roter Laterne in der Dämmerung."`
+Der regenfreie Wunsch hinter dem 4-Schnitt-Showcase (`7.75s`) oben: `"Goldene Stunde auf dem Dach, ein Pendlerzug fährt vorbei, ruhige Drehung und ein Lächeln."`
 
 <p align="center">
   <img src="docs/images/method.webp" alt="open-koma 5-Stufen-Architekturdiagramm" width="100%"/>
 </p>
 
 1. **`StoryRoom` 5-Stufen-Drehbuch + `G6` (`story_room.py`, `story_critic.py`)**
-   Wählt den Archetyp `folklore_irony_satire`, extrahiert echte Anker (`Fuchs`, `Laterne`), erzeugt freie Prosa (`temp=0.90`, `top_p=0.92`, kein starres JSON-Schema), erzwingt genau einen Höhepunkt samt Ursache-Wirkung (`value_turn`, `subtext_layers`: `said`/`unsaid`/`unsayable`, `echo_prop`, `open_loop_hook`), prüft gegen AI-Floskeln (`script_anti_ai`) und komprimiert Vorgaben auf `<= 30%`. `G6` führt bis zu `3` interne Korrekturschleifen ohne manuelle Pause aus.
+   Wählt einen von 6 wunschadaptiven Archetypen, extrahiert echte Anker (`Dach`, `Pendlerzug`, `Drehung`, `Lächeln`), erzeugt freie Prosa (`temp=0.90`, `top_p=0.92`, kein starres JSON-Schema), erzwingt genau einen Höhepunkt samt Ursache-Wirkung (`value_turn`, `subtext_layers`: `said`/`unsaid`/`unsayable`, `echo_prop`, `open_loop_hook`), prüft gegen AI-Floskeln (`script_anti_ai`) und komprimiert Vorgaben auf `<= 30%`. `G6` führt bis zu `3` interne Korrekturschleifen ohne manuelle Pause aus.
 2. **`ShotDirector`, `ColorScript`, `Axis180` & 4-Dialekt-`DirectorIR` (`shot_director.py`, `director_ir.py`)**
-   Plant Einstellungsgrößen (`WS -> MCU -> MS -> OTS -> ECU -> WS`), 3-Ebenen-Staging, mineralische `ColorScript`-Wechsel, `FLAT_2D_UNSAFE_MOVES`-Remapping und `validate_axis_180_continuity`. Richtet Blöcke auf `17k+5` (`minimax_h3`) oder `4n+1` (`wan22_apache`) aus, bündelt kompatible `G1`/`G2`-Einheiten (`generation_units`) und kompiliert 4 Prompt-Dialekte (`minimax_h3`, stummes `<=100`W `wan22_apache`, positives `seedance_style`, `kling_style`).
+   Plant Einstellungsgrößen (`WS -> MCU -> ECU -> CU`, `28/50/85/85 mm`), 3-Ebenen-Staging (Geländer vorn, Figur in der Mitte, Sonne und Wolken hinten), einen goldenen `ColorScript`-Schlüssel, `FLAT_2D_UNSAFE_MOVES`-Remapping und `validate_axis_180_continuity`. Richtet Blöcke auf `17k+5` (`minimax_h3`) oder `4n+1` (`wan22_apache`) aus, bündelt kompatible `G1`/`G2`-Einheiten (`generation_units`) und kompiliert 4 Prompt-Dialekte (`minimax_h3`, stummes `<=100`W `wan22_apache`, positives `seedance_style`, `kling_style`).
 3. **Voice-First-Casting + 4-Spur-`DX/MX/FX/AMX` + *Ma*-Stille (`koma_h3/audio_acting/`)**
    Erzwingt `require_synthetic_or_cc0_anchor=True` (kein biometrisches Klonen), vergibt feste `(S1)`/`(S2)`-Rollen, trennt Sprache sauber aus `overall_soundscape`, sichert unveränderliche `FourBedStemManifest`-Spuren (`mx`/`amx`), erlaubt nur Kontakt-Foley und schneidet klickfreie *Ma*-Ruhepausen (`-72.0 dB` in `R16-001`) mit `-2.5 dBFS` Pre-AAC-Reserve.
 4. **Naht-Fortsetzung, 4K-Upscaling & `on-2s`-Rhythmus (`koma_h3/runtime/`)**
@@ -77,24 +77,24 @@ Beispielwunsch ohne Regen-Klischee: `"Ein 30-sekundiger Holzschnitt-Satire-Kurzf
   <tr>
     <td width="50%" valign="top">
       <strong>01 · Blöcke &amp; 3-Ebenen-Staging</strong><br/>
-      <code>StoryRoom</code>, <code>K=5</code> Alternativen, <code>17k+5</code>/<code>4n+1</code>-Raster und <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code>-Sub-Shots mit Hörer-Reaktionen.<br/><br/>
+      <code>StoryRoom</code>, <code>K=5</code> Alternativen, <code>17k+5</code>/<code>4n+1</code>-Raster und vier Dach-Schnitten (<code>1.25s</code> / <code>1.75s</code> / <code>1.67s</code> / <code>3.08s</code>), getrennt durch <code>&lt;|cutoff|&gt;</code>.<br/><br/>
       <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="Schritt 01 Storyboard-Planung" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>02 · Erkennen &amp; gezielt reparieren</strong><br/>
-      NumPy-Kritiker fangen Schattenpop, weiße Ränder, erstarrte Figuren und Achsenfehler ab (<code>25/25</code> G1-G5 + Wave-D-Fuzz, <code>AWE = 0.0</code>).<br/><br/>
+      NumPy-Kritiker fangen Blendung, Farbsäume, weiße Ränder, erstarrte Figuren und Achsenfehler ab (<code>34/34</code> Exploits: <code>25</code> G1-G5 + <code>9</code> Wave D, <code>AWE = 0.0</code>).<br/><br/>
       <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="Schritt 02 Fehlererkennung und Reparatur" width="100%"/></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>03 · Voice-First &amp; 4-Spur-Stems</strong><br/>
-      Vorsprechen mit Register-Sperre (Sieger <code>129.3 Hz</code> / <code>85.03</code>), gesperrte <code>mx</code>/<code>amx</code>-Spuren, Kontakt-Foley und <em>Ma</em>-Pausen.<br/><br/>
+      Synthetisches Vorsprechen im Band <code>110-185 Hz</code> (Sieger <code>129.3 Hz</code> / <code>85.03</code>), gesperrte <code>mx</code>/<code>amx</code>-Spuren, Kontakt-Foley und eine <em>Ma</em>-Pause (<code>-72.0 dB</code>).<br/><br/>
       <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="Schritt 03 Voice-First und ADR" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>04 · 4K &amp; on-2s-Taktung</strong><br/>
-      In-Process-<code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>) auf 8 GB (<code>SeedVR2-3B INT8</code> für <code>16-24 GB+</code>) mit <code>on-2s</code>-Rhythmus.<br/><br/>
+      In-Process-<code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>) auf 8 GB (Schärfe <code>2.45x</code>-<code>3.64x</code>; <code>SeedVR2-3B INT8</code> für <code>16-24 GB+</code>) mit <code>on-2s</code>-Rhythmus.<br/><br/>
       <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="Schritt 04 Real-CUGAN 4K Vergleich" width="100%"/></a>
     </td>
   </tr>

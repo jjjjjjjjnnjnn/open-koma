@@ -56,16 +56,16 @@
 
 ## 一言が映像になるまでの 5 段階
 
-例（非雨景）：`"夕暮れの木版風、赤い提灯を持った狐の 30 秒風刺アニメ短編"`
+上の 4 カット・`7.75s` 作品の元になった非雨景の願い：`"夕暮れの屋上、通勤列車が通り過ぎ、静かに振り向いて微笑む。"`
 
 <p align="center">
   <img src="docs/images/method.webp" alt="open-koma 5 段階パイプライン図" width="100%"/>
 </p>
 
 1. **`StoryRoom` 5 段階脚本 + `G6`（`story_room.py`, `story_critic.py`）**
-   `folklore_irony_satire` 型を選び、願いの固有名詞（`狐`、`提灯`）だけを抽出。自由文生成（`temp=0.90`, `top_p=0.92`、JSON 縛りなし）で単一クライマックスと伏線回収（`value_turn`, `subtext_layers`, `echo_prop`, `open_loop_hook`）を組み、`script_anti_ai` を通して制約密度を `<= 30%` に圧縮します。`G6` は最大 `3` 回まで自動で書き直します。
+   願い適応型 6 種のアーキタイプから 1 つを選び、願いの固有名詞（`屋上`、`通勤列車`、`振り向き`、`微笑み`）だけを抽出。自由文生成（`temp=0.90`, `top_p=0.92`、JSON 縛りなし）で単一クライマックスと伏線回収（`value_turn`, `subtext_layers`, `echo_prop`, `open_loop_hook`）を組み、`script_anti_ai` を通して制約密度を `<= 30%` に圧縮します。`G6` は最大 `3` 回まで自動で書き直します。
 2. **`ShotDirector` 3 層演出、`ColorScript`、`Axis180`、4 方言 `DirectorIR`（`shot_director.py`, `director_ir.py`）**
-   サイズ設計（`WS -> MCU -> MS -> OTS -> ECU -> WS`）、3 層配置、`ColorScript` 変化、`FLAT_2D_UNSAFE_MOVES` の安全な置き換え、`validate_axis_180_continuity` を計画。`17k+5`（`minimax_h3`）または `4n+1`（`wan22_apache`）に揃え、`G1`/`G2` の `generation_units` と 4 方言プロンプト（`minimax_h3`, 100 語以下無音の `wan22_apache`, 肯定形 `seedance_style`, `kling_style`）を出力します。
+   サイズ設計（`WS -> MCU -> ECU -> CU`、`28/50/85/85 mm`）、3 層配置（手前に手すり、中景に人物、奥に夕日と雲）、黄金色 1 本の `ColorScript`、`FLAT_2D_UNSAFE_MOVES` の安全な置き換え、`validate_axis_180_continuity` を計画。`17k+5`（`minimax_h3`）または `4n+1`（`wan22_apache`）に揃え、`G1`/`G2` の `generation_units` と 4 方言プロンプト（`minimax_h3`, 100 語以下無音の `wan22_apache`, 肯定形 `seedance_style`, `kling_style`）を出力します。
 3. **音声先行キャスティング + 4 ステム `DX/MX/FX/AMX` + *間*（`koma_h3/audio_acting/`）**
    `require_synthetic_or_cc0_anchor=True`（実在個人の声クローン禁止）を徹底し、`(S1)`/`(S2)` 割り当て、環境音欄からのセリフ指標除去、不変 `FourBedStemManifest`（`mx`/`amx`）、接触音限定フォーリー、コサインフェードの *間* ポケット（`R16-001` で `72.0 dB` 減衰）、`-2.5 dBFS` プリ AAC ヘッドルームを実行します。
 4. **接続補間、4K アップスケール、`on-2s` リズム（`koma_h3/runtime/`）**
@@ -77,24 +77,24 @@
   <tr>
     <td width="50%" valign="top">
       <strong>01 · カット設計と 3 層配置</strong><br/>
-      <code>StoryRoom</code>、<code>K=5</code> 案比較、<code>17k+5</code>/<code>4n+1</code> 整列、聞き手リアクション付き <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> サブショット。<br/><br/>
+      <code>StoryRoom</code>、<code>K=5</code> 案比較、<code>17k+5</code>/<code>4n+1</code> 整列、<code>&lt;|cutoff|&gt;</code> で区切る 4 つの屋上カット（<code>1.25s</code> / <code>1.75s</code> / <code>1.67s</code> / <code>3.08s</code>）。<br/><br/>
       <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="ステップ 01 コンテ設計" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>02 · 検出と 19 ルート修復</strong><br/>
-      純 NumPy 検査器が影飛び・白縁・静止人物・イマジナリーライン違反を捕捉（<code>25/25</code> G1-G5 + Wave D ファズ、<code>AWE = 0.0</code>）。<br/><br/>
+      純 NumPy 検査器がグレア・色収差・白縁・静止人物・イマジナリーライン違反を捕捉（<code>34/34</code> エクスプロイト：<code>25</code> G1-G5 + <code>9</code> Wave D、<code>AWE = 0.0</code>）。<br/><br/>
       <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="ステップ 02 品質検査と修復" width="100%"/></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>03 · 音声先行と 4 ステム</strong><br/>
-      オーディション採点（<code>129.3 Hz</code> / <code>85.03</code>）、<code>mx</code>/<code>amx</code> 固定、接触フォーリー限定、クリックなし <em>間</em> ポケット。<br/><br/>
+      合成音声のオーディション（<code>110-185 Hz</code> 帯、<code>129.3 Hz</code> / <code>85.03</code>）、<code>mx</code>/<code>amx</code> 固定、接触フォーリー限定、クリックなし <em>間</em> ポケット（<code>-72.0 dB</code>）。<br/><br/>
       <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="ステップ 03 音声先行キャスティング" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>04 · 4K と on-2s</strong><br/>
-      インプロセス <code>spandrel</code> <code>Real-CUGAN 4K</code>（<code>MIT</code>）で 8GB 上に <code>3840x2160</code>（<code>SeedVR2-3B INT8</code> は <code>16-24GB+</code> 向け）。<br/><br/>
+      インプロセス <code>spandrel</code> <code>Real-CUGAN 4K</code>（<code>MIT</code>）で 8GB 上に <code>3840x2160</code>（シャープネス <code>2.45x</code>-<code>3.64x</code>、<code>SeedVR2-3B INT8</code> は <code>16-24GB+</code> 向け）。<br/><br/>
       <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="ステップ 04 Real-CUGAN 4K 比較" width="100%"/></a>
     </td>
   </tr>

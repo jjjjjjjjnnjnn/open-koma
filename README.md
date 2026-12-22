@@ -56,16 +56,16 @@
 
 ## How One Wish Becomes a Directed Film
 
-Take a non-rain example wish: `"A 30s woodblock-ink folklore satire short where a yellow weasel demands a title by a lantern at dusk."`
+Take the non-rain wish behind the 4-cut, `7.75s` showcase above: `"Golden-hour rooftop, commuter train passing, serene turn and smile."`
 
 <p align="center">
   <img src="docs/images/method.webp" alt="open-koma end-to-end 5-stage pipeline diagram" width="100%"/>
 </p>
 
 1. **StoryRoom 5-step script + `G6` (`koma_h3/wish_brain/story_room.py`, `critic/story_critic.py`)**
-   Selects the `folklore_irony_satire` archetype, extracts actual wish anchors (`yellow weasel`, `lantern`, `dusk`), drafts freeform prose (`temp=0.90`, `top_p=0.92`, zero rigid JSON constraint), enforces a single climax with causal setup-payoff (`value_turn`, `subtext_layers`: `said`/`unsaid`/`unsayable`, `echo_prop`, `open_loop_hook`), strips AI clichés via `script_anti_ai`, and compresses constraints to `<= 30%`. `G6` runs up to `3` autonomous rewrite loops without human pauses.
+   Selects one of 6 wish-adaptive archetypes, extracts actual wish anchors (`rooftop`, `commuter train`, `turn`, `smile`), drafts freeform prose (`temp=0.90`, `top_p=0.92`, zero rigid JSON constraint), enforces a single climax with causal setup-payoff (`value_turn`, `subtext_layers`: `said`/`unsaid`/`unsayable`, `echo_prop`, `open_loop_hook`), strips AI clichés via `script_anti_ai`, and compresses constraints to `<= 30%`. `G6` runs up to `3` autonomous rewrite loops without human pauses.
 2. **ShotDirector 3-plane staging, `ColorScript`, `Axis180`, and 4-dialect `DirectorIR` (`shot_director.py`, `director_ir.py`)**
-   Plans motivated shot scales (`WS -> MCU -> MS -> OTS -> ECU -> WS`), 3-plane staging (eaves foreground, lantern action midground, swarming rooftops payoff background), mineral-ink `ColorScript` jumps, `FLAT_2D_UNSAFE_MOVES` remapping, and `validate_axis_180_continuity`. Compiles `17k+5` (`minimax_h3`) or `4n+1` (`wan22_apache`) blocks, merges compatible `G1`/`G2` `generation_units`, and emits 4 prompt dialects (`minimax_h3`, silent `<=100`w `wan22_apache`, positive-only `seedance_style`, `kling_style`).
+   Plans motivated shot scales (`WS -> MCU -> ECU -> CU`, `28/50/85/85 mm`), 3-plane staging (railing foreground, heroine midground, sun and cloud bank background), one golden-hour `ColorScript` key, `FLAT_2D_UNSAFE_MOVES` remapping, and `validate_axis_180_continuity`. Compiles `17k+5` (`minimax_h3`) or `4n+1` (`wan22_apache`) blocks, merges compatible `G1`/`G2` `generation_units`, and emits 4 prompt dialects (`minimax_h3`, silent `<=100`w `wan22_apache`, positive-only `seedance_style`, `kling_style`).
 3. **Voice-First audio acting + 4-bed `DX/MX/FX/AMX` + *Ma* silence (`koma_h3/audio_acting/`)**
    Enforces `require_synthetic_or_cc0_anchor=True` (zero biometric cloning), scores vocal casting takes, assigns persistent `(S1)`/`(S2)` actor casting lines, isolates speech away from `overall_soundscape`, tracks immutable `FourBedStemManifest` stems (`DX`/`MX`/`FX`/`AMX`), enforces contact-only foley, and carves click-free cosine-faded *Ma* silence pockets (`-72.0 dB` drop in `R16-001`) with `-2.5 dBFS` pre-AAC headroom.
 4. **Prefix continuation, 4K upscale & `on-2s` cadence (`koma_h3/runtime/`)**
@@ -77,24 +77,24 @@ Take a non-rain example wish: `"A 30s woodblock-ink folklore satire short where 
   <tr>
     <td width="50%" valign="top">
       <strong>01 · Plan blocks &amp; 3-plane staging</strong><br/>
-      <code>StoryRoom</code>, <code>K=5</code> divergent treatments, <code>17k+5</code>/<code>4n+1</code> grid alignment, and <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> sub-shots with listener reaction beats.<br/><br/>
+      <code>StoryRoom</code>, <code>K=5</code> divergent treatments, <code>17k+5</code>/<code>4n+1</code> grid alignment, and four rooftop cuts (<code>1.25s</code> / <code>1.75s</code> / <code>1.67s</code> / <code>3.08s</code>) split by <code>&lt;|cutoff|&gt;</code>.<br/><br/>
       <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="Step 01 storyboard planning" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>02 · Spot &amp; repair (19 routes)</strong><br/>
-      Pure-NumPy critics catch shadow jumps, white-border blowouts, frozen listeners, and axis flips (<code>25/25</code> G1-G5 exploits + Wave D fuzz, <code>AWE = 0.0</code>).<br/><br/>
+      Pure-NumPy critics catch glare, chromatic fringe, white borders, frozen listeners, and axis flips (<code>34/34</code> exploits: <code>25</code> G1-G5 + <code>9</code> Wave D, <code>AWE = 0.0</code>).<br/><br/>
       <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="Step 02 critic catch and surgical repair" width="100%"/></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>03 · Voice-First &amp; 4-bed stems</strong><br/>
-      Register-locked audition scoring (<code>129.3 Hz</code> winner, score <code>85.03</code>), immutable <code>mx</code>/<code>amx</code> stems, contact-only foley, and cosine-faded <em>Ma</em> pockets.<br/><br/>
+      Synthetic F0 audition inside a <code>110-185 Hz</code> band (<code>129.3 Hz</code> winner, score <code>85.03</code>), immutable <code>mx</code>/<code>amx</code> stems, contact-only foley, and a <code>-72.0 dB</code> <em>Ma</em> pocket.<br/><br/>
       <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="Step 03 Voice-First casting and split-stem ADR" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
       <strong>04 · 4K upscale &amp; on-2s</strong><br/>
-      In-process <code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>) lifts to <code>3840x2160</code> on 8 GB GPUs (<code>SeedVR2-3B INT8</code> targets <code>16-24 GB+</code>) with <code>on-2s</code> cadence control.<br/><br/>
+      In-process <code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>) lifts to <code>3840x2160</code> (<code>2.45x</code>-<code>3.64x</code> sharpness) on 8 GB GPUs (<code>SeedVR2-3B INT8</code> targets <code>16-24 GB+</code>) with <code>on-2s</code> cadence control.<br/><br/>
       <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="Step 04 Real-CUGAN 4K 1:1 loupe comparison" width="100%"/></a>
     </td>
   </tr>
@@ -224,12 +224,12 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 
 ## Updates
 
-- **2026-12-22 (`v0.4.2`)**: Fixed all 10 HF Hub `resolve/main/docs/images/*.webp` URLs (+ root-path regression test); added Protocol-based atomic stage executors (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers` support, `R17-001` `partial_executed` Stage-3 RTX 5060 proof with `0` daemons); moved `DefectTrace` to `L0 contracts.py` (removed `critic -> harness` upward import); fused `DepthPlaneParallaxSpec`, pure-NumPy WCAG `4.5:1` overlay contrast audit, `eval_flywheel` clustering + Cohen's kappa, and `plan_motion_density_budget` (`162/162` tests).
+- **2026-12-22 (`v0.4.2`)**: Fixed all 10 HF Hub `resolve/main/docs/images/*.webp` URLs (+ root-path regression test); added Protocol-based atomic stage executors (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers` support, `R17-001` `partial_executed` Stage-3 RTX 5060 proof with `0` daemons); moved `DefectTrace` to `L0 contracts.py` (removed `critic -> harness` upward import); fused `DepthPlaneParallaxSpec`, pure-NumPy WCAG `4.5:1` overlay contrast audit, `eval_flywheel` clustering + Cohen's kappa, and `plan_motion_density_budget` (`162/162` tests). Redrew the five docs diagrams in one gallery-light palette with `v0.4.2` metrics and aligned the walkthrough with the 4-cut rooftop short.
 - **2026-12-22 (`v0.4.1`)**: Rewrote all 4 READMEs, `HF_README.md`, and `ARCHITECTURE.md` with honest maturity boundaries; wired `NativeFilmEngine` into `AnytimeDirector` (`render_status="plan_only"` honesty), active prompt dialects + `generation_units` into `DirectorIR`, `audit_chinese_spoken_craft` into `story_critic.py`, Wave D adversarial fuzzing (`9/9` exploits) into `run_critic_fuzz_gate()`, DE/JA archetype & title fixes in `story_room.py`, fail-closed blocklist parsing in `flywheel_exporter.py`, and `allow_nan=False` hardening.
 - **2026-12-22 (`v0.4.0`)**: Zero-daemon native runtime skeleton (Wave C1), 5-layer open-skill craft fusion (Wave D0-D2), `R16-001` RTX 5060 proof (`0` daemon calls, `spandrel` 4K `3.642x`, 4-bed + `-72.0 dB` *Ma* pocket), and Wave D3.1 elimination of non-rain leaks (`48->0` weather, `54->0` soundscape).
 - **2026-12-21 (`v0.3.0`)**: Atomic typed contracts (`TemporalGrid`, `MasterClock`, `StyleContract`), autonomous `StoryRoom`/`ShotDirector`/`G6`, MIT `motion-prompt` lexicon (`168` terms), `WorldMem` prop guard, `VIDEO.md` probe, and `R12-001` `PrefixStream 39f` + RMS ceiling fixes.
 - **2026-12-21 (`v0.2.0`)**: Pluggable `BackendRegistry`, `wan22_apache` (`4n+1`), pure-NumPy `compositor_fx`, `style_lora_recipe`, multilingual `EN/ZH/DE/JA` parsing, and split-conformal calibrator.
-- **2026-12-21 (`v0.1.1`)**: Original CC0 4-cut golden-hour anime showcase (`7.75s`, `Real-CUGAN 4K`) and high-DPI obsidian-gold plates.
+- **2026-12-21 (`v0.1.1`)**: Original CC0 4-cut golden-hour anime showcase (`7.75s`, `Real-CUGAN 4K`) and the first high-DPI diagram plates (redrawn in `v0.4.2`).
 - **2026-12-20 (`v0.1.0`)**: Initial clean-room `Apache-2.0` release (`60/60` standalone tests, `AWE = 0.0`).
 
 ---
