@@ -1,35 +1,38 @@
 # Draft: X Thread (`x`)
 
-> **Posting note**: Attach media (`docs/images/hero-live-demo.webp`, `docs/images/method.webp`, or `docs/images/step04-4k-loupe.webp`) directly to the root post or verify each reply individually via the web composer so media doesn't attach to the wrong tweet. Link Release `v0.1.1`: `https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1`.
+> **Verified media checklist** (attach directly via web composer; all return `HTTP 200 image/webp`):
+> - Post 1: `docs/images/hero-live-demo.webp` (`https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/hero-live-demo.webp`)
+> - Post 2: `docs/images/method.webp` (`https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/method.webp`)
+> - Post 4: `docs/images/step04-4k-loupe.webp` (`https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/step04-4k-loupe.webp`)
 
 **1/5 (Root)**
-Closed video APIs charge per roll and give you zero deterministic way to fix a flipped hairpin or a frozen listener.
+Wish-to-Video, locally. Break closed-model paywalls.
 
-Open-sourced `open-koma` v0.1.1 (`Apache-2.0`, code only, zero weights): a local wish-to-video director harness built for 8 GB laptops.
-Your GPU, your director.
-https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1
+One sentence in, directed shots out on your own 8 GB GPU — `open-koma v0.4.2` (`Apache-2.0`, zero weights bundled, zero per-reroll API rent).
+Repo: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2
+Live explorer: https://huggingface.co/spaces/JiajunRong/open-koma-demo
 
 **2/5**
-Instead of blind rerolling, it splits directing from pixel sampling:
-- `K=5` divergent treatment planner + anti-cliché scoring
-- `17k+5` frame blocks broken into `1.3-2.2s` `<|cutoff|>` sub-shots + listener reaction beats
-- Defect-mapped repair router (blind reroll disabled)
+Why split directing from pixel sampling?
+- Closed APIs charge again when one hairpin flips or a listener freezes
+- `open-koma` runs 5-step `StoryRoom`, 3-plane `ShotDirector` (`DepthPlaneParallaxSpec`), 4 prompt dialects, and `19` deterministic repair routes (blind reroll disabled)
+- Pure-stdlib `L0` contracts & Protocol DI keep `critic` decoupled from `harness`
 
 **3/5**
-Critic gates run pure NumPy (zero `torch`):
-- PSNR/SSIM/flat-cel demoted to guardrails (never rank)
-- 25 synthetic exploits + 6 benign controls: `AWE = 0.0`, `0` false rejects
-- Split-conformal pruner wrapped in a Clopper-Pearson audited stopping gate (`SHADOW` -> `ARMED` -> `DEMOTED_TO_SHADOW`)
+Verification runs pure CPU (zero `torch`):
+- `162/162` standalone tests pass (`349/349` upstream studio)
+- Adversarial critic fuzzer: `25/25` G1-G5 + `9/9` Wave D exploits caught, `AWE = 0.0`, `0` false rejects
+- New in `v0.4.2`: pure-NumPy WCAG `4.5:1` overlay contrast audit + `eval_flywheel` defect clustering & exact Cohen's kappa
 
 **4/5**
-8 GB VRAM ComfyUI numbers (RTX 5060 Laptop, 32 GB RAM, `fast_disk=False`):
-- `arm_e_male_adr` (`1024x576x124f @ 24fps`, 8-step Turbo + ADR): `463.78s` prompt / `491.64s` total, `VRAM 7,570 MiB`, `RAM 31,738.68 MiB`, `ADR peak=-4.602 dBFS`
-- `Real-CUGAN 4K` (`124f`): `618.89s`, `VRAM 3,502 MiB` (`14.63 MiB` output)
-- `SeedVR2-3B INT8` (`17f` chunk): `VRAM 7,837 MiB`, `>420s` (so `16-24 GB+` tier)
-- Skipped dead ends: `--fast-disk` (`148.2s/it`, `3.7x` slower), `12-step CFG=1.0` (`rms=-39.772 dBFS`)
+Real RTX 5060 8 GB numbers (`fast_disk=False`, `LISTEN_8188=0`):
+- `R17-001` zero-daemon Stage 3 (`0` HTTP/socket calls): `Qwen3-TTS` `4` lines (RMS `4.681->0.0 dB`, `-2.5578 dBTP`, `4,095.58 MiB`) + `spandrel` `Real-CUGAN 4K` `12f` (`58.432s`, `2,010.91 MiB`, `2.446x` vs bicubic 4K)
+- `R12-001` `PrefixStream 39f`: seam luma `5.454 -> 0.810` (`-85.1%`)
+- Skipped dead ends: `--fast-disk` (`3.7x` slower), `12-step CFG=1.0` (`-39.772 dBFS`)
 
 **5/5**
 Honest limits & licenses:
-- `open-koma` code: `Apache-2.0` (0 weights bundled). External `MiniMax-H3` weights: `MiniMax-H3 Community License` (fetch upstream).
-- Unfamiliar art styles still need a small few-shot style LoRA (`BV1TsUHzjE4g`).
-- Try offline without a GPU: `CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests -v` (`60/60` pass; `349/349` upstream studio suite).
+- `stage_2_av_diffusion` stays `plan_only` in `native` mode until `v0.5` (opt-in ComfyUI `external_legacy` renders DiT today).
+- `CosyVoice3` is `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121`); `R15-001` hit `eff_dps=5.51`.
+- Code: `Apache-2.0` (0 weights). External `MiniMax-H3` weights: `MiniMax-H3 Community License`.
+Try without a GPU: `CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests -v`

@@ -7,12 +7,196 @@ and directing contracts alongside runtime-checkable typing.Protocol interfaces.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import json
 import math
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 VALID_TEMPORAL_RULES: tuple[str, ...] = ("17k+5", "4n+1", "exact_fps")
 VALID_CLOCK_SOURCES: tuple[str, ...] = ("voice_first", "beat_grid", "duration_budget")
+VALID_DEPTH_MECHANISMS: tuple[str, ...] = (
+    "window_aperture",
+    "near_lens_edge",
+    "midground_separation",
+)
+VALID_STAGE_STATUSES: tuple[str, ...] = (
+    "executed_in_process",
+    "executed_local_subprocess",
+    "executed_external_legacy",
+    "plan_only",
+    "blocked_dependency",
+)
+EXECUTED_STAGE_STATUSES: frozenset[str] = frozenset({
+    "executed_in_process",
+    "executed_local_subprocess",
+    "executed_external_legacy",
+})
+VALID_DEFECT_CODES: frozenset[str] = frozenset({
+    "local_visual_defect",
+    "audio_flat_or_lip_drift",
+    "plastic_3d_ai_slop",
+    "seam_color_jump",
+    "asymmetric_trait_flip",
+    "dead_freeze_motion",
+    "white_border_blowout",
+    "truncated_vo",
+    "cliche_slop",
+    "cadence_eff_dps_out_of_band",
+    "lighting_pop_discontinuity",
+    "static_secondary_actor",
+    "audio_true_peak_exceeded",
+    "double_climax",
+    "unprompted_rain_leak",
+    "axis_180_flip",
+    "multi_character_blend",
+    "object_permanence_fail",
+    "soundscape_speech_leak",
+})
+VALID_SEVERITY_RANKS: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+
+def _safe_json_val(v: Any) -> Any:
+    if isinstance(v, float) and not math.isfinite(v):
+        return str(v)
+    return v
+
+
+@dataclass(frozen=True)
+class DefectTrace:
+    """Structured defect trace emitted by critic gates and consumed by `surgical_repair`."""
+
+    defect_code: str
+    gate: str
+    subcode: str
+    severity: str
+    metric_name: str
+    observed: float | int | str | bool | None
+    threshold: float | int | str | bool | None
+    message: str
+    block_id: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+    evidence_rationale: str = ""
+
+    def __post_init__(self) -> None:
+        if self.defect_code not in VALID_DEFECT_CODES:
+            raise ValueError(
+                f"Unknown defect_code {self.defect_code!r}; valid codes: {sorted(VALID_DEFECT_CODES)}"
+            )
+        if self.severity not in VALID_SEVERITY_RANKS:
+            raise ValueError(f"Invalid severity {self.severity!r}; expected {sorted(VALID_SEVERITY_RANKS)}")
+        object.__setattr__(self, "observed", _safe_json_val(self.observed))
+        object.__setattr__(self, "threshold", _safe_json_val(self.threshold))
+        meta_copy = json.loads(json.dumps(dict(self.metadata), allow_nan=False))
+        object.__setattr__(self, "metadata", meta_copy)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "defect_code": self.defect_code,
+            "gate": self.gate,
+            "subcode": self.subcode,
+            "severity": self.severity,
+            "metric_name": self.metric_name,
+            "observed": self.observed,
+            "threshold": self.threshold,
+            "message": self.message,
+            "block_id": self.block_id,
+            "metadata": dict(self.metadata),
+            "evidence_rationale": self.evidence_rationale,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "DefectTrace":
+        return cls(
+            defect_code=str(data["defect_code"]),
+            gate=str(data.get("gate", "unknown")),
+            subcode=str(data.get("subcode", data["defect_code"])),
+            severity=str(data.get("severity", "high")),
+            metric_name=str(data.get("metric_name", "")),
+            observed=data.get("observed"),
+            threshold=data.get("threshold"),
+            message=str(data.get("message", "")),
+            block_id=None if data.get("block_id") is None else str(data["block_id"]),
+            metadata=dict(data.get("metadata") or {}),
+            evidence_rationale=str(data.get("evidence_rationale", "")),
+        )
+
+
+@dataclass(frozen=True)
+class StageExecutionReport:
+    """Honest per-stage execution report emitted by atomic stage executors."""
+
+    stage_id: str
+    status: str
+    backend_id: str
+    artifacts: dict[str, Any] = field(default_factory=dict)
+    metrics: dict[str, Any] = field(default_factory=dict)
+    error: str = ""
+
+    def __post_init__(self) -> None:
+        sid = str(self.stage_id or "").strip()
+        if not sid:
+            raise ValueError("StageExecutionReport.stage_id must be non-empty")
+        st = str(self.status or "").strip()
+        if st not in VALID_STAGE_STATUSES:
+            raise ValueError(
+                f"Unsupported StageExecutionReport.status {self.status!r}; expected one of {VALID_STAGE_STATUSES}"
+            )
+        bid = str(self.backend_id or "").strip() or "unknown"
+        art_copy = json.loads(json.dumps(dict(self.artifacts), allow_nan=False))
+        met_copy = json.loads(json.dumps(dict(self.metrics), allow_nan=False))
+        object.__setattr__(self, "stage_id", sid)
+        object.__setattr__(self, "status", st)
+        object.__setattr__(self, "backend_id", bid)
+        object.__setattr__(self, "artifacts", art_copy)
+        object.__setattr__(self, "metrics", met_copy)
+        object.__setattr__(self, "error", str(self.error or ""))
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "stage_id": self.stage_id,
+            "status": self.status,
+            "backend_id": self.backend_id,
+            "artifacts": dict(self.artifacts),
+            "metrics": dict(self.metrics),
+            "error": self.error,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+
+def summarize_stage_render_status(reports: Sequence[StageExecutionReport]) -> tuple[str, bool]:
+    """Compute honest overall `(render_status, pixels_rendered)` from per-stage reports."""
+    by_id = {r.stage_id: r for r in reports}
+
+    def _find_prefix(prefix: str) -> list[StageExecutionReport]:
+        return [r for sid, r in by_id.items() if sid.startswith(prefix)]
+
+    s1 = _find_prefix("stage_1")
+    s2 = _find_prefix("stage_2")
+    s3 = _find_prefix("stage_3")
+
+    s1_exec = bool(s1) and all(r.status in EXECUTED_STAGE_STATUSES for r in s1)
+    s2_exec = bool(s2) and all(r.status in EXECUTED_STAGE_STATUSES for r in s2)
+    s3_exec = bool(s3) and all(r.status in EXECUTED_STAGE_STATUSES for r in s3)
+
+    has_video_artifact = False
+    for r in s2 + s3:
+        for key in ("output_mp4", "final_mp4", "video_path"):
+            val = r.artifacts.get(key)
+            if isinstance(val, str) and val.strip():
+                has_video_artifact = True
+                break
+
+    if s1_exec and s2_exec and s3_exec and has_video_artifact:
+        return ("rendered_full", True)
+
+    if any(r.status in EXECUTED_STAGE_STATUSES for r in reports):
+        return ("partial_executed", False)
+
+    return ("plan_only", False)
 
 
 def _require_finite(val: float, name: str) -> float:
@@ -382,17 +566,147 @@ class WorldMemoryProtocol(Protocol):
         ...
 
 
+@runtime_checkable
+class KeyframeExecutorProtocol(Protocol):
+    """Atomic Stage 1 keyframe executor interface."""
+
+    def execute_keyframe(
+        self,
+        ir: Any,
+        *,
+        out_dir: Path | None = None,
+        dry_run: bool = True,
+    ) -> StageExecutionReport:
+        ...
+
+
+@runtime_checkable
+class AVDiffusionExecutorProtocol(Protocol):
+    """Atomic Stage 2 AV diffusion executor interface."""
+
+    def execute_diffusion(
+        self,
+        ir: Any,
+        *,
+        keyframe_report: StageExecutionReport | None = None,
+        out_dir: Path | None = None,
+        dry_run: bool = True,
+    ) -> StageExecutionReport:
+        ...
+
+
+@runtime_checkable
+class VoiceSynthesisExecutorProtocol(Protocol):
+    """Atomic Stage 3 voice synthesis & stem mastering executor interface."""
+
+    def execute_voice(
+        self,
+        ir: Any,
+        *,
+        out_dir: Path | None = None,
+        dry_run: bool = True,
+    ) -> StageExecutionReport:
+        ...
+
+
+@runtime_checkable
+class VideoFinishExecutorProtocol(Protocol):
+    """Atomic Stage 3 cadence & 4K upscale finish executor interface."""
+
+    def execute_finish(
+        self,
+        ir: Any,
+        *,
+        input_video: Path | None = None,
+        voice_report: StageExecutionReport | None = None,
+        out_dir: Path | None = None,
+        dry_run: bool = True,
+    ) -> StageExecutionReport:
+        ...
+
+
+@dataclass(frozen=True)
+class DepthPlaneParallaxSpec:
+    """Multi-plane 2.5D depth parallax contract (z-far, z-mid, z-near + copy pocket)."""
+
+    z_far_speed: float = 1.0
+    z_mid_speed: float = 1.5
+    z_near_speed: float = 2.4
+    depth_mechanism: str = "near_lens_edge"
+    open_copy_pocket_box: tuple[float, float, float, float] = (0.08, 0.12, 0.42, 0.36)
+    one_way_momentum_dir: str = "forward"
+    foreground_clears_viewport: bool = True
+    z_sandwiched_title_allowed: bool = False
+
+    def __post_init__(self) -> None:
+        zf = _require_finite(self.z_far_speed, "z_far_speed")
+        zm = _require_finite(self.z_mid_speed, "z_mid_speed")
+        zn = _require_finite(self.z_near_speed, "z_near_speed")
+        if not (0.0 < zf < zm < zn):
+            raise ValueError(
+                f"Depth plane speeds must satisfy 0 < z_far < z_mid < z_near, got {(zf, zm, zn)}"
+            )
+        mech = str(self.depth_mechanism or "").strip().lower()
+        if mech not in VALID_DEPTH_MECHANISMS:
+            raise ValueError(
+                f"Unsupported depth_mechanism {self.depth_mechanism!r}; expected {VALID_DEPTH_MECHANISMS}"
+            )
+        if not isinstance(self.open_copy_pocket_box, (tuple, list)) or len(self.open_copy_pocket_box) != 4:
+            raise ValueError("open_copy_pocket_box must be a 4-tuple (x0, y0, x1, y1)")
+        x0, y0, x1, y1 = (_require_finite(v, "open_copy_pocket_box") for v in self.open_copy_pocket_box)
+        if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
+            raise ValueError(f"open_copy_pocket_box must satisfy 0<=x0<x1<=1, 0<=y0<y1<=1, got {(x0, y0, x1, y1)}")
+        direction = str(self.one_way_momentum_dir or "forward").strip().lower()
+        if direction not in ("forward", "backward", "left", "right", "up", "down"):
+            raise ValueError(f"Unsupported one_way_momentum_dir {self.one_way_momentum_dir!r}")
+        object.__setattr__(self, "z_far_speed", zf)
+        object.__setattr__(self, "z_mid_speed", zm)
+        object.__setattr__(self, "z_near_speed", zn)
+        object.__setattr__(self, "depth_mechanism", mech)
+        object.__setattr__(self, "open_copy_pocket_box", (x0, y0, x1, y1))
+        object.__setattr__(self, "one_way_momentum_dir", direction)
+        object.__setattr__(self, "foreground_clears_viewport", bool(self.foreground_clears_viewport))
+        object.__setattr__(self, "z_sandwiched_title_allowed", bool(self.z_sandwiched_title_allowed))
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "z_far_speed": round(self.z_far_speed, 4),
+            "z_mid_speed": round(self.z_mid_speed, 4),
+            "z_near_speed": round(self.z_near_speed, 4),
+            "depth_mechanism": self.depth_mechanism,
+            "open_copy_pocket_box": [round(v, 4) for v in self.open_copy_pocket_box],
+            "one_way_momentum_dir": self.one_way_momentum_dir,
+            "foreground_clears_viewport": self.foreground_clears_viewport,
+            "z_sandwiched_title_allowed": self.z_sandwiched_title_allowed,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+
 __all__ = [
+    "AVDiffusionExecutorProtocol",
     "BackendCompilerProtocol",
     "ClipCriticProtocol",
     "CreativeModelProfile",
+    "DefectTrace",
+    "DepthPlaneParallaxSpec",
+    "EXECUTED_STAGE_STATUSES",
+    "KeyframeExecutorProtocol",
     "MasterClock",
     "RepairRouterProtocol",
     "SeedPrunerProtocol",
+    "StageExecutionReport",
     "StoryWriterProtocol",
     "StyleContract",
     "TemporalGrid",
     "VALID_CLOCK_SOURCES",
+    "VALID_DEFECT_CODES",
+    "VALID_DEPTH_MECHANISMS",
+    "VALID_SEVERITY_RANKS",
+    "VALID_STAGE_STATUSES",
     "VALID_TEMPORAL_RULES",
+    "VideoFinishExecutorProtocol",
+    "VoiceSynthesisExecutorProtocol",
     "WorldMemoryProtocol",
+    "summarize_stage_render_status",
 ]

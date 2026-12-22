@@ -218,6 +218,29 @@ class TestWaveEAuditClosure(unittest.TestCase):
         self.assertEqual(broken, [], f"Broken relative markdown links: {broken}")
         self.assertEqual(slop_hits, [], f"Anti-slop banned terms detected: {slop_hits}")
 
+    def test_hf_readme_image_urls_resolve_at_repo_root(self) -> None:
+        hf_doc = REPO_ROOT / "docs" / "huggingface" / "HF_README.md"
+        text = hf_doc.read_text(encoding="utf-8")
+        srcs = re.findall(r'<img[^>]+src="([^"]+)"', text)
+        prefix = "https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/"
+        resolved_hits: list[str] = []
+        bad_srcs: list[str] = []
+        for src in srcs:
+            if "img.shields.io/" in src:
+                continue
+            if "../" in src or "/raw/main/docs/images/" in src:
+                bad_srcs.append(src)
+                continue
+            if src.startswith(prefix):
+                fname = src[len(prefix) :].split("?", 1)[0].split("#", 1)[0]
+                if not (REPO_ROOT / "docs" / "images" / fname).is_file():
+                    bad_srcs.append(f"missing_local_image:{fname}")
+                resolved_hits.append(fname)
+            else:
+                bad_srcs.append(f"unexpected_src:{src}")
+        self.assertEqual(bad_srcs, [], f"Invalid HF_README image src values: {bad_srcs}")
+        self.assertGreaterEqual(len(resolved_hits), 10)
+
 
 if __name__ == "__main__":
     unittest.main()

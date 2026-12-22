@@ -2,6 +2,28 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.4.2] - 2026-12-22
+
+### Fixed
+- **Hugging Face Hub root image rendering (`docs/huggingface/HF_README.md`, `tests/test_wave_e_audit_closure.py`)**: switched all 10 image `src` attributes from `../../docs/images/*.webp` (404 at Hub root) to `https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/*.webp` and added `test_hf_readme_image_urls_resolve_at_repo_root` to block relative parent or LFS-pointer `/raw/main/` paths.
+- **Lazy optional dependency probing (`koma_h3/runtime/native_executors.py`)**: guarded `qwen_tts`/`soundfile` and `spandrel` with `importlib.util.find_spec(...)` so `torch` is never imported in CPU-only runs; resolved cached `Qwen3-TTS` snapshots via `snapshot_download(..., local_files_only=True)` for strict offline execution; fixed `assert_audio_stream_present(...)` metadata dictionary call.
+- **Bidirectional layer coupling (`koma_h3/contracts.py`, `koma_h3/harness/surgical_repair.py`, `koma_h3/critic/critic_gates.py`)**: moved `DefectTrace`, `VALID_DEFECT_CODES`, and `VALID_SEVERITY_RANKS` into `L0 contracts.py`, removing the upward `critic -> harness` import while preserving re-export compatibility.
+
+### Added
+- **Protocol-based atomic stage executors (`koma_h3/contracts.py`, `koma_h3/runtime/native_executors.py`, `koma_h3/runtime/native_engine.py`, `koma_h3/runtime/native_llm.py`)**:
+  - `StageExecutionReport`, `summarize_stage_render_status`, `KeyframeExecutorProtocol`, `AVDiffusionExecutorProtocol`, `VoiceSynthesisExecutorProtocol`, and `VideoFinishExecutorProtocol`.
+  - `PlanOnlyKeyframeExecutor`, `PlanOnlyAVDiffusionExecutor`, `NativeVoiceSynthesisExecutor` (biometric-clone ban, in-process or isolated local venv subprocess, `match_block_audio_rms`, 4-bed `DX/MX/FX/AMX` + *Ma* silence pocket), `NativeVideoFinishExecutor` (cadence + `spandrel` `Real-CUGAN 4K`), and optional `ctransformers` loading + `stage_report()` in `NativeLocalCreativeWriter`.
+  - `NativeFilmEngine` preserves the 4-stage `VRAMStageGuard` lifecycle while emitting granular `stage_reports` for Stages 0, 1, 2, `3_voice`, and `3_finish`.
+- **Clean-room craft primitives from official Apache-2.0 Agent Skills (`google-gemini/demolab`, `google/skills`)**:
+  - `DepthPlaneParallaxSpec` (`L0 contracts.py`) and `plan_depth_parallax_spec()` (`L1 shot_director.py`) enforcing `0 < z_far < z_mid < z_near`, depth mechanisms, open copy pocket bounds, and one-way momentum.
+  - Pure-NumPy WCAG 2.1 contrast auditing (`wcag_relative_luminance`, `wcag_contrast_ratio`, `audit_overlay_pixel_contrast`) in `koma_h3/runtime/compositor_fx.py`.
+  - Local Eval Quality Flywheel (`koma_h3/critic/eval_flywheel.py`): `cluster_defect_traces()` and `NaN`-free `compute_autorater_agreement()` (confusion matrix, false-reject rate, exact Cohen's kappa).
+- **Motion density budget planner (`koma_h3/wish_brain/anime_acting_grammar.py`, `koma_h3/wish_brain/director_ir.py`)**: `plan_motion_density_budget()` flags locked static shots / rejects Ken Burns 2D zoom spoofs and injects diegetic micro-beats targeting `[10.89, 13.36] eff_dps` (exported in `DirectorIR.motion_density_plan`, schema `2.2`).
+- **Tests (`tests/test_wave_e2_atomic_executors.py`)**: covers StageExecutionReport, Protocol DI, biometric/URL guards, L0 decoupling AST check, `ctransformers`, `motion_density_plan`, `DepthPlaneParallaxSpec`, WCAG `4.5:1`, and Cohen's kappa (`162/162` total).
+
+### Verified
+- **`R17-001` RTX 5060 zero-daemon Stage-3 proof**: `0` HTTP/socket calls (`urlopen=0`, `socket=0`), `0` bytes downloaded, `LISTEN_8188=0`, honest `render_status="partial_executed"` (`stage_0/1/2` `plan_only`; `stage_3_voice` and `stage_3_finish` `executed_local_subprocess`): `Qwen3-TTS-1.7B-VoiceDesign` synthesized `4` lines (`9.04s`, RMS `4.681->0.0 dB`, immutable 4-bed + `Ma` pocket, post-AAC `-2.5578 dBTP`, `4,095.58 MiB`, `0` biometric clones) and `spandrel` `2xHFA2kReal-CUGAN` upscaled `12f` to `3840x2160` in `58.432s` (`2,010.91 MiB`, `2.446x` Laplacian sharpness vs bicubic 4K, WCAG white-sub `11.361` mean / `7.254` p10-p90).
+
 ## [0.4.1] - 2026-12-22
 
 ### Changed

@@ -1,52 +1,43 @@
 # Drafts: Reddit (`r/ComfyUI`, `r/StableDiffusion`, `r/LocalLLaMA`)
 
-> **MANDATORY GATES BEFORE POSTING**:
-> 1. **`r/LocalLLaMA` karma gate**: Account MUST have **`>= 5` comment karma earned specifically inside `r/LocalLLaMA`** via substantive technical comments before submitting a link/project post.
-> 2. **Natural-voice check (`stylome-ai-detection`)**: Rewrite in your own phrasing before submitting. Vary sentence lengths, drop symmetrical list templates, and keep only verified bugs, flags, and numbers.
-> 3. **Anti-spam rule**: Do NOT post to multiple subreddits on the same day. Wait `>= 7` days across projects in the same subreddit. If filtered (`removed_by_category`), do NOT repost.
+> **ANTI-REMOVAL GATES (READ BEFORE POSTING)**:
+> 1. **`r/LocalLLaMA` karma gate**: Hold **`>= 5` comment karma earned inside `r/LocalLLaMA`** via helpful technical comments before submitting.
+> 2. **Natural-voice check**: Rewrite in your own phrasing, vary sentence length, and drop symmetrical bullet lists.
+> 3. **Subreddit pacing**: Check sidebar flair & self-promo rules first; **never** cross-post the same body across two subreddits on the same day; wait `>= 7` days between posts; if filtered (`removed_by_category`), do **not** delete and repost.
 
 ---
 
-## Subreddit A: `r/ComfyUI` (Workflow + 8 GB RAM/VRAM focus)
+## Subreddit A: `r/ComfyUI` (8 GB workflow + Protocol Stage 3)
 
-**Title**: `Got MiniMax-H3 Ref2VA + SeedVR2-3B INT8 4K wired for 8 GB laptops via UnetLoaderGGUFDynamicVRAM (Apache-2.0 harness, no weights)`
+**Title**: `Separated directing/QA from ComfyUI and got zero-daemon Stage 3 (Qwen3-TTS + spandrel 4K) running on an 8 GB laptop (open-koma v0.4.2, Apache-2.0)`
 
-**Body (rewrite in personal voice before posting)**:
-I spent the past week decoupling the planning/QA layer above ComfyUI into a standalone Apache-2.0 repo (`open-koma` v0.1.1, code only, no weights): https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1 (visual pipeline: `docs/images/method.webp`; 4K loupe: `docs/images/step04-4k-loupe.webp`; animated preview: `docs/images/hero-live-demo.webp`).
+**Body outline (rewrite in personal voice)**:
+I split directing, critic checks, and targeted repair out of ComfyUI into an Apache-2.0 Python package (`open-koma v0.4.2`, code only, zero weights): https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2 (static explorer: https://huggingface.co/spaces/JiajunRong/open-koma-demo).
 
-Two concrete ComfyUI gotchas I hit that might save people time:
-1. `cmeka/SeedVR2-GGUF` doesn't load in `ComfyUI-GGUF` because `IMG_ARCH_LIST` lacks `seedvr`/NaDiT. Native `Comfy-Org/SeedVR2` `seedvr2_3b_int8_convrot.safetensors` (`3.2208 GiB`, `Apache-2.0`) + `seedvr2_ema_vae_fp16.safetensors` (`0.4669 GiB`) work directly with `UNETLoader` + `comfy_extras/nodes_seedvr.py` (`SeedVR2TemporalChunk` `4n+1`).
-2. `taeh3.safetensors` goes in `vae_approx/`, and switching the H3 DiT loader to `UnetLoaderGGUFDynamicVRAM` with 3-stage offload (`encode_and_free` -> `sample_and_free` -> `decode_av`) + calling `/free` before SeedVR2 avoids carrying both models at once.
+A few concrete findings from testing on an RTX 5060 8 GB laptop (`sm_120`, 32 GB RAM):
+- `cmeka/SeedVR2-GGUF` fails in `ComfyUI-GGUF` because `IMG_ARCH_LIST` lacks `seedvr`/NaDiT; native `Comfy-Org/SeedVR2` `seedvr2_3b_int8_convrot.safetensors` loads via `UNETLoader` + `comfy_extras/nodes_seedvr.py` (`SeedVR2TemporalChunk` `4n+1`). On 8 GB it still took `7,837 MiB` and `>420s` per `17f`, so I route 8 GB to `Real-CUGAN 4K` and keep `SeedVR2` for `16-24 GB+`.
+- In `v0.4.2`, Stage 3 runs with zero HTTP daemons via typed Protocol executors (`R17-001`, `urlopen=0`, `socket=0`, `LISTEN_8188=0`): `Qwen3-TTS-1.7B-VoiceDesign` (`4` lines, RMS `4.681 -> 0.0 dB`, `-2.5578 dBTP`, `4,095.58 MiB`) and `spandrel` `2xHFA2kReal-CUGAN` (`12f` `3840x2160` in `58.432s`, `2,010.91 MiB`, `2.446x` Laplacian sharpness vs bicubic 4K). Notice the offline `Qwen3-TTS` quirk too: `fix_mistral_regex` pings HF Hub even with `HF_HUB_OFFLINE=1` unless you resolve the snapshot path locally first.
+- Two dead ends worth skipping: `--fast-disk` hit `148.2s/it` (`3.7x` slower), and `12-step` base at `CFG=1.0` collapsed audio (`rms=-39.772 dBFS`).
 
-Repo also includes an offline CPU validator (`60/60` tests, `torch` never imported; `349/349` upstream studio tests) and a critic fuzzer (`AWE = 0.0`) catching blown-out white borders, frozen listeners, and audio clipping above `-1.0 dBFS`.
-
-RTX 5060 8 GB Laptop (`sm_120`, 32 GB Windows RAM, `fast_disk=False`) verified numbers:
-- `arm_e_male_adr` (`1024x576x124f @ 24fps`, 8-step Turbo + ADR): `463.78s` prompt / `491.64s` total, `VRAM 7,570 MiB`, `RAM 31,738.68 MiB`, `ADR peak=-4.602 dBFS`, `clip=0.0`. (Joint-AV baseline `arm_b_native_youth_voice`: `497.58s` / `534.16s`, `VRAM 7,540 MiB`.)
-- `Real-CUGAN 4K` (`3840x2160 @ 24fps`, `124f`): `618.89s`, `VRAM 3,502 MiB`, `14.63 MiB` output, `peak=-1.461 dBFS`.
-- `SeedVR2-3B INT8` (`17f` chunk on 8 GB): `VRAM 7,837 MiB`, `>420s`, so I recommend `SeedVR2` for `16-24 GB+` GPUs and keep `Real-CUGAN` for 8 GB.
-- Two dead ends worth knowing: `--fast-disk` hit `148.2s/it` (`3.7x` slower, `RAM 32,227.1 MiB`), and `12-step` base at `CFG=1.0` collapsed audio (`rms=-39.772 dBFS`).
-
-Caveats: MiniMax-H3 weights remain under the MiniMax-H3 Community License (fetched separately from upstream), and unfamiliar art styles still need a small few-shot style LoRA.
+Being upfront about status: `stage_2_av_diffusion` is still `plan_only` in `native` mode (real DiT sampling still runs through opt-in ComfyUI `external_legacy` until `v0.5`). `162/162` offline CPU tests pass (`AWE=0.0`), and `MiniMax-H3` weights stay under their own Community License.
 
 ---
 
-## Subreddit B: `r/StableDiffusion` (Focus on anime lineart & zero-gacha repair)
+## Subreddit B: `r/StableDiffusion` (Anime lineart, motion density & zero-gacha repair)
 
-**Title**: `Separating directing from pixel sampling: why I stopped blind-rerolling anime video clips (open-koma, Apache-2.0)`
+**Title**: `Why I stopped blind-rerolling anime video clips: 19 surgical repair routes + honest 8 GB motion-density notes (open-koma v0.4.2)`
 
 **Body outline**:
-- Lead with concrete failures: flipped asymmetric hairpins, frozen secondary listener, shadow jump mid-shot, `-0.0 dBFS` micro-clipping.
-- Explain `1.3-2.2s` `<|cutoff|>` sub-shots + explicit listener reaction beats + defect-mapped repair instead of changing the seed blindly.
-- Include verified Wave 6/6B numbers on RTX 5060 8 GB (`fast_disk=False`) and reference `docs/images/step04-4k-loupe.webp` + `docs/images/hero-live-demo.webp`: `arm_e_male_adr` `463.78s` prompt / `491.64s` total (`VRAM 7,570 MiB`, `RAM 31,738.68 MiB`); `Real-CUGAN 4K` `618.89s` at `VRAM 3,502 MiB` (`14.63 MiB` output, `peak=-1.461 dBFS`) vs `SeedVR2-3B INT8` `17f` chunk (`VRAM 7,837 MiB`, `>420s` — `16-24 GB+` tier); `on-2s` cadence `16.26 -> 12.0 eff_dps` (`unique_drawings: 84 -> 62`, `on_2s_pct: 100.0%`).
-- Keep license split and `BV1TsUHzjE4g` unseen-style LoRA gap clear.
+- Lead with concrete failures: flipped hairpins, frozen secondary listener, shadow pops, white-border blowout from negative vignette tokens, and `eff_dps=5.51` stillness on locked woodblock framing (`R15-001`).
+- Show how `1.3-2.2s <|cutoff|>` sub-shots, `plan_motion_density_budget` (rejects Ken Burns zoom spoofs), `DepthPlaneParallaxSpec`, and pure-NumPy WCAG `4.5:1` overlay contrast auditing work on CPU (`162/162` pass, zero `torch`).
+- Share `PrefixStream 39f` (`5.454 -> 0.810` raw seam luma, `-85.1%`) + `Real-CUGAN 4K` (`618.89s` full `124f`, `3,502 MiB`) + honest `BV1TsUHzjE4g` unseen-style LoRA gap.
 
 ---
 
 ## Subreddit C: `r/LocalLLaMA` (ONLY AFTER `>= 5` sub comment karma)
 
-**Title**: `Built a CPU-only director harness + conformal audited stopping gate for local 8 GB video generation (Apache-2.0)`
+**Title**: `Built an Apache-2.0 CPU-only director harness with Protocol DI, conformal stopping, and Cohen's kappa critic calibration (zero top-level torch)`
 
 **Body outline**:
-- Angle for systems/harness engineers: canonical-hash Pareto DAG, split-conformal early-abort thresholds, Clopper-Pearson audited stopping (`SHADOW` -> `ARMED` -> `DEMOTED_TO_SHADOW`), CRC32 mmap Engram vault with `eval_overlap == 0`, adversarial critic fuzzing (`AWE = 0.0`, zero `torch`).
-- Attach `60/60` standalone CPU test output (`349/349` upstream studio tests) + verified Wave 6/6B RTX 5060 numbers (`arm_e_male_adr` `463.78s` prompt / `491.64s` total, `VRAM 7,570 MiB`, `RAM 31,738.68 MiB`; `Qwen3-TTS-12Hz-1.7B-VoiceDesign` `63s` / 5 takes winning `85.03 / 129.3 Hz`; `Real-CUGAN 4K` `618.89s` / `3,502 MiB`; falsified `--fast-disk` `148.2s/it` and `12-step CFG=1.0` `rms=-39.772 dBFS`).
-- Keep natural first-person tone (`stylome-ai-detection` pass: avoid canned headings and triple-bullet symmetry).
+- Systems angle: pure-stdlib `L0 contracts.py` (`StageExecutionReport`, `DefectTrace`, `TemporalGrid`, `DepthPlaneParallaxSpec`), zero upward `critic -> harness` imports, `VRAMStageGuard` 4-stage lifecycle, `eval_flywheel` defect clustering + exact Cohen's kappa, and `25/25` G1-G5 + `9/9` Wave D adversarial fuzzing (`AWE = 0.0`, `0` false rejects).
+- Mention `R17-001` zero-daemon Stage 3 proof (`urlopen=0`, `socket=0`), honest `stage_2_av_diffusion: plan_only` boundary, and `162/162` tests (`CUDA_VISIBLE_DEVICES=-1`).

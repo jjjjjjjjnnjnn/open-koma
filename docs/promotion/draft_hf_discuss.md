@@ -1,43 +1,39 @@
 # Draft: Hugging Face Discussions (`JiajunRong/open-koma`)
 
-**Title**: `open-koma v0.1.1: Apache-2.0 local wish-to-video director harness for 8 GB GPUs (code only, zero weights)`
+**Title**: `open-koma v0.4.2: Wish-to-Video locally on 8 GB GPUs — Protocol stage executors, zero-daemon Stage 3, AWE 0.0`
 
 **Body**:
 
-`open-koma` is a clean-room Apache-2.0 harness that separates directing (shot planning, anti-cliché filtering, cadence gating, and targeted repair) from pixel sampling in ComfyUI.
+**Wish-to-Video, locally. Break closed-model paywalls.**
+One sentence in, directed shots out on your own 8 GB GPU — `Apache-2.0` open source, zero per-reroll API rent, zero weights bundled.
 
-- GitHub: https://github.com/jjjjjjjjnnjnn/open-koma
+- GitHub (`v0.4.2`): https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2
 - HF repo: https://huggingface.co/JiajunRong/open-koma
+- Interactive Static Space (CPU-precompiled, zero GPU): https://huggingface.co/spaces/JiajunRong/open-koma-demo
 
-### What ships in v0.1.1
-- `koma_h3/wish_brain/`: parses a single brief into `17k+5` frame-aligned narrative blocks, generates `K=5` distinct treatments, scores out clichés, and outputs six-section prompts with `1.3-2.2s` `<|cutoff|>` sub-shots and listener reaction beats.
-- `koma_h3/harness/`: canonical-hash Pareto DAG, split-conformal seed pruner with Clopper-Pearson audited stopping (`SHADOW` -> `ARMED` -> `DEMOTED_TO_SHADOW`), CRC32 mmap Engram vault, and defect-mapped surgical repair router (blind reroll disabled).
-- `koma_h3/critic/`: 5-axis gates + adversarial fuzz suite (`AWE = 0.0`, `0` false rejects, `25/25` exploits caught, `6/6` benign passed).
-- `koma_h3/runtime/`: ComfyUI API graph builders for `UnetLoaderGGUFDynamicVRAM`, 3-stage offload, Frame-0 `AddGuide` lighting lock, and dual-tier 4K upscaling (`SeedVR2-3B INT8` Apache-2.0 or streaming tiled `Real-CUGAN 2x` MIT).
-- `scripts/download_h3_models.py` + `config/h3_model_manifest.json` (schema `1.2`, `10` models, `35.7458 GiB` header/SHA-256 specs verified locally; `0` bytes redistributed here).
+### What ships in `v0.4.2`
+- **Protocol-based atomic stage executors (`koma_h3/contracts.py`, `runtime/native_executors.py`)**: clean separation across `KeyframeExecutorProtocol`, `AVDiffusionExecutorProtocol`, `VoiceSynthesisExecutorProtocol`, and `VideoFinishExecutorProtocol`, emitting honest per-stage `StageExecutionReport` statuses (`plan_only`, `partial_executed`, `rendered_full`).
+- **5-step `StoryRoom` + `ShotDirector` + 4-dialect `DirectorIR`**: extracts actual wish anchors (zero unprompted rain leaks in Wave D3.1: `48 -> 0` weather, `54 -> 0` soundscape), plans 3-plane staging with `DepthPlaneParallaxSpec`, `ColorScript`, `Axis180`, `plan_motion_density_budget`, and compiles `minimax_h3`, silent `<=100`w `wan22_apache`, positive-only `seedance_style`, and `kling_style`.
+- **Critics & Eval Flywheel (`koma_h3/critic/`)**: `G1-G6` gates + pure-NumPy WCAG 2.1 `4.5:1` overlay contrast audit + defect clustering and exact Cohen's kappa autorater calibration (`eval_flywheel.py`), guarded by `25/25` G1-G5 + `9/9` Wave D adversarial fuzz tests (`AWE = 0.0`, `0` false rejects).
+- **19 deterministic repair routes (`surgical_repair.py`)**: `DefectTrace` moved to `L0 contracts.py`, removing upward `critic -> harness` coupling; blind random seed reroll is disabled.
 
-### License separation
-- Code, schemas, tests, docs in `open-koma`: **`Apache-2.0`**.
-- Optional `SeedVR2-3B` & `CosyVoice3`: `Apache-2.0` (user-fetched). `TAEH3` & `Real-CUGAN`: `MIT` (user-fetched).
-- External `MiniMax-H3` weights & Turbo LoRAs: **`MiniMax-H3 Community License`** (NOT Apache-2.0). Users fetch directly from upstream and must review regional/commercial terms first.
+### Verified RTX 5060 Laptop 8 GB benchmarks (`fast_disk=False`, `LISTEN_8188=0`)
+- Standalone CPU tests (`CUDA_VISIBLE_DEVICES=-1`, zero top-level `torch`): **`162/162` PASS** (upstream studio suite: `349/349` PASS).
+- **`R17-001` zero-daemon Stage-3 proof (`partial_executed`)**: `0` HTTP/socket calls (`urlopen=0`, `socket=0`), `0` bytes downloaded:
+  - `stage_3_voice` (`Qwen3-TTS-12Hz-1.7B-VoiceDesign`, `0` biometric clones): `4` lines (`9.04s`), RMS `4.681 -> 0.0 dB`, immutable 4-bed `DX/MX/FX/AMX` + *Ma* pocket, post-AAC **`-2.5578 dBTP`**, peak VRAM **`4,095.58 MiB`**.
+  - `stage_3_finish` (`spandrel` `2xHFA2kReal-CUGAN` `4K`, `12f` `3840x2160`): **`58.432s`**, peak VRAM **`2,010.91 MiB`**, **`2.446x`** Laplacian sharpness vs bicubic 4K, WCAG white-sub `11.361` mean / `7.254` p10-p90.
+- **`R16-001` zero-daemon + `comfy_kitchen sm_120`**: `5/5` CUDA kernels (`sol_attn 3.764 ms`, `nvfp4 4.947 ms`, `MAE=0.0716`), single-frame 4K `1.182s` (`3.642x`), *Ma* pocket `-72.0 dB` drop.
+- **`R15-001` non-rain folklore 2-block**: B2 `92.98`, `PrefixStream 39f` boundary (`MAE 2.074`), honest miss on `eff_dps=5.51` vs `[10.9, 13.4]`.
+- **`R12-001` `PrefixStream 39f` seam**: raw luma jump `5.454 -> 0.810` (`-85.1%`).
+- **Falsified dead ends**: `--fast-disk` (`148.2s/it`, `3.7x` slower); `12-step` base `CFG=1.0` (`rms=-39.772 dBFS`); `pi-H3 1.5` on `ref2va Q4_K` (`fl2va` required); `CosyVoice3` pinned to `torch==2.3.1+cu121` (`BLOCKED_RUNTIME_DEP`).
 
-### Verification status (RTX 5060 Laptop 8 GB / 32 GB RAM, `fast_disk=False`)
-- Offline CPU tests (`CUDA_VISIBLE_DEVICES=-1`): **60/60 PASS**, zero top-level `torch` (`349/349` upstream studio suite).
-- Critic fuzz gate: **`AWE = 0.0`**, `0` false rejects (`25/25` exploits, `6/6` benign).
-- Flagship `arm_e_male_adr` (`1024x576x124f @ 24fps`, 8-step Turbo + Voice-First ADR): **`463.78s` prompt / `491.64s` total**, `VRAM 7,570 MiB`, `RAM 31,738.68 MiB`, `frozen=0.0`, `luma_jump=0.639`, ADR `peak=-4.602 dBFS`, `clip=0.0`.
-- Joint-AV baseline `arm_b_native_youth_voice`: `497.58s` prompt / `534.16s` total, `VRAM 7,540 MiB`, `peak=-1.411 dBFS`.
-- Voice-First casting (`Qwen3-TTS-12Hz-1.7B-VoiceDesign`, Apache-2.0): `63s` batch of 5 takes; winner **`85.03 / 129.3 Hz`** (`air 2.78%`, `tts_risk=0.0`).
-- `Real-CUGAN 4K` (`3840x2160 @ 24fps`, `124f`, 8 GB winner): **`618.89s`**, `VRAM 3,502 MiB`, `14.63 MiB` output, `peak=-1.461 dBFS`, `clip=0.0`.
-- `SeedVR2-3B INT8` 4K (`17f` chunk on 8 GB): `VRAM 7,837 MiB`, `>420s` (recommended for `16-24 GB+` GPUs).
-- Cadence (`on-2s` resample): `16.26 -> 12.0 eff_dps` (`unique_drawings: 84 -> 62`, `on_2s_pct: 100.0%`).
-- Falsified configs kept out of defaults: `--fast-disk` (`148.2s/it`, `3.7x` slower, `RAM 32,227.1 MiB`) and `12-step` base `CFG=1.0` (`rms=-39.772 dBFS`).
+### Honest maturity & license split
+- **`stage_2_av_diffusion` stays `plan_only`** in `v0.4.2` (native in-process DiT is planned for `v0.5`). Real diffusion still uses opt-in ComfyUI (`--execution-mode external_legacy`).
+- `open-koma` code, configs, schemas, tests, and CC0 preview stills: **`Apache-2.0`**.
+- Optional user-fetched `SeedVR2-3B`, `Qwen3-TTS-VoiceDesign`, `CosyVoice3`: `Apache-2.0`; `Real-CUGAN` / `TAEH3`: `MIT`.
+- External `MiniMax-H3` weights & Turbo LoRAs: **`MiniMax-H3 Community License`** (NOT `Apache-2.0`). Zero weights bundled here.
 
-### Honest gaps
-- Unseen art styles still drift without a small few-shot style LoRA (`BV1TsUHzjE4g` forensics).
-- Host RAM peaks at `31.7-32.3 GiB` during Ref2VA sequences on a 32 GB laptop; `/free` between stages and closing heavy apps are still required.
-- Preview clips (`docs/images/hero-live-demo.webp`, `docs/images/method.webp`, `docs/images/step04-4k-loupe.webp`) showcase original CC0 twilight-station plates; full 60 fps EN/ZH `16:9` and `9:16` Obsidian & Antique-Gold (`113 BPM`) MP4s live on GitHub Releases `v0.1.1`.
-
-Reproduce the offline check in under 30 seconds:
+Reproduce offline in under 30 seconds:
 ```bash
 CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests -v
 python -X utf8 -B scripts/oss_preflight_audit.py

@@ -1,21 +1,20 @@
 type: promotion_channel
 quality: A
 status: verified
-last_review: '2026-12-20'
-ai_summary: 'Hugging Face Hub model/code card & optional CPU dry-run Space for open-koma'
+last_review: '2026-12-22'
+ai_summary: 'Hugging Face Hub model/code card & free static showcase Space for open-koma'
 channel_id: huggingface-hub
 platform: catalog
 automation: human
 ai_text_policy: allowed
-verification: Verify HF card YAML frontmatter (license apache-2.0) renders cleanly and contains zero weights
+verification: Verify HF card YAML frontmatter (license apache-2.0) renders cleanly, all 10 resolve/main/docs/images/*.webp return HTTP 200 image/webp, and repo holds zero weights
 cooldown_days: 30
 max_per_day: 1
 entry_state: open
 url: https://huggingface.co/JiajunRong/open-koma
 notes: >-
-  Card source lives at docs/huggingface/HF_README.md. Optional Space target:
-  https://huggingface.co/spaces/JiajunRong/open-koma (CPU dry-run Gradio app only).
-  Verify upstream license links before publishing.
+  Card source lives at docs/huggingface/HF_README.md using absolute resolve/main/docs/images/*.webp URLs
+  (never ../../docs/images/ or /raw/main/). Static Space: https://huggingface.co/spaces/JiajunRong/open-koma-demo.
 tags:
 - promotion
 - channel

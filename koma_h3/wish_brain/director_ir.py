@@ -23,6 +23,7 @@ from koma_h3.wish_brain.anime_acting_grammar import (
     build_silence_stinger_spec,
     decompose_atomic_subshots,
     enrich_prompt_with_acting_grammar,
+    plan_motion_density_budget,
     sanitize_soundscape_no_speech,
 )
 from koma_h3.wish_brain.cast_world_vault import CastWorldAnchor
@@ -168,10 +169,11 @@ class DirectorIR:
     story_critic: dict[str, Any] | None = None
     active_dialect_prompts: tuple[dict[str, Any], ...] = ()
     generation_units: tuple[dict[str, Any], ...] = ()
+    motion_density_plan: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": "2.1",
+            "schema_version": "2.2",
             "ir_id": self.ir_id,
             "title_zh": self.title_zh,
             "wish_raw": self.wish_raw,
@@ -197,6 +199,7 @@ class DirectorIR:
             "story_critic": None if self.story_critic is None else dict(self.story_critic),
             "active_dialect_prompts": [dict(p) for p in self.active_dialect_prompts],
             "generation_units": [dict(u) for u in self.generation_units],
+            "motion_density_plan": [dict(m) for m in self.motion_density_plan],
             "fps": self.fps,
             "total_frames": self.total_frames,
             "total_duration_s": round(self.total_duration_s, 3),
@@ -640,6 +643,18 @@ def compile_director_ir(
         compile_block_prompt_dialect(b, active_dialect) for b in blocks
     )
     gen_units = tuple(group_generation_units(blocks))
+    motion_density_plan = tuple(
+        {
+            "block_id": b.block_id,
+            **plan_motion_density_budget(
+                b.camera_framing,
+                b.prompt_sections.detailed_description,
+                tuple(story_script.active_props),
+                duration_s=b.duration_s,
+            ),
+        }
+        for b in blocks
+    )
 
     total_frames = sum(b.frame_count for b in blocks)
     total_dur = round(total_frames / float(grid.fps), 3)
@@ -690,6 +705,7 @@ def compile_director_ir(
         story_critic=g6_report,
         active_dialect_prompts=active_dialect_prompts,
         generation_units=gen_units,
+        motion_density_plan=motion_density_plan,
     )
 
 

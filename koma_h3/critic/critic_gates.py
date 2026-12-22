@@ -9,7 +9,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from koma_h3._compat.metric_verifier import GUARDRAIL_METRICS, score_video_clip
-from koma_h3.harness.surgical_repair import DefectTrace
+from koma_h3.contracts import DefectTrace
 
 GATE_NAMES: tuple[str, ...] = (
     "G1_identity",

@@ -10,6 +10,10 @@ from koma_h3.critic.critic_gates import (
     evaluate_gate_status_strict,
     evaluate_intrinsic_faithfulness,
 )
+from koma_h3.critic.eval_flywheel import (
+    cluster_defect_traces,
+    compute_autorater_agreement,
+)
 from koma_h3.critic.motion_qa import (
     audit_black_frames_with_whitelist,
     check_action_gag_diversity,
@@ -51,5 +55,7 @@ __all__ = [
     "reconcile_camera_claim_vs_motion",
     "audit_black_frames_with_whitelist",
     "check_pixel_frame_text_clutter",
+    "cluster_defect_traces",
+    "compute_autorater_agreement",
     "evaluate_motion_qa_bundle",
 ]

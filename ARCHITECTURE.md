@@ -1,4 +1,4 @@
-# open-koma Architecture (`KOMA v3-Atomic`, `v0.4.1`)
+# open-koma Architecture (`KOMA v3-Atomic`, `v0.4.2`)
 
 `open-koma` is an `Apache-2.0`, offline-testable Wish-to-Video director harness built for 8 GB VRAM GPUs. Core planning, world-state continuity tracking, workflow compilation, audio RMS leveling, and critic gates run on pure CPU with zero top-level `import torch`.
 
@@ -7,7 +7,8 @@
 ```text
 +-----------------------------------------------------------------------+
 | L0  Contracts & Typed Boundaries (`koma_h3/contracts.py`)             |
-|     TemporalGrid | MasterClock | StyleContract | typing.Protocol      |
+|     TemporalGrid | MasterClock | StyleContract | DepthPlaneParallax   |
+|     DefectTrace | StageExecutionReport | typing.Protocol (10)         |
 +-----------------------------------------------------------------------+
 | L1  Wish-Brain & Continuity (`koma_h3/wish_brain/`)                   |
 |     intent_parser -> story_room -> shot_director -> concept_divergent |
@@ -28,11 +29,12 @@
 |     BackendRegistry -> minimax_h3 | pi_h3_dwd | h3_prefix_stream |    |
 |     wan22_apache | longlive_v2_apache | code_render_spec              |
 |     native_vram_stage | native_llm | native_av_ops | native_engine    |
+|     native_executors (Protocol Stage 1-3) | compositor_fx (WCAG 4.5)  |
 |     chain_bridge.match_block_audio_rms | upscale_4k (spandrel)        |
 +-----------------------------------------------------------------------+
 | L5  Verification & Reverse Probe (`koma_h3/critic/`, `koma_h3/reverse`)
-|     critic_gates (G1..G6) | story_critic | motion_qa |                |
-|     verifier_fuzzer (25 G1-G5 + 9 Wave D) | video_probe (`VIDEO.md`)  |
+|     critic_gates (G1..G6) | story_critic | eval_flywheel (kappa) |    |
+|     motion_qa | verifier_fuzzer (25 G1-G5 + 9 Wave D) | video_probe   |
 +-----------------------------------------------------------------------+
 ```
 
@@ -48,17 +50,21 @@
 | `BackendCompilerProtocol` | `BackendRegistry` dispatchers | Pure-stdlib ComfyUI API workflow JSON compilation |
 | `WorldMemoryProtocol` | `WorldStateLedger` | Immutable anchor resolution + mutable per-block continuity checks |
 | `StoryWriterProtocol` | `NativeLocalCreativeWriter` / `DeterministicCreativeWriter` / `OpenAICompatibleCreativeWriter` | Freeform prose drafting (`CreativeModelProfile`: `temp=0.90`, `top_p=0.92`, zero tool-calling/JSON constraint) |
+| `KeyframeExecutorProtocol` | `PlanOnlyKeyframeExecutor` | Stage 1 keyframe spec / execution returning `StageExecutionReport` |
+| `AVDiffusionExecutorProtocol` | `PlanOnlyAVDiffusionExecutor` | Stage 2 AV stream planning / execution returning `StageExecutionReport` |
+| `VoiceSynthesisExecutorProtocol` | `NativeVoiceSynthesisExecutor` | Stage 3 synthetic-anchor `Qwen3-TTS` synthesis + 4-bed `DX/MX/FX/AMX` + *Ma* pocket |
+| `VideoFinishExecutorProtocol` | `NativeVideoFinishExecutor` | Stage 3 anime cadence + `spandrel` `Real-CUGAN 4K` finish |
 
 ## Execution Maturity Matrix (Honest Stage Status)
 
-Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside `VRAMStageGuard` with **zero external daemons** (`external_daemons_called=0`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in (`--execution-mode external_legacy`, `allow_external_daemon=True`).
+Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside the 4-stage `VRAMStageGuard` with **zero external daemons** (`external_daemons_called=0`) and emits granular per-stage `stage_reports` (`plan_only`, `partial_executed`, or `rendered_full`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in (`--execution-mode external_legacy`, `allow_external_daemon=True`).
 
-| Stage | Module(s) | Execution Maturity (`v0.4.1`) | Notes |
+| Stage | Module(s) | Execution Maturity (`v0.4.2`) | Notes |
 | --- | --- | --- | --- |
-| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real CPU (template default)** | `DeterministicCreativeWriter` runs offline. Optional local `.gguf` inference requires `llama_cpp` + user `.gguf` (`last_load_error` surfaced cleanly on failure). |
-| **Stage 1: Keyframe** | `native_engine.py` / `memory_orchestrator.py` | **Planner-only (`native`) / ComfyUI-legacy (`external_legacy`)** | `NativeFilmEngine` emits `keyframe_plan` with `render_status="plan_only"`. Real `Z-Image-Turbo`/`Qwen-Image-Edit` weights run via ComfyUI `:8188`. |
-| **Stage 2: AV Stream** | `native_av_ops.py`, `native_engine.py` / `memory_orchestrator.py` | **Planner-only + Real `comfy_kitchen` kernels / ComfyUI-legacy DiT** | `LayerStreamBudgetPlanner`, `NativePrefixMaskSchedule`, `SinkFrameRoPEPhaseShift`, `MultiShotNarrativeRoPE`, `WindowPromptSpanPlanner`, and `MOSAICacheScheduler` emit deterministic schedules; `5/5` `comfy_kitchen` `sm_120` kernels execute in-process (`R16-001`). Real `MiniMax-H3 Q4_K` DiT forward passes still run via ComfyUI `:8188` until `v0.5`. |
-| **Stage 3: Voice / Mix / 4K / QA** | `audio_acting/`, `chain_bridge.py`, `upscale_4k.py`, `anime_cadence_engine.py`, `critic/` | **Real In-Process GPU (`spandrel` 4K) + Real CPU (mix/RMS/QA) / TTS Blocked-dep** | `spandrel` `2xHFA2kReal-CUGAN` 4K runs in-process on RTX 5060 (`comfy_python`); 4-bed mix + *Ma* pocket + RMS + `G1..G6` critics run locally; `CosyVoice3` is `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121`), and `Qwen3-TTS-1.7B` ran standalone in `R14-001`. |
+| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real CPU (template default)** | `DeterministicCreativeWriter` runs offline. Optional local `.gguf` inference supports `llama_cpp`, `ctransformers`, and `transformers` (`stage_report()` + `last_load_error`). |
+| **Stage 1: Keyframe** | `native_executors.py` (`PlanOnlyKeyframeExecutor`) / `memory_orchestrator.py` | **Planner-only (`native`) / ComfyUI-legacy (`external_legacy`)** | Returns `StageExecutionReport(status="plan_only")`. Real `Z-Image-Turbo`/`Qwen-Image-Edit` weights run via ComfyUI `:8188`. |
+| **Stage 2: AV Stream** | `native_executors.py` (`PlanOnlyAVDiffusionExecutor`), `native_av_ops.py` | **Planner-only + Real `comfy_kitchen` kernels / ComfyUI-legacy DiT** | Emits `layer_stream_plan`, `prefix_mask_plan`, `rope_phase_plan`, `mosaic_cache_plan`, `motion_density_plan`, and `depth_parallax`. Real `MiniMax-H3 Q4_K` DiT forward passes still run via ComfyUI `:8188` until `v0.5`. |
+| **Stage 3: Voice / Mix / 4K / QA** | `native_executors.py` (`NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`), `compositor_fx.py`, `critic/eval_flywheel.py` | **Real Zero-Daemon Protocol Execution (`R17-001`)** | Verified `executed_local_subprocess` (`Qwen3-TTS-1.7B-VoiceDesign` `4` lines + 4-bed + `Ma` pocket + `-2.5578 dBTP`; `spandrel` `Real-CUGAN 4K` `12f`, `2.446x` vs bicubic 4K, WCAG `11.361`/`7.254`). `CosyVoice3` remains `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121`). |
 
 ## Complete `scripts/wish.py` CLI Reference (26 Flags)
 

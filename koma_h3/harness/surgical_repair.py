@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import json
 import math
 from typing import Any, Mapping, Sequence
+
+from koma_h3.contracts import DefectTrace, VALID_SEVERITY_RANKS
 
 DEFECT_TO_REPAIR_ACTION: dict[str, str] = {
     "local_visual_defect": "fun_controlnet_masked_inpaint",
@@ -118,77 +120,7 @@ _DEFAULT_ACTION_PARAMS: dict[str, dict[str, Any]] = {
     },
 }
 
-_SEVERITY_RANK: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-
-
-def _safe_json_val(v: Any) -> Any:
-    if isinstance(v, float) and not math.isfinite(v):
-        return str(v)
-    return v
-
-
-@dataclass(frozen=True)
-class DefectTrace:
-    """Structured defect trace emitted by critic gates and consumed by `surgical_repair`."""
-
-    defect_code: str
-    gate: str
-    subcode: str
-    severity: str
-    metric_name: str
-    observed: float | int | str | bool | None
-    threshold: float | int | str | bool | None
-    message: str
-    block_id: str | None = None
-    metadata: dict[str, Any] = field(default_factory=dict)
-    evidence_rationale: str = ""
-
-    def __post_init__(self) -> None:
-        if self.defect_code not in DEFECT_TO_REPAIR_ACTION:
-            raise ValueError(
-                f"Unknown defect_code {self.defect_code!r}; valid codes: {sorted(DEFECT_TO_REPAIR_ACTION)}"
-            )
-        if self.severity not in _SEVERITY_RANK:
-            raise ValueError(f"Invalid severity {self.severity!r}; expected {sorted(_SEVERITY_RANK)}")
-        clean_obs = _safe_json_val(self.observed)
-        clean_thr = _safe_json_val(self.threshold)
-        object.__setattr__(self, "observed", clean_obs)
-        object.__setattr__(self, "threshold", clean_thr)
-        meta_copy = json.loads(json.dumps(dict(self.metadata), allow_nan=False))
-        object.__setattr__(self, "metadata", meta_copy)
-
-    def to_dict(self) -> dict[str, Any]:
-        payload = {
-            "defect_code": self.defect_code,
-            "gate": self.gate,
-            "subcode": self.subcode,
-            "severity": self.severity,
-            "metric_name": self.metric_name,
-            "observed": self.observed,
-            "threshold": self.threshold,
-            "message": self.message,
-            "block_id": self.block_id,
-            "metadata": dict(self.metadata),
-            "evidence_rationale": self.evidence_rationale,
-        }
-        json.dumps(payload, allow_nan=False)
-        return payload
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "DefectTrace":
-        return cls(
-            defect_code=str(data["defect_code"]),
-            gate=str(data.get("gate", "unknown")),
-            subcode=str(data.get("subcode", data["defect_code"])),
-            severity=str(data.get("severity", "high")),
-            metric_name=str(data.get("metric_name", "")),
-            observed=data.get("observed"),
-            threshold=data.get("threshold"),
-            message=str(data.get("message", "")),
-            block_id=None if data.get("block_id") is None else str(data["block_id"]),
-            metadata=dict(data.get("metadata") or {}),
-            evidence_rationale=str(data.get("evidence_rationale", "")),
-        )
+_SEVERITY_RANK: dict[str, int] = VALID_SEVERITY_RANKS
 
 
 @dataclass(frozen=True)

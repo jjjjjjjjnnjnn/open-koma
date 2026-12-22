@@ -11,6 +11,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+from koma_h3.contracts import (
+    AVDiffusionExecutorProtocol,
+    KeyframeExecutorProtocol,
+    StageExecutionReport,
+    VideoFinishExecutorProtocol,
+    VoiceSynthesisExecutorProtocol,
+    summarize_stage_render_status,
+)
 from koma_h3.runtime.backend_registry import select_backend
 from koma_h3.runtime.chain_bridge import compute_timeline_duration_ledger
 from koma_h3.runtime.compositor_fx import (
@@ -19,12 +27,14 @@ from koma_h3.runtime.compositor_fx import (
     validate_packaging_readability,
 )
 from koma_h3.runtime.native_av_ops import (
-    LayerStreamBudgetPlanner,
-    MOSAICacheScheduler,
     MultiShotNarrativeRoPE,
-    NativePrefixMaskSchedule,
-    SinkFrameRoPEPhaseShift,
     WindowPromptSpanPlanner,
+)
+from koma_h3.runtime.native_executors import (
+    NativeVideoFinishExecutor,
+    NativeVoiceSynthesisExecutor,
+    PlanOnlyAVDiffusionExecutor,
+    PlanOnlyKeyframeExecutor,
 )
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy, VRAMStageGuard
@@ -144,9 +154,27 @@ class NativeFilmEngine:
         *,
         policy: NativeExecutionPolicy | None = None,
         vram_probe_fn: Any | None = None,
+        keyframe_executor: KeyframeExecutorProtocol | None = None,
+        diffusion_executor: AVDiffusionExecutorProtocol | None = None,
+        voice_executor: VoiceSynthesisExecutorProtocol | None = None,
+        finish_executor: VideoFinishExecutorProtocol | None = None,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         self._vram_probe_fn = vram_probe_fn
+        self._keyframe_executor: KeyframeExecutorProtocol = (
+            keyframe_executor if keyframe_executor is not None else PlanOnlyKeyframeExecutor()
+        )
+        self._diffusion_executor: AVDiffusionExecutorProtocol = (
+            diffusion_executor
+            if diffusion_executor is not None
+            else PlanOnlyAVDiffusionExecutor(policy=self.policy)
+        )
+        self._voice_executor: VoiceSynthesisExecutorProtocol = (
+            voice_executor if voice_executor is not None else NativeVoiceSynthesisExecutor(policy=self.policy)
+        )
+        self._finish_executor: VideoFinishExecutorProtocol = (
+            finish_executor if finish_executor is not None else NativeVideoFinishExecutor(policy=self.policy)
+        )
 
     def run_wish_native(
         self,
@@ -158,10 +186,15 @@ class NativeFilmEngine:
         gguf_path: Path | str | None = None,
         dry_run: bool = True,
         max_rewrites: int = 3,
+        out_dir: Path | str | None = None,
+        input_video: Path | str | None = None,
     ) -> dict[str, Any]:
-        """Compile a wish end-to-end strictly in-process with zero external daemons."""
+        """Compile and optionally execute Stage 0..3 strictly in-process with zero external daemons."""
         if gguf_path is not None:
             self.policy.assert_no_external_url(str(gguf_path))
+
+        out_path = Path(out_dir) if out_dir is not None else None
+        in_vid_path = Path(input_video) if input_video is not None else None
 
         # Treat a 7400 MiB usable budget on an 8 GB GPU as eligible for 8 GB backends.
         eff_vram_gb = max(8.0, self.policy.vram_budget_mib / 1024.0) if self.policy.vram_budget_mib >= 7000 else (
@@ -175,7 +208,7 @@ class NativeFilmEngine:
         writer = NativeLocalCreativeWriter(gguf_path=gguf_path, policy=self.policy)
         stage0_state: dict[str, Any] = {}
 
-        def _run_stage_0() -> dict[str, Any]:
+        def _run_stage_0() -> StageExecutionReport:
             spec = parse_wish(
                 wish_text,
                 resolution=resolution,
@@ -197,115 +230,86 @@ class NativeFilmEngine:
             )
             ir_val = validate_director_ir(ir)
             writer_kind = writer.writer_kind
+            stage0_report = writer.stage_report()
             stage0_state["spec"] = spec
             stage0_state["ir"] = ir
             stage0_state["ir_val"] = ir_val
             stage0_state["writer_kind"] = writer_kind
-            return {"writer_kind": writer_kind, "ir_valid": bool(ir_val["valid"])}
+            stage0_state["load_error"] = writer.last_load_error
+            return stage0_report
 
-        guard.run_stage("stage_0_creative_brain", "native_llm", _run_stage_0, unload_fn=writer.unload)
+        s0_report = guard.run_stage("stage_0_creative_brain", "native_llm", _run_stage_0, unload_fn=writer.unload)
 
-        spec = stage0_state["spec"]
         ir = stage0_state["ir"]
         ir_val = stage0_state["ir_val"]
 
-        # Stage 1: Native keyframe plan (in-process, zero ComfyUI HTTP).
-        def _run_stage_1() -> dict[str, Any]:
-            first_cs = ir.color_script[0]["color_script"] if ir.color_script else {}
-            return {
-                "backend_mode": "native_in_process_keyframe",
-                "width": ir.width,
-                "height": ir.height,
-                "target_width": ir.target_width,
-                "target_height": ir.target_height,
-                "primary_palette": str(first_cs.get("palette_name") or ""),
-                "dominant_hex": str(first_cs.get("dominant_hex") or ""),
-                "active_props": list((ir.story_script or {}).get("active_props") or ()),
-                "dry_run": bool(dry_run),
-            }
+        # Stage 1: Keyframe executor
+        s1_report = guard.run_stage(
+            "stage_1_keyframe_plan",
+            "native_keyframe",
+            lambda: self._keyframe_executor.execute_keyframe(ir, out_dir=out_path, dry_run=dry_run),
+        )
 
-        keyframe_plan = guard.run_stage("stage_1_keyframe_plan", "native_keyframe", _run_stage_1)
+        # Stage 2: AV diffusion executor
+        s2_report = guard.run_stage(
+            "stage_2_av_stream_plan",
+            "native_av_stream",
+            lambda: self._diffusion_executor.execute_diffusion(
+                ir,
+                keyframe_report=s1_report,
+                out_dir=out_path,
+                dry_run=dry_run,
+            ),
+        )
 
-        # Stage 2: Native AV stream plan (layer stream + prefix mask + RoPE phase + MOSAICache).
-        def _run_stage_2() -> dict[str, Any]:
-            layer_plan = LayerStreamBudgetPlanner.plan_layer_streaming(
-                vram_budget_mib=self.policy.vram_budget_mib
+        # Stage 3: Voice synthesis & video finish run sequentially under a single Stage-3 guard
+        # so the 4-stage VRAM lifecycle invariant holds while stage_reports stays granular.
+        def _run_stage_3() -> tuple[StageExecutionReport, StageExecutionReport]:
+            v_rep = self._voice_executor.execute_voice(ir, out_dir=out_path, dry_run=dry_run)
+            f_rep = self._finish_executor.execute_finish(
+                ir,
+                input_video=in_vid_path,
+                voice_report=v_rep,
+                out_dir=out_path,
+                dry_run=dry_run,
             )
-            cuda_kernels = LayerStreamBudgetPlanner.probe_native_cuda_kernels()
-            prefix_plans: list[dict[str, Any]] = []
-            rope_plans: list[dict[str, Any]] = []
-            mosaic_plans: list[dict[str, Any]] = []
-            for idx, blk in enumerate(ir.blocks):
-                ov = min(39, max(0, blk.frame_count - 1))
-                prefix_plans.append(
-                    NativePrefixMaskSchedule.build_prefix_mask(
-                        total_frames=blk.frame_count,
-                        overlap_frames=ov,
-                        fps=blk.fps,
-                    )
-                )
-                rope_plans.append(
-                    SinkFrameRoPEPhaseShift.compute_block_phase_offsets(
-                        block_index=idx,
-                        frames_per_block=blk.frame_count,
-                        overlap_frames=ov,
-                    )
-                )
-                mosaic_plans.append(
-                    MOSAICacheScheduler.compute_cache_schedule(
-                        steps=ir.steps,
-                        flat_cel_hint=0.80,
-                        max_consecutive_skip=1,
-                    )
-                )
-            return {
-                "layer_stream_plan": layer_plan,
-                "prefix_mask_plan": prefix_plans,
-                "rope_phase_plan": rope_plans,
-                "mosaic_cache_plan": mosaic_plans,
-                "native_cuda_kernels": cuda_kernels,
-            }
+            return v_rep, f_rep
 
-        stage2_out = guard.run_stage("stage_2_av_stream_plan", "native_av_stream", _run_stage_2)
-
-        # Stage 3: Voice (EmoPilot + synthetic/CC0 guard) + chain_bridge + cadence + spandrel 4K + motion_qa.
-        def _run_stage_3() -> dict[str, Any]:
-            return {
-                "voice_policy": {
-                    "require_synthetic_or_cc0_anchor": True,
-                    "emopilot_cues": [
-                        str(b.acting_route.get("acting_cue_emopilot") or "") for b in ir.blocks
-                    ],
-                },
-                "chain_bridge_audio": {
-                    "target_dbfs": -18.0,
-                    "max_gain_db": 10.0,
-                    "peak_ceiling_dbtp": -2.0,
-                    "pre_aac_headroom_db": 0.5,
-                    "effective_peak_ceiling_dbfs": -2.5,
-                },
-                "cadence_target": {
-                    "mode": "on-2s",
-                    "target_eff_dps_band": [EFF_DPS_TARGET_BAND[0], EFF_DPS_TARGET_BAND[1]],
-                },
-                "upscale_4k_backend": "spandrel_in_process",
-                "planned_holds": [[round(float(a), 4), round(float(b), 4)] for a, b in ir.planned_holds],
-                "dry_run": bool(dry_run),
-            }
-
-        voice_finish_plan = guard.run_stage(
+        s3_voice_report, s3_finish_report = guard.run_stage(
             "stage_3_voice_finish_plan",
             "native_voice_finish",
             _run_stage_3,
         )
-        plan_extras = build_native_plan_extras(ir, native_llm_load_error=writer.last_load_error)
+
+        all_reports = [s0_report, s1_report, s2_report, s3_voice_report, s3_finish_report]
+        render_status, pixels_rendered = summarize_stage_render_status(all_reports)
+        in_process_dit_available = s2_report.status == "executed_in_process"
+
+        plan_extras = build_native_plan_extras(
+            ir,
+            render_status=render_status,
+            native_llm_load_error=stage0_state["load_error"],
+        )
+        plan_extras["pixels_rendered"] = pixels_rendered
+        plan_extras["in_process_dit_available"] = in_process_dit_available
+
+        keyframe_plan = dict(s1_report.artifacts.get("keyframe_plan") or s1_report.artifacts)
+        s2_art = s2_report.artifacts
+        voice_finish_plan: dict[str, Any] = {
+            **dict(s3_voice_report.artifacts.get("voice_plan") or {}),
+            **dict(s3_finish_report.artifacts.get("finish_plan") or {}),
+            "cadence_target": dict(
+                (s3_finish_report.artifacts.get("finish_plan") or {}).get("cadence_target")
+                or {"mode": "on-2s", "target_eff_dps_band": [EFF_DPS_TARGET_BAND[0], EFF_DPS_TARGET_BAND[1]]}
+            ),
+        }
 
         story_critic = dict(ir.story_critic) if ir.story_critic is not None else {"passed": True}
         all_unloaded = all(rec.unloaded_cleanly for rec in guard.records)
         verified_pass = bool(ir_val["valid"]) and bool(story_critic.get("passed", True)) and all_unloaded
 
         result: dict[str, Any] = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "execution_mode": "native_in_process",
             "external_daemons_called": 0,
             "dry_run": bool(dry_run),
@@ -314,16 +318,17 @@ class NativeFilmEngine:
             "native_writer_kind": stage0_state["writer_kind"],
             "selected_backend": backend_spec.to_dict(),
             "stages": [r.to_dict() for r in guard.records],
+            "stage_reports": {r.stage_id: r.to_dict() for r in all_reports},
             "story_critic": story_critic,
             "director_ir": ir.to_dict(),
             "ir_validation": ir_val,
             "keyframe_plan": keyframe_plan,
-            "layer_stream_plan": stage2_out["layer_stream_plan"],
-            "prefix_mask_plan": stage2_out["prefix_mask_plan"],
-            "rope_phase_plan": stage2_out["rope_phase_plan"],
-            "mosaic_cache_plan": stage2_out["mosaic_cache_plan"],
+            "layer_stream_plan": s2_art.get("layer_stream_plan") or {},
+            "prefix_mask_plan": s2_art.get("prefix_mask_plan") or [],
+            "rope_phase_plan": s2_art.get("rope_phase_plan") or [],
+            "mosaic_cache_plan": s2_art.get("mosaic_cache_plan") or [],
             "voice_finish_plan": voice_finish_plan,
-            "native_cuda_kernels": stage2_out["native_cuda_kernels"],
+            "native_cuda_kernels": s2_art.get("native_cuda_kernels") or {},
             **plan_extras,
             "verified_pass": verified_pass,
         }

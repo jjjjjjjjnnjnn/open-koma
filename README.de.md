@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-Schnitt-Anime-Vorschau (1280x720 @ 12fps on-2s, skaliert aus Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="Lizenz: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-a65d37?style=flat-square" alt="Release v0.4.1"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2"><img src="https://img.shields.io/badge/release-v0.4.2-a65d37?style=flat-square" alt="Release v0.4.2"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-154%2F154%20PASS-567846?style=flat-square" alt="CPU-Tests: 154/154 PASS"/></a>
+  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-162%2F162%20PASS-567846?style=flat-square" alt="CPU-Tests: 162/162 PASS"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -104,7 +104,7 @@ Beispielwunsch ohne Regen-Klischee: `"Ein 30-sekundiger Holzschnitt-Satire-Kurzf
 
 ## Was heute direkt funktioniert
 
-| Stufe | Reifegrad (`v0.4.1`) | Ohne ComfyUI-Server? | Hinweis |
+| Stufe | Reifegrad (`v0.4.2`) | Ohne ComfyUI-Server? | Hinweis |
 | :--- | :--- | :--- | :--- |
 | Wunsch -> `StoryRoom` -> `ShotDirector` -> 4-Dialekt-`DirectorIR` -> `G6` | **Reale CPU (Template-Standard)** | Ja (`0` HTTP/Socket-Aufrufe) | `DeterministicCreativeWriter` läuft offline; lokales `.gguf`-Modell braucht optionales `llama-cpp-python` + `.gguf` |
 | `G1-G6`, Wave-D-Fuzz, `19` Routen, `VIDEO.md` | **Reale CPU (NumPy/stdlib)** | Ja | Kein Top-Level-`torch`; `AWE = 0.0`, `0` Fehlalarme |
@@ -165,8 +165,9 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
 
 | Messung | Ergebnis | Hinweis |
 | :--- | :--- | :--- |
-| Standalone-Tests `open-koma` | **`154/154` PASS** (`CUDA_VISIBLE_DEVICES=-1`, kein Top-Level-`torch`) | Upstream-Suite: `349/349` PASS |
+| Standalone-Tests `open-koma` | **`162/162` PASS** (`CUDA_VISIBLE_DEVICES=-1`, kein Top-Level-`torch`) | Upstream-Suite: `349/349` PASS |
 | Critic-Fuzzer | **`AWE = 0.0`**, `0` Fehlalarme (`25/25` G1-G5 + `9/9` Wave D) | `run_critic_fuzz_gate()` |
+| **`R17-001` Zero-Daemon-Stage-3-Ausführung** | **`0` HTTP/Socket-Calls**, `0` Downloads, `partial_executed`: `Qwen3-TTS` `4` Sätze (`4,095.58 MiB`, `-2.5578 dBTP`, RMS `4.681->0.0 dB`, `4-bed` unverändert + *Ma*) + `spandrel` 4K `12f` (`58.432s`, `2,010.91 MiB`, `2.446x` vs Bicubic 4K, WCAG `11.361`/`7.254`) | `stage_0/1/2` bleiben ehrlich `plan_only` |
 | **`R16-001` Zero-Daemon + `spandrel` 4K** | **`0` Socket/`urlopen`-Aufrufe** bei laufendem `:11434`; **`2xHFA2kReal-CUGAN`** 4K in **`1.182s`** (`2,048.68 MiB`), `LapVar 3.62 -> 13.19` (**`3.642x`**) | `5/5` `comfy_kitchen`-Kernels (`sol_attn 3.764 ms`, `nvfp4 4.947 ms`, `MAE=0.0716`) |
 | **`R16-001` 4-Spur-Audio + *Ma*** | **`72.0 dB`** Pegelabfall, `mx`/`amx` unverändert, Post-AAC **`-5.8206 dBTP`** | Synthetische `R14-001`-WAVs; `0` biometrische Klone |
 | **`R16-001` D3.1 Leak-Ablation** | Regen/Wetter/Cool-Cyan **`48 -> 0`**, Soundscape **`54 -> 0`**, Lock **`3 -> 0`** | `3` Nicht-Regen-Wünsche (`b4f4f51 -> 8b7cefe`) |
@@ -195,13 +196,14 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
 | `Spark-Attn` auf 8 GB (`R11-001b`) | `80.53 -> 82.79`, aber `0.947x` PCIe-limitiert | Standardmäßig aus |
 | `CosyVoice3` auf `sm_120` / Py3.13 | Erzwingt `torch==2.3.1+cu121` | `BLOCKED_RUNTIME_DEP`, kein Downgrade |
 | `R15-001` Bewegungsdichte | `eff_dps=5.51` (unter `[10.9, 13.4]`) | Ehrlich ausgewiesen |
-| `native`-Modus Live-Diffusion (`v0.4.1`) | `NativeFilmEngine` liefert Pläne (`plan_only`) | Echte Diffusion bis `v0.5` über `external_legacy` (ComfyUI) |
+| `native`-Modus Live-Diffusion (`v0.4.2`) | `NativeFilmEngine` liefert Pläne (`plan_only`) | Echte Diffusion bis `v0.5` über `external_legacy` (ComfyUI) |
 | Getrennte Python-Umgebungen | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` nur in `comfy_python`, `soundfile` nur in `sys_python`, kein `llama_cpp` | Klar dokumentiert; Template-Fallback aktiv |
 
 ---
 
 ## Updates
 
+- **2026-12-22 (`v0.4.2`)**: Alle 10 HF-Hub-Bilder auf `resolve/main/docs/images/*.webp` umgestellt (+ Regressionstest); Protocol-basierte Stage-Executoren (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers`, `R17-001` `partial_executed` ohne Daemons); `DefectTrace` nach `L0 contracts.py` verschoben; `DepthPlaneParallaxSpec`, WCAG-`4.5:1`-Pixelkontrast, `eval_flywheel` (Cohen's Kappa) und `plan_motion_density_budget` (`162/162` Tests).
 - **2026-12-22 (`v0.4.1`)**: 4 READMEs, `HF_README.md` und `ARCHITECTURE.md` neu aufgebaut (inkl. ehrlicher Reifegradtabelle); `NativeFilmEngine` in `AnytimeDirector` verdrahtet (`plan_only`), aktive Dialekte & `generation_units` in `DirectorIR`, `audit_chinese_spoken_craft` in `story_critic.py`, Wave-D-Fuzz (`9/9`) in `run_critic_fuzz_gate()`, DE/JA-Fixes in `story_room.py`, Fail-Closed-Blocklist und `allow_nan=False`.
 - **2026-12-22 (`v0.4.0`)**: Zero-Daemon-Grundgerüst (Wave C1), 5-Schichten-Skill-Fusion (Wave D0-D2), `R16-001` (`0` Daemon-Calls, `spandrel` 4K `3.642x`, 4-Spur + `-72.0 dB` *Ma*) und Wave D3.1 Leak-Bereinigung (`48->0`, `54->0`).
 - **2026-12-21 (`v0.3.0`)**: Atomare Verträge, autonomes `StoryRoom`/`ShotDirector`/`G6`, `motion-prompt` (`168` Begriffe), `WorldMem`, `VIDEO.md` und `R12-001`-Fixes.
@@ -218,7 +220,7 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.1},
+  version = {0.4.2},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

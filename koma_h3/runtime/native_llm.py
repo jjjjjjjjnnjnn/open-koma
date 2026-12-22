@@ -14,7 +14,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from koma_h3.contracts import CreativeModelProfile
+from koma_h3.contracts import CreativeModelProfile, StageExecutionReport
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy
 from koma_h3.wish_brain.story_room import (
     DeterministicCreativeWriter,
@@ -24,7 +24,7 @@ from koma_h3.wish_brain.story_room import (
 STUDIO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCAL_LLM_DIR = STUDIO_ROOT / "models" / "llm"
 
-_VALID_BACKENDS = ("auto", "llama_cpp", "transformers", "deterministic")
+_VALID_BACKENDS = ("auto", "llama_cpp", "ctransformers", "transformers", "deterministic")
 
 
 def _lazy_cuda_empty_cache() -> None:
@@ -134,9 +134,35 @@ class NativeLocalCreativeWriter:
     def writer_kind(self) -> str:
         if self._active_backend == "llama_cpp":
             return "native_llama_cpp"
+        if self._active_backend == "ctransformers":
+            return "native_ctransformers"
         if self._active_backend == "transformers":
             return "native_transformers"
         return "native_deterministic_fallback"
+
+    def stage_report(self) -> StageExecutionReport:
+        """Emit an honest Stage 0 execution report reflecting live vs template fallback."""
+        if self._active_backend in ("llama_cpp", "ctransformers", "transformers"):
+            return StageExecutionReport(
+                stage_id="stage_0_creative_brain",
+                status="executed_in_process",
+                backend_id=self.writer_kind,
+                artifacts={
+                    "gguf_path": "" if self._gguf_path is None else str(self._gguf_path),
+                },
+                metrics={"n_ctx": self.n_ctx},
+                error="",
+            )
+        return StageExecutionReport(
+            stage_id="stage_0_creative_brain",
+            status="plan_only",
+            backend_id="native_deterministic_fallback",
+            artifacts={
+                "gguf_path": "" if self._gguf_path is None else str(self._gguf_path),
+            },
+            metrics={"n_ctx": self.n_ctx},
+            error=self._last_load_error,
+        )
 
     def _ensure_loaded(self) -> bool:
         if self._handle is not None:
@@ -165,6 +191,25 @@ class NativeLocalCreativeWriter:
                 load_errors.append(f"llama_cpp: {type(exc).__name__}: {exc}")
                 self._last_load_error = "; ".join(load_errors)
                 if self.backend == "llama_cpp":
+                    return False
+
+        if self.backend in ("auto", "ctransformers"):
+            try:
+                from ctransformers import AutoModelForCausalLM as CTAutoModel  # type: ignore[import-not-found]
+
+                self._handle = CTAutoModel.from_pretrained(
+                    str(self._gguf_path.parent),
+                    model_file=self._gguf_path.name,
+                    context_length=self.n_ctx,
+                    local_files_only=not self.policy.allow_network_downloads,
+                )
+                self._active_backend = "ctransformers"
+                self._last_load_error = ""
+                return True
+            except Exception as exc:
+                load_errors.append(f"ctransformers: {type(exc).__name__}: {exc}")
+                self._last_load_error = "; ".join(load_errors)
+                if self.backend == "ctransformers":
                     return False
 
         if self.backend in ("auto", "transformers"):
@@ -208,6 +253,16 @@ class NativeLocalCreativeWriter:
             )
             choices = resp.get("choices") or []
             return str(choices[0].get("text") or "").strip() if choices else ""
+
+        if self._active_backend == "ctransformers" and self._handle is not None:
+            resp = self._handle(
+                prompt,
+                max_new_tokens=1024,
+                temperature=self.profile.temperature,
+                top_p=self.profile.top_p,
+                repetition_penalty=self.profile.repeat_penalty,
+            )
+            return str(resp or "").strip()
 
         if self._active_backend == "transformers" and self._handle is not None and self._tokenizer is not None:
             inputs = self._tokenizer(prompt, return_tensors="pt")

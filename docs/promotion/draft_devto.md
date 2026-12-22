@@ -1,41 +1,45 @@
 # Draft: DEV.to Article
 
-> **Platform policy**: Set the explicit AI-disclosure selector accurately (`Hand Written` / `AI-Assisted` / `Fully Autonomous`). Max 4 tags: `opensource`, `python`, `comfyui`, `ai`. Keep useful engineering takeaways even if the reader ignores the repo link.
+> **Platform policy**: Set the explicit AI-disclosure selector accurately (`Hand Written` / `AI-Assisted` / `Fully Autonomous`). Max 4 tags: `opensource`, `python`, `comfyui`, `ai`.
 
-**Title**: Stopping Blind Rerolls in Local AI Video: Inside an 8 GB Critic & Repair Harness
+**Title**: Wish-to-Video Locally on 8 GB: Protocol Executors, AWE 0.0 Critics, and Honest Boundaries
 
 **Tags**: `opensource`, `python`, `comfyui`, `ai`
 
-## Opening: What Broke First
-When generating anime shots locally on an 8 GB RTX 5060 laptop, the frustrating part wasn't raw render time. It was getting 80% of a clip right while one small detail broke: a lighting jump halfway through the shot, three hairpins flipping sides, a background character freezing stiff, or an audio track clipping at `0.0 dBFS`.
+## Why Separate Directing From Sampling
+Closed video APIs charge per generation and hand back uneditable clips. When one hairpin flips side, a background listener freezes, or an audio track peaks at `0.0 dBFS`, you pay to roll the dice again.
 
-Changing the seed blindly fixes nothing deterministically. So I split directing, auditing, and repair out of the GPU sampler into a standalone Apache-2.0 Python package called `open-koma`.
+`open-koma` (`v0.4.2`, `Apache-2.0`, code only, zero weights) moves directing, QA, and targeted repair into a pure-CPU Python kernel above local open-weight models. Core idea: **Wish-to-Video, locally. Break closed-model paywalls.**
 
-## 1. Demote PSNR/SSIM Before Ranking Anything
-Under classic perception-distortion tradeoffs, a slightly misaligned crisp cel frame loses to a blurry reference-aligned frame on PSNR. In `koma_h3/_compat/metric_verifier.py`, `psnr_db`, `ssim`, and `flat_cel_ratio` are stored strictly under `guardrails` (`primary_rank_excluded=True`). Ranking uses radial FFT / Haar high-frequency energy, Sobel ink-contour sharpness, dilated contour-band optical flow, and cadence scoring.
+## 1. Zero-`torch` `L0` Contracts and Protocol Stage Executors
+In `v0.4.2`, `koma_h3/contracts.py` owns `TemporalGrid`, `MasterClock`, `StyleContract`, `DepthPlaneParallaxSpec`, `DefectTrace`, `StageExecutionReport`, and 10 runtime-checkable `Protocol`s. Moving `DefectTrace` to `L0` eliminated the upward `critic -> harness` import.
 
-The critic ships with an adversarial fuzzer (`run_critic_fuzz_gate()`) generating 25 corrupted clips (grey haze blur, static freeze, 2D Ken Burns zoom spoof, white border blowout, silent mouth twitch, `0.0 dBFS` micro-clip) alongside 6 benign controls. Current offline result under `CUDA_VISIBLE_DEVICES=-1`: `25/25` exploits caught, `6/6` benign passed, `AWE = 0.0`, `false_rejects = 0`.
+Every execution stage returns an explicit `StageExecutionReport`:
+- `executed_in_process` / `executed_local_subprocess` / `executed_external_legacy`
+- `plan_only` / `blocked_dependency`
 
-## 2. Don't Trust an Early-Stopper Until It Audits Itself
-Early seed pruning cuts wasted sampling, unless the pruner silently kills good clips. `koma_h3/harness/conformal_seed_pruner.py` uses split-conformal calibration for accept/abort cutoffs, then wraps execution in a three-state `AuditedStoppingGate`:
-- Starts in `SHADOW` (recommends abort, actually continues).
-- Transitions to `ARMED` only after `>= 20` deterministic SHA-256 audits keep the Clopper-Pearson upper confidence bound `<= 0.15` (at `0/20`, `delta = 0.05`, `UCB = 0.1391`).
-- Demotes back to `DEMOTED_TO_SHADOW` immediately if a later false abort pushes the UCB over budget.
+`summarize_stage_render_status()` refuses to report `rendered_full` unless Stages 1, 2, and 3 finish executed AND emit a real MP4 artifact. When `NativeVoiceSynthesisExecutor` and `NativeVideoFinishExecutor` execute locally while `stage_2_av_diffusion` stays `plan_only`, the engine honestly reports `partial_executed`.
 
-## 3. Two Practical ComfyUI 8 GB Findings
-- `cmeka/SeedVR2-GGUF` fails to load in `ComfyUI-GGUF` because `IMG_ARCH_LIST` lacks `seedvr`/NaDiT. Native `Comfy-Org/SeedVR2` `seedvr2_3b_int8_convrot.safetensors` (`3.2208 GiB`, `Apache-2.0`) works directly through `UNETLoader` + `comfy_extras/nodes_seedvr.py` (`SeedVR2TemporalChunk` `4n+1`).
-- For anime pacing, `1.3-2.2s` `<|cutoff|>` sub-shots paired with explicit listener reaction cues beat unbroken 6-second single prompts.
+One subtle Windows offline catch: `qwen_tts` calls `AutoProcessor.from_pretrained(..., fix_mistral_regex=True)`, which pings `huggingface.co/api/models/...` even under `HF_HUB_OFFLINE=1` when handed a repo ID string. Resolving the cached path locally via `snapshot_download(model_ref, local_files_only=True)` before loading avoids network probes cleanly.
 
-## Live Numbers & Honest Limits (RTX 5060 Laptop 8 GB / 32 GB RAM, `fast_disk=False`)
-- Offline CPU suite: `60/60` standalone tests passing (zero top-level `torch`); upstream studio suite: `349/349` passing.
-- Flagship `arm_e_male_adr` (`1024x576x124f @ 24fps`, 8-step Turbo + Voice-First ADR): `463.78s` prompt / `491.64s` total, `VRAM 7,570 MiB`, `RAM 31,738.68 MiB`, `frozen=0.0`, `luma_jump=0.639`, ADR `peak=-4.602 dBFS`, `clip=0.0`.
-- Joint-AV baseline `arm_b_native_youth_voice`: `497.58s` prompt / `534.16s` total, `VRAM 7,540 MiB`, `peak=-1.411 dBFS`.
-- Voice-First casting (`Qwen3-TTS-12Hz-1.7B-VoiceDesign`, Apache-2.0): `63s` for 5 positive-phrased takes; winner `85.03 / 129.3 Hz` (`air 2.78%`, `tts_risk=0.0`).
-- `Real-CUGAN 4K` (`3840x2160 @ 24fps`, `124f`, 8 GB winner): `618.89s`, `VRAM 3,502 MiB`, `14.63 MiB` output, `peak=-1.461 dBFS`, `clip=0.0`.
-- `SeedVR2-3B INT8` (`17f` chunk on 8 GB): `VRAM 7,837 MiB`, `>420s`, so `SeedVR2` is reserved for `16-24 GB+` GPUs.
-- Cadence (`on-2s` resample): `16.26 -> 12.0 eff_dps`, `unique_drawings: 84 -> 62`, `on_2s_pct: 100.0%`.
-- Failed experiments kept visible: `--fast-disk` (`148.2s/it`, `3.7x` slower, `RAM 32,227.1 MiB`); `12-step` base `CFG=1.0` (`rms=-39.772 dBFS` near-silence); `93.5 Hz` narrator TTS ref poisoning; pitch-up flips (`210.6-403.0 Hz`) from negation/Hz/jargon literals.
-- Unseen art styles still drift without a small few-shot style LoRA (`BV1TsUHzjE4g` forensics).
-- License split: `open-koma` code is `Apache-2.0` (zero weights bundled); external `MiniMax-H3` weights stay under the `MiniMax-H3 Community License`.
+## 2. Adversarial Critics, WCAG `4.5:1` Contrast, and Cohen's Kappa
+- **Demote PSNR/SSIM**: classic perception-distortion traps make blurry frames outscore sharp shifted cel frames, so PSNR/SSIM sit strictly in `guardrails`.
+- **Fuzz gate**: `run_critic_fuzz_gate()` tests `25` G1-G5 exploits + `9` Wave D exploits alongside benign controls (`AWE = 0.0`, `0` false rejects, zero `torch`).
+- **Pure-NumPy WCAG `4.5:1` pixel contrast**: `audit_overlay_pixel_contrast()` measures mean and worst `p10`/`p90` relative luminance contrast inside subtitle/title boxes directly on RGB frames.
+- **Local Eval Flywheel**: `koma_h3/critic/eval_flywheel.py` clusters `DefectTrace` objects deterministically and computes `NaN`-free confusion matrices, false-reject rates, and exact **Cohen's kappa** against human director labels.
 
-Repo, visual walkthrough (`docs/images/hero-live-demo.webp`, `docs/images/method.webp`, `docs/images/step04-4k-loupe.webp`), Release `v0.1.1` videos, & 5-minute offline CPU setup: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1
+## 3. Verified RTX 5060 8 GB Benchmarks (`fast_disk=False`, `LISTEN_8188=0`)
+- Standalone CPU tests: **`162/162` PASS** (`349/349` upstream studio).
+- **`R17-001` zero-daemon Stage 3 (`partial_executed`)**: `0` HTTP/socket calls, `0` downloads. `Qwen3-TTS-1.7B-VoiceDesign` generated `4` synthetic lines (`9.04s`, RMS `4.681 -> 0.0 dB`, immutable 4-bed + *Ma* pocket, post-AAC `-2.5578 dBTP`, `4,095.58 MiB`); `spandrel` `2xHFA2kReal-CUGAN` upscaled `12f` to `3840x2160` in `58.432s` (`2,010.91 MiB`, **`2.446x`** Laplacian sharpness vs bicubic 4K, WCAG `11.361`/`7.254`).
+- **`R16-001` zero-daemon + `comfy_kitchen sm_120`**: `5/5` CUDA kernels (`sol_attn 3.764 ms`, `nvfp4 4.947 ms`, `MAE=0.0716`), single-frame 4K `1.182s` (`3.642x`), *Ma* pocket `-72.0 dB`.
+- **`R15-001` non-rain folklore 2-block**: B2 `92.98`, `PrefixStream 39f` boundary (`MAE 2.074`), honest miss on `eff_dps=5.51` vs `[10.9, 13.4]`.
+- **`R12-001` `PrefixStream 39f`**: raw seam luma `5.454 -> 0.810` (`-85.1%`).
+- **`Real-CUGAN 4K` full `124f`**: `618.89s`, `3,502 MiB` (`SeedVR2-3B INT8` `17f`: `7,837 MiB`, `>420s`, `16-24 GB+`).
+- **Failed dead ends kept visible**: `--fast-disk` (`148.2s/it`, `3.7x` slower), `12-step CFG=1.0` (`rms=-39.772 dBFS`), `CosyVoice3` pinned to `torch==2.3.1+cu121` (`BLOCKED_RUNTIME_DEP`), `pi-H3 1.5` requiring `fl2va`.
+
+## Try Offline (Zero GPU)
+Repo: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2
+Static Space: https://huggingface.co/spaces/JiajunRong/open-koma-demo
+HF Model Card: https://huggingface.co/JiajunRong/open-koma
+
+License split: `open-koma` code is `Apache-2.0` (zero weights bundled); external `MiniMax-H3` weights stay under `MiniMax-H3 Community License`.

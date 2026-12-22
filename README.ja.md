@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 カット夕景アニメ実測プレビュー（1280x720 @ 12fps on-2s、Real-CUGAN 4K 由来）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-a65d37?style=flat-square" alt="Release v0.4.1"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2"><img src="https://img.shields.io/badge/release-v0.4.2-a65d37?style=flat-square" alt="Release v0.4.2"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-154%2F154%20PASS-567846?style=flat-square" alt="CPU tests: 154/154 PASS"/></a>
+  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-162%2F162%20PASS-567846?style=flat-square" alt="CPU tests: 162/162 PASS"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -104,7 +104,7 @@
 
 ## 今そのまま動く範囲（正直な成熟度表）
 
-| 工程 | 現状（`v0.4.1`） | ComfyUI サーバー不要？ | 補足 |
+| 工程 | 現状（`v0.4.2`） | ComfyUI サーバー不要？ | 補足 |
 | :--- | :--- | :--- | :--- |
 | 願い -> `StoryRoom` -> `ShotDirector` -> 4 方言 `DirectorIR` -> `G6` | **実 CPU（テンプレート標準）** | はい（通信 `0`） | 標準は `DeterministicCreativeWriter`。ローカル `.gguf` 執筆は任意の `llama-cpp-python` + `.gguf` が必要 |
 | `G1-G6`、Wave D ファズ、`19` 修復ルート、`VIDEO.md` | **実 CPU（NumPy/stdlib）** | はい | トップレベル `torch` なし、`AWE = 0.0`、`0` 誤検出 |
@@ -165,8 +165,9 @@ open-koma_run/
 
 | 検証項目 | 実測結果 | 補足 |
 | :--- | :--- | :--- |
-| `open-koma` 単体 CPU テスト | **`154/154` PASS**（トップレベル `torch` なし） | 上流スタジオ：`349/349` PASS |
+| `open-koma` 単体 CPU テスト | **`162/162` PASS**（トップレベル `torch` なし） | 上流スタジオ：`349/349` PASS |
 | Critic 敵対的ファズ | **`AWE = 0.0`**, 誤検出 `0`（`25/25` G1-G5 + `9/9` Wave D） | `run_critic_fuzz_gate()` |
+| **`R17-001` ゼロデーモン Stage 3 実行** | **HTTP/socket `0` 回**, DL `0`, `partial_executed`: `Qwen3-TTS` `4` 文（`4,095.58 MiB`, `-2.5578 dBTP`, RMS `4.681->0.0 dB`, 4 ステム不変 + *間*）+ `spandrel` 4K `12f`（`58.432s`, `2,010.91 MiB`, bicubic 4K 比 **`2.446x`**, WCAG `11.361`/`7.254`） | `stage_0/1/2` は `plan_only` のまま明示 |
 | **`R16-001` ゼロデーモン + `spandrel` 4K** | `:11434` 稼働下で **socket/`urlopen` `0` 回**；**`2xHFA2kReal-CUGAN`** 4K **`1.182s`**（`2,048.68 MiB`）、`LapVar 3.62 -> 13.19`（**`3.642x`**） | `5/5` `comfy_kitchen` カーネル（`sol_attn 3.764 ms`, `nvfp4 4.947 ms`, `MAE=0.0716`） |
 | **`R16-001` 4 ステム + *間*** | **`72.0 dB`** 減衰、`mx`/`amx` 不変、AAC 後 **`-5.8206 dBTP`** | `R14-001` 合成 WAV（実在声クローン `0`） |
 | **`R16-001` D3.1 非雨景リーク削減** | 雨/天候/寒色リーク **`48 -> 0`**、環境音 **`54 -> 0`**、照明ロック **`3 -> 0`** | 非雨景 3 件（`b4f4f51 -> 8b7cefe`） |
@@ -195,13 +196,14 @@ open-koma_run/
 | 8GB 環境の `Spark-Attn` 高速化（`R11-001b`） | `80.53 -> 82.79` だが `0.947x` PCIe 律速 | 8GB では既定オフ |
 | `CosyVoice3` と `sm_120` / Py3.13 | `torch==2.3.1+cu121` 固定 | `BLOCKED_RUNTIME_DEP`、ダウングレードなし |
 | `R15-001` 動作密度 | `eff_dps=5.51`（目標 `[10.9, 13.4]` 未満） | 正直に公開 |
-| `native` モードの実拡散（`v0.4.1`） | `NativeFilmEngine` は `plan_only` | `v0.5` まで実拡散は `external_legacy`（ComfyUI） |
+| `native` モードの実拡散（`v0.4.2`） | `NativeFilmEngine` は `plan_only` | `v0.5` まで実拡散は `external_legacy`（ComfyUI） |
 | Python 環境の分割 | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` は `comfy_python`、`soundfile` は `sys_python`、`llama_cpp` 未導入 | 明示し、テンプレートへ安全フォールバック |
 
 ---
 
 ## 更新履歴
 
+- **2026-12-22（`v0.4.2`）**：HF Hub 画像 10 枚を `resolve/main/docs/images/*.webp` へ修正（回帰テスト追加）。Protocol ステージ実行器（`StageExecutionReport`、`NativeVoiceSynthesisExecutor`、`NativeVideoFinishExecutor`、`ctransformers`、`R17-001` `partial_executed` 実証）、`DefectTrace` の `L0 contracts.py` 移設、`DepthPlaneParallaxSpec`、WCAG `4.5:1` コントラスト監査、`eval_flywheel`（Cohen's kappa）、`plan_motion_density_budget`（`162/162` テスト）。
 - **2026-12-22（`v0.4.1`）**：4 言語 README・`HF_README.md`・`ARCHITECTURE.md` を刷新（成熟度表を明示）。`NativeFilmEngine` の `AnytimeDirector` 接続（`plan_only`）、`DirectorIR` 方言・`generation_units`、`audit_chinese_spoken_craft`、Wave D ファズ（`9/9`）、DE/JA タイトルと分類修正、Fail-Closed ブロックリスト、`allow_nan=False` 強化。
 - **2026-12-22（`v0.4.0`）**：ゼロデーモン基盤（Wave C1）、5 層スキル統合（Wave D0-D2）、`R16-001` 実証、Wave D3.1 非雨景リーク除去（`48->0`, `54->0`）。
 - **2026-12-21（`v0.3.0`）**：原子契約、自律 `StoryRoom`/`ShotDirector`/`G6`、`motion-prompt`（`168` 語）、`WorldMem`、`VIDEO.md`、`R12-001` 修正。
@@ -218,7 +220,7 @@ open-koma_run/
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.1},
+  version = {0.4.2},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

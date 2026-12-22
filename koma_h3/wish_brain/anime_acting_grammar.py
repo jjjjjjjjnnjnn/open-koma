@@ -684,3 +684,80 @@ def sanitize_soundscape_no_speech(text: str) -> str:
     if not kept:
         return "quiet diegetic room tone, subtle cloth rustle, soft ambient air"
     return "; ".join(kept)
+
+
+_STATIC_CAM_RE = re.compile(
+    r"\b(?:static|locked(?:[- ]off)?|tripod|fixed|stationary|still\s+frame|ken\s*burns|2d\s*zoom)\b",
+    re.IGNORECASE,
+)
+_DYNAMIC_CAM_RE = re.compile(
+    r"\b(?:pan|tilt|track(?:ing)?|dolly|push[- ]?in|pull[- ]?back|follow|arc|crane|parallax|ots|handheld|whip)\b",
+    re.IGNORECASE,
+)
+_ACTIVE_ACTION_RE = re.compile(
+    r"\b(?:turn|step|walk|run|bow|reach|lift|open|close|glance|blink|nod|point|gesture|swing|pivot|react|lean|drop|catch|jump|twist)\b"
+    r"|转身|拱手|鞠躬|迈步|走|跑|挥|眨眼|抬头|低头|抬手|晃|摇",
+    re.IGNORECASE,
+)
+_SECONDARY_MOTION_RE = re.compile(
+    r"\b(?:hair|cloth|sleeve|hem|ribbon|lantern|flame|smoke|dust|wind|leaf|leaves|shadow|curtain|parallax|crowd|silhouette)\b"
+    r"|衣袖|下摆|发丝|丝带|灯笼|火苗|烟|尘|风|树叶|帘|屋顶|剪影",
+    re.IGNORECASE,
+)
+_KEN_BURNS_SPOOF_RE = re.compile(r"\b(?:ken\s*burns|digital\s*zoom|slow\s*zoom\s*on\s*still)\b", re.IGNORECASE)
+
+
+def plan_motion_density_budget(
+    camera_move: str,
+    subject_action: str,
+    secondary_elements: Sequence[str] = (),
+    *,
+    duration_s: float = 5.0,
+) -> dict[str, Any]:
+    """Score planned anime motion density and inject diegetic micro-beats when too static.
+
+    Grounded in R15-001 (locked woodblock composition measured eff_dps=5.51 vs [10.9, 13.4]).
+    Explicitly rejects Ken Burns 2D zoom spoofs and prefers genuine layered animation cues.
+    """
+    cam = str(camera_move or "")
+    act = str(subject_action or "")
+    sec_list = [str(x).strip() for x in secondary_elements if str(x).strip()]
+    sec_text = " ".join(sec_list)
+    dur = max(0.5, float(duration_s))
+
+    ken_burns_rejected = bool(_KEN_BURNS_SPOOF_RE.search(cam) or _KEN_BURNS_SPOOF_RE.search(act))
+    is_static_cam = bool(_STATIC_CAM_RE.search(cam)) or not bool(_DYNAMIC_CAM_RE.search(cam))
+
+    cam_score = 0.05 if (is_static_cam or ken_burns_rejected) else 0.30
+    act_hits = len(_ACTIVE_ACTION_RE.findall(act))
+    act_score = min(0.40, 0.14 * act_hits)
+    sec_hits = len(_SECONDARY_MOTION_RE.findall(sec_text)) + len(_SECONDARY_MOTION_RE.findall(act))
+    sec_score = min(0.30, 0.10 * sec_hits)
+
+    score = round(min(1.0, cam_score + act_score + sec_score), 3)
+    needs_micro = score < 0.45
+    micro_beats: list[str] = []
+    if needs_micro:
+        micro_beats = [
+            "lantern_flame_sway_on_2s",
+            "sleeve_and_hem_follow_through",
+            "blink_bridge_and_eye_lead",
+            "midground_to_background_parallax_entry",
+        ]
+    # Heuristic estimate anchored to R15-001 (score ~0.19 -> eff_dps ~5.51) and target band [10.89, 13.36].
+    est_eff_dps = round(4.5 + 8.5 * score, 2)
+    return {
+        "duration_s": round(dur, 3),
+        "estimated_activity_score": score,
+        "estimated_eff_dps": est_eff_dps,
+        "target_eff_dps_band": [EFF_DPS_TARGET_BAND[0], EFF_DPS_TARGET_BAND[1]],
+        "static_camera_detected": is_static_cam,
+        "ken_burns_spoof_rejected": ken_burns_rejected,
+        "needs_kinetic_micro_beats": needs_micro,
+        "injected_micro_beats": micro_beats,
+        "directive": (
+            "; ".join(micro_beats)
+            if micro_beats
+            else "planned layered motion meets anime cadence target without synthetic zoom"
+        ),
+    }

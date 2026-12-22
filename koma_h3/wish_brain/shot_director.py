@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from koma_h3.contracts import DepthPlaneParallaxSpec
 from koma_h3.wish_brain.motion_lexicon import MotionLexicon, get_default_motion_lexicon
 from koma_h3.wish_brain.story_room import StoryScript
 
@@ -142,9 +143,10 @@ class ShotDesign:
     reads: tuple[str, ...] = ()
     rhythm_template: str = ""
     blocking_boxes: tuple[ActorBlockingBox, ...] = ()
+    depth_parallax: DepthPlaneParallaxSpec | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "block_index": self.block_index,
             "beat_role": self.beat_role,
             "shot_scale": self.shot_scale,
@@ -162,6 +164,9 @@ class ShotDesign:
             "rhythm_template": self.rhythm_template,
             "blocking_boxes": [bb.to_dict() for bb in self.blocking_boxes],
         }
+        if self.depth_parallax is not None:
+            payload["depth_parallax"] = self.depth_parallax.to_dict()
+        return payload
 
 
 _ARCHETYPE_SCALE_PLANS: dict[str, tuple[str, ...]] = {
@@ -777,6 +782,11 @@ def plan_directorial_shots(
             for i, item in enumerate(micro_acting)
         )
         blocking_boxes = _build_blocking_boxes(eyeline_axis, shot_scale)
+        depth_parallax = plan_depth_parallax_spec(
+            shot_scale,
+            cam_slug,
+            is_opening=(idx == 0),
+        )
         motivation = f"motivate {beat.role} ({beat.cognitive_stage}) via {shot_scale} {focal_mm}mm {cam_slug}"
 
         shots.append(
@@ -797,10 +807,58 @@ def plan_directorial_shots(
                 reads=reads,
                 rhythm_template=rhythm_tmpl,
                 blocking_boxes=blocking_boxes,
+                depth_parallax=depth_parallax,
             )
         )
 
     return tuple(shots)
+
+
+def plan_depth_parallax_spec(
+    shot_scale: str,
+    camera_move: str,
+    *,
+    is_opening: bool = False,
+) -> DepthPlaneParallaxSpec:
+    """Plan deterministic 3-plane 2.5D depth parallax parameters from scale & camera move."""
+    scale = str(shot_scale or "MS").strip().upper()
+    move = str(camera_move or "locked-off-shot").strip().lower()
+    if scale in ("EWS", "WS", "OTS"):
+        mech = "window_aperture"
+        speeds = (1.0, 1.55, 2.6)
+        pocket = (0.08, 0.10, 0.44, 0.34)
+    elif any(tok in move for tok in ("track", "dolly", "pan", "whip", "follow")):
+        mech = "near_lens_edge"
+        speeds = (1.0, 1.5, 2.4)
+        pocket = (0.08, 0.12, 0.42, 0.36)
+    else:
+        mech = "midground_separation"
+        speeds = (1.0, 1.4, 2.1)
+        pocket = (0.56, 0.12, 0.92, 0.38)
+
+    if "left" in move:
+        direction = "left"
+    elif "right" in move:
+        direction = "right"
+    elif "tilt-up" in move or "crane-up" in move:
+        direction = "up"
+    elif "tilt-down" in move or "crane-down" in move:
+        direction = "down"
+    elif "pull" in move:
+        direction = "backward"
+    else:
+        direction = "forward"
+
+    return DepthPlaneParallaxSpec(
+        z_far_speed=speeds[0],
+        z_mid_speed=speeds[1],
+        z_near_speed=speeds[2],
+        depth_mechanism=mech,
+        open_copy_pocket_box=pocket,
+        one_way_momentum_dir=direction,
+        foreground_clears_viewport=True,
+        z_sandwiched_title_allowed=bool(is_opening),
+    )
 
 
 def export_planned_hold_windows(
@@ -841,6 +899,7 @@ __all__ = [
     "StagingPlanes",
     "VALID_SHOT_SCALES",
     "export_planned_hold_windows",
+    "plan_depth_parallax_spec",
     "plan_directorial_shots",
     "validate_axis_180_continuity",
 ]

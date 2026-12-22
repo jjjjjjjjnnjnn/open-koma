@@ -13,7 +13,9 @@ and exact seed determinism across platforms.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -599,13 +601,114 @@ def validate_packaging_readability(
     }
 
 
+def _srgb_channel_to_linear(v: float) -> float:
+    c = max(0.0, min(1.0, float(v)))
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def wcag_relative_luminance(rgb: Sequence[float]) -> float:
+    """Compute WCAG 2.1 relative luminance for an RGB triple in [0..1] or [0..255]."""
+    if len(rgb) != 3:
+        raise ValueError(f"rgb must have 3 elements, got {len(rgb)}")
+    vals = [float(x) for x in rgb]
+    scale = 255.0 if max(vals) > 1.0 else 1.0
+    r, g, b = (_srgb_channel_to_linear(x / scale) for x in vals)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def wcag_contrast_ratio(fg_rgb: Sequence[float], bg_rgb: Sequence[float]) -> float:
+    """Compute WCAG 2.1 contrast ratio in [1.0, 21.0]."""
+    l1 = wcag_relative_luminance(fg_rgb)
+    l2 = wcag_relative_luminance(bg_rgb)
+    hi, lo = (l1, l2) if l1 >= l2 else (l2, l1)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def audit_overlay_pixel_contrast(
+    frame_rgb: Any,
+    overlay_boxes: Sequence[Mapping[str, Any]],
+    *,
+    default_fg_rgb: tuple[int, int, int] = (255, 255, 255),
+    min_contrast_ratio: float = 4.5,
+) -> dict[str, Any]:
+    """Pure-NumPy pixel-level WCAG contrast audit across overlay boxes on `frame_rgb`."""
+    import numpy as np
+
+    arr = np.asarray(frame_rgb, dtype=np.float32)
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        raise ValueError(f"Expected HxWx3 RGB frame, got shape {arr.shape}")
+    scale = 255.0 if float(arr.max()) > 1.0 else 1.0
+    rgb = np.clip(arr[..., :3] / scale, 0.0, 1.0)
+    lin = np.where(rgb <= 0.04045, rgb / 12.92, np.power((rgb + 0.055) / 1.055, 2.4))
+    lum_map = 0.2126 * lin[..., 0] + 0.7152 * lin[..., 1] + 0.0722 * lin[..., 2]
+    h, w = lum_map.shape
+    thr = max(1.0, float(min_contrast_ratio))
+
+    results: list[dict[str, Any]] = []
+    violations: list[dict[str, Any]] = []
+    for idx, box in enumerate(overlay_boxes):
+        item_id = str(box.get("item_id") or f"overlay_{idx}")
+        fg_rgb = box.get("fg_rgb", default_fg_rgb)
+        fg_lum = wcag_relative_luminance(fg_rgb)
+        raw_coords = box.get("bbox_norm") or box.get("bbox")
+        if not isinstance(raw_coords, (list, tuple)) or len(raw_coords) != 4:
+            violations.append({"item_id": item_id, "code": "invalid_bbox"})
+            continue
+        x0r, y0r, x1r, y1r = (float(c) for c in raw_coords)
+        if box.get("bbox_norm") is not None or (max(x0r, y0r, x1r, y1r) <= 1.0):
+            x0, x1 = int(round(max(0.0, min(1.0, x0r)) * w)), int(round(max(0.0, min(1.0, x1r)) * w))
+            y0, y1 = int(round(max(0.0, min(1.0, y0r)) * h)), int(round(max(0.0, min(1.0, y1r)) * h))
+        else:
+            x0, x1 = max(0, min(w, int(round(x0r)))), max(0, min(w, int(round(x1r))))
+            y0, y1 = max(0, min(h, int(round(y0r)))), max(0, min(h, int(round(y1r))))
+        if x1 <= x0 or y1 <= y0:
+            violations.append({"item_id": item_id, "code": "empty_bbox"})
+            continue
+        patch = lum_map[y0:y1, x0:x1]
+        mean_lum = float(np.mean(patch))
+        p10_lum = float(np.percentile(patch, 10))
+        p90_lum = float(np.percentile(patch, 90))
+        mean_ratio = (max(fg_lum, mean_lum) + 0.05) / (min(fg_lum, mean_lum) + 0.05)
+        r_p10 = (max(fg_lum, p10_lum) + 0.05) / (min(fg_lum, p10_lum) + 0.05)
+        r_p90 = (max(fg_lum, p90_lum) + 0.05) / (min(fg_lum, p90_lum) + 0.05)
+        worst_ratio = min(r_p10, r_p90)
+        ok = mean_ratio >= thr and worst_ratio >= thr
+        if not ok:
+            violations.append({
+                "item_id": item_id,
+                "code": "contrast_below_wcag_threshold",
+                "mean_ratio": round(mean_ratio, 3),
+                "worst_ratio": round(worst_ratio, 3),
+                "threshold": thr,
+            })
+        results.append({
+            "item_id": item_id,
+            "mean_contrast": round(mean_ratio, 3),
+            "worst_p10_p90_contrast": round(worst_ratio, 3),
+            "passed": ok,
+        })
+
+    out = {
+        "valid": len(violations) == 0,
+        "min_contrast_ratio": thr,
+        "boxes_checked": len(results),
+        "box_results": results,
+        "violations": violations,
+    }
+    json.dumps(out, allow_nan=False)
+    return out
+
+
 __all__ = [
     "FXLayerSpec",
     "MAX_BORDER_LUMA",
     "PackagingOverlayItem",
     "PackagingTimelineSpec",
     "SUPPORTED_FX_KINDS",
+    "audit_overlay_pixel_contrast",
     "compose_fx_stack",
     "compute_border_mean_luma",
     "validate_packaging_readability",
+    "wcag_contrast_ratio",
+    "wcag_relative_luminance",
 ]
