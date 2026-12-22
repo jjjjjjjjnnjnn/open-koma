@@ -456,6 +456,8 @@ def upscale_video_real_cugan_streaming(
     import tempfile
 
     count = 0
+    inter_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+    inter_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
     with tempfile.TemporaryFile() as err_fh:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_fh)
         assert proc.stdin is not None
@@ -467,6 +469,7 @@ def upscale_video_real_cugan_streaming(
                 rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                 if upscale_fn is not None:
                     rgb = upscale_fn(rgb)
+                inter_h, inter_w = int(rgb.shape[0]), int(rgb.shape[1])
                 rgb = _cover_resize_rgb(rgb, int(target_width), int(target_height))
                 if satsuei_polish:
                     rgb = apply_satsuei_4k_polish_frame(rgb, seed=count)
@@ -492,6 +495,8 @@ def upscale_video_real_cugan_streaming(
         "frame_count": count,
         "width": int(target_width),
         "height": int(target_height),
+        "intermediate_canvas": [int(inter_w), int(inter_h)],
+        "target_canvas": [int(target_width), int(target_height)],
         "fps": round(fps, 3),
         "satsuei_polish": bool(satsuei_polish),
         "audio_limit_dbfs": float(audio_limit_dbfs),

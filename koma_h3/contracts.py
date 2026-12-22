@@ -8,18 +8,41 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 import json
 import math
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-VALID_TEMPORAL_RULES: tuple[str, ...] = ("17k+5", "4n+1", "exact_fps")
+VALID_TEMPORAL_RULES: tuple[str, ...] = ("17k+5", "4n+1", "8n+1", "exact_fps")
 VALID_CLOCK_SOURCES: tuple[str, ...] = ("voice_first", "beat_grid", "duration_budget")
 VALID_DEPTH_MECHANISMS: tuple[str, ...] = (
     "window_aperture",
     "near_lens_edge",
     "midground_separation",
 )
+VALID_CAMERA_MOVEMENTS: tuple[str, ...] = (
+    "dolly_in",
+    "dolly_out",
+    "track_lateral",
+    "zoom_in",
+    "zoom_out",
+    "dolly_zoom_vertigo",
+    "static",
+    "handheld_micro",
+)
+PARALLAX_EXPECTED_MOVEMENTS: frozenset[str] = frozenset({
+    "dolly_in",
+    "dolly_out",
+    "track_lateral",
+    "dolly_zoom_vertigo",
+})
+# Critic-only advisory codes emitted by `audit_camera_optics_parallax`. They have no entry in
+# the surgical repair router: the remedy is a re-render with the correct camera movement.
+OPTICS_DEFECT_CODES: frozenset[str] = frozenset({
+    "DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE",
+    "DEFECT_ZOOM_PERSPECTIVE_WARP",
+})
 VALID_STAGE_STATUSES: tuple[str, ...] = (
     "executed_in_process",
     "executed_local_subprocess",
@@ -52,7 +75,7 @@ VALID_DEFECT_CODES: frozenset[str] = frozenset({
     "multi_character_blend",
     "object_permanence_fail",
     "soundscape_speech_leak",
-})
+}) | OPTICS_DEFECT_CODES
 VALID_SEVERITY_RANKS: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -249,6 +272,8 @@ class TemporalGrid:
             count = max(1, n)
             rem = (count - 1) % 4
             return count if rem == 0 else count + (4 - rem)
+        if self.rule == "8n+1":
+            return 1 + 8 * ((max(1, n) - 1 + 7) // 8)
         return max(1, n)
 
     def frames_for_duration(self, duration_s: float) -> int:
@@ -267,10 +292,184 @@ class TemporalGrid:
             return frames >= 5 and (frames - 5) % 17 == 0
         if self.rule == "4n+1":
             return frames >= 1 and (frames - 1) % 4 == 0
+        if self.rule == "8n+1":
+            return frames >= 1 and (frames - 1) % 8 == 0
         return frames >= 1
 
     def to_dict(self) -> dict[str, Any]:
         return {"rule": self.rule, "fps": self.fps}
+
+
+@dataclass(frozen=True)
+class CutFramePlan:
+    """Per-shot frame budget: frames kept on the delivery timeline vs frames generated.
+
+    `keep_frames` is the exact edge-rounded span on the delivery timeline;
+    `generate_frames` is the backend-grid-aligned request; `extra_frames` is the
+    trimmed surplus (`generate_frames - keep_frames`).
+    """
+
+    shot_index: int
+    start_frame: int
+    keep_frames: int
+    generate_frames: int
+    extra_frames: int
+    conditioning_fps: float
+    delivery_fps: float
+
+    def __post_init__(self) -> None:
+        for name in ("shot_index", "start_frame", "keep_frames", "generate_frames", "extra_frames"):
+            val = getattr(self, name)
+            if isinstance(val, bool):
+                raise ValueError(f"CutFramePlan.{name} must be an int, not bool")
+            object.__setattr__(self, name, int(val))
+        if self.keep_frames < 1:
+            raise ValueError(f"CutFramePlan.keep_frames must be >= 1, got {self.keep_frames}")
+        if self.generate_frames < self.keep_frames:
+            raise ValueError("CutFramePlan.generate_frames must be >= keep_frames")
+        if self.extra_frames != self.generate_frames - self.keep_frames:
+            raise ValueError("CutFramePlan.extra_frames must equal generate_frames - keep_frames")
+        object.__setattr__(self, "conditioning_fps", _require_finite(self.conditioning_fps, "conditioning_fps"))
+        object.__setattr__(self, "delivery_fps", _require_finite(self.delivery_fps, "delivery_fps"))
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "shot_index": self.shot_index,
+            "start_frame": self.start_frame,
+            "keep_frames": self.keep_frames,
+            "generate_frames": self.generate_frames,
+            "extra_frames": self.extra_frames,
+            "conditioning_fps": self.conditioning_fps,
+            "delivery_fps": self.delivery_fps,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+
+@dataclass(frozen=True)
+class CameraOpticsSpec:
+    """Physical camera optics + movement intent for one shot.
+
+    A `dolly_*`/`track_lateral`/`dolly_zoom_vertigo` move physically translates the camera, so
+    foreground and background planes move differently (parallax, perspective change). A
+    `zoom_*` move changes focal length from a fixed position: every plane scales uniformly
+    and nothing translates relative to anything else.
+    """
+
+    focal_length_mm: float = 50.0
+    sensor_width_mm: float = 36.0
+    subject_distance_m: float = 1.5
+    framing: str = "MCU"
+    perspective_behavior: str = "stable_locked"
+    camera_movement: str = "static"
+    aperture_f_stop: float = 2.0
+
+    def __post_init__(self) -> None:
+        fl = _require_finite(self.focal_length_mm, "focal_length_mm")
+        sw = _require_finite(self.sensor_width_mm, "sensor_width_mm")
+        sd = _require_finite(self.subject_distance_m, "subject_distance_m")
+        ap = _require_finite(self.aperture_f_stop, "aperture_f_stop")
+        for name, val in (
+            ("focal_length_mm", fl),
+            ("sensor_width_mm", sw),
+            ("subject_distance_m", sd),
+            ("aperture_f_stop", ap),
+        ):
+            if val <= 0.0:
+                raise ValueError(f"CameraOpticsSpec.{name} must be > 0, got {val}")
+        move = str(self.camera_movement or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if move not in VALID_CAMERA_MOVEMENTS:
+            raise ValueError(
+                f"Unsupported camera_movement {self.camera_movement!r}; expected one of {VALID_CAMERA_MOVEMENTS}"
+            )
+        framing = str(self.framing or "").strip()
+        if not framing:
+            raise ValueError("CameraOpticsSpec.framing must be non-empty")
+        behavior = str(self.perspective_behavior or "").strip()
+        if not behavior:
+            raise ValueError("CameraOpticsSpec.perspective_behavior must be non-empty")
+        object.__setattr__(self, "focal_length_mm", fl)
+        object.__setattr__(self, "sensor_width_mm", sw)
+        object.__setattr__(self, "subject_distance_m", sd)
+        object.__setattr__(self, "aperture_f_stop", ap)
+        object.__setattr__(self, "camera_movement", move)
+        object.__setattr__(self, "framing", framing)
+        object.__setattr__(self, "perspective_behavior", behavior)
+
+    @property
+    def horizontal_fov_deg(self) -> float:
+        return round(math.degrees(2.0 * math.atan(self.sensor_width_mm / (2.0 * self.focal_length_mm))), 4)
+
+    @property
+    def parallax_expected(self) -> bool:
+        return self.camera_movement in PARALLAX_EXPECTED_MOVEMENTS
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "focal_length_mm": self.focal_length_mm,
+            "sensor_width_mm": self.sensor_width_mm,
+            "subject_distance_m": self.subject_distance_m,
+            "framing": self.framing,
+            "perspective_behavior": self.perspective_behavior,
+            "camera_movement": self.camera_movement,
+            "aperture_f_stop": self.aperture_f_stop,
+            "horizontal_fov_deg": self.horizontal_fov_deg,
+            "parallax_expected": self.parallax_expected,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+
+@dataclass(frozen=True)
+class BeatGridSpec:
+    """Musical beat grid with exact rational durations (no cumulative float drift)."""
+
+    bpm: float = 120.0
+    beats_per_bar: int = 4
+    bars_per_cut: float = 1.0
+    downbeat_offset_s: float = 0.0
+
+    def __post_init__(self) -> None:
+        bpm = _require_finite(self.bpm, "bpm")
+        if bpm <= 0.0:
+            raise ValueError(f"BeatGridSpec.bpm must be > 0, got {bpm}")
+        if isinstance(self.beats_per_bar, bool) or int(self.beats_per_bar) < 1:
+            raise ValueError(f"BeatGridSpec.beats_per_bar must be an int >= 1, got {self.beats_per_bar!r}")
+        bars = _require_finite(self.bars_per_cut, "bars_per_cut")
+        if bars <= 0.0:
+            raise ValueError(f"BeatGridSpec.bars_per_cut must be > 0, got {bars}")
+        off = _require_finite(self.downbeat_offset_s, "downbeat_offset_s")
+        if off < 0.0:
+            raise ValueError(f"BeatGridSpec.downbeat_offset_s must be >= 0, got {off}")
+        object.__setattr__(self, "bpm", bpm)
+        object.__setattr__(self, "beats_per_bar", int(self.beats_per_bar))
+        object.__setattr__(self, "bars_per_cut", bars)
+        object.__setattr__(self, "downbeat_offset_s", off)
+
+    @property
+    def beat_duration_s(self) -> Fraction:
+        return Fraction(60, 1) / Fraction(str(self.bpm))
+
+    @property
+    def bar_duration_s(self) -> Fraction:
+        return self.beat_duration_s * self.beats_per_bar
+
+    @property
+    def cut_duration_s(self) -> Fraction:
+        return self.bar_duration_s * Fraction(str(self.bars_per_cut))
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "bpm": self.bpm,
+            "beats_per_bar": self.beats_per_bar,
+            "bars_per_cut": self.bars_per_cut,
+            "downbeat_offset_s": self.downbeat_offset_s,
+            "beat_duration_s": round(float(self.beat_duration_s), 6),
+            "bar_duration_s": round(float(self.bar_duration_s), 6),
+            "cut_duration_s": round(float(self.cut_duration_s), 6),
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
 
 
 @dataclass(frozen=True)
@@ -687,12 +886,17 @@ __all__ = [
     "AVDiffusionExecutorProtocol",
     "BackendCompilerProtocol",
     "ClipCriticProtocol",
+    "CameraOpticsSpec",
+    "BeatGridSpec",
     "CreativeModelProfile",
+    "CutFramePlan",
     "DefectTrace",
     "DepthPlaneParallaxSpec",
     "EXECUTED_STAGE_STATUSES",
     "KeyframeExecutorProtocol",
     "MasterClock",
+    "OPTICS_DEFECT_CODES",
+    "PARALLAX_EXPECTED_MOVEMENTS",
     "RepairRouterProtocol",
     "SeedPrunerProtocol",
     "StageExecutionReport",
@@ -700,6 +904,7 @@ __all__ = [
     "StyleContract",
     "TemporalGrid",
     "VALID_CLOCK_SOURCES",
+    "VALID_CAMERA_MOVEMENTS",
     "VALID_DEFECT_CODES",
     "VALID_DEPTH_MECHANISMS",
     "VALID_SEVERITY_RANKS",

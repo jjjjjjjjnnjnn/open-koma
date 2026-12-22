@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2"><img src="https://img.shields.io/badge/release-v0.4.2-a65d37?style=flat-square" alt="Release v0.4.2"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-162%2F162%20PASS-567846?style=flat-square" alt="CPU tests: 162/162 PASS"/></a>
+  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU tests: 212/212 PASS"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -217,13 +217,14 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 | `Spark-Attn` speedup on 8 GB (`R11-001b`) | `composite 80.53 -> 82.79` but `0.947x` PCIe-bound | Not enabled by default on 8 GB |
 | `CosyVoice3` runtime on `sm_120` / Py3.13 (`R14-001`) | Pins `torch==2.3.1+cu121` | Logged `BLOCKED_RUNTIME_DEP`; zero torch downgrade |
 | `R15-001` woodblock motion density | Measured `eff_dps=5.51` (below `[10.9, 13.4]` band) | Reported honestly; motion LoRAs did not beat vanilla `8step_v1.1` |
-| `native` mode live diffusion (`v0.4.2`) | `NativeFilmEngine` is planner-only (`render_status="plan_only"`) | Real diffusion requires `--execution-mode external_legacy` (ComfyUI) until `v0.5` |
+| `native` mode live diffusion (`v0.4.3`) | `NativeFilmEngine` is planner-only for DiT (`render_status="plan_only"`); Stage 2.5D ONNX parallax & Stage 3 execute locally | Real diffusion requires `--execution-mode external_legacy` (ComfyUI) until `v0.5` |
 | Split Python env dependencies | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` only in `comfy_python`; `soundfile` only in `sys_python`; `llama_cpp` absent | Documented explicitly; `DeterministicCreativeWriter` handles zero-LLM offline fallback |
 
 ---
 
 ## Updates
 
+- **2026-12-22 (`v0.4.3`)**: Closed all 5 `@John6666` audit items from `discuss.huggingface.co t/194294` (`wan_graph.py` 5B 48ch vs A14B 16ch preset split, `Fraction` `plan_cuts`, CPU-testable `ltx_graph.py` `8n+1` adapter, `style_lora_recipe.py` blank vs limited-palette advisory split, `native_vram_stage.py` peak-op/pre-cleanup RAM telemetry + `intermediate_canvas`); added `step_cache.py` (inspired by `@bennylabs`, `t/192801`), zero-daemon `native_depth_parallax.py` (cached `Depth-Anything-V2-Small` + `BiRefNet-Lite`), `CameraOpticsSpec` Dolly-vs-Zoom critic (`audit_camera_optics_parallax`), `BeatGridSpec` / `plan_bpm_cuts` / `estimate_wav_bpm_pure_numpy`, `compile_reference_sheet_guard`, and `compile_op_blueprint_timeline` (`212/212` tests; `R18-001` verified `0` network calls, `12.0 eff_dps`, `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE` caught).
 - **2026-12-22 (`v0.4.2`)**: Fixed all 10 HF Hub `resolve/main/docs/images/*.webp` URLs (+ root-path regression test); added Protocol-based atomic stage executors (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers` support, `R17-001` `partial_executed` Stage-3 RTX 5060 proof with `0` daemons); moved `DefectTrace` to `L0 contracts.py` (removed `critic -> harness` upward import); fused `DepthPlaneParallaxSpec`, pure-NumPy WCAG `4.5:1` overlay contrast audit, `eval_flywheel` clustering + Cohen's kappa, and `plan_motion_density_budget` (`162/162` tests). Redrew the five docs diagrams in one gallery-light palette with `v0.4.2` metrics and aligned the walkthrough with the 4-cut rooftop short.
 - **2026-12-22 (`v0.4.1`)**: Rewrote all 4 READMEs, `HF_README.md`, and `ARCHITECTURE.md` with honest maturity boundaries; wired `NativeFilmEngine` into `AnytimeDirector` (`render_status="plan_only"` honesty), active prompt dialects + `generation_units` into `DirectorIR`, `audit_chinese_spoken_craft` into `story_critic.py`, Wave D adversarial fuzzing (`9/9` exploits) into `run_critic_fuzz_gate()`, DE/JA archetype & title fixes in `story_room.py`, fail-closed blocklist parsing in `flywheel_exporter.py`, and `allow_nan=False` hardening.
 - **2026-12-22 (`v0.4.0`)**: Zero-daemon native runtime skeleton (Wave C1), 5-layer open-skill craft fusion (Wave D0-D2), `R16-001` RTX 5060 proof (`0` daemon calls, `spandrel` 4K `3.642x`, 4-bed + `-72.0 dB` *Ma* pocket), and Wave D3.1 elimination of non-rain leaks (`48->0` weather, `54->0` soundscape).
@@ -241,7 +242,7 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.2},
+  version = {0.4.3},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

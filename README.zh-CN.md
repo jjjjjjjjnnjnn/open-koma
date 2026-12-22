@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 镜头黄金夕阳日漫实测预览（1280x720 @ 12fps on-2s，下采样自 Real-CUGAN 4K）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2"><img src="https://img.shields.io/badge/release-v0.4.2-a65d37?style=flat-square" alt="Release v0.4.2"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-162%2F162%20PASS-567846?style=flat-square" alt="CPU tests: 162/162 PASS"/></a>
+  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU tests: 212/212 PASS"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -217,13 +217,14 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 | 8GB 卡开 `Spark-Attn` 提速（`R11-001b`） | 综合分 `80.53 -> 82.79`，但受 PCIe 限制仅 `0.947x` | 8GB 默认不开启 |
 | `CosyVoice3` 在 `sm_120` / Py3.13 运行（`R14-001`） | 依赖钉死 `torch==2.3.1+cu121` | 标记 `BLOCKED_RUNTIME_DEP`，不降级 torch |
 | `R15-001` 木版静止构图动作密度 | 实测 `eff_dps=5.51`（低于 `[10.9, 13.4]` 目标带） | 诚实记录；两枚动作 LoRA 未赢原版 `8step_v1.1` |
-| `native` 模式实时扩散（`v0.4.2`） | `NativeFilmEngine` 仅做规划（`render_status="plan_only"`） | `v0.5` 前真实扩散需显式走 `--execution-mode external_legacy`（ComfyUI） |
+| `native` 模式实时扩散（`v0.4.3`） | DiT 仍为规划器（`render_status="plan_only"`）；2.5D ONNX 视差与 Stage 3 已本地可执行 | `v0.5` 前真实扩散需显式走 `--execution-mode external_legacy`（ComfyUI） |
 | Python 环境依赖拆分 | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` 仅在 `comfy_python`，`soundfile` 仅在 `sys_python`，未装 `llama_cpp` | 文档明示；无 LLM 时自动回退 `DeterministicCreativeWriter` |
 
 ---
 
 ## 更新记录
 
+- **2026-12-22（`v0.4.3`）**：完成 `discuss.huggingface.co t/194294` `@John6666` 全部 5 项审计修复（`wan_graph.py` 5B 48ch 与 A14B 16ch 预设隔离、`Fraction` `plan_cuts`、纯 CPU 可测 `ltx_graph.py` `8n+1` 适配器、`style_lora_recipe.py` 空白帧与有限色板提醒拆分、`native_vram_stage.py` 峰值算子/清理前内存遥测与 `intermediate_canvas`）；新增整栈单残差 `step_cache.py`（致敬 `@bennylabs`）、零守护 `native_depth_parallax.py`（本地 `Depth-Anything-V2-Small` + `BiRefNet-Lite`）、`CameraOpticsSpec` Dolly vs Zoom 视差判据、`BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`、`compile_reference_sheet_guard` 与 `compile_op_blueprint_timeline`（`212/212` 单测，`R18-001` 零网络实证 `12.0 eff_dps` 并检出 `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE`）。
 - **2026-12-22（`v0.4.2`）**：修复 HF 主页 10 张 `resolve/main/docs/images/*.webp` 绝对路径（新增根路径回归测试）；上线 Protocol 原子化阶段执行器（`StageExecutionReport`、`NativeVoiceSynthesisExecutor`、`NativeVideoFinishExecutor`、`ctransformers` 懒加载，`R17-001` RTX 5060 零守护实测 `partial_executed`）；将 `DefectTrace` 下沉至 `L0 contracts.py` 消除 `critic -> harness` 反向依赖；融合 `DepthPlaneParallaxSpec`、纯 NumPy WCAG `4.5:1` 像素对比度审计、`eval_flywheel` 缺陷聚类与 Cohen's kappa 及 `plan_motion_density_budget`（`162/162` 单测）。
 - **2026-12-22（`v0.4.1`）**：重写 4 语种 README、`HF_README.md` 与 `ARCHITECTURE.md`（诚实标注规划器与真实推理边界）；将 `NativeFilmEngine` 接入 `AnytimeDirector`（显式 `plan_only`），`DirectorIR` 接入活跃提示词方言与 `generation_units`，`story_critic.py` 接入 `audit_chinese_spoken_craft`，`run_critic_fuzz_gate()` 接入 Wave D 对抗 Fuzz（`9/9`），修复 `story_room.py` 德/日标题与原型识别、`flywheel_exporter.py` 失败封闭与多处 `allow_nan=False`。
 - **2026-12-22（`v0.4.0`）**：上线零守护原生骨架（Wave C1）、5 层开源技能融合（Wave D0-D2）、`R16-001` RTX 5060 实测（`0` 守护调用、`spandrel` 4K `3.642x`、4 轨 + `-72.0 dB` *Ma* 留白）及 Wave D3.1 清零非雨景泄漏（`48->0`、`54->0`）。
@@ -241,7 +242,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.2},
+  version = {0.4.3},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

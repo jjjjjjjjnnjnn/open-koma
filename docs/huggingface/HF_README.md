@@ -24,16 +24,16 @@ pipeline_tag: text-to-video
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3">
     <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2"><img src="https://img.shields.io/badge/release-v0.4.2-a65d37?style=flat-square" alt="Release v0.4.2"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/CPU%20tests-162%2F162%20PASS-567846?style=flat-square" alt="CPU tests: 162/162 PASS"/></a>
+  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU tests: 212/212 PASS"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -113,8 +113,9 @@ The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour ro
 
 | Check | Verified Result |
 | :--- | :--- |
-| Standalone `open-koma` CPU tests (`CUDA_VISIBLE_DEVICES=-1`) | **`162/162` PASS** (upstream studio suite: `349/349` PASS) |
+| Standalone `open-koma` CPU tests (`CUDA_VISIBLE_DEVICES=-1`) | **`212/212` PASS** (upstream studio suite: `349/349` PASS) |
 | Critic adversarial fuzzer | **`AWE = 0.0`**, `0` false rejects (`25/25` G1-G5 + `9/9` Wave D) |
+| `R18-001` zero-daemon 2.5D ONNX optics proof | `0` HTTP/socket calls, `0` downloads, `depth=0.842s`, `matte=10.173s`, `12.0 eff_dps`; `dolly_in` `1.137/1.029` (`86.32px`, PASS) vs `zoom_in` `1.0605/1.0605` (`0.0221px`, flags `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE` when checked as dolly); `120.0 BPM` (`0.999`) |
 | `R17-001` zero-daemon Stage-3 executors | `0` HTTP/socket calls, `0` downloads, `partial_executed`: `Qwen3-TTS` `4` lines (`4,095.58 MiB`, `-2.5578 dBTP`, RMS `4.681->0.0 dB`, immutable 4-bed + `Ma`) + `spandrel` 4K `12f` (`58.432s`, `2,010.91 MiB`, `2.446x` vs bicubic 4K, WCAG `11.361`/`7.254`) |
 | `R16-001` zero-daemon + `spandrel` 4K | `0` socket/`urlopen` calls (`:11434` alive); `2xHFA2kReal-CUGAN` 4K in `1.182s` (`2,048.68 MiB`, `3.642x` sharpness); `5/5` `comfy_kitchen` kernels |
 | `R16-001` 4-bed audio + *Ma* pocket | `72.0 dB` drop, immutable `mx`/`amx`, post-AAC `-5.8206 dBTP` (`0` biometric clones) |
@@ -138,7 +139,7 @@ The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour ro
 - `--fast-disk` regressed Windows NVMe throughput (`148.2s/it`, `3.7x` slower); keep `fast_disk=False`.
 - `12-step` base model at `CFG=1.0` collapsed audio (`rms=-39.772 dBFS`).
 - `pi-H3 1.5` requires `fl2va` (not `ref2va Q4_K`); `Spark-Attn` is PCIe-bound on 8 GB (`0.947x`).
-- `NativeFilmEngine` reaches `partial_executed` in `v0.4.2` (Stage 3 voice & 4K real execution); `stage_2_av_diffusion` remains `plan_only` until `v0.5`.
+- `NativeFilmEngine` reaches `partial_executed` in `v0.4.3` (Stage 2.5D ONNX parallax, Stage 3 voice & 4K real execution); `stage_2_av_diffusion` remains `plan_only` until `v0.5`.
 - `R15-001` hit `eff_dps=5.51` (below `[10.9, 13.4]`); `CosyVoice3` is `BLOCKED_RUNTIME_DEP`.
 - `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` reside in `comfy_python` while `soundfile` resides in `sys_python`; `llama_cpp` is optional.
 
@@ -149,7 +150,7 @@ The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour ro
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.2},
+  version = {0.4.3},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

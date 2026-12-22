@@ -6,9 +6,13 @@ clip-length rules from `ComfyUI/comfy_extras/nodes_minimax_h3.py`.
 
 from __future__ import annotations
 
+import json
 import math
+from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from typing import Any
 
+from koma_h3.contracts import BeatGridSpec, CameraOpticsSpec, CutFramePlan
 from koma_h3.runtime.h3_graph import FRAME_RESCALE, H3_AUDIO_LATENT_FPS, H3_FPS, align_h3_frames
 
 
@@ -366,6 +370,431 @@ def match_block_audio_rms(
         "silent_block_indices": silent_indices,
         "peak_limited_indices": peak_limited_indices,
     }
+
+
+def plan_cuts(
+    cut_times: Any,
+    fps: Any,
+    stride: int,
+    *,
+    conditioning_fps: Any = None,
+) -> list[CutFramePlan]:
+    """Plan per-shot frame budgets with exact cumulative edge rounding.
+
+    `cut_times` are shot boundaries in seconds (`int`, `str`, or `Fraction` values keep
+    arithmetic exact; floats are converted exactly via `Fraction`). The first boundary
+    must be 0. Edges are `round(Fraction(t) * Fraction(fps))`, so per-shot rounding
+    error never accumulates: `sum(keep_frames) == edges[-1]`.
+
+    `stride` is the backend temporal grid step (4 for `4n+1`, 8 for `8n+1`); each shot
+    generates `1 + stride * ceil((keep - 1) / stride)` frames and the surplus is trimmed.
+    """
+    times = [Fraction(t) for t in cut_times]
+    fps_frac = Fraction(fps)
+    if fps_frac <= 0:
+        raise ValueError(f"fps must be > 0, got {fps!r}")
+    if isinstance(stride, bool) or int(stride) < 1:
+        raise ValueError(f"stride must be >= 1, got {stride!r}")
+    step = int(stride)
+    if len(times) < 2:
+        raise ValueError("cut_times must contain at least 2 boundaries")
+    if times[0] != 0:
+        raise ValueError(f"cut_times[0] must be 0, got {times[0]}")
+    for idx in range(1, len(times)):
+        if times[idx] <= times[idx - 1]:
+            raise ValueError(f"cut_times must be strictly increasing (index {idx})")
+
+    cond_fps = float(fps_frac) if conditioning_fps is None else float(Fraction(conditioning_fps))
+    if not (math.isfinite(cond_fps) and cond_fps > 0.0):
+        raise ValueError(f"conditioning_fps must be finite and > 0, got {conditioning_fps!r}")
+    delivery_fps = float(fps_frac)
+
+    edges = [round(t * fps_frac) for t in times]
+    plans: list[CutFramePlan] = []
+    for idx in range(len(edges) - 1):
+        keep = edges[idx + 1] - edges[idx]
+        if keep < 1:
+            raise ValueError(f"shot {idx} rounds to {keep} frames at fps={fps!r}; cuts are too close together")
+        generate = 1 + step * (-(-(keep - 1) // step))
+        plans.append(
+            CutFramePlan(
+                shot_index=idx,
+                start_frame=edges[idx],
+                keep_frames=keep,
+                generate_frames=generate,
+                extra_frames=generate - keep,
+                conditioning_fps=cond_fps,
+                delivery_fps=delivery_fps,
+            )
+        )
+    return plans
+
+
+def plan_bpm_cuts(
+    bpm: Any,
+    num_cuts: int,
+    *,
+    bars_per_cut: Any = 1,
+    beats_per_bar: int = 4,
+    fps: Any = 24,
+    stride: int = 4,
+    downbeat_offset_s: Any = 0.0,
+    conditioning_fps: Any = None,
+) -> list[CutFramePlan]:
+    """Plan `num_cuts` beat-locked cuts with zero cumulative drift.
+
+    One cut lasts `60 / bpm * beats_per_bar * bars_per_cut` seconds, computed as an exact
+    `Fraction` (floats are read through `str`, so `128.0` is exactly 128) and fed to
+    `plan_cuts`. Frame edges are rounded cumulatively from exact boundary times, so the total
+    never drifts from `num_cuts * cut_duration * fps`, even over a long music video.
+
+    `downbeat_offset_s > 0` (audio whose first downbeat is not at t=0): `plan_cuts` requires the
+    first boundary at 0, so the pre-roll is absorbed by the FIRST cut. Boundaries become
+    `[0, offset + cut, offset + 2*cut, ...]`: shot 0 lasts `offset + cut` and every later cut
+    still starts exactly on a bar boundary counted from the downbeat.
+    """
+    bpm_frac = Fraction(str(bpm))
+    if bpm_frac <= 0:
+        raise ValueError(f"bpm must be > 0, got {bpm!r}")
+    if isinstance(num_cuts, bool) or int(num_cuts) < 1:
+        raise ValueError(f"num_cuts must be an int >= 1, got {num_cuts!r}")
+    if isinstance(beats_per_bar, bool) or int(beats_per_bar) < 1:
+        raise ValueError(f"beats_per_bar must be an int >= 1, got {beats_per_bar!r}")
+    bars = Fraction(str(bars_per_cut))
+    if bars <= 0:
+        raise ValueError(f"bars_per_cut must be > 0, got {bars_per_cut!r}")
+    offset = Fraction(str(downbeat_offset_s))
+    if offset < 0:
+        raise ValueError(f"downbeat_offset_s must be >= 0, got {downbeat_offset_s!r}")
+    cut_s = Fraction(60, 1) / bpm_frac * int(beats_per_bar) * bars
+    times = [Fraction(0)] + [offset + cut_s * i for i in range(1, int(num_cuts) + 1)]
+    return plan_cuts(times, fps, stride, conditioning_fps=conditioning_fps)
+
+
+def _wav_to_mono_float(samples: Any) -> Any:
+    import numpy as np
+
+    arr = np.asarray(samples)
+    if arr.ndim == 0 or arr.ndim > 2:
+        raise ValueError(f"samples must be 1-D (mono) or 2-D (stereo), got ndim={arr.ndim}")
+    if arr.dtype.kind == "i":
+        pcm = arr.astype(np.float64) / float(max(abs(np.iinfo(arr.dtype).min), np.iinfo(arr.dtype).max))
+    elif arr.dtype.kind == "u":
+        half = (float(np.iinfo(arr.dtype).max) + 1.0) / 2.0
+        pcm = (arr.astype(np.float64) - half) / half
+    else:
+        pcm = arr.astype(np.float64)
+    if pcm.ndim == 2:
+        # (frames, channels) or (channels, frames): the short axis is the channel axis.
+        pcm = pcm.mean(axis=1) if pcm.shape[1] <= pcm.shape[0] else pcm.mean(axis=0)
+    if pcm.size and not np.all(np.isfinite(pcm)):
+        raise ValueError("samples contain non-finite values")
+    return pcm
+
+
+def estimate_wav_bpm_pure_numpy(
+    samples: Any,
+    sample_rate: int,
+    *,
+    min_bpm: float = 70.0,
+    max_bpm: float = 180.0,
+) -> dict[str, Any]:
+    """Estimate tempo from PCM samples with a 4 ms RMS onset-flux autocorrelation (NumPy only).
+
+    Returns `estimated_bpm`, `confidence` (peak autocorrelation / zero-lag energy, `0..1`),
+    `beat_period_s`, `sample_rate`, and `duration_s`. Clips shorter than three beat periods at
+    `min_bpm`, silence, and flat signals return zeros rather than a guess. Tempo octave errors
+    (60 vs 120) are only resolved by the `[min_bpm, max_bpm]` window.
+    """
+    import numpy as np
+
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be > 0, got {sample_rate!r}")
+    lo, hi = float(min_bpm), float(max_bpm)
+    if not (math.isfinite(lo) and math.isfinite(hi) and 0.0 < lo < hi):
+        raise ValueError(f"require finite 0 < min_bpm < max_bpm, got {min_bpm!r}, {max_bpm!r}")
+
+    pcm = _wav_to_mono_float(samples)
+    duration_s = float(pcm.size) / float(sr)
+    empty = {
+        "estimated_bpm": 0.0,
+        "confidence": 0.0,
+        "beat_period_s": 0.0,
+        "sample_rate": sr,
+        "duration_s": round(duration_s, 6),
+    }
+    if duration_s < 3.0 * 60.0 / lo:
+        return empty
+
+    hop = max(1, int(round(sr * 0.004)))
+    n_hops = pcm.size // hop
+    env = np.sqrt(np.mean(np.square(pcm[: n_hops * hop].reshape(n_hops, hop)), axis=1))
+    flux = np.maximum(np.diff(env), 0.0)
+    if flux.size < 8 or float(flux.max()) <= 1e-12:
+        return empty
+    flux = flux - float(flux.mean())
+    n = int(flux.size)
+    size = 1 << (2 * n - 1).bit_length()
+    spec = np.fft.rfft(flux, size)
+    ac = np.fft.irfft(spec * np.conj(spec), size)[:n]
+    if float(ac[0]) <= 0.0:
+        return empty
+    unbiased = ac * (float(n) / (float(n) - np.arange(n)))
+
+    env_rate = float(sr) / float(hop)
+    lag_min = max(2, int(math.floor(env_rate * 60.0 / hi)))
+    lag_max = min(n // 2, int(math.ceil(env_rate * 60.0 / lo)))
+    if lag_max < lag_min + 2:
+        return empty
+    lags = np.arange(lag_min, lag_max + 1)
+    score = unbiased[lags].copy()
+    for mult, weight in ((2, 0.5), (4, 0.25)):
+        idx = lags * mult
+        valid = idx < n
+        score[valid] += weight * unbiased[idx[valid]]
+    pos = int(np.argmax(score))
+    delta = 0.0
+    if 0 < pos < score.size - 1:
+        denom = float(score[pos - 1] - 2.0 * score[pos] + score[pos + 1])
+        if denom < 0.0:
+            delta = max(-0.5, min(0.5, 0.5 * float(score[pos - 1] - score[pos + 1]) / denom))
+    best_lag = int(lags[pos])
+    period_s = (best_lag + delta) * float(hop) / float(sr)
+    if not (math.isfinite(period_s) and period_s > 0.0):
+        return empty
+    confidence = max(0.0, min(1.0, float(unbiased[best_lag]) / float(ac[0])))
+    return {
+        "estimated_bpm": round(60.0 / period_s, 3),
+        "confidence": round(confidence, 4),
+        "beat_period_s": round(period_s, 6),
+        "sample_rate": sr,
+        "duration_s": round(duration_s, 6),
+    }
+
+
+def _optics_to_dict(spec: Any) -> dict[str, Any] | None:
+    if spec is None:
+        return None
+    if isinstance(spec, CameraOpticsSpec):
+        return spec.to_dict()
+    if isinstance(spec, Mapping):
+        return dict(spec)
+    raise TypeError(f"optics spec must be CameraOpticsSpec, mapping, or None; got {type(spec).__name__}")
+
+
+def build_choreography_timeline(
+    beat_grid: BeatGridSpec,
+    cut_plans: Sequence[CutFramePlan],
+    *,
+    actions: Sequence[str] | Mapping[int, str] | None = None,
+    optics_specs: Sequence[Any] | CameraOpticsSpec | None = None,
+) -> list[dict[str, Any]]:
+    """Join beat-locked cut plans with per-cut action cues and camera optics.
+
+    `start_s`/`end_s` are frame-exact (`frame / delivery_fps`). `end_error_ms` is the gap between
+    the frame-quantized cut end and the ideal beat boundary `offset + (i + 1) * cut_duration`
+    (as built by `plan_bpm_cuts`); it never exceeds half a frame.
+    `optics_specs` may be one spec (applied to every cut) or one entry per cut.
+    """
+    if not isinstance(beat_grid, BeatGridSpec):
+        raise TypeError("beat_grid must be a BeatGridSpec")
+    plans = list(cut_plans)
+    if isinstance(optics_specs, (CameraOpticsSpec, Mapping)):
+        per_cut_optics: list[Any] = [optics_specs] * len(plans)
+    else:
+        per_cut_optics = list(optics_specs or ())
+    offset = Fraction(str(beat_grid.downbeat_offset_s))
+    cut_s = beat_grid.cut_duration_s
+
+    rows: list[dict[str, Any]] = []
+    for idx, plan in enumerate(plans):
+        fps_frac = Fraction(str(plan.delivery_fps))
+        start_s = Fraction(plan.start_frame) / fps_frac
+        end_s = Fraction(plan.start_frame + plan.keep_frames) / fps_frac
+        ideal_end = offset + cut_s * (idx + 1)
+        if isinstance(actions, Mapping):
+            cue = str(actions.get(idx, ""))
+        elif actions is not None and idx < len(actions):
+            cue = str(actions[idx])
+        else:
+            cue = ""
+        optics = _optics_to_dict(per_cut_optics[idx]) if idx < len(per_cut_optics) else None
+        rows.append({
+            "cut_index": idx,
+            "start_s": round(float(start_s), 6),
+            "end_s": round(float(end_s), 6),
+            "start_frame": plan.start_frame,
+            "keep_frames": plan.keep_frames,
+            "generate_frames": plan.generate_frames,
+            "end_error_ms": round(abs(float(end_s - ideal_end)) * 1000.0, 4),
+            "action_cue": cue,
+            "camera_optics": optics,
+        })
+    json.dumps(rows, allow_nan=False)
+    return rows
+
+
+OP_TYPOGRAPHY_MODES: tuple[str, ...] = ("native_overlay_safe", "prompt_embedded_slots")
+
+
+def _sanitize_overlay_text(text: Any, *, max_len: int = 48) -> str:
+    cleaned = "".join(ch for ch in str(text) if ch.isprintable()).strip()
+    return " ".join(cleaned.split())[:max_len]
+
+
+def compile_op_blueprint_timeline(
+    beat_grid: BeatGridSpec,
+    *,
+    text_slots: Sequence[str] = ("CUTE", "COOL", "CHARM", "CHEER", "CURIOUS", "CHAOS"),
+    title_logo: str = "OPEN KOMA!",
+    fps: int = 24,
+    stride: int = 4,
+    typography_mode: str = "native_overlay_safe",
+) -> dict[str, Any]:
+    """Compile a 4-act anime-OP rhythm-escalation blueprint on an exact beat grid.
+
+    Acts: (1) staccato text cards, one 2-beat hard cut per slot; (2) one 8-beat continuous
+    sakuga shot; (3) six 1-beat insert cuts; (4) one 4-beat hero snap-zoom with title logo and a
+    final-beat wink. With 6 slots at 120 BPM that is 30 beats = 15.0 s. Cut edges come from
+    `plan_cuts`, so frames stay drift-free.
+
+    Typography: `native_overlay_safe` (default for 8 GB DiTs, which cannot spell reliably) keeps
+    all text in `overlay_slots` for the compositor and leaves every `prompt_text_slot` empty.
+    `prompt_embedded_slots` exposes the text as `prompt_text_slot` on the card and hero cuts and
+    returns no `overlay_slots`, so the text is not drawn twice.
+    """
+    if not isinstance(beat_grid, BeatGridSpec):
+        raise TypeError("beat_grid must be a BeatGridSpec")
+    if typography_mode not in OP_TYPOGRAPHY_MODES:
+        raise ValueError(f"typography_mode must be one of {OP_TYPOGRAPHY_MODES}, got {typography_mode!r}")
+    if isinstance(text_slots, str) or len(text_slots) < 1:
+        raise ValueError("text_slots must be a non-empty sequence of strings")
+    cards = [_sanitize_overlay_text(t) for t in text_slots]
+    if any(not c for c in cards):
+        raise ValueError("text_slots entries must be non-empty printable text")
+    logo = _sanitize_overlay_text(title_logo)
+    embedded = typography_mode == "prompt_embedded_slots"
+
+    def _optics(focal: float, framing: str, move: str, dist: float, behavior: str) -> CameraOpticsSpec:
+        return CameraOpticsSpec(
+            focal_length_mm=focal,
+            subject_distance_m=dist,
+            framing=framing,
+            perspective_behavior=behavior,
+            camera_movement=move,
+        )
+
+    act1_cycle = (
+        _optics(24.0, "WS", "static", 3.5, "wide_stable_locked"),
+        _optics(50.0, "MCU", "handheld_micro", 1.5, "natural_micro_drift"),
+        _optics(35.0, "MS", "static", 2.4, "mid_stable_locked"),
+    )
+    act3_cycle = (
+        _optics(100.0, "ECU", "static", 0.6, "compressed_telephoto_locked"),
+        _optics(85.0, "CU", "zoom_in", 0.9, "constant_perspective_zoom"),
+    )
+    act2_optics = _optics(35.0, "MS", "track_lateral", 2.5, "parallax_depth_layers")
+    act4_optics = _optics(35.0, "MCU", "dolly_in", 1.2, "snap_push_in_perspective_change")
+
+    # (act_id, name, per-cut beat lengths, per-cut transition)
+    act_defs: list[tuple[str, str, list[int], str]] = [
+        ("act1_staccato_cards", "staccato text cards", [2] * len(cards), "hard_cut"),
+        ("act2_continuous_sakuga", "continuous sakuga", [8], "continuous"),
+        ("act3_insert_climax", "rapid insert climax", [1] * 6, "hard_cut"),
+        ("act4_hero_button", "hero snap-zoom button", [4], "snap_zoom"),
+    ]
+    flat_beats = [b for _aid, _n, beats, _t in act_defs for b in beats]
+    total_beats = sum(flat_beats)
+    beat_s = beat_grid.beat_duration_s
+    offset = Fraction(str(beat_grid.downbeat_offset_s))
+    times = [Fraction(0)]
+    cum = 0
+    for b in flat_beats:
+        cum += b
+        times.append(offset + beat_s * cum)
+    plans = plan_cuts(times, int(fps), int(stride))
+
+    cuts: list[dict[str, Any]] = []
+    acts: list[dict[str, Any]] = []
+    overlay_slots: list[dict[str, Any]] = []
+    cut_idx = 0
+    beat_cursor = 0
+    for act_id, act_name, beat_list, transition in act_defs:
+        first_cut = cut_idx
+        for local_idx, beats in enumerate(beat_list):
+            plan = plans[cut_idx]
+            text = ""
+            kind = ""
+            if act_id == "act1_staccato_cards":
+                optics = act1_cycle[local_idx % len(act1_cycle)]
+                text, kind = cards[local_idx], "text_card"
+                cue = f"staccato card {local_idx + 1}: {text}"
+            elif act_id == "act2_continuous_sakuga":
+                optics = act2_optics
+                cue = "single continuous sakuga take with layered lateral parallax"
+            elif act_id == "act3_insert_climax":
+                optics = act3_cycle[local_idx % len(act3_cycle)]
+                cue = f"rapid insert {local_idx + 1} of {len(beat_list)}"
+            else:
+                optics = act4_optics
+                text, kind = logo, "title_logo"
+                cue = "hero snap-zoom, title logo, wink on the final beat"
+            fps_frac = Fraction(int(fps))
+            start_s = Fraction(plan.start_frame) / fps_frac
+            end_s = Fraction(plan.start_frame + plan.keep_frames) / fps_frac
+            cuts.append({
+                "cut_index": cut_idx,
+                "act": act_id,
+                "act_cut_index": local_idx,
+                "transition": transition,
+                "beats": beats,
+                "start_beat": beat_cursor,
+                "bar_index": beat_cursor // beat_grid.beats_per_bar,
+                "start_s": round(float(start_s), 6),
+                "end_s": round(float(end_s), 6),
+                "start_frame": plan.start_frame,
+                "keep_frames": plan.keep_frames,
+                "generate_frames": plan.generate_frames,
+                "extra_frames": plan.extra_frames,
+                "action_cue": cue,
+                "camera_optics": optics.to_dict(),
+                "prompt_text_slot": text if (embedded and text) else "",
+            })
+            if text and not embedded:
+                overlay_slots.append({
+                    "slot_id": f"{act_id}_{local_idx}",
+                    "kind": kind,
+                    "text": text,
+                    "cut_index": cut_idx,
+                    "start_s": round(float(start_s), 6),
+                    "end_s": round(float(end_s), 6),
+                    "start_frame": plan.start_frame,
+                    "end_frame": plan.start_frame + plan.keep_frames,
+                })
+            beat_cursor += beats
+            cut_idx += 1
+        acts.append({
+            "act_id": act_id,
+            "name": act_name,
+            "beats": sum(beat_list),
+            "duration_s": round(float(beat_s * sum(beat_list)), 6),
+            "cut_indices": list(range(first_cut, cut_idx)),
+        })
+
+    result = {
+        "bpm": float(beat_grid.bpm),
+        "fps": int(fps),
+        "stride": int(stride),
+        "typography_mode": typography_mode,
+        "total_beats": total_beats,
+        "total_duration_s": round(float(offset + beat_s * total_beats), 6),
+        "acts": acts,
+        "cuts": cuts,
+        "overlay_slots": overlay_slots,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
 
 
 def compute_timeline_duration_ledger(

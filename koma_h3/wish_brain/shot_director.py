@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import re
 from typing import Any
 
-from koma_h3.contracts import DepthPlaneParallaxSpec
+from koma_h3.contracts import CameraOpticsSpec, DepthPlaneParallaxSpec
 from koma_h3.wish_brain.motion_lexicon import MotionLexicon, get_default_motion_lexicon
 from koma_h3.wish_brain.story_room import StoryScript
 
@@ -861,6 +862,93 @@ def plan_depth_parallax_spec(
     )
 
 
+_OPTICS_MOVEMENT_CLAUSES: dict[str, str] = {
+    "dolly_in": (
+        "physical dolly-in: the camera body travels toward the subject, so the foreground grows "
+        "faster than the background (differential parallax) and perspective changes as planes "
+        "separate"
+    ),
+    "dolly_out": (
+        "physical dolly-out: the camera body travels away from the subject, so the foreground "
+        "shrinks faster than the background (differential parallax) and perspective changes as "
+        "planes converge"
+    ),
+    "track_lateral": (
+        "lateral track: the camera body slides sideways, so near objects cross the frame faster "
+        "than distant ones (parallax) and occlusion edges reveal what is behind them"
+    ),
+    "zoom_in": (
+        "tripod-locked optical zoom-in: the camera does not move, focal length lengthens, every "
+        "plane scales by the same factor, perspective stays constant, zero translation and zero "
+        "parallax"
+    ),
+    "zoom_out": (
+        "tripod-locked optical zoom-out: the camera does not move, focal length shortens, every "
+        "plane scales by the same factor, perspective stays constant, zero translation and zero "
+        "parallax"
+    ),
+    "dolly_zoom_vertigo": (
+        "dolly-zoom (vertigo): camera travel and focal length counter-move, the subject holds its "
+        "size while the background stretches the opposite way, so foreground and background scale "
+        "in opposite directions"
+    ),
+    "static": "locked-off camera: no translation, no zoom, all planes stay put",
+    "handheld_micro": (
+        "handheld micro-drift: tiny irregular camera sway, no systematic zoom or push"
+    ),
+}
+
+
+def compile_optics_prompt_clause(spec: CameraOpticsSpec) -> str:
+    """Compile a concise 5-dimension optics clause for a video prompt.
+
+    Dimensions: focal length + horizontal FoV, camera distance, framing, perspective behavior,
+    camera movement. Physical `dolly_*`/`track_lateral` moves are contrasted with tripod-locked
+    `zoom_*` moves so the model does not fake parallax with a flat scale.
+    """
+    if not isinstance(spec, CameraOpticsSpec):
+        raise TypeError("spec must be a CameraOpticsSpec")
+    behavior = spec.perspective_behavior.replace("_", " ")
+    return (
+        f"Lens: {spec.focal_length_mm:g}mm on a {spec.sensor_width_mm:g}mm sensor "
+        f"({spec.horizontal_fov_deg:g} deg horizontal FoV, f/{spec.aperture_f_stop:g}). "
+        f"Camera distance: {spec.subject_distance_m:g} m from the subject. "
+        f"Framing: {spec.framing}. "
+        f"Perspective: {behavior}. "
+        f"Movement: {_OPTICS_MOVEMENT_CLAUSES[spec.camera_movement]}."
+    )
+
+
+_LOCAL_PATH_OR_URL_RE = re.compile(r"(?:[A-Za-z]:[\\/]\S*|https?://\S*|file:///\S*)")
+
+
+def compile_reference_sheet_guard(
+    *,
+    extra_outfit_notes: str = "",
+    preserve_headroom: bool = True,
+) -> str:
+    """Emit the anti-sheet-leak clause for Ref2V / I2V reference images.
+
+    The reference is read only for identity and style; the clip must open on a new full-bleed
+    scene instead of reproducing the sheet. `extra_outfit_notes` is sanitized (control
+    characters, URLs, and local paths removed; whitespace collapsed; capped at 240 chars).
+    """
+    parts = [
+        "Read the reference image strictly for face, hair, eyes, outfit, accessories, lineart style, "
+        "and color palette.",
+        "Open directly in a full-bleed new scene.",
+        "Never render the reference-sheet background, turnaround poses, or grid lines.",
+    ]
+    if preserve_headroom:
+        parts.append("Keep full headroom above the character.")
+    notes = _LOCAL_PATH_OR_URL_RE.sub(" ", str(extra_outfit_notes or ""))
+    notes = "".join(ch for ch in notes if ch.isprintable())
+    notes = " ".join(notes.split())[:240].strip()
+    if notes:
+        parts.append(f"Outfit notes: {notes}")
+    return " ".join(parts)
+
+
 def export_planned_hold_windows(
     shot_designs: Sequence[ShotDesign],
     block_durations_s: Sequence[float],
@@ -898,6 +986,8 @@ __all__ = [
     "ShotDesign",
     "StagingPlanes",
     "VALID_SHOT_SCALES",
+    "compile_optics_prompt_clause",
+    "compile_reference_sheet_guard",
     "export_planned_hold_windows",
     "plan_depth_parallax_spec",
     "plan_directorial_shots",

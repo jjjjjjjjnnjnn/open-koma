@@ -17,7 +17,9 @@ from typing import Any
 from koma_h3.runtime.h3_graph import _GraphBuilder, _entry_filename, _entry_loader, _extract_entry
 
 WAN_FPS = 16
+WAN_5B_FPS = 24
 WAN_CANVAS_MULTIPLE = 16
+WAN_5B_CANVAS_MULTIPLE = 32
 WAN_MAX_PIXELS = 1280 * 720
 WAN_DEFAULT_SHIFT = 8.0
 WAN_VRAM_FP8_TIER_GB = 16.0
@@ -25,12 +27,34 @@ WAN_VRAM_FP8_TIER_GB = 16.0
 DEFAULT_WAN_GGUF_DIT = "wan2.2_ti2v_5b_Q4_K_M.gguf"
 DEFAULT_WAN_FP8_DIT = "wan2.2_i2v_14b_fp8_e4m3fn.safetensors"
 DEFAULT_WAN_TEXT_ENCODER = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
-DEFAULT_WAN_VIDEO_VAE = "wan_2.1_vae.safetensors"
+DEFAULT_WAN_VIDEO_VAE = "wan_2.1_vae.safetensors"  # 16 latent channels, spatial reduction 8 (A14B / Wan 2.1)
+DEFAULT_WAN22_5B_VAE = "wan2.2_vae.safetensors"  # 48 latent channels, spatial reduction 16 (TI2V-5B)
 DEFAULT_REAL_CUGAN_MODEL = "2xHFA2kReal-CUGAN.safetensors"
 DEFAULT_SEEDVR2_DIT = "seedvr2_3b_int8_convrot.safetensors"
 DEFAULT_SEEDVR2_VAE = "seedvr2_ema_vae_fp16.safetensors"
 
 SUPPORTED_WAN_UPSCALERS = ("none", "real_cugan", "seedvr2")
+SUPPORTED_WAN_PRESETS = ("auto", "ti2v_5b", "i2v_a14b", "legacy_wan21")
+
+_VAE_48CH_MARKERS = ("wan2.2_vae", "wan2_2_vae", "wan22_vae")
+_VAE_16CH_MARKERS = ("wan_2.1_vae", "wan2.1_vae", "wan_2_1_vae", "wan21_vae")
+
+
+def _vae_channels_from_name(vae_name: str) -> int | None:
+    """Classify a Wan VAE filename as 48-channel (Wan 2.2 5B), 16-channel (Wan 2.1), or unknown."""
+    low = str(vae_name or "").lower()
+    if any(m in low for m in _VAE_48CH_MARKERS):
+        return 48
+    if any(m in low for m in _VAE_16CH_MARKERS):
+        return 16
+    return None
+
+
+def _normalize_wan_preset(preset: str | None) -> str:
+    key = str(preset or "auto").strip().lower()
+    if key not in SUPPORTED_WAN_PRESETS:
+        raise ValueError(f"Unsupported Wan preset {preset!r}; expected one of {SUPPORTED_WAN_PRESETS}")
+    return key
 
 
 def align_wan_frames(n: int) -> int:
@@ -51,22 +75,24 @@ def align_wan_canvas(
     height: int,
     *,
     max_pixels: int = WAN_MAX_PIXELS,
+    multiple: int = WAN_CANVAS_MULTIPLE,
 ) -> tuple[int, int]:
-    """Round canvas dimensions to multiples of 16 and clamp area to max_pixels."""
-    w = max(WAN_CANVAS_MULTIPLE, int(width))
-    h = max(WAN_CANVAS_MULTIPLE, int(height))
+    """Round canvas dimensions to multiples of `multiple` (16, or 32 for Wan 2.2 5B) and clamp area."""
+    m = max(1, int(multiple))
+    w = max(m, int(width))
+    h = max(m, int(height))
     if w * h > max_pixels:
         scale = math.sqrt(max_pixels / float(w * h))
-        w = max(WAN_CANVAS_MULTIPLE, int(round((w * scale) / WAN_CANVAS_MULTIPLE)) * WAN_CANVAS_MULTIPLE)
-        h = max(WAN_CANVAS_MULTIPLE, int(round((h * scale) / WAN_CANVAS_MULTIPLE)) * WAN_CANVAS_MULTIPLE)
+        w = max(m, int(round((w * scale) / m)) * m)
+        h = max(m, int(round((h * scale) / m)) * m)
     else:
-        w = max(WAN_CANVAS_MULTIPLE, int(round(w / WAN_CANVAS_MULTIPLE)) * WAN_CANVAS_MULTIPLE)
-        h = max(WAN_CANVAS_MULTIPLE, int(round(h / WAN_CANVAS_MULTIPLE)) * WAN_CANVAS_MULTIPLE)
-    while w * h > max_pixels and max(w, h) > WAN_CANVAS_MULTIPLE:
+        w = max(m, int(round(w / m)) * m)
+        h = max(m, int(round(h / m)) * m)
+    while w * h > max_pixels and max(w, h) > m:
         if w >= h:
-            w -= WAN_CANVAS_MULTIPLE
+            w -= m
         else:
-            h -= WAN_CANVAS_MULTIPLE
+            h -= m
     return w, h
 
 
@@ -97,8 +123,16 @@ def resolve_wan_loaders(
     manifest: dict[str, Any] | None = None,
     *,
     vram_tier_gb: float = 8.0,
+    preset: str = "auto",
 ) -> dict[str, Any]:
-    """Resolve Wan 2.1/2.2 loader classes and filenames for 8 GB GGUF or 24 GB FP8 tiers."""
+    """Resolve Wan 2.1/2.2 loader classes and filenames for 8 GB GGUF or 24 GB FP8 tiers.
+
+    `preset` splits the two incompatible Wan 2.2 latent spaces:
+    - `ti2v_5b`: 48-channel `wan2.2_vae.safetensors` (spatial reduction 16) + `Wan22ImageToVideoLatent`.
+    - `i2v_a14b` / `legacy_wan21`: 16-channel `wan_2.1_vae.safetensors` (spatial reduction 8) + `WanImageToVideo`.
+    - `auto`: infer from the DiT filename (`5b` / `14b`) unless the manifest pins a VAE.
+    """
+    preset_key = _normalize_wan_preset(preset)
     src = manifest if isinstance(manifest, dict) else {}
     use_fp8_tier = float(vram_tier_gb) >= WAN_VRAM_FP8_TIER_GB
 
@@ -134,15 +168,54 @@ def resolve_wan_loaders(
         clip_loader = "CLIPLoader"
         clip_device = "default"
 
+    dit_low = dit_name.lower()
+    dit_is_5b = "5b" in dit_low
+    dit_is_14b = "14b" in dit_low
+
     vae_entry = _extract_entry(src, "wan_video_vae", "wan_vae", "video_vae", "vae")
-    if vae_entry is not None and _entry_filename(vae_entry):
-        vae_name = _entry_filename(vae_entry)
+    vae_explicit = vae_entry is not None and bool(_entry_filename(vae_entry))
+    explicit_vae_name = _entry_filename(vae_entry) if vae_explicit else ""
+    explicit_vae_ch = _vae_channels_from_name(explicit_vae_name) if vae_explicit else None
+
+    if preset_key == "auto":
+        if explicit_vae_ch == 48:
+            resolved_preset = "ti2v_5b"
+        elif explicit_vae_ch == 16:
+            resolved_preset = "i2v_a14b" if dit_is_14b else "legacy_wan21"
+        elif dit_is_5b and not dit_is_14b:
+            resolved_preset = "ti2v_5b"
+        elif dit_is_14b:
+            resolved_preset = "i2v_a14b"
+        else:
+            resolved_preset = "legacy_wan21"
+    else:
+        resolved_preset = preset_key
+
+    expected_channels = 48 if resolved_preset == "ti2v_5b" else 16
+
+    if explicit_vae_ch is not None and explicit_vae_ch != expected_channels:
+        raise ValueError(
+            f"Wan preset {resolved_preset!r} expects a {expected_channels}-channel VAE but manifest pins "
+            f"{explicit_vae_name!r} ({explicit_vae_ch}-channel). Wan 2.2 TI2V-5B uses the 48-channel "
+            f"{DEFAULT_WAN22_5B_VAE!r}; Wan 2.1 / A14B use the 16-channel {DEFAULT_WAN_VIDEO_VAE!r}."
+        )
+    if resolved_preset == "ti2v_5b" and dit_is_14b:
+        raise ValueError(
+            f"Wan preset 'ti2v_5b' (48-channel latents) is incompatible with 14B DiT {dit_name!r} (16-channel)."
+        )
+    if resolved_preset == "i2v_a14b" and dit_is_5b and not dit_is_14b:
+        raise ValueError(
+            f"Wan preset 'i2v_a14b' (16-channel latents) is incompatible with 5B DiT {dit_name!r} (48-channel)."
+        )
+
+    if vae_explicit:
+        vae_name = explicit_vae_name
         vae_loader = _entry_loader(
             vae_entry,
             "VAELoaderGGUF" if vae_name.lower().endswith(".gguf") else "VAELoader",
         )
     else:
-        vae_name = DEFAULT_WAN_VIDEO_VAE
+        vae_name = DEFAULT_WAN22_5B_VAE if expected_channels == 48 else DEFAULT_WAN_VIDEO_VAE
         vae_loader = "VAELoader"
 
     cugan_entry = _extract_entry(src, "real_cugan_2x", "real_cugan")
@@ -204,6 +277,11 @@ def resolve_wan_loaders(
         "seedvr2_dit": s_dit_info,
         "seedvr2_vae": s_vae_info,
         "vram_tier_gb": float(vram_tier_gb),
+        "resolved_preset": resolved_preset,
+        "expected_latent_channels": expected_channels,
+        "vae_spatial_reduction": 16 if expected_channels == 48 else 8,
+        "latent_node": "Wan22ImageToVideoLatent" if expected_channels == 48 else "WanImageToVideo",
+        "default_fps": WAN_5B_FPS if expected_channels == 48 else WAN_FPS,
     }
 
 
@@ -352,7 +430,7 @@ def build_wan_i2v_workflow(
     width: int = 832,
     height: int = 480,
     length: int = 81,
-    fps: float = float(WAN_FPS),
+    fps: float | None = None,
     steps: int = 20,
     cfg: float = 5.0,
     seed: int = 42,
@@ -374,11 +452,22 @@ def build_wan_i2v_workflow(
     seedvr2_color_correction: str = "lab",
     filename_prefix: str = "open_koma/wan22",
     video_crf: float = 18.0,
+    preset: str = "auto",
 ) -> dict[str, dict[str, Any]]:
-    """Build a ComfyUI v0.37.0 Wan 2.1/2.2 image-to-video API workflow dict."""
-    w, h = align_wan_canvas(width, height)
+    """Build a ComfyUI v0.37.0 Wan 2.1/2.2 image-to-video API workflow dict.
+
+    `preset` selects the latent space (see `resolve_wan_loaders`). `fps=None` resolves to
+    24 for the 5B preset and 16 otherwise.
+    """
+    loaders = resolve_wan_loaders(manifest, vram_tier_gb=vram_tier_gb, preset=preset)
+    is_5b = loaders["expected_latent_channels"] == 48
+    w, h = align_wan_canvas(
+        width,
+        height,
+        multiple=WAN_5B_CANVAS_MULTIPLE if is_5b else WAN_CANVAS_MULTIPLE,
+    )
     frames = align_wan_frames(length)
-    loaders = resolve_wan_loaders(manifest, vram_tier_gb=vram_tier_gb)
+    out_fps = float(loaders["default_fps"] if fps is None else fps)
     tiled = _clamp_vae_tiled_params(tile_size, tile_overlap, temporal_size, temporal_overlap)
 
     gb = _GraphBuilder()
@@ -410,19 +499,29 @@ def build_wan_i2v_workflow(
     vae_id = gb.add(vae["loader"], {"vae_name": vae["filename"]}, title="Load Wan Video VAE")
 
     wan_inputs: dict[str, Any] = {
-        "positive": [pos_id, 0],
-        "negative": [neg_id, 0],
         "vae": [vae_id, 0],
         "width": w,
         "height": h,
         "length": frames,
         "batch_size": 1,
     }
+    if not is_5b:
+        wan_inputs = {"positive": [pos_id, 0], "negative": [neg_id, 0], **wan_inputs}
     if start_image:
         img_id = gb.add("LoadImage", {"image": str(start_image)}, title="Wan Start Image")
         wan_inputs["start_image"] = [img_id, 0]
 
-    wan_id = gb.add("WanImageToVideo", wan_inputs, title="WanImageToVideo")
+    if is_5b:
+        # Wan 2.2 TI2V-5B: 48-channel latent; conditioning comes straight from CLIPTextEncode.
+        wan_id = gb.add("Wan22ImageToVideoLatent", wan_inputs, title="Wan22ImageToVideoLatent")
+        ks_positive: list[Any] = [pos_id, 0]
+        ks_negative: list[Any] = [neg_id, 0]
+        ks_latent: list[Any] = [wan_id, 0]
+    else:
+        wan_id = gb.add("WanImageToVideo", wan_inputs, title="WanImageToVideo")
+        ks_positive = [wan_id, 0]
+        ks_negative = [wan_id, 1]
+        ks_latent = [wan_id, 2]
     ks_id = gb.add(
         "KSampler",
         {
@@ -432,9 +531,9 @@ def build_wan_i2v_workflow(
             "cfg": float(cfg),
             "sampler_name": str(sampler_name),
             "scheduler": str(scheduler),
-            "positive": [wan_id, 0],
-            "negative": [wan_id, 1],
-            "latent_image": [wan_id, 2],
+            "positive": ks_positive,
+            "negative": ks_negative,
+            "latent_image": ks_latent,
             "denoise": 1.0,
         },
         title="KSampler (Wan)",
@@ -469,7 +568,7 @@ def build_wan_i2v_workflow(
 
     create_inputs: dict[str, Any] = {
         "images": out_images_ref,
-        "fps": float(fps),
+        "fps": out_fps,
         "bit_depth": "auto",
         "color_space": "sRGB",
         "codec": "none",
@@ -498,11 +597,15 @@ __all__ = [
     "DEFAULT_REAL_CUGAN_MODEL",
     "DEFAULT_SEEDVR2_DIT",
     "DEFAULT_SEEDVR2_VAE",
+    "DEFAULT_WAN22_5B_VAE",
     "DEFAULT_WAN_FP8_DIT",
     "DEFAULT_WAN_GGUF_DIT",
     "DEFAULT_WAN_TEXT_ENCODER",
     "DEFAULT_WAN_VIDEO_VAE",
+    "SUPPORTED_WAN_PRESETS",
     "SUPPORTED_WAN_UPSCALERS",
+    "WAN_5B_CANVAS_MULTIPLE",
+    "WAN_5B_FPS",
     "WAN_CANVAS_MULTIPLE",
     "WAN_DEFAULT_SHIFT",
     "WAN_FPS",

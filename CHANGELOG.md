@@ -2,6 +2,28 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.4.3] - 2026-12-22
+
+### Fixed
+- **Wan 2.2 5B vs A14B VAE/latent preset coupling (`koma_h3/runtime/wan_graph.py`)** — closing `@John6666`'s audit finding on `discuss.huggingface.co t/194294`: added `preset="auto|ti2v_5b|i2v_a14b|legacy_wan21"`, `DEFAULT_WAN22_5B_VAE = "wan2.2_vae.safetensors"` (`48` ch, spatial reduction `16`, `WAN_5B_FPS = 24`, 32-px canvas grid, `Wan22ImageToVideoLatent`), while preserving `wan_2.1_vae.safetensors` (`16` ch, `WanImageToVideo`, `16 fps`) for `i2v_a14b`/`legacy_wan21`; raises `ValueError` on mismatched VAE/DiT pairings.
+- **Blank-frame vs intentional limited-palette cel check (`koma_h3/models/style_lora_recipe.py`)** — closing `@John6666`'s two-tone stripe finding: separated `blank_frame_images` (`luma_std < min_palette_luma_std`) from `limited_palette_advisory_images` (emitted as advisory warnings rather than errors).
+
+### Added
+- **Exact `Fraction` cut planner & `8n+1` temporal grid (`koma_h3/contracts.py`, `koma_h3/runtime/chain_bridge.py`)**: added `TemporalGrid("8n+1")`, `CutFramePlan`, and `plan_cuts(cut_times, fps, stride)` with exact cumulative edge rounding (`[0, 20/3, 40/3, 20]` @ `16 fps` -> `keep=[107, 106, 107]`, `generate=[109, 109, 109]`).
+- **CPU-testable LTX-Video adapter (`koma_h3/runtime/ltx_graph.py`, `koma_h3/runtime/backend_registry.py`)**: `align_ltx_frames` (`8n+1`), unaligned `ltx_latent_t` (`97/101->13, 105->14`), `validate_ltx_decoded_frames` (`101/105/105 -> keep 101`, `105/105/105 -> keep 105`, `101/105/97 -> short_output`), and `build_ltx_t2v_workflow` registered as non-auto `ltx_video` (`is_apache_only=False`, `auto_eligible=False`).
+- **Stage peak-op & pre-cleanup RAM telemetry (`koma_h3/runtime/native_vram_stage.py`, `koma_h3/runtime/upscale_4k.py`)**: added `note_op()`, `torch_allocated_peak_mib`, `torch_reserved_peak_mib`, `host_available_before_cleanup_mib`, `active_op_at_peak`, plus `intermediate_canvas` and `target_canvas` in Real-CUGAN streaming summaries.
+- **Clean-room whole-stack fixed-schedule step cache (`koma_h3/runtime/step_cache.py`)**: duck-typed single-residual step cache with explicit `reset()` for new clips and MoE high/low-noise transitions (inspired by `@bennylabs`, `discuss.huggingface.co t/192801`).
+- **Zero-daemon native 2.5D depth-parallax executor (`koma_h3/runtime/native_depth_parallax.py`)**: local-cache-only ONNX `Depth-Anything-V2-Small` + `BiRefNet-Lite` three-plane parallax (`on-2s` `12.0 eff_dps`, `Telea` background hole-fill, zero HTTP daemons).
+- **Camera optics (Dolly vs Zoom), BPM choreography & OP blueprint** (synthesizing `@Call_sLy31`, `@keshiAIart`, and `@Eris_Create_Lab` methodologies):
+  - `CameraOpticsSpec`, `BeatGridSpec`, `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE`, and `DEFECT_ZOOM_PERSPECTIVE_WARP` (`koma_h3/contracts.py`; repair route count kept at `19`).
+  - `plan_bpm_cuts`, `estimate_wav_bpm_pure_numpy`, `build_choreography_timeline`, and `compile_op_blueprint_timeline` (`native_overlay_safe` vs `prompt_embedded_slots`) in `koma_h3/runtime/chain_bridge.py`.
+  - `compile_optics_prompt_clause` and `compile_reference_sheet_guard` in `koma_h3/wish_brain/shot_director.py`.
+  - `audit_camera_optics_parallax` pure-NumPy masked FFT + radial-scale critic in `koma_h3/critic/critic_gates.py`.
+- **Tests (`tests/test_wave_f_community_and_native.py`)**: brings offline CPU suite to **`212/212` PASS** (`72.631s`).
+
+### Verified
+- **`R18-001` zero-daemon 2.5D optics proof (RTX 5060 host CPU)**: `urlopen=0`, `socket=0`, `bytes_downloaded=0`, `depth=0.842s`, `matte=10.173s`, `eff_dps=12.0` (`24` unique drawings / `48f`). Arm A (`dolly_in`): `fg_scale_est=1.13732` vs `1.14`, `bg_scale_est=1.02943` vs `1.02`, `radial_diff_px=86.32`, `passed=True`. Arm B (`zoom_in`): `fg_scale_est=1.06052` vs `bg_scale_est=1.06049` (`radial_diff_px=0.0221`); cross-checked as `dolly_in` flags `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE`; raw default `max_zoom_differential_px=1.2` caught `1.3301 px` sub-pixel rounding at `factor=9` (`0.148` analysis-grid px, `0.083%` of `1600px` width — passes resolution-scaled `0.2% = 3.2 px`; logged for `v0.5` resolution-relative default). Synthetic `120 BPM` click track recovered `120.0 BPM` (`conf=0.999`).
+
 ## [0.4.2] - 2026-12-22
 
 ### Fixed

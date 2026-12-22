@@ -21,6 +21,12 @@ from koma_h3.runtime.h3_graph import (
     build_ref2va_with_frame0_guide_workflow,
     build_ref2va_workflow,
 )
+from koma_h3.runtime.ltx_graph import (
+    LTX_WEIGHT_LICENSE,
+    align_ltx_frames,
+    build_ltx_t2v_workflow,
+    ltx_runtime_metadata,
+)
 from koma_h3.runtime.pi_h3_graph import build_pi_h3_workflow, pi_h3_runtime_metadata
 from koma_h3.runtime.prefix_stream_graph import (
     build_prefix_stream_workflow,
@@ -76,6 +82,8 @@ class VideoBackendSpec:
             return align_h3_frames(n)
         if rule == "4n+1":
             return align_wan_frames(n)
+        if rule == "8n+1":
+            return align_ltx_frames(n)
         if rule == "exact_fps":
             return max(1, int(n))
         raise ValueError(f"Unsupported frame_rule {self.frame_rule!r} on backend {self.backend_id!r}")
@@ -220,6 +228,27 @@ def _build_longlive_v2_dispatch(
         ref_audios=ref_audios,
         **call_kw,
     )
+
+
+def _build_ltx_video_dispatch(
+    manifest: dict[str, Any] | None,
+    prompt: str,
+    *,
+    vram_gb: float = 8.0,
+    mode: str = "t2v",
+    upscaler: str | None = None,
+    frames: int | None = None,
+    ref_images: list[str] | None = None,
+    ref_audios: list[str] | None = None,
+    **kwargs: Any,
+) -> dict[str, dict[str, Any]]:
+    del vram_gb, mode, upscaler, ref_images, ref_audios
+    call_kw = dict(kwargs)
+    if frames is not None and "requested_frames" not in call_kw:
+        call_kw["requested_frames"] = int(frames)
+    if "length" in call_kw and "requested_frames" not in call_kw:
+        call_kw["requested_frames"] = int(call_kw.pop("length"))
+    return build_ltx_t2v_workflow(prompt, manifest=manifest, **call_kw)
 
 
 class BackendRegistry:
@@ -428,6 +457,25 @@ def _create_default_registry() -> BackendRegistry:
             },
         ),
         builder=_build_longlive_v2_dispatch,
+    )
+    reg.register(
+        VideoBackendSpec(
+            backend_id="ltx_video",
+            display_name="LTX-Video (8n+1 Grid, T5-XXL ltxv, Explicit-Opt-In)",
+            weight_license=LTX_WEIGHT_LICENSE,
+            is_apache_only=False,
+            frame_rule="8n+1",
+            default_fps=24,
+            min_vram_gb=8.0,
+            recommended_vram_gb=16.0,
+            supported_upscalers=(),
+            supports_native_audio=False,
+            default_steps=20,
+            auto_eligible=False,
+            auto_priority=50,
+            runtime_metadata=ltx_runtime_metadata(),
+        ),
+        builder=_build_ltx_video_dispatch,
     )
     reg.register(
         VideoBackendSpec(

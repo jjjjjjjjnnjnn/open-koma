@@ -288,6 +288,8 @@ def audit_style_dataset(
             "near_duplicate_pairs": [],
             "border_blowout_images": [],
             "low_palette_images": [],
+            "blank_frame_images": [],
+            "limited_palette_advisory_images": [],
             "low_resolution_images": [],
             "palette_stats": {},
             "caption_stats": {},
@@ -319,7 +321,8 @@ def audit_style_dataset(
     dhashes: list[tuple[str, int]] = []
 
     border_blowout_images: list[str] = []
-    low_palette_images: list[str] = []
+    blank_frame_images: list[str] = []
+    limited_palette_advisory_images: list[str] = []
     low_resolution_images: list[str] = []
     missing_captions: list[str] = []
     empty_captions: list[str] = []
@@ -365,9 +368,14 @@ def audit_style_dataset(
         rgb_stds.append(r_std)
         unique_color_counts.append(uniq_4b)
         total_hue_hist += hue_hist
-        is_low_palette = (l_std < min_palette_luma_std) or (uniq_4b < min_unique_colors_4bit)
-        if is_low_palette:
-            low_palette_images.append(rel_name)
+        # Blank / near-flat frames (luma_std below floor) are hard errors. A frame with
+        # real tonal contrast but few 4-bit colors is legitimate flat-cel art: advisory only.
+        is_blank_frame = bool(l_std < min_palette_luma_std)
+        is_limited_palette = (not is_blank_frame) and bool(uniq_4b < min_unique_colors_4bit)
+        if is_blank_frame:
+            blank_frame_images.append(rel_name)
+        if is_limited_palette:
+            limited_palette_advisory_images.append(rel_name)
 
         cap_path = _find_caption_path(img_path)
         has_caption = cap_path is not None
@@ -419,7 +427,9 @@ def audit_style_dataset(
             "luma_std": round(l_std, 3),
             "rgb_std": round(r_std, 3),
             "unique_colors_4bit": uniq_4b,
-            "low_palette": is_low_palette,
+            "low_palette": is_blank_frame,
+            "blank_frame": is_blank_frame,
+            "limited_palette_advisory": is_limited_palette,
             "low_resolution": is_low_res,
             "caption_present": has_caption,
             "caption_has_trigger": cap_has_trigger,
@@ -443,8 +453,16 @@ def audit_style_dataset(
         )
     if border_blowout_images:
         errors.append(f"border_luma blowout detected in {len(border_blowout_images)} image(s)")
-    if low_palette_images:
-        errors.append(f"low palette variance / blank frame detected in {len(low_palette_images)} image(s)")
+    # Backward-compatible alias: `low_palette_images` lists the hard-failing blank frames.
+    low_palette_images = list(blank_frame_images)
+    if blank_frame_images:
+        errors.append(f"low palette variance / blank frame detected in {len(blank_frame_images)} image(s)")
+    if limited_palette_advisory_images:
+        warnings.append(
+            f"limited_palette_advisory: {len(limited_palette_advisory_images)} image(s) have fewer than "
+            f"{min_unique_colors_4bit} 4-bit colors but sufficient tonal contrast; this is typical of flat cel "
+            "art, so review a contact sheet to confirm they are intentional rather than degenerate"
+        )
     if low_resolution_images:
         errors.append(f"low resolution (short_edge < {min_short_edge}px) in {len(low_resolution_images)} image(s)")
     if missing_captions:
@@ -522,6 +540,8 @@ def audit_style_dataset(
         "near_duplicate_pairs": near_duplicate_pairs,
         "border_blowout_images": border_blowout_images,
         "low_palette_images": low_palette_images,
+        "blank_frame_images": blank_frame_images,
+        "limited_palette_advisory_images": limited_palette_advisory_images,
         "low_resolution_images": low_resolution_images,
         "palette_stats": palette_stats,
         "caption_stats": caption_stats,

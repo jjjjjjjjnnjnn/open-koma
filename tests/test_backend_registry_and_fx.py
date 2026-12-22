@@ -181,13 +181,15 @@ class TestBackendRegistryAndWanGraph(unittest.TestCase):
         self.assertIn("umt5_xxl", clip["inputs"]["clip_name"].lower())
         shift = _find_node(wf_8, "ModelSamplingSD3")
         self.assertAlmostEqual(shift["inputs"]["shift"], WAN_DEFAULT_SHIFT)
-        wan_node = _find_node(wf_8, "WanImageToVideo")
+        wan_node = _find_node(wf_8, "Wan22ImageToVideoLatent")
+        self.assertNotIn("WanImageToVideo", _classes(wf_8))
         self.assertEqual(wan_node["inputs"]["length"], 81)
         self.assertIn("start_image", wan_node["inputs"])
         ks = _find_node(wf_8, "KSampler")
+        # Wan 2.2 TI2V-5B (48ch): conditioning from CLIPTextEncode, latent from node output 0
         self.assertEqual(ks["inputs"]["positive"][1], 0)
-        self.assertEqual(ks["inputs"]["negative"][1], 1)
-        self.assertEqual(ks["inputs"]["latent_image"][1], 2)
+        self.assertEqual(ks["inputs"]["negative"][1], 0)
+        self.assertEqual(ks["inputs"]["latent_image"][1], 0)
         tiled = _find_node(wf_8, "VAEDecodeTiled")
         self.assertGreaterEqual(tiled["inputs"]["temporal_overlap"], 4)
         self.assertGreaterEqual(tiled["inputs"]["temporal_size"], tiled["inputs"]["temporal_overlap"] * 2)
@@ -209,6 +211,10 @@ class TestBackendRegistryAndWanGraph(unittest.TestCase):
         dit_loaders = [n for n in wf_24.values() if n["class_type"] == "UNETLoader"]
         self.assertGreaterEqual(len(dit_loaders), 2)
         self.assertEqual(dit_loaders[0]["inputs"]["weight_dtype"], "fp8_e4m3fn")
+        wan_a14b = _find_node(wf_24, "WanImageToVideo")
+        ks_24 = _find_node(wf_24, "KSampler")
+        self.assertEqual(ks_24["inputs"]["latent_image"][1], 2)
+        self.assertIn("positive", wan_a14b["inputs"])
         chunk = _find_node(wf_24, "SeedVR2TemporalChunk")
         self.assertEqual(chunk["inputs"]["chunking_mode"], "manual")
         self.assertEqual(chunk["inputs"]["chunking_mode.frames_per_chunk"], 9)
@@ -243,7 +249,7 @@ class TestBackendRegistryAndWanGraph(unittest.TestCase):
             upscaler="real_cugan",
         )
         self.assertEqual(validate_workflow_json(wf_wan), [])
-        self.assertIn("WanImageToVideo", _classes(wf_wan))
+        self.assertIn("Wan22ImageToVideoLatent", _classes(wf_wan))
         self.assertIn("UnetLoaderGGUF", _classes(wf_wan))
         self.assertIn("UpscaleModelLoader", _classes(wf_wan))
 

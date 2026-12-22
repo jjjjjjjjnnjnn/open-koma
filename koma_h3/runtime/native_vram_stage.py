@@ -89,8 +89,15 @@ class StageLifecycleRecord:
     vram_peak_mib: float | None
     vram_after_mib: float | None
     unloaded_cleanly: bool
+    torch_allocated_peak_mib: float | None = None
+    torch_reserved_peak_mib: float | None = None
+    host_available_before_cleanup_mib: float | None = None
+    active_op_at_peak: str = ""
 
     def to_dict(self) -> dict[str, Any]:
+        def _r(val: float | None) -> float | None:
+            return None if val is None else round(val, 2)
+
         return {
             "stage_name": self.stage_name,
             "backend_kind": self.backend_kind,
@@ -100,7 +107,72 @@ class StageLifecycleRecord:
             "vram_peak_mib": None if self.vram_peak_mib is None else round(self.vram_peak_mib, 2),
             "vram_after_mib": None if self.vram_after_mib is None else round(self.vram_after_mib, 2),
             "unloaded_cleanly": bool(self.unloaded_cleanly),
+            "torch_allocated_peak_mib": _r(self.torch_allocated_peak_mib),
+            "torch_reserved_peak_mib": _r(self.torch_reserved_peak_mib),
+            "host_available_before_cleanup_mib": _r(self.host_available_before_cleanup_mib),
+            "active_op_at_peak": str(self.active_op_at_peak or ""),
         }
+
+
+def _lazy_torch_reset_peak_stats() -> None:
+    """Reset CUDA peak counters ONLY if `torch` is already imported and CUDA is active."""
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is None:
+        return
+    try:
+        cuda = getattr(torch_mod, "cuda", None)
+        if cuda is not None and cuda.is_available():
+            cuda.reset_peak_memory_stats()
+    except Exception:
+        return
+
+
+def _lazy_torch_peak_mib() -> tuple[float | None, float | None]:
+    """Return `(max_allocated_mib, max_reserved_mib)` ONLY if `torch` is already imported."""
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is None:
+        return None, None
+    try:
+        cuda = getattr(torch_mod, "cuda", None)
+        if cuda is not None and cuda.is_available():
+            mib = 1024.0 * 1024.0
+            return float(cuda.max_memory_allocated()) / mib, float(cuda.max_memory_reserved()) / mib
+    except Exception:
+        return None, None
+    return None, None
+
+
+def host_available_memory_mib() -> float | None:
+    """Available host RAM in MiB via pure stdlib (Win32 `GlobalMemoryStatusEx` or `/proc/meminfo`)."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class _MemoryStatusEx(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = _MemoryStatusEx()
+            stat.dwLength = ctypes.sizeof(_MemoryStatusEx)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                return None
+            return float(stat.ullAvailPhys) / (1024.0 * 1024.0)
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return float(line.split()[1]) / 1024.0
+    except Exception:
+        return None
+    return None
 
 
 def _lazy_cuda_allocated_mib() -> float | None:
@@ -145,10 +217,27 @@ class VRAMStageGuard:
         self._residual_tolerance_mib = max(0.0, float(residual_tolerance_mib))
         self.records: list[StageLifecycleRecord] = []
         self._active_stage: str | None = None
+        self._active_op: str = ""
+        self._peak_op: str = ""
+        self._op_peak_mib: float | None = None
 
     @property
     def active_stage(self) -> str | None:
         return self._active_stage
+
+    def note_op(self, op_name: str) -> None:
+        """Label the op now running inside an active stage and sample VRAM.
+
+        The label of the op observed at the highest VRAM sample is recorded as
+        `active_op_at_peak` on the stage record.
+        """
+        self._active_op = str(op_name or "")
+        if self._active_stage is None:
+            return
+        sample = self._probe_vram_mib()
+        if sample is not None and (self._op_peak_mib is None or sample >= self._op_peak_mib):
+            self._op_peak_mib = sample
+            self._peak_op = self._active_op
 
     def _probe_vram_mib(self) -> float | None:
         if self._vram_probe_fn is not None:
@@ -173,6 +262,10 @@ class VRAMStageGuard:
                 f"Concurrent/nested VRAM stage forbidden: active={self._active_stage!r}, requested={name!r}"
             )
         self._active_stage = name
+        self._active_op = ""
+        self._peak_op = ""
+        self._op_peak_mib = None
+        _lazy_torch_reset_peak_stats()
         entered = time.time()
         v_before = self._probe_vram_mib()
         v_peak = v_before
@@ -183,6 +276,8 @@ class VRAMStageGuard:
             if v_mid is not None:
                 v_peak = v_mid if v_peak is None else max(v_peak, v_mid)
         finally:
+            torch_alloc_peak, torch_reserved_peak = _lazy_torch_peak_mib()
+            host_avail_mib = host_available_memory_mib()
             try:
                 if unload_fn is not None:
                     unload_fn()
@@ -210,9 +305,14 @@ class VRAMStageGuard:
                     vram_peak_mib=v_peak,
                     vram_after_mib=v_after,
                     unloaded_cleanly=unload_ok,
+                    torch_allocated_peak_mib=torch_alloc_peak,
+                    torch_reserved_peak_mib=torch_reserved_peak,
+                    host_available_before_cleanup_mib=host_avail_mib,
+                    active_op_at_peak=self._peak_op or self._active_op,
                 )
             )
             self._active_stage = None
+            self._active_op = ""
 
     def run_stage(
         self,
@@ -232,4 +332,5 @@ __all__ = [
     "NativeExecutionPolicy",
     "StageLifecycleRecord",
     "VRAMStageGuard",
+    "host_available_memory_mib",
 ]

@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-Schnitt-Anime-Vorschau (1280x720 @ 12fps on-2s, skaliert aus Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="Lizenz: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2"><img src="https://img.shields.io/badge/release-v0.4.2-a65d37?style=flat-square" alt="Release v0.4.2"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-162%2F162%20PASS-567846?style=flat-square" alt="CPU-Tests: 162/162 PASS"/></a>
+  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU-Tests: 212/212 PASS"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -196,13 +196,14 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
 | `Spark-Attn` auf 8 GB (`R11-001b`) | `80.53 -> 82.79`, aber `0.947x` PCIe-limitiert | Standardmäßig aus |
 | `CosyVoice3` auf `sm_120` / Py3.13 | Erzwingt `torch==2.3.1+cu121` | `BLOCKED_RUNTIME_DEP`, kein Downgrade |
 | `R15-001` Bewegungsdichte | `eff_dps=5.51` (unter `[10.9, 13.4]`) | Ehrlich ausgewiesen |
-| `native`-Modus Live-Diffusion (`v0.4.2`) | `NativeFilmEngine` liefert Pläne (`plan_only`) | Echte Diffusion bis `v0.5` über `external_legacy` (ComfyUI) |
+| `native`-Modus Live-Diffusion (`v0.4.3`) | DiT bleibt `plan_only`; 2.5D-ONNX-Parallaxe & Stage 3 laufen lokal | Echte Diffusion bis `v0.5` über `external_legacy` (ComfyUI) |
 | Getrennte Python-Umgebungen | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` nur in `comfy_python`, `soundfile` nur in `sys_python`, kein `llama_cpp` | Klar dokumentiert; Template-Fallback aktiv |
 
 ---
 
 ## Updates
 
+- **2026-12-22 (`v0.4.3`)**: Alle 5 Audit-Punkte von `@John6666` (`t/194294`) geschlossen (`wan_graph.py` 5B 48ch vs. A14B 16ch, `Fraction`-`plan_cuts`, CPU-testbarer `ltx_graph.py`-`8n+1`-Adapter, getrennte Blank-/Limited-Palette-Prüfung, Peak-Op-/RAM-Telemetrie + `intermediate_canvas`); `step_cache.py` (inspiriert von `@bennylabs`), Zero-Daemon-`native_depth_parallax.py`, `CameraOpticsSpec` Dolly-vs-Zoom-Critic, `BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`, `compile_reference_sheet_guard` und `compile_op_blueprint_timeline` (`212/212` Tests; `R18-001` mit `0` Netzwerkzugriffen, `12.0 eff_dps`).
 - **2026-12-22 (`v0.4.2`)**: Alle 10 HF-Hub-Bilder auf `resolve/main/docs/images/*.webp` umgestellt (+ Regressionstest); Protocol-basierte Stage-Executoren (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers`, `R17-001` `partial_executed` ohne Daemons); `DefectTrace` nach `L0 contracts.py` verschoben; `DepthPlaneParallaxSpec`, WCAG-`4.5:1`-Pixelkontrast, `eval_flywheel` (Cohen's Kappa) und `plan_motion_density_budget` (`162/162` Tests).
 - **2026-12-22 (`v0.4.1`)**: 4 READMEs, `HF_README.md` und `ARCHITECTURE.md` neu aufgebaut (inkl. ehrlicher Reifegradtabelle); `NativeFilmEngine` in `AnytimeDirector` verdrahtet (`plan_only`), aktive Dialekte & `generation_units` in `DirectorIR`, `audit_chinese_spoken_craft` in `story_critic.py`, Wave-D-Fuzz (`9/9`) in `run_critic_fuzz_gate()`, DE/JA-Fixes in `story_room.py`, Fail-Closed-Blocklist und `allow_nan=False`.
 - **2026-12-22 (`v0.4.0`)**: Zero-Daemon-Grundgerüst (Wave C1), 5-Schichten-Skill-Fusion (Wave D0-D2), `R16-001` (`0` Daemon-Calls, `spandrel` 4K `3.642x`, 4-Spur + `-72.0 dB` *Ma*) und Wave D3.1 Leak-Bereinigung (`48->0`, `54->0`).
@@ -220,7 +221,7 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.2},
+  version = {0.4.3},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }
