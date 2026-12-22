@@ -8,7 +8,7 @@ __all__ = [
     "DEFAULT_REPO_URL",
     "DEFAULT_HF_URL",
 ]
-__version__ = "0.4.3"
+__version__ = "0.4.4"
 REPO_NAME = "open-koma"
 PACKAGE_NAME = "open-koma"
 CLI_COMMAND = "open-koma"

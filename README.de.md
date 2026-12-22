@@ -13,9 +13,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="Lizenz: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.4"><img src="https://img.shields.io/badge/release-v0.4.4-a65d37?style=flat-square" alt="Release v0.4.4"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU-Tests: 212/212 PASS"/></a>
+  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-233%2F233%20PASS-567846?style=flat-square" alt="CPU-Tests: 233/233 PASS"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -203,6 +203,7 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
 
 ## Updates
 
+- **2026-12-22 (`v0.4.4`)**: Autonomer **Design-Then-Lock-Stimm- & Szenenaudio-Designer** (`CharacterVoiceBible`, `SceneAudioBlueprint`, `voice_designer.py`, adaptive 4-Spur-Betten, `Qwen3-TTS-VoiceDesign` K=3 -> `Base`-Lock, `0` biometrische Klone; `R19-001`: lokales `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**, `speaker_f0_cv=0.0566`, `4,162.92 MiB`, `0` Netzcalls); `NativeDiffusersKeyframeExecutor`, auflösungsrelative Zoom-Schwelle (`3.2 px` @ `1600px`) und `ROADMAP.md` (`233/233` Tests).
 - **2026-12-22 (`v0.4.3`)**: Alle 5 Audit-Punkte von `@John6666` (`t/194294`) geschlossen (`wan_graph.py` 5B 48ch vs. A14B 16ch, `Fraction`-`plan_cuts`, CPU-testbarer `ltx_graph.py`-`8n+1`-Adapter, getrennte Blank-/Limited-Palette-Prüfung, Peak-Op-/RAM-Telemetrie + `intermediate_canvas`); `step_cache.py` (inspiriert von `@bennylabs`), Zero-Daemon-`native_depth_parallax.py`, `CameraOpticsSpec` Dolly-vs-Zoom-Critic, `BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`, `compile_reference_sheet_guard` und `compile_op_blueprint_timeline` (`212/212` Tests; `R18-001` mit `0` Netzwerkzugriffen, `12.0 eff_dps`).
 - **2026-12-22 (`v0.4.2`)**: Alle 10 HF-Hub-Bilder auf `resolve/main/docs/images/*.webp` umgestellt (+ Regressionstest); Protocol-basierte Stage-Executoren (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers`, `R17-001` `partial_executed` ohne Daemons); `DefectTrace` nach `L0 contracts.py` verschoben; `DepthPlaneParallaxSpec`, WCAG-`4.5:1`-Pixelkontrast, `eval_flywheel` (Cohen's Kappa) und `plan_motion_density_budget` (`162/162` Tests).
 - **2026-12-22 (`v0.4.1`)**: 4 READMEs, `HF_README.md` und `ARCHITECTURE.md` neu aufgebaut (inkl. ehrlicher Reifegradtabelle); `NativeFilmEngine` in `AnytimeDirector` verdrahtet (`plan_only`), aktive Dialekte & `generation_units` in `DirectorIR`, `audit_chinese_spoken_craft` in `story_critic.py`, Wave-D-Fuzz (`9/9`) in `run_critic_fuzz_gate()`, DE/JA-Fixes in `story_room.py`, Fail-Closed-Blocklist und `allow_nan=False`.
@@ -221,7 +222,7 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.3},
+  version = {0.4.4},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

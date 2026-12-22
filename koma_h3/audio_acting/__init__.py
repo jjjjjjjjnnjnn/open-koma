@@ -22,6 +22,7 @@ from koma_h3.audio_acting.scene_acoustic_mixer import (
     ACOUSTIC_PRESETS,
     FROZEN_BACKGROUND_BEDS,
     FourBedStemManifest,
+    apply_acoustic_preset_to_array,
     apply_ma_silence_pockets,
     build_four_bed_manifest,
     extract_clean_ambience_bed,
@@ -30,6 +31,7 @@ from koma_h3.audio_acting.scene_acoustic_mixer import (
     mix_scene_audio_wav,
     remux_video_with_adr_stems,
     remux_video_with_scene_audio,
+    synthesize_adaptive_scene_beds,
     validate_contact_only_foley,
     verify_frozen_stem_immutability,
 )
@@ -43,11 +45,18 @@ from koma_h3.audio_acting.voice_caster import (
     pad_vocal_to_shot_timeline,
     score_voice_take_against_anime_gt,
 )
+from koma_h3.audio_acting.voice_designer import (
+    AutonomousAudioDesigner,
+    sanitize_positive_voice_prompt,
+    score_cross_line_naturalness,
+    synthesize_scene_acoustic_preset,
+)
 
 __all__ = [
     "ACOUSTIC_PRESETS",
     "ActingRouteDecision",
     "AuditionScore",
+    "AutonomousAudioDesigner",
     "CastAuditionReport",
     "FROZEN_BACKGROUND_BEDS",
     "FourBedStemManifest",
@@ -55,6 +64,7 @@ __all__ = [
     "VoiceCastSpec",
     "VoiceTakeVariant",
     "WATANARE_VOCAL_GT_REF",
+    "apply_acoustic_preset_to_array",
     "apply_ma_silence_pockets",
     "assert_audio_stream_present",
     "audit_pcm_array",
@@ -74,7 +84,11 @@ __all__ = [
     "remux_video_with_adr_stems",
     "remux_video_with_scene_audio",
     "route_acting_audio",
+    "sanitize_positive_voice_prompt",
+    "score_cross_line_naturalness",
     "score_voice_take_against_anime_gt",
+    "synthesize_adaptive_scene_beds",
+    "synthesize_scene_acoustic_preset",
     "tag_sound_source_prior",
     "validate_contact_only_foley",
     "verify_frozen_stem_immutability",

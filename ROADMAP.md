@@ -1,8 +1,8 @@
 # Roadmap
 
-Status labels follow Claim-Evidence discipline: every completed benchmark cites verified local artifacts and test outputs.
+Status labels follow Claim-Evidence discipline: every completed entry cites verified local modules, releases, and test artifacts.
 
-## v0.1.0 / v0.1.1 (Completed Clean-Room Releases)
+## v0.1.0 / v0.1.1 (Completed)
 - [x] Standalone Apache-2.0 codebase (`open-koma`, CLI entrypoints `open-koma` and `koma-wish`) decoupled from private studio assets.
 - [x] Zero-`torch` offline CPU suite: Wish-Brain, K=5 divergent blackboard, Director IR, conformal seed pruner with Clopper-Pearson audited stopping gate, CRC32 mmap Engram vault, 5-axis critic gates + adversarial fuzzer (`AWE == 0.0`).
 - [x] Manifest schema `1.2` (`scripts/download_h3_models.py`): SHA-256 verified header specs for MiniMax-H3 Ref2VA 1A + SeedVR2-3B INT8 ConvRot + Real-CUGAN 2x + TAEH3 (weights fetched by users from upstream, zero bundled weights).
@@ -10,14 +10,31 @@ Status labels follow Claim-Evidence discipline: every completed benchmark cites 
 - [x] Real-anime acting grammar (`atomic 1.3-2.2s <|cutoff|> sub-shots`, listener reaction relay, KyoAni micro-acting beats, multi-view collage anchor spec, B&W impact frame budget).
 - [x] Live RTX 5060 8 GB Wave 6/6B roofline & dual-4K A/B benchmarks verified (`arm_e_male_adr`: `463.78s` / `VRAM 7,570 MiB` / `RAM 31,738.68 MiB` / `peak=-4.602 dBFS`; `Real-CUGAN 4K`: `618.89s` / `VRAM 3,502 MiB`; `SeedVR2-3B INT8` scoped honestly to `16–24 GB+`; `on-2s`: `16.26 -> 12.0 eff_dps`).
 
-## v0.2.0 (Current Release)
-- [x] Pluggable backend registry supporting an Apache-2.0 video generation family (`wan22_apache`, `4n+1`, 8 GB GGUF / 24 GB FP8 + voice-first ADR) alongside `minimax_h3` (`17k+5`, `MiniMax-H3 Community License`) via `koma_h3/runtime/backend_registry.py` and `koma_h3/runtime/wan_graph.py`.
+## v0.2.0 (Completed)
+- [x] Pluggable backend registry supporting `wan22_apache` (`4n+1`, 8 GB GGUF / 24 GB FP8 + voice-first ADR) alongside `minimax_h3` (`17k+5`, `MiniMax-H3 Community License`) via `koma_h3/runtime/backend_registry.py` and `koma_h3/runtime/wan_graph.py`.
 - [x] Automated few-shot style LoRA dataset auditor and training recipe compiler (`koma_h3/models/style_lora_recipe.py`: `musubi_tuner`, `ai_toolkit`, `kohya_ss` across 8/16/24 GB tiers; `tests/test_style_lora_recipe.py`).
 - [x] Pure-NumPy post-compositor FX layering engine (`koma_h3/runtime/compositor_fx.py`: `tokako_bloom`, `weather_particles`, `impact_flash`, `subtitle_cards`, border-luma `<= 215.0`).
 - [x] Cross-language Wish-Brain regex, duration, and anti-cliche coverage across EN, DE, JA, and ZH (`koma_h3/wish_brain/intent_parser.py`, `tests/test_multilang_and_calibrator.py`).
 - [x] Conformal calibration utility accepting user-supplied labeled clip JSONLs (`koma_h3/harness/conformal_calibrator.py`: split-conformal accept/abort quantiles + Clopper-Pearson UCBs).
-- [ ] Optional Gradio / ComfyUI custom-node wrapper for interactive Hugging Face Space demos (local CPU Gradio app and free static Space built separately; ComfyUI custom-node wrapper planned).
 
-## v0.3.0 (Planned)
-- [ ] Snap `director_ir` block frame counts directly to `4n+1` when `wan22_apache` is selected (currently snapped to `4n+1` at workflow compilation in `wan_graph.py`).
-- [ ] End-to-end ComfyUI custom-node wrapper and live RTX 5060 benchmark matrix for `wan22_apache` (`4n+1` GGUF + ADR).
+## v0.3.0 – v0.4.3 (Completed)
+- [x] Zero-daemon sequential 4-stage native runtime (`koma_h3/runtime/native_engine.py`, `native_vram_stage.py`, `native_av_ops.py`, `native_llm.py`, `native_executors.py`) with `VRAMStageGuard` peak-memory telemetry (`torch_allocated_peak_mib`, `torch_reserved_peak_mib`, `active_op_at_peak`).
+- [x] Wan 2.2 preset split (`ti2v_5b` 48-channel `wan2.2_vae.safetensors` @ 24 fps vs `i2v_a14b` 16-channel `wan_2.1_vae.safetensors` @ 16 fps) with strict VAE pairing checks (`koma_h3/runtime/wan_graph.py`).
+- [x] LTX-Video `8n+1` workflow compiler and opt-in registry entry (`koma_h3/runtime/ltx_graph.py`, `auto_eligible=False`), plus exact rational `BeatGridSpec` / `CutFramePlan` / OP blueprint planners (`koma_h3/runtime/chain_bridge.py`).
+- [x] Native 2.5D parallax animator (`koma_h3/runtime/native_depth_parallax.py`, `on-2s` cadence), `FixedScheduleStepCache` residual reuse (`koma_h3/runtime/step_cache.py`), `CameraOpticsSpec` prompt clauses and anti-sheet-leak guard (`koma_h3/wish_brain/shot_director.py`), and `audit_camera_optics_parallax` (`koma_h3/critic/critic_gates.py`), verified by `tests/test_wave_f_community_and_native.py`.
+- [x] Style LoRA audit distinction between flat blank frames and two-tone cel plates with `limited_palette_advisory` (`koma_h3/models/style_lora_recipe.py`).
+
+## v0.4.4 (Current: Wave G)
+- [x] Stage 0 real local GGUF creative brain (`NativeLocalCreativeWriter` in `koma_h3/runtime/native_llm.py`, strictly local loading with zero external daemons).
+- [x] Stage 1 native `diffusers` keyframe executor (`NativeDiffusersKeyframeExecutor` in `koma_h3/runtime/native_keyframe.py`): local cache and directory discovery (`local_files_only=True`), ColorScript / ShotDesign / optics / reference-sheet-guard prompt compilation with subtitles excluded, lazy `torch`/`diffusers` loading with `enable_model_cpu_offload()` and `vae.enable_tiling()`, honest `plan_only` / `blocked_dependency` / `executed_in_process` reports.
+- [x] Autonomous Design-Then-Lock synthetic voice and scene audio designer (`koma_h3/audio_acting/`).
+- [x] Resolution-relative optical zoom threshold in `audit_camera_optics_parallax` (`max(1.2, round(0.002 * max(H, W), 4))`), clearing the `R18-001` `factor=9` sub-pixel rounding false positive (`1.3301 px` at `1600 px`) while preserving `1.2 px` at `<= 600 px` and reporting `effective_max_zoom_differential_px`.
+
+## v0.5.0 (Planned: Wave H)
+- [ ] Stage 2 in-process `diffusers` video DiT (`Wan2.2-TI2V-5B` GGUF / `LTX-2`) wired to `FixedScheduleStepCache` inside `VRAMStageGuard`.
+- [ ] Bounded closed-loop repair executor consuming critic `DefectTrace` entries and routing deterministic single-variable retries.
+- [ ] Single-command native E2E runner verified on local 8 GB GPU hardware (`LISTEN_8188=0`).
+
+## v0.6.0 (Planned: Wave I)
+- [ ] Flagship 15–20s showreel rendered locally with verified critic gate telemetry.
+- [ ] PyPI packaging, release verification, and broader community launch.

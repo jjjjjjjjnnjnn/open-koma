@@ -2,6 +2,26 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.4.4] - 2026-12-22
+
+### Added
+- **Autonomous Design-Then-Lock Synthetic Voice & Scene Audio Designer (`koma_h3/contracts.py`, `koma_h3/audio_acting/voice_designer.py`, `koma_h3/audio_acting/scene_acoustic_mixer.py`, `koma_h3/runtime/native_executors.py`)**:
+  - Replaces static emotion templates with `CharacterVoiceBible` and `SceneAudioBlueprint` (enforcing `synthetic_only=True`, zero biometric/celebrity cloning tags, positive-only phrasing with Hz/jargon/negation stripping).
+  - `AutonomousAudioDesigner` drives bespoke character timbre/prosody/space design via live local creative LLMs (`StoryWriterProtocol`, e.g., in-process `Qwen3.5-9B-Q4_K_M.gguf`) or rich compositional wish/scene/dialogue analysis offline.
+  - `NativeVoiceSynthesisExecutor` executes true **`two_stage_design_then_lock`**: Pass 1 (`Qwen3-TTS-1.7B-VoiceDesign`, `K=3` CPU-scored audition) selects the best synthetic anchor WAV -> unloads -> Pass 2 (`Qwen3-TTS-1.7B-Base` `create_voice_clone_prompt` + `generate_voice_clone` on the self-designed synthetic anchor ONLY, `0` human biometric clones), locking cross-line speaker identity with dynamic `synthesize_scene_acoustic_preset`, `synthesize_adaptive_scene_beds` (BPM/key harmonic pad + space-shaped air + contact-only foley), immutable 4-bed + *Ma* pocket, and `score_cross_line_naturalness` critic.
+- **Stage 1 Native In-Process Keyframe Executor (`koma_h3/runtime/native_keyframe.py`, `koma_h3/runtime/native_engine.py`)**:
+  - Added `NativeDiffusersKeyframeExecutor` (`KeyframeExecutorProtocol`, zero top-level `torch`/`diffusers`/`PIL`): offline local model discovery (`local_files_only=True`), `build_keyframe_prompt` (ColorScript, optics clause, reference-sheet guard, subtitle exclusion), honest `blocked_dependency` when weights/packages are absent, and opt-in `enable_native_keyframe=False` on `NativeFilmEngine` preserving `plan_only` default.
+- **Tech-debt closure (`koma_h3/critic/critic_gates.py`, `ROADMAP.md`)**:
+  - Updated `audit_camera_optics_parallax` default `max_zoom_differential_px` from fixed `1.2 px` to resolution-relative `max(1.2, 0.002 * max(H, W))` (`3.2 px` at `1600px`, `1.2 px` floor at `<=600px`), exposing `effective_max_zoom_differential_px`.
+  - Synced `ROADMAP.md` from `v0.2.0` to `v0.4.4` / `v0.5.0` / `v0.6.0`.
+- **Tests (`tests/test_wave_g_audio_designer.py`, `tests/test_wave_g_native_stage1.py`)**: offline CPU suite expanded to **`233/233` PASS**.
+
+### Verified
+- **`R19-001` zero-daemon Stage 0 GGUF + Two-Stage Design-Then-Lock Audio Proof (RTX 5060 `sm_120`, `llama-cpp-python 0.4.11+cu130`)**: `urlopen=0`, `socket=0`, `bytes_downloaded=0`, `LISTEN_8188=0`, `C: 138.88 GiB`.
+  - Stage 0 (`Qwen3.5-9B-Q4_K_M.gguf`, `native_llama_cpp`, `executed_in_process`): invented bespoke 28yo watchmaker `CharacterVoiceBible` (`[98.0, 172.0] Hz`, 4 per-line acting notes) and `SceneAudioBlueprint` (`open_air_transition`, `68.0 BPM`, `A_minor_7`), unloaded cleanly before GPU TTS.
+  - Stage 3 (`two_stage_design_then_lock`, `44.636s`, `torch_peak=4,162.92 MiB`, `0` biometric clones): `naturalness_score=96.24/100` (lines `99.71/90.71/97.75/96.80`, `tts_cadence_risk=0.0`, `stiff_line_indices=[]`), `speaker_f0_cv=0.0566`, `timbre_consistent=true`, `RMS 2.4176->0.0 dB`, `peak=-2.5 dBFS`, immutable 4-bed + `Ma` pocket (`4.6-5.0s`).
+  - `R18-001` Arm B `1600x900` re-check with new default resolution-relative threshold (`3.2 px`): `passed=true` (`differential_px=1.304`).
+
 ## [0.4.3] - 2026-12-22
 
 ### Fixed

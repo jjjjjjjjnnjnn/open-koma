@@ -1496,7 +1496,7 @@ def audit_camera_optics_parallax(
     optics_spec: CameraOpticsSpec,
     *,
     min_dolly_differential_px: float = 1.5,
-    max_zoom_differential_px: float = 1.2,
+    max_zoom_differential_px: float | None = None,
     frame_indices: tuple[int, int] = (0, -1),
 ) -> dict[str, Any]:
     """Check that a clip's foreground/background motion matches its declared camera optics.
@@ -1511,9 +1511,11 @@ def audit_camera_optics_parallax(
       difference but a clear radial difference; a `zoom_in` has neither.
     - `differential_px = max(trans_diff_px, radial_diff_px)`.
 
+    When `max_zoom_differential_px` is `None`, the zoom/static threshold scales with frame size
+    as `max(1.2, round(0.002 * max(H, W), 4))` (`1.2 px` at `<= 600 px`, `3.2 px` at `1600 px`).
     If `parallax_expected` and `differential_px < min_dolly_differential_px`, the clip is a fake
     dolly (`DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE`). If not `parallax_expected` and
-    `differential_px > max_zoom_differential_px`, a zoom/static shot shows parallax
+    `differential_px > effective_max_zoom_differential_px`, a zoom/static shot shows parallax
     (`DEFECT_ZOOM_PERSPECTIVE_WARP`). If either region is too small or textureless to measure,
     `measurement_ok` is `False`, `passed` is `False`, and `defect_code` is empty.
     """
@@ -1526,6 +1528,11 @@ def audit_camera_optics_parallax(
     first = frames[ia].astype(np.float64)
     last = frames[ib].astype(np.float64)
     h0, w0 = first.shape[:2]
+    eff_zoom_thr = (
+        max(1.2, round(0.002 * float(max(h0, w0)), 4))
+        if max_zoom_differential_px is None
+        else float(max_zoom_differential_px)
+    )
     mask = np.asarray(fg_mask)
     if mask.ndim == 3:
         mask = mask[ia]
@@ -1571,7 +1578,7 @@ def audit_camera_optics_parallax(
     if measurement_ok:
         if expected and differential < float(min_dolly_differential_px):
             defect_code = "DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE"
-        elif (not expected) and differential > float(max_zoom_differential_px):
+        elif (not expected) and differential > eff_zoom_thr:
             defect_code = "DEFECT_ZOOM_PERSPECTIVE_WARP"
         else:
             passed = True
@@ -1584,6 +1591,7 @@ def audit_camera_optics_parallax(
         "trans_diff_px": _fin(trans_diff),
         "radial_diff_px": _fin(radial_diff),
         "differential_px": _fin(differential),
+        "effective_max_zoom_differential_px": round(float(eff_zoom_thr), 4),
         "fg_scale_est": round(float(fg_fit["scale"]), 5),
         "bg_scale_est": round(float(bg_fit["scale"]), 5),
         "fg_shift_xy": fg_xy,

@@ -36,6 +36,7 @@ from koma_h3.runtime.native_executors import (
     PlanOnlyAVDiffusionExecutor,
     PlanOnlyKeyframeExecutor,
 )
+from koma_h3.runtime.native_keyframe import NativeDiffusersKeyframeExecutor
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy, VRAMStageGuard
 from koma_h3.wish_brain.anime_acting_grammar import EFF_DPS_TARGET_BAND
@@ -158,12 +159,17 @@ class NativeFilmEngine:
         diffusion_executor: AVDiffusionExecutorProtocol | None = None,
         voice_executor: VoiceSynthesisExecutorProtocol | None = None,
         finish_executor: VideoFinishExecutorProtocol | None = None,
+        enable_native_keyframe: bool = False,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         self._vram_probe_fn = vram_probe_fn
-        self._keyframe_executor: KeyframeExecutorProtocol = (
-            keyframe_executor if keyframe_executor is not None else PlanOnlyKeyframeExecutor()
-        )
+        if keyframe_executor is not None:
+            self._keyframe_executor: KeyframeExecutorProtocol = keyframe_executor
+        elif enable_native_keyframe:
+            self._keyframe_executor = NativeDiffusersKeyframeExecutor(policy=self.policy)
+        else:
+            # Default remains PlanOnlyKeyframeExecutor so existing callers stay unchanged.
+            self._keyframe_executor = PlanOnlyKeyframeExecutor()
         self._diffusion_executor: AVDiffusionExecutorProtocol = (
             diffusion_executor
             if diffusion_executor is not None

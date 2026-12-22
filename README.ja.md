@@ -13,9 +13,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.4"><img src="https://img.shields.io/badge/release-v0.4.4-a65d37?style=flat-square" alt="Release v0.4.4"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU tests: 212/212 PASS"/></a>
+  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-233%2F233%20PASS-567846?style=flat-square" alt="CPU tests: 233/233 PASS"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -203,6 +203,7 @@ open-koma_run/
 
 ## 更新履歴
 
+- **2026-12-22（`v0.4.4`）**：自律型 **Design-Then-Lock 合成音声・シーン音響デザイナー**（`CharacterVoiceBible`、`SceneAudioBlueprint`、`voice_designer.py`、適応 4 ベッド、`Qwen3-TTS-VoiceDesign` K=3 選別 → `Base` ロック、生体クローン `0`；`R19-001` でローカル `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**、`speaker_f0_cv=0.0566`、`4,162.92 MiB`、通信 `0`）を追加。さらに `NativeDiffusersKeyframeExecutor`、解像度相対ズーム閾値（`1600px -> 3.2 px`）、`ROADMAP.md` 更新（`233/233` テスト）。
 - **2026-12-22（`v0.4.3`）**：`discuss.huggingface.co t/194294` の `@John6666` 指摘 5 点をすべて反映（`wan_graph.py` 5B 48ch / A14B 16ch プリセット分離、`Fraction` `plan_cuts`、CPU テスト可能な `ltx_graph.py` `8n+1` アダプタ、ブランク/限定色パレット分離、ピーク操作・RAM テレメトリと `intermediate_canvas`）。さらに `step_cache.py`（`@bennylabs` 参考）、ゼロデーモン `native_depth_parallax.py`、`CameraOpticsSpec` Dolly/Zoom 検査、`BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`、`compile_reference_sheet_guard`、`compile_op_blueprint_timeline` を追加（`212/212` テスト、`R18-001` 通信 0、`12.0 eff_dps`）。
 - **2026-12-22（`v0.4.2`）**：HF Hub 画像 10 枚を `resolve/main/docs/images/*.webp` へ修正（回帰テスト追加）。Protocol ステージ実行器（`StageExecutionReport`、`NativeVoiceSynthesisExecutor`、`NativeVideoFinishExecutor`、`ctransformers`、`R17-001` `partial_executed` 実証）、`DefectTrace` の `L0 contracts.py` 移設、`DepthPlaneParallaxSpec`、WCAG `4.5:1` コントラスト監査、`eval_flywheel`（Cohen's kappa）、`plan_motion_density_budget`（`162/162` テスト）。
 - **2026-12-22（`v0.4.1`）**：4 言語 README・`HF_README.md`・`ARCHITECTURE.md` を刷新（成熟度表を明示）。`NativeFilmEngine` の `AnytimeDirector` 接続（`plan_only`）、`DirectorIR` 方言・`generation_units`、`audit_chinese_spoken_craft`、Wave D ファズ（`9/9`）、DE/JA タイトルと分類修正、Fail-Closed ブロックリスト、`allow_nan=False` 強化。
@@ -221,7 +222,7 @@ open-koma_run/
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.3},
+  version = {0.4.4},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

@@ -27,6 +27,7 @@ import numpy as np
 from scipy import signal
 
 from koma_h3._compat.io_utils import find_ffmpeg
+from koma_h3.contracts import SceneAudioBlueprint
 
 
 @dataclass(frozen=True)
@@ -303,6 +304,76 @@ def _measure_stereo_stats(stereo: np.ndarray) -> dict[str, float]:
     }
 
 
+def apply_acoustic_preset_to_array(
+    stereo: np.ndarray,
+    sample_rate_hz: int,
+    preset: AcousticPreset,
+    *,
+    pan: float | None = None,
+    limit_dbfs: float = -1.0,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Apply an explicit AcousticPreset (dynamic or static) with continuous bounds."""
+    sr = int(sample_rate_hz)
+    clamped_pan = max(-1.0, min(1.0, preset.default_pan if pan is None else float(pan)))
+    eff_wet = max(0.0, min(0.45, float(preset.wet_mix)))
+
+    out = np.asarray(stereo, dtype=np.float64)
+    if out.ndim == 1:
+        out = np.repeat(out[:, None], 2, axis=1)
+    elif out.shape[1] != 2:
+        mono = np.mean(out, axis=1, keepdims=True)
+        out = np.repeat(mono, 2, axis=1)
+
+    in_stats = _measure_stereo_stats(out)
+
+    eq_filters = [
+        _peaking_eq_sos(preset.peaking_hz, preset.peaking_db, preset.peaking_q, sr),
+        _high_shelf_sos(preset.high_shelf_hz, preset.high_shelf_db, sr),
+    ]
+    eq_out = out.copy()
+    for sos in eq_filters:
+        if sos is not None:
+            eq_out[:, 0] = signal.sosfilt(sos, eq_out[:, 0])
+            eq_out[:, 1] = signal.sosfilt(sos, eq_out[:, 1])
+
+    l_gain = math.sqrt(max(0.0, 1.0 - clamped_pan))
+    r_gain = math.sqrt(max(0.0, 1.0 + clamped_pan))
+    dry = np.empty_like(eq_out)
+    dry[:, 0] = eq_out[:, 0] * l_gain
+    dry[:, 1] = eq_out[:, 1] * r_gain
+
+    if eff_wet > 0.0 and dry.shape[0] > 0:
+        ir = _build_stereo_early_ir(preset, sr)
+        wet_l = signal.fftconvolve(dry[:, 0], ir[:, 0], mode="full")[: dry.shape[0]]
+        wet_r = signal.fftconvolve(dry[:, 1], ir[:, 1], mode="full")[: dry.shape[0]]
+        dry_rms = float(np.sqrt(np.mean(dry * dry)))
+        wet_rms = float(math.sqrt(0.5 * (float(np.mean(wet_l * wet_l)) + float(np.mean(wet_r * wet_r)))))
+        if wet_rms > 1e-8 and dry_rms > 1e-8:
+            wet_scale = dry_rms / wet_rms
+            wet_l *= wet_scale
+            wet_r *= wet_scale
+        mixed = np.empty_like(dry)
+        mixed[:, 0] = (1.0 - eff_wet) * dry[:, 0] + eff_wet * wet_l
+        mixed[:, 1] = (1.0 - eff_wet) * dry[:, 1] + eff_wet * wet_r
+    else:
+        mixed = dry
+
+    limited = _apply_true_peak_ceiling(mixed, limit_dbfs=limit_dbfs)
+    out_stats = _measure_stereo_stats(limited)
+    report: dict[str, Any] = {
+        "preset": preset.name,
+        "sample_rate_hz": sr,
+        "pan": round(clamped_pan, 3),
+        "wet_mix": round(eff_wet, 3),
+        "limit_dbfs": round(float(limit_dbfs), 2),
+        "input_stats": in_stats,
+        "output_stats": out_stats,
+        "passes_true_peak": out_stats["peak_dbfs"] <= -0.5 and out_stats["clip_ratio"] == 0.0,
+        "ffmpeg_limiter_applied": False,
+    }
+    return limited, report
+
+
 def mix_scene_audio_array(
     stereo: np.ndarray,
     sample_rate_hz: int,
@@ -315,68 +386,24 @@ def mix_scene_audio_array(
     if preset not in ACOUSTIC_PRESETS:
         raise ValueError(f"Unknown acoustic preset '{preset}'. Expected one of {sorted(ACOUSTIC_PRESETS)}")
     cfg = ACOUSTIC_PRESETS[preset]
-    sr = int(sample_rate_hz)
     clamped_pan = max(-0.35, min(0.35, cfg.default_pan if pan is None else float(pan)))
     eff_wet = max(0.08, min(0.12, float(cfg.wet_mix)))
-
-    out = np.asarray(stereo, dtype=np.float64)
-    if out.ndim == 1:
-        out = np.repeat(out[:, None], 2, axis=1)
-    elif out.shape[1] != 2:
-        mono = np.mean(out, axis=1, keepdims=True)
-        out = np.repeat(mono, 2, axis=1)
-
-    in_stats = _measure_stereo_stats(out)
-
-    # 1. Neural-TTS de-harshing peaking EQ + damp-air high-shelf rolloff.
-    eq_filters = [
-        _peaking_eq_sos(cfg.peaking_hz, cfg.peaking_db, cfg.peaking_q, sr),
-        _high_shelf_sos(cfg.high_shelf_hz, cfg.high_shelf_db, sr),
-    ]
-    eq_out = out.copy()
-    for sos in eq_filters:
-        if sos is not None:
-            eq_out[:, 0] = signal.sosfilt(sos, eq_out[:, 0])
-            eq_out[:, 1] = signal.sosfilt(sos, eq_out[:, 1])
-
-    # 2. Mono-compatible constant-power screen-position panning (pan in [-0.35, +0.35]).
-    l_gain = math.sqrt(1.0 - clamped_pan)
-    r_gain = math.sqrt(1.0 + clamped_pan)
-    dry = np.empty_like(eq_out)
-    dry[:, 0] = eq_out[:, 0] * l_gain
-    dry[:, 1] = eq_out[:, 1] * r_gain
-
-    # 3. Synthetic early-reflection stereo IR (8-12% subtle wet blend).
-    ir = _build_stereo_early_ir(cfg, sr)
-    wet_l = signal.fftconvolve(dry[:, 0], ir[:, 0], mode="full")[: dry.shape[0]]
-    wet_r = signal.fftconvolve(dry[:, 1], ir[:, 1], mode="full")[: dry.shape[0]]
-    # Level-match wet branch to dry RMS before mixing so wet_mix stays calibrated across presets.
-    dry_rms = float(np.sqrt(np.mean(dry * dry)))
-    wet_rms = float(math.sqrt(0.5 * (float(np.mean(wet_l * wet_l)) + float(np.mean(wet_r * wet_r)))))
-    if wet_rms > 1e-8 and dry_rms > 1e-8:
-        wet_scale = dry_rms / wet_rms
-        wet_l *= wet_scale
-        wet_r *= wet_scale
-
-    mixed = np.empty_like(dry)
-    mixed[:, 0] = (1.0 - eff_wet) * dry[:, 0] + eff_wet * wet_l
-    mixed[:, 1] = (1.0 - eff_wet) * dry[:, 1] + eff_wet * wet_r
-
-    # 4. Enforce -1.0 dBFS true-peak ceiling.
-    limited = _apply_true_peak_ceiling(mixed, limit_dbfs=limit_dbfs)
-    out_stats = _measure_stereo_stats(limited)
-    report: dict[str, Any] = {
-        "preset": cfg.name,
-        "sample_rate_hz": sr,
-        "pan": round(clamped_pan, 3),
-        "wet_mix": round(eff_wet, 3),
-        "limit_dbfs": round(float(limit_dbfs), 2),
-        "input_stats": in_stats,
-        "output_stats": out_stats,
-        "passes_true_peak": out_stats["peak_dbfs"] <= -0.5 and out_stats["clip_ratio"] == 0.0,
-        "ffmpeg_limiter_applied": False,
-    }
-    return limited, report
+    scoped_cfg = AcousticPreset(
+        name=cfg.name,
+        peaking_hz=cfg.peaking_hz,
+        peaking_db=cfg.peaking_db,
+        peaking_q=cfg.peaking_q,
+        high_shelf_hz=cfg.high_shelf_hz,
+        high_shelf_db=cfg.high_shelf_db,
+        early_taps_ms=cfg.early_taps_ms,
+        t60_s=cfg.t60_s,
+        bandpass_hz=cfg.bandpass_hz,
+        wet_mix=eff_wet,
+        default_pan=clamped_pan,
+    )
+    return apply_acoustic_preset_to_array(
+        stereo, sample_rate_hz, scoped_cfg, pan=clamped_pan, limit_dbfs=limit_dbfs
+    )
 
 
 def _resample_stereo_poly(stereo: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
@@ -1174,3 +1201,227 @@ def apply_ma_silence_pockets(
         "pockets_applied": len(applied),
         "applied": applied,
     }
+
+
+_KEY_ROOT_HZ: dict[str, float] = {
+    "c": 130.81,
+    "c#": 138.59,
+    "db": 138.59,
+    "d": 146.83,
+    "d#": 155.56,
+    "eb": 155.56,
+    "e": 164.81,
+    "f": 174.61,
+    "f#": 185.00,
+    "gb": 185.00,
+    "g": 196.00,
+    "g#": 207.65,
+    "ab": 207.65,
+    "a": 220.00,
+    "a#": 233.08,
+    "bb": 233.08,
+    "b": 246.94,
+}
+
+
+def _parse_musical_key(key_str: str) -> tuple[float, bool]:
+    parts = str(key_str or "D minor").strip().lower().split()
+    root = parts[0] if parts else "d"
+    is_minor = any(tok in " ".join(parts[1:]) for tok in ("min", "m")) if len(parts) > 1 else True
+    return _KEY_ROOT_HZ.get(root, 146.83), is_minor
+
+
+def _synth_foley_transient(kind: str, sr: int, rng: np.random.Generator) -> np.ndarray:
+    k = kind.lower()
+    if "wood" in k or "tap" in k or "latch" in k or "click" in k:
+        dur_s = 0.065
+        n = max(16, int(round(dur_s * sr)))
+        t = np.arange(n, dtype=np.float64) / float(sr)
+        base_f = 620.0 if "wood" in k else (980.0 if "latch" in k or "click" in k else 460.0)
+        sig = (np.sin(2.0 * math.pi * base_f * t) + 0.35 * np.sin(2.0 * math.pi * base_f * 1.9 * t)) * np.exp(-t * 58.0)
+        return sig
+    if "thud" in k or "thunder" in k:
+        dur_s = 0.32
+        n = max(32, int(round(dur_s * sr)))
+        t = np.arange(n, dtype=np.float64) / float(sr)
+        raw = rng.standard_normal(n) * np.exp(-t * 9.5)
+        nyq = 0.5 * float(sr)
+        sos = signal.butter(3, min(190.0, nyq * 0.8) / nyq, btype="lowpass", output="sos")
+        body = signal.sosfilt(sos, raw) + 0.35 * np.sin(2.0 * math.pi * 62.0 * t) * np.exp(-t * 11.0)
+        return body
+    if "paper" in k or "rustle" in k:
+        dur_s = 0.16
+        n = max(24, int(round(dur_s * sr)))
+        t = np.arange(n, dtype=np.float64) / float(sr)
+        env = np.sin(np.pi * np.linspace(0.0, 1.0, n)) ** 1.4
+        raw = rng.standard_normal(n) * env
+        nyq = 0.5 * float(sr)
+        lo = min(1400.0, nyq * 0.4)
+        hi = min(4800.0, nyq * 0.88)
+        sos = signal.butter(2, [lo / nyq, hi / nyq], btype="bandpass", output="sos")
+        return signal.sosfilt(sos, raw)
+    # Soft damped footstep / generic contact transient.
+    dur_s = 0.10
+    n = max(16, int(round(dur_s * sr)))
+    t = np.arange(n, dtype=np.float64) / float(sr)
+    raw = rng.standard_normal(n) * np.exp(-t * 36.0)
+    nyq = 0.5 * float(sr)
+    sos = signal.butter(2, min(420.0, nyq * 0.8) / nyq, btype="lowpass", output="sos")
+    return signal.sosfilt(sos, raw) + 0.45 * np.sin(2.0 * math.pi * 118.0 * t) * np.exp(-t * 32.0)
+
+
+def synthesize_adaptive_scene_beds(
+    blueprint: SceneAudioBlueprint,
+    duration_s: float,
+    sample_rate: int = 24000,
+) -> dict[str, np.ndarray]:
+    """Synthesize deterministic [N, 2] float32 stereo mx/amx/fx beds from SceneAudioBlueprint."""
+    dur = float(duration_s)
+    sr = int(sample_rate)
+    if not (math.isfinite(dur) and dur > 0.0):
+        raise ValueError(f"duration_s must be finite and > 0, got {duration_s!r}")
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+
+    n = max(1, int(round(dur * sr)))
+    t = np.arange(n, dtype=np.float64) / float(sr)
+    seed_src = json.dumps(blueprint.to_dict(), sort_keys=True, ensure_ascii=False, allow_nan=False)
+    seed_int = int(hashlib.sha256(seed_src.encode("utf-8")).hexdigest()[:12], 16)
+    rng = np.random.default_rng(seed_int)
+    nyq = 0.5 * float(sr)
+
+    # --- MX: Warm filtered harmonic chord-pad + subtle BPM-locked pulse ---
+    root_hz, is_minor = _parse_musical_key(blueprint.bgm_key)
+    chord_a = (root_hz, root_hz * (2.0 ** ((3 if is_minor else 4) / 12.0)), root_hz * (2.0 ** (7 / 12.0)))
+    chord_b_root = root_hz * (2.0 ** ((-4 if is_minor else 7) / 12.0))
+    chord_b = (
+        chord_b_root,
+        chord_b_root * (2.0 ** ((4 if is_minor else 4) / 12.0)),
+        chord_b_root * (2.0 ** (7 / 12.0)),
+    )
+
+    def _render_pad(freqs: tuple[float, ...], detune_mul: float) -> np.ndarray:
+        sig = np.zeros(n, dtype=np.float64)
+        for idx, f0 in enumerate(freqs):
+            f = f0 * detune_mul
+            ph = 0.37 * idx
+            sig += (
+                0.65 * np.sin(2.0 * math.pi * f * t + ph)
+                + 0.22 * np.sin(2.0 * math.pi * (2.0 * f) * t + ph)
+                + 0.08 * np.sin(2.0 * math.pi * (3.0 * f) * t + ph)
+            )
+        return sig / float(max(1, len(freqs)))
+
+    mix_curve = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, n, dtype=np.float64))
+    pad_l = (1.0 - mix_curve) * _render_pad(chord_a, 0.9965) + mix_curve * _render_pad(chord_b, 0.9965)
+    pad_r = (1.0 - mix_curve) * _render_pad(chord_a, 1.0035) + mix_curve * _render_pad(chord_b, 1.0035)
+
+    # Subtle rounded rhythmic pulse locked to bgm_bpm.
+    beat_s = 60.0 / float(blueprint.bgm_bpm)
+    beat_phase = np.mod(t, beat_s) / max(1e-6, beat_s)
+    pulse_env = 0.82 + 0.18 * np.exp(-beat_phase * 5.5)
+    pad_l *= pulse_env
+    pad_r *= pulse_env
+
+    mood_low = blueprint.bgm_mood.lower()
+    lp_hz = 1350.0 if ("bright" in mood_low or "warm" in mood_low or "playful" in mood_low) else (
+        920.0 if ("melanchol" in mood_low or "tender" in mood_low) else 1120.0
+    )
+    lp_sos = signal.butter(2, min(lp_hz, nyq * 0.85) / nyq, btype="lowpass", output="sos")
+    pad_l = signal.sosfilt(lp_sos, pad_l)
+    pad_r = signal.sosfilt(lp_sos, pad_r)
+
+    edge_n = min(n // 4, max(1, int(round(min(0.25, dur * 0.15) * sr))))
+    env_edge = np.ones(n, dtype=np.float64)
+    if edge_n > 1:
+        ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, edge_n, dtype=np.float64))
+        env_edge[:edge_n] = ramp
+        env_edge[-edge_n:] = ramp[::-1]
+
+    pan_bias = max(-1.0, min(1.0, blueprint.stereo_pan)) * 0.18
+    mx = np.stack([
+        pad_l * env_edge * 0.055 * math.sqrt(1.0 - pan_bias),
+        pad_r * env_edge * 0.055 * math.sqrt(1.0 + pan_bias),
+    ], axis=1)
+
+    # --- AMX: Filtered room-tone/air bed shaped by acoustic_space_kind (no unprompted rain) ---
+    space_low = blueprint.acoustic_space_kind.lower()
+    raw_l = rng.standard_normal(n)
+    raw_r = rng.standard_normal(n)
+    if any(tok in space_low for tok in ("outdoor", "rooftop", "wind", "street", "forest")):
+        bp_lo, bp_hi = 180.0, 1200.0
+        mod = 0.72 + 0.28 * np.sin(2.0 * math.pi * 0.23 * t + 0.4)
+        amx_gain = 0.012
+    elif any(tok in space_low for tok in ("hall", "temple", "station", "concourse", "shrine", "court")):
+        bp_lo, bp_hi = 120.0, 720.0
+        mod = 0.90 + 0.10 * np.sin(2.0 * math.pi * 0.14 * t)
+        amx_gain = 0.010
+    elif "rain" in space_low or "canopy" in space_low:
+        # Soft sheltered canopy air tone only (never unprompted continuous rain noise).
+        bp_lo, bp_hi = 140.0, 920.0
+        mod = 0.85 + 0.15 * np.sin(2.0 * math.pi * 0.19 * t + 0.7)
+        amx_gain = 0.008
+    else:
+        bp_lo, bp_hi = 60.0, 420.0
+        mod = np.ones(n, dtype=np.float64)
+        amx_gain = 0.008
+
+    hi_c = min(bp_hi, nyq * 0.88)
+    lo_c = min(bp_lo, hi_c * 0.5)
+    if lo_c >= 15.0 and hi_c > lo_c + 20.0:
+        amx_sos = signal.butter(2, [lo_c / nyq, hi_c / nyq], btype="bandpass", output="sos")
+        amx_l = signal.sosfilt(amx_sos, raw_l) * mod * env_edge * amx_gain
+        amx_r = signal.sosfilt(amx_sos, raw_r) * mod * env_edge * amx_gain
+    else:
+        amx_l = raw_l * env_edge * amx_gain * 0.25
+        amx_r = raw_r * env_edge * amx_gain * 0.25
+    amx = np.stack([amx_l, amx_r], axis=1)
+
+    # --- FX: Discrete soft contact transients placed at blueprint.foley_cues timestamps ---
+    fx = np.zeros((n, 2), dtype=np.float64)
+    for cue in blueprint.foley_cues:
+        kind = str(cue.get("kind") or cue.get("event_type") or "").strip().lower()
+        if not kind or kind in FORBIDDEN_FOLEY_EVENTS:
+            continue
+        t_s = float(cue.get("time_s", cue.get("start_s", -1.0)))
+        if not (math.isfinite(t_s) and 0.0 <= t_s < dur):
+            continue
+        gain_db = max(-40.0, min(-3.0, float(cue.get("gain_db", -14.0))))
+        lin_gain = 10.0 ** (gain_db / 20.0)
+        hit = _synth_foley_transient(kind, sr, rng)
+        peak_h = float(np.max(np.abs(hit))) if hit.size else 0.0
+        if peak_h > 1e-8:
+            hit = (hit / peak_h) * lin_gain
+        start_i = int(round(t_s * sr))
+        take = min(hit.size, n - start_i)
+        if take > 0:
+            c_pan = max(-0.6, min(0.6, float(cue.get("pan", blueprint.stereo_pan))))
+            fx[start_i : start_i + take, 0] += hit[:take] * math.sqrt(1.0 - c_pan * 0.5)
+            fx[start_i : start_i + take, 1] += hit[:take] * math.sqrt(1.0 + c_pan * 0.5)
+
+    return {
+        "mx": np.nan_to_num(mx, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32),
+        "amx": np.nan_to_num(amx, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32),
+        "fx": np.nan_to_num(fx, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32),
+    }
+
+
+__all__ = [
+    "ACOUSTIC_PRESETS",
+    "AcousticPreset",
+    "FORBIDDEN_FOLEY_EVENTS",
+    "FROZEN_BACKGROUND_BEDS",
+    "FourBedStemManifest",
+    "apply_acoustic_preset_to_array",
+    "apply_ma_silence_pockets",
+    "build_four_bed_manifest",
+    "extract_clean_ambience_bed",
+    "mix_anime_adr_stems",
+    "mix_scene_audio_array",
+    "mix_scene_audio_wav",
+    "remux_video_with_adr_stems",
+    "remux_video_with_scene_audio",
+    "synthesize_adaptive_scene_beds",
+    "validate_contact_only_foley",
+    "verify_frozen_stem_immutability",
+]

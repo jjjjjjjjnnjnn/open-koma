@@ -13,9 +13,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.3"><img src="https://img.shields.io/badge/release-v0.4.3-a65d37?style=flat-square" alt="Release v0.4.3"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.4"><img src="https://img.shields.io/badge/release-v0.4.4-a65d37?style=flat-square" alt="Release v0.4.4"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-212%2F212%20PASS-567846?style=flat-square" alt="CPU tests: 212/212 PASS"/></a>
+  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-233%2F233%20PASS-567846?style=flat-square" alt="CPU tests: 233/233 PASS"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -224,6 +224,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 
 ## 更新记录
 
+- **2026-12-22（`v0.4.4`）**：上线自主 **Design-Then-Lock 合成音色与场景音频设计器**（`CharacterVoiceBible`、`SceneAudioBlueprint`、`voice_designer.py`、BPM/调性自适应 4 轨底床、两阶段 `Qwen3-TTS-VoiceDesign` K=3 选角 → `Base` 锁定跨句音色，`0` 真人克隆；`R19-001` 实测本地进程内 `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**、`speaker_f0_cv=0.0566`、`stiff=[]`、`4,162.92 MiB`、零网络）；新增 `NativeDiffusersKeyframeExecutor`（Stage 1 进程内 `diffusers` 可选执行器）、分辨率相对光学缩放阈值（`1600px -> 3.2 px`）并同步 `ROADMAP.md`（`233/233` 单测）。
 - **2026-12-22（`v0.4.3`）**：完成 `discuss.huggingface.co t/194294` `@John6666` 全部 5 项审计修复（`wan_graph.py` 5B 48ch 与 A14B 16ch 预设隔离、`Fraction` `plan_cuts`、纯 CPU 可测 `ltx_graph.py` `8n+1` 适配器、`style_lora_recipe.py` 空白帧与有限色板提醒拆分、`native_vram_stage.py` 峰值算子/清理前内存遥测与 `intermediate_canvas`）；新增整栈单残差 `step_cache.py`（致敬 `@bennylabs`）、零守护 `native_depth_parallax.py`（本地 `Depth-Anything-V2-Small` + `BiRefNet-Lite`）、`CameraOpticsSpec` Dolly vs Zoom 视差判据、`BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`、`compile_reference_sheet_guard` 与 `compile_op_blueprint_timeline`（`212/212` 单测，`R18-001` 零网络实证 `12.0 eff_dps` 并检出 `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE`）。
 - **2026-12-22（`v0.4.2`）**：修复 HF 主页 10 张 `resolve/main/docs/images/*.webp` 绝对路径（新增根路径回归测试）；上线 Protocol 原子化阶段执行器（`StageExecutionReport`、`NativeVoiceSynthesisExecutor`、`NativeVideoFinishExecutor`、`ctransformers` 懒加载，`R17-001` RTX 5060 零守护实测 `partial_executed`）；将 `DefectTrace` 下沉至 `L0 contracts.py` 消除 `critic -> harness` 反向依赖；融合 `DepthPlaneParallaxSpec`、纯 NumPy WCAG `4.5:1` 像素对比度审计、`eval_flywheel` 缺陷聚类与 Cohen's kappa 及 `plan_motion_density_budget`（`162/162` 单测）。
 - **2026-12-22（`v0.4.1`）**：重写 4 语种 README、`HF_README.md` 与 `ARCHITECTURE.md`（诚实标注规划器与真实推理边界）；将 `NativeFilmEngine` 接入 `AnytimeDirector`（显式 `plan_only`），`DirectorIR` 接入活跃提示词方言与 `generation_units`，`story_critic.py` 接入 `audit_chinese_spoken_craft`，`run_critic_fuzz_gate()` 接入 Wave D 对抗 Fuzz（`9/9`），修复 `story_room.py` 德/日标题与原型识别、`flywheel_exporter.py` 失败封闭与多处 `allow_nan=False`。
@@ -242,7 +243,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.3},
+  version = {0.4.4},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

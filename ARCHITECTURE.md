@@ -1,4 +1,4 @@
-# open-koma Architecture (`KOMA v3-Atomic`, `v0.4.3`)
+# open-koma Architecture (`KOMA v3-Atomic`, `v0.4.4`)
 
 `open-koma` is an `Apache-2.0`, offline-testable Wish-to-Video director harness built for 8 GB VRAM GPUs. Core planning, world-state continuity tracking, workflow compilation, audio RMS leveling, and critic gates run on pure CPU with zero top-level `import torch`.
 
@@ -61,10 +61,10 @@
 
 Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside the 4-stage `VRAMStageGuard` with **zero external daemons** (`external_daemons_called=0`) and emits granular per-stage `stage_reports` (`plan_only`, `partial_executed`, or `rendered_full`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in (`--execution-mode external_legacy`, `allow_external_daemon=True`).
 
-| Stage | Module(s) | Execution Maturity (`v0.4.3`) | Notes |
+| Stage | Module(s) | Execution Maturity (`v0.4.4`) | Notes |
 | --- | --- | --- | --- |
-| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real CPU (template default)** | `DeterministicCreativeWriter` runs offline; `compile_optics_prompt_clause` (Dolly vs Zoom) + `compile_reference_sheet_guard`; optional `.gguf` via `llama_cpp`, `ctransformers`, or `transformers`. |
-| **Stage 1: Keyframe** | `native_executors.py` (`PlanOnlyKeyframeExecutor`) / `memory_orchestrator.py` | **Planner-only (`native`) / ComfyUI-legacy (`external_legacy`)** | Returns `StageExecutionReport(status="plan_only")`. Real `Z-Image-Turbo`/`Qwen-Image-Edit` weights run via ComfyUI `:8188`. |
+| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real Local GGUF (`R19-001`) + Template Fallback** | Verified in-process `Qwen3.5-9B-Q4_K_M.gguf` via `llama-cpp-python 0.4.11+cu130` (`executed_in_process`, zero daemons); `DeterministicCreativeWriter` handles zero-LLM fallback. |
+| **Stage 1: Keyframe** | `native_keyframe.py` (`NativeDiffusersKeyframeExecutor`) / `native_executors.py` | **Protocol Ready (opt-in `native` / ComfyUI-legacy)** | `dry_run=True` stays `plan_only`; `dry_run=False` runs local `diffusers` (`local_files_only=True`) or reports `blocked_dependency`. |
 | **Stage 2: AV Stream / 2.5D Parallax** | `native_executors.py`, `native_depth_parallax.py`, `step_cache.py`, `native_av_ops.py` | **Zero-Daemon 2.5D ONNX (`R18-001`) + Planner-only DiT** | Local-cache ONNX `Depth-Anything-V2-Small` + `BiRefNet-Lite` render `on-2s` `dolly_in`/`zoom_in` clips with `0` daemons. Real `MiniMax-H3 Q4_K` DiT forward passes still run via ComfyUI `:8188` until `v0.5`. |
 | **Stage 3: Voice / Mix / 4K / QA** | `native_executors.py` (`NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`), `compositor_fx.py`, `critic/eval_flywheel.py` | **Real Zero-Daemon Protocol Execution (`R17-001`)** | Verified `executed_local_subprocess` (`Qwen3-TTS-1.7B-VoiceDesign` `4` lines + 4-bed + `Ma` pocket + `-2.5578 dBTP`; `spandrel` `Real-CUGAN 4K` `12f`, `2.446x` vs bicubic 4K, WCAG `11.361`/`7.254`). `CosyVoice3` remains `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121`). |
 

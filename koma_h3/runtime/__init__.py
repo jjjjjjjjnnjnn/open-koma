@@ -146,6 +146,7 @@ from koma_h3.runtime.native_av_ops import (
     SinkFrameRoPEPhaseShift,
     WindowPromptSpanPlanner,
 )
+from koma_h3.runtime.native_keyframe import NativeDiffusersKeyframeExecutor
 from koma_h3.runtime.native_llm import (
     NativeLocalCreativeWriter,
     discover_local_gguf_models,
@@ -176,6 +177,7 @@ __all__ = [
     "NativeExecutionPolicy",
     "NativeFilmEngine",
     "NativeDepthParallaxAnimator",
+    "NativeDiffusersKeyframeExecutor",
     "NativeLocalCreativeWriter",
     "NativePrefixMaskSchedule",
     "NoiseTreeNode",
