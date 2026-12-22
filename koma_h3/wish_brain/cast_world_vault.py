@@ -281,9 +281,6 @@ class CastWorldVault:
             if fallback_world_id is not None:
                 cand = str(fallback_world_id).strip()
                 target_world = cand or None
-            elif requested_ids and all(rid.endswith("_demo") for rid in requested_ids):
-                # Legacy demo compatibility only when every requested anchor is *_demo.
-                target_world = "rain_station_demo"
             if target_world is not None:
                 world_anc = self._anchors.get(target_world)
                 if world_anc is not None and world_anc.kind == "world" and world_anc.anchor_id not in seen:

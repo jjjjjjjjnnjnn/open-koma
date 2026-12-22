@@ -142,9 +142,11 @@ class TestWaveDSkillFusion(unittest.TestCase):
         # Empty cast list must NOT inject rain_station_demo.
         self.assertEqual(vault.resolve_cast([], include_worlds=True), [])
 
-        # Legacy *_demo compatibility + explicit fallback_world_id still work.
+        # No silent rain_station_demo fallback even for *_demo IDs unless explicitly requested.
         demo_anchors = vault.resolve_cast(["akira_demo"], include_worlds=True)
-        self.assertTrue(any(a.anchor_id == "rain_station_demo" for a in demo_anchors))
+        self.assertFalse(any(a.anchor_id == "rain_station_demo" for a in demo_anchors))
+        explicit_world = vault.resolve_cast(["akira_demo", "rain_station_demo"], include_worlds=True)
+        self.assertTrue(any(a.anchor_id == "rain_station_demo" for a in explicit_world))
         explicit_fb = vault.resolve_cast(["weasel_custom"], include_worlds=True, fallback_world_id="rain_station_demo")
         self.assertTrue(any(a.anchor_id == "rain_station_demo" for a in explicit_fb))
 
@@ -164,6 +166,8 @@ class TestWaveDSkillFusion(unittest.TestCase):
 
         for wish in _NON_RAIN_WISHES:
             spec = parse_wish(wish)
+            self.assertEqual(spec.cast_ids, (), f"Unexpected default cast_ids for non-rain wish: {spec.cast_ids}")
+            self.assertEqual(vault.resolve_cast(spec.cast_ids, include_worlds=True), [])
             div = generate_divergent_concepts(spec, k=5)
             div_blob = _strict_json(div.to_dict())
             self.assertIsNone(_RAIN_LEAK_RE.search(div_blob), f"Rain/cyan leak in concept_divergent for {wish}")
@@ -173,11 +177,31 @@ class TestWaveDSkillFusion(unittest.TestCase):
                 sc_text = blk.prompt_sections.overall_soundscape
                 self.assertIsNone(_SOUNDSCAPE_LEAK_RE.search(sc_text), f"Soundscape leak: {sc_text}")
                 self.assertIsNone(_RAIN_LEAK_RE.search(blk.prompt_sections.retention_analysis))
+                self.assertIsNone(_RAIN_LEAK_RE.search(blk.prompt_sections.subject_definitions))
+                self.assertIsNone(_RAIN_LEAK_RE.search(blk.prompt_sections.summary))
+                self.assertIsNone(_RAIN_LEAK_RE.search(blk.prompt_sections.detailed_description))
                 self.assertTrue(
                     "(S1)" in blk.prompt_sections.detailed_description
                     or "(S2)" in blk.prompt_sections.detailed_description
                     or "S1" in blk.prompt_sections.subject_definitions
                 )
+
+            # G6 must also catch weather boilerplate & speech leaks injected inside compiled_blocks.
+            from koma_h3.critic.story_critic import evaluate_story_and_directing
+            from koma_h3.wish_brain.shot_director import plan_directorial_shots
+            from koma_h3.wish_brain.story_room import run_story_room
+
+            ss = run_story_room(spec)
+            sds = plan_directorial_shots(spec, ss)
+            poison_blocks = [{
+                "prompt_sections": {
+                    "subject_definitions": "wet rainy station umbrella",
+                    "overall_soundscape": "target voice level -19 dBFS with crisp gasp",
+                }
+            }]
+            poison_g6 = evaluate_story_and_directing(spec, ss, sds, compiled_blocks=poison_blocks)
+            self.assertFalse(poison_g6["sub_gates"]["wish_fidelity"]["passed"])
+            self.assertTrue(poison_g6["diagnostics"]["soundscape_speech_leak"]["detected"])
 
     def test_hd2_native_anti_slop_turnaround_spoken_code_and_packaging(self) -> None:
         # Turnaround sheet spec & multi-record audit.

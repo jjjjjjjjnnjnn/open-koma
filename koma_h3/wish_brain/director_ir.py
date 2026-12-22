@@ -246,7 +246,7 @@ def _format_subject_definitions(anchors: Sequence[CastWorldAnchor]) -> tuple[str
             f"{traits}. {anc.style_notes}"
         )
     if not lines:
-        lines.append("<Subject 1> (Original anime scene): flat 2D cel lineart, asymmetric framing, matte overcast palette.")
+        lines.append("<Subject 1> (Original anime scene): flat 2D cel lineart, asymmetric framing, clean cel-shaded palette.")
     return "\n".join(lines), ref_images
 
 
@@ -453,7 +453,7 @@ def compile_director_ir(
     anchor_map = {a.anchor_id: a for a in cast_anchors}
     raw_lines = list(dialogue_overrides) if dialogue_overrides is not None else [dict(d) for d in winner.dialogue_seed_lines]
     if not raw_lines:
-        raw_lines = [{"speaker": spec.cast_ids[0] if spec.cast_ids else "akira_demo", "emotion": "calm", "text": "先看手里这个。"}]
+        raw_lines = [{"speaker": spec.cast_ids[0] if spec.cast_ids else "protagonist", "emotion": "calm", "text": "先看手里这个。"}]
 
     safe_neg = _sanitize_negative_prompt(
         spec.optical_spec.safe_negative_prompt if spec.optical_spec else "blurry deformed hands, extra fingers, watermark"
@@ -479,7 +479,7 @@ def compile_director_ir(
         f_cnt = block_frames[idx]
         dur_s = round(f_cnt / float(grid.fps), 3)
         line_obj = raw_lines[idx % len(raw_lines)]
-        speaker_id = str(line_obj.get("speaker") or (spec.cast_ids[0] if spec.cast_ids else "akira_demo"))
+        speaker_id = str(line_obj.get("speaker") or (spec.cast_ids[0] if spec.cast_ids else "protagonist"))
         if speaker_id not in speaker_label_map:
             speaker_label_map[speaker_id] = f"S{len(speaker_label_map) + 1}"
         speaker_label = speaker_label_map[speaker_id]
@@ -523,7 +523,7 @@ def compile_director_ir(
         trans_out = "loop_seam_match_cut_to_block_01" if idx == n_blocks - 1 else winner.transition_mechanic
 
         char_ids = [a.anchor_id for a in cast_anchors if a.kind == "character"] or list(spec.cast_ids)
-        listener_id = next((cid for cid in char_ids if cid != speaker_id), "ren_demo" if speaker_id != "ren_demo" else "akira_demo")
+        listener_id = next((cid for cid in char_ids if cid != speaker_id), "counterpart" if speaker_id != "counterpart" else "protagonist")
         block_id = f"block_{idx + 1:02d}"
 
         sections, ref_images, sub_shots, lock_dirs, stinger_dict = _build_block_sections(
@@ -610,6 +610,16 @@ def compile_director_ir(
                     timestamp_s=start_s,
                 )
         start_s += dur_s
+
+    from koma_h3.critic.story_critic import evaluate_story_and_directing
+
+    g6_report = evaluate_story_and_directing(
+        spec,
+        story_script,
+        shot_designs,
+        lexicon=lexicon,
+        compiled_blocks=blocks,
+    )
 
     short_lint = lint_short_objects({"title_zh": winner.title, "shots": sb_shots_for_lint})
     if strict_anti_ai and not short_lint["valid"]:

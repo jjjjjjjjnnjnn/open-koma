@@ -284,9 +284,10 @@ class TestSoftCraftE2E(unittest.TestCase):
             self.assertIn("story_critic", ir_dict)
             self.assertEqual(ir_dict["story_script"]["archetype"], expected_arch)
             self.assertTrue(ir_dict["story_critic"]["passed"], ir_dict["story_critic"])
-            blob = json.dumps(ir_dict["story_script"], ensure_ascii=False).lower()
-            for tok in _RAIN_LEAK_TOKENS:
-                self.assertNotIn(tok, blob, f"Rain leak {tok!r} in DirectorIR for {expected_arch}")
+            for section_key in ("story_script", "blocks", "cast_anchors"):
+                blob = json.dumps(ir_dict[section_key], ensure_ascii=False).lower()
+                for tok in _RAIN_LEAK_TOKENS:
+                    self.assertNotIn(tok, blob, f"Rain leak {tok!r} in DirectorIR.{section_key} for {expected_arch}")
             if expected_arch == "intimate_pov_micro_acting":
                 self.assertTrue(
                     any("麦克风" in p or "mic" in p.lower() for snap in ledger.snapshots for p in snap.active_props),

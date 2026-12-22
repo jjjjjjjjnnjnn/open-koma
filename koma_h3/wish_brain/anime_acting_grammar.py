@@ -98,7 +98,7 @@ MICRO_ACTING_BEAT_LIBRARY: dict[str, dict[str, Any]] = {
     },
     "tokako_bokeh": {
         "bloom_ratio_hint": 0.05675,
-        "prompt_cue": "restrained Tokako highlight bloom on wet glass edge and soft background bokeh masking shot cut",
+        "prompt_cue": "restrained Tokako highlight bloom on crisp specular edge and soft background bokeh masking shot cut",
         "purpose": "Preserves crisp cel ink contour while lifting atmosphere without washed haze.",
     },
     "post_title_silence_stinger": {

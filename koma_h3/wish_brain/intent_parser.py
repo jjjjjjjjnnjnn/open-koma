@@ -159,6 +159,10 @@ _MYSTERY_RE = re.compile(
     r"|ミステリー|サスペンス|謎|どんでん返し|秘密|雨の夜",
     re.IGNORECASE,
 )
+_RAIN_DEMO_WISH_RE = re.compile(
+    r"雨夜|雨伞|撑伞|站台|走廊|rain(?:y)?\s*station|regenbahnhof|雨駅|雨の駅",
+    re.IGNORECASE,
+)
 
 _DURATION_MIN_SEC_RE = re.compile(
     r"(\d+(?:\.\d+)?)\s*(?:分(?:钟)?|min(?:ute[ns]?)?|m)\s*(?:(\d+(?:\.\d+)?)\s*(?:秒|sek(?:unde[n]?)?|sec(?:ond)?s?|s)?)?",
@@ -563,7 +567,7 @@ def _parse_cast_ids(wish: str, explicit_cast: str | Sequence[str] | None) -> tup
         for cid, aliases in _CAST_ALIASES.items():
             if any(alias.lower() in wish.lower() for alias in aliases):
                 found.append(cid)
-        if not found:
+        if not found and _RAIN_DEMO_WISH_RE.search(wish):
             found.extend(["akira_demo", "ren_demo"])
     return _dedupe_lower_preserving(found)
 

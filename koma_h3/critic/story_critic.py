@@ -28,7 +28,7 @@ from koma_h3.wish_brain.story_room import (
 )
 
 _WEATHER_BOILERPLATE_RE = re.compile(
-    r"rain|umbrella|corridor|rainy\s*station|雨夜|雨伞|撑伞|下雨|淋雨|走廊|站台|regen|schirm|korridor|雨の夜",
+    r"\brain\b|\bumbrella\b|\bcorridor\b|\brainy\s*station\b|\bregen\b|\bschirm\b|\bkorridor\b|雨夜|雨伞|撑伞|下雨|淋雨|走廊|站台|雨の夜",
     re.IGNORECASE,
 )
 
@@ -81,10 +81,29 @@ def _check_axis_180_fallback(shot_designs: Sequence[ShotDesign]) -> dict[str, An
     return {"valid": len(violations) == 0, "violations": violations}
 
 
+def _extract_block_prompt_sections(block: Any) -> dict[str, str]:
+    ps = block.get("prompt_sections") if isinstance(block, Mapping) else getattr(block, "prompt_sections", None)
+    if ps is None:
+        return {}
+    out: dict[str, str] = {}
+    for key in (
+        "subject_definitions",
+        "summary",
+        "retention_analysis",
+        "detailed_description",
+        "overall_soundscape",
+    ):
+        val = ps.get(key) if isinstance(ps, Mapping) else getattr(ps, key, "")
+        if val:
+            out[key] = str(val)
+    return out
+
+
 def _collect_additive_diagnostics(
     spec: Any,
     story_script: StoryScript,
     shot_designs: Sequence[ShotDesign],
+    compiled_blocks: Sequence[Any] = (),
 ) -> dict[str, Any]:
     soundscape_texts: list[str] = []
     if isinstance(spec, Mapping) and spec.get("soundscape"):
@@ -96,6 +115,10 @@ def _collect_additive_diagnostics(
             val = getattr(beat, attr, None)
             if val:
                 soundscape_texts.append(str(val))
+    for blk in compiled_blocks:
+        sc_val = _extract_block_prompt_sections(blk).get("overall_soundscape")
+        if sc_val:
+            soundscape_texts.append(sc_val)
     leak_hits = sorted({
         m.group(0).lower()
         for txt in soundscape_texts
@@ -149,7 +172,11 @@ def _collect_additive_diagnostics(
     }
 
 
-def _wish_corpus(story_script: StoryScript, shot_designs: Sequence[ShotDesign]) -> str:
+def _wish_corpus(
+    story_script: StoryScript,
+    shot_designs: Sequence[ShotDesign],
+    compiled_blocks: Sequence[Any] = (),
+) -> str:
     parts = [
         story_script.title,
         story_script.logline,
@@ -163,6 +190,9 @@ def _wish_corpus(story_script: StoryScript, shot_designs: Sequence[ShotDesign]) 
         *(s.staging.midground_action for s in shot_designs),
         *(s.staging.background_story_payoff for s in shot_designs),
     ]
+    for blk in compiled_blocks:
+        secs = _extract_block_prompt_sections(blk)
+        parts.extend(secs.values())
     return " ".join(str(p or "") for p in parts)
 
 
@@ -182,11 +212,12 @@ def evaluate_story_and_directing(
     shot_designs: Sequence[ShotDesign],
     *,
     lexicon: MotionLexicon | None = None,
+    compiled_blocks: Sequence[Any] = (),
 ) -> dict[str, Any]:
     """Evaluate `G6_story_directing` across 6 sub-gates and emit ReFactor `reflection_delta`."""
     wish_text = str(getattr(spec, "raw_wish", None) or (spec.get("raw_wish") if isinstance(spec, Mapping) else "") or "").strip()
     lex = lexicon if lexicon is not None else get_default_motion_lexicon()
-    corpus = _wish_corpus(story_script, shot_designs)
+    corpus = _wish_corpus(story_script, shot_designs, compiled_blocks=compiled_blocks)
     corpus_low = corpus.lower()
 
     # 1. wish_fidelity: anchor reflection + zero unprompted rain/umbrella/corridor leakage
@@ -380,7 +411,12 @@ def evaluate_story_and_directing(
         elif code == "planned_holds_bound":
             reflection_parts.append(f"[planned_holds_bound] {reason}: bound planned_hold_s inside <= 50% of block duration and <= 35% total.")
 
-    diagnostics = _collect_additive_diagnostics(spec, story_script, shot_designs)
+    diagnostics = _collect_additive_diagnostics(
+        spec,
+        story_script,
+        shot_designs,
+        compiled_blocks=compiled_blocks,
+    )
     scope_digest = compute_scope_digest({
         "title": story_script.title,
         "archetype": story_script.archetype,
