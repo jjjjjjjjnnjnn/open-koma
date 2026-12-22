@@ -231,7 +231,7 @@ def parse_ffprobe_json(raw_json_or_dict: str | Mapping[str, Any]) -> dict[str, A
     if isinstance(v_stream.get("tags"), Mapping):
         raw_tags.update(v_stream["tags"])
 
-    tag_blob = json.dumps(raw_tags, ensure_ascii=False, default=str).lower()
+    tag_blob = json.dumps(raw_tags, ensure_ascii=False, default=str, allow_nan=False).lower()
     transcoded_hints = [m for m in _TRANSCODE_MARKERS if m.lower() in tag_blob]
     aigc_hints = sorted({
         str(k)

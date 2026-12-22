@@ -32,6 +32,11 @@ from koma_h3.critic.motion_qa import parse_freezedetect_log
 from koma_h3.harness.conformal_seed_pruner import DualThresholdConformalPruner
 from koma_h3.harness.surgical_repair import DEFECT_TO_REPAIR_ACTION, route_defect
 from koma_h3.runtime.backend_registry import VideoBackendSpec, select_backend
+from koma_h3.runtime.native_engine import (
+    RENDER_STATUS_PLAN_ONLY,
+    RENDER_STATUS_REQUIRES_RENDERER,
+    NativeFilmEngine,
+)
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError
 from koma_h3.wish_brain.cast_world_vault import CastWorldVault
@@ -110,6 +115,7 @@ class AnytimeDirectorResult:
     execution_mode: str = "native_in_process"
     external_daemons_called: int = 0
     native_writer_kind: str = ""
+    native_engine_plan: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -121,6 +127,7 @@ class AnytimeDirectorResult:
             "execution_mode": self.execution_mode,
             "external_daemons_called": self.external_daemons_called,
             "native_writer_kind": self.native_writer_kind,
+            "native_engine_plan": dict(self.native_engine_plan),
             "wish_spec": self.wish_spec.to_dict(),
             "research_primitives": [p.to_dict() for p in self.research_primitives],
             "divergent_selection": self.divergent.to_dict(),
@@ -257,6 +264,23 @@ def _write_json_strict(path: Path, payload: Mapping[str, Any]) -> Path:
     return path
 
 
+def _native_plan_only_render(
+    block: NarrativeBlock,
+    attempt: int,
+    seed: int,
+    route: dict[str, Any],
+    repair_action: str | None,
+) -> dict[str, Any]:
+    """Honest native-mode callback: no in-process DiT exists yet and ComfyUI is never contacted."""
+    _ = (block, attempt, seed, route, repair_action)
+    return {
+        "status": "runtime_unavailable",
+        "error": RENDER_STATUS_REQUIRES_RENDERER,
+        "draft_score": 0.0,
+        "intent_score": 0.0,
+    }
+
+
 def _resolve_video_backend(
     backend: str = "auto",
     *,
@@ -311,7 +335,7 @@ def _make_live_runtime_renderer(
         if callable(fn):
             cadence_fn = fn
             info["cadence_engine"] = "koma_h3.runtime.anime_cadence_engine.apply_anime_cadence"
-    except Exception:
+    except (ImportError, ModuleNotFoundError):
         pass
 
     upscale_fn = None
@@ -322,7 +346,7 @@ def _make_live_runtime_renderer(
         if callable(fn):
             upscale_fn = fn
             info["upscale_4k"] = "koma_h3.runtime.upscale_4k.upscale_to_target"
-    except Exception:
+    except (ImportError, ModuleNotFoundError):
         pass
 
     manifest_path = studio_root / "config" / "h3_model_manifest.json"
@@ -601,6 +625,17 @@ class AnytimeDirector:
         )
         ir_val = validate_director_ir(director_ir)
 
+        plan_render_status = RENDER_STATUS_PLAN_ONLY
+        if eff_execution_mode == "native_in_process" and not dry_run and renderer_fn is None:
+            plan_render_status = RENDER_STATUS_REQUIRES_RENDERER
+        native_engine_plan: dict[str, Any] = {}
+        if eff_execution_mode == "native_in_process":
+            native_engine_plan = NativeFilmEngine().plan_existing_ir(
+                director_ir,
+                dry_run=dry_run,
+                render_status=plan_render_status,
+                native_llm_load_error=str(getattr(eff_writer, "last_load_error", "") or ""),
+            )
         pruner_backend = str(getattr(self._pruner, "backend_name", type(self._pruner).__name__))
         critic_backend_used = str(getattr(self._critic, "backend_name", type(self._critic).__name__))
         repair_backend_used = str(
@@ -613,6 +648,9 @@ class AnytimeDirector:
             if dry_run:
                 render_cb = _simulated_dry_run_render
                 runtime_info = {"runtime_renderer": "dry_run_simulator"}
+            elif eff_execution_mode == "native_in_process":
+                render_cb = _native_plan_only_render
+                runtime_info = {"runtime_renderer": "native_plan_only"}
             else:
                 work_dir = Path(out_dir) if out_dir is not None else (self.studio_root / "work" / "wish_live" / director_ir.ir_id)
                 render_cb, runtime_info = _make_live_runtime_renderer(
@@ -759,6 +797,7 @@ class AnytimeDirector:
         run_sig = json.dumps(
             {"ir": director_ir.ir_sha256, "dry_run": dry_run, "seed": seed, "autonomous": autonomous},
             sort_keys=True,
+            allow_nan=False,
         )
         run_id = f"run_{hashlib.sha256(run_sig.encode('utf-8')).hexdigest()[:12]}"
 
@@ -790,6 +829,7 @@ class AnytimeDirector:
             execution_mode=eff_execution_mode,
             external_daemons_called=external_daemons_called,
             native_writer_kind=native_writer_kind,
+            native_engine_plan=native_engine_plan,
         )
 
         if out_dir is not None:

@@ -560,10 +560,10 @@ def _toml_value(val: Any) -> str:
     if isinstance(val, (int, float)):
         return repr(val)
     if isinstance(val, str):
-        return json.dumps(val, ensure_ascii=False)
+        return json.dumps(val, ensure_ascii=False, allow_nan=False)
     if isinstance(val, (list, tuple)):
         return "[" + ", ".join(_toml_value(x) for x in val) + "]"
-    return json.dumps(str(val), ensure_ascii=False)
+    return json.dumps(str(val), ensure_ascii=False, allow_nan=False)
 
 
 def _render_yaml(data: dict[str, Any], indent: int = 0) -> str:
@@ -594,7 +594,7 @@ def _yaml_scalar(val: Any) -> str:
         return "true" if val else "false"
     if isinstance(val, (int, float)):
         return repr(val)
-    return json.dumps(str(val), ensure_ascii=False)
+    return json.dumps(str(val), ensure_ascii=False, allow_nan=False)
 
 
 def compile_lora_training_recipe(

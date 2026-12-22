@@ -49,15 +49,22 @@ def _load_pii_regexes(compliance_path: Path | str | None = None) -> list[re.Patt
     patterns: list[str] = list(_BUILTIN_PII_PATTERNS)
     target = Path(compliance_path) if compliance_path is not None else DEFAULT_BLOCKLIST_PATH
     if target is not None and target.is_file():
+        # Fail closed: an existing blocklist that cannot be read or parsed must never
+        # silently degrade to the built-in patterns only.
         try:
             data = json.loads(target.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite)
-            if isinstance(data, Mapping):
-                for pat in data.get("pii_blocklist_regex") or ():
-                    s = str(pat).strip()
-                    if s and s not in patterns:
-                        patterns.append(s)
-        except Exception:
-            pass
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            raise ValueError(
+                f"compliance blocklist {target.name!r} exists but failed to load: {type(exc).__name__}: {exc}"
+            ) from exc
+        if not isinstance(data, Mapping):
+            raise ValueError(
+                f"compliance blocklist {target.name!r} must be a JSON object, got {type(data).__name__}"
+            )
+        for pat in data.get("pii_blocklist_regex") or ():
+            s = str(pat).strip()
+            if s and s not in patterns:
+                patterns.append(s)
     compiled: list[re.Pattern[str]] = []
     for pat in patterns:
         try:

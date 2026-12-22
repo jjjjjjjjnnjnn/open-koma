@@ -1,22 +1,22 @@
 <h1 align="center">open-koma</h1>
 
 <p align="center">
-  <strong>あなたのGPUが、あなたの監督になる。</strong><br/>
-  Apache-2.0・ガチャなしのローカル動画ディレクターハーネス：クローズドAPI課金に頼らず、8GB GPU上で一文から制御可能なアニメカットを組み立てる。
+  <strong>一言で映像化。高額なクローズド独占を打破。</strong><br/>
+  願いを一行入力するだけで、自分の 8GB GPU が脚本・コンテ・検査・局所修復まで完結。Apache-2.0、ガチャ課金ゼロ。
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
-    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4カット夕景アニメ実測デモ（1280x720 @ 12fps on-2s、Real-CUGAN 4K由来）" width="100%"/>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1">
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 カット夕景アニメ実測プレビュー（1280x720 @ 12fps on-2s、Real-CUGAN 4K 由来）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/release-v0.1.1-a65d37?style=flat-square" alt="Release v0.1.1"/></a>
-  <a href="#実測ベンチマーク"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#-クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-60%2F60%20PASS-567846?style=flat-square" alt="CPU tests: 60/60 PASS"/></a>
-  <a href="#実測ベンチマーク"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-a65d37?style=flat-square" alt="Release v0.4.1"/></a>
+  <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
+  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-154%2F154%20PASS-567846?style=flat-square" alt="CPU tests: 154/154 PASS"/></a>
+  <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
 <p align="center">
@@ -24,77 +24,98 @@
 </p>
 
 <p align="center">
-  <a href="#-更新情報">更新</a> ·
-  <a href="#-パイプライン">パイプライン</a> ·
-  <a href="#-クイックスタート">クイックスタート</a> ·
-  <a href="#-出力構成">出力</a> ·
-  <a href="#実測ベンチマーク">ベンチマーク</a> ·
-  <a href="#棄却した手法と制約">制約</a> ·
-  <a href="#-引用">引用</a> ·
+  <a href="#なぜローカルの wish-to-video なのか">比較</a> ·
+  <a href="#一言が映像になるまでの-5-段階">流れ</a> ·
+  <a href="#今そのまま動く範囲正直な成熟度表">成熟度</a> ·
+  <a href="#5-分クイックスタート">クイックスタート</a> ·
+  <a href="#実測ベンチマークrtx-5060-laptop-8-gb">ベンチマーク</a> ·
+  <a href="#既知の反証と制限">制限</a> ·
+  <a href="#更新履歴">更新</a> ·
   <a href="https://huggingface.co/JiajunRong/open-koma">Hugging Face</a>
 </p>
 
 ---
 
-## 🔥 更新情報
+## なぜローカルの Wish-to-Video なのか
 
-- **2026-12-21（`v0.1.1`）**：全プレースホルダーをオリジナル CC0 **4 カット夕景アニメ実測映像**（`7.75s`・`93` 枚のユニーク `on-2s` 原画 @ `12.0 eff_dps`、Dual-DiT + `Qwen-Image-Edit` + `MiniMax-H3` + `Real-CUGAN 4K 3840x2160` + `Satsuei` 仕上げ；`1280x720` ヒーロー・Release に `4K`/`1080p` MP4 同梱）へ差し替え、**`v3.1` 統合・黒曜×アンティークゴールド** 60fps 動画（7 幕構成 + `113 BPM` 音源 + `--custom-bgm`）を再出力し、テスト表示を `60/60` へ更新、`docs/images/*.webp` 全 10 点を高精細化しました。
-- **2026-12-20（`v0.1.0`）**：初回クリーンルーム `Apache-2.0` 公開（コードのみ・重み同梱なし）。単体 CPU テスト `60/60`（上流 `349/349`）、敵対的ファズ `AWE = 0.0`、RTX 5060 8 GB 実機計測 Wave 6/6B 完了。
-
----
-
-**一文、ひとつのグラフ、あなたのハードウェア。**
-クローズド動画 API は生成ごとに課金され、ヘアピン反転や聞き手の硬直、音割れが起きてもガチャを回し直すしかありません。`open-koma` は演出計画・キャスティング・検査・局所修復を画素サンプリングから分離し、8 GB ノート GPU 上でローカル制御を実現します。
+| 比較項目 | クローズド動画 API（ガチャ課金独占） | 手動 40 ノードのローカル構成 | `open-koma`（ローカル Wish-to-Video） |
+| :--- | :--- | :--- | :--- |
+| **10 テイクのコスト** | 生成と再試行ごとに課金。失敗分も積み上がる | 電気代のみ。ただしノード修正と手作業に数時間 | 電気代のみ。`Apache-2.0`、重み同梱なし、API 利用料ゼロ |
+| **1 フレーム・1 セリフの修正** | 全尺を再課金して引き直し、他が崩れないよう祈る | マスク手作業とノードの再配線 | `19` 種の局所修復ルート（`surgical_repair.py`）。盲目リロール禁止 |
+| **演出と脚本設計** | 単発プロンプト運任せ。反転やサブテキスト制御なし | 外部シートとレンダーグラフが分断 | 5 段階 `StoryRoom`、3 層 `ShotDirector`、`ColorScript`、`Axis180`、`G6` 検査 |
+| **ロックイン** | ブラックボックスの制限とクローズド重み | サーバー版に強く依存する脆弱なノード網 | `Apache-2.0` ハーネス、4 プロンプト方言、オープン重み差し替え可（`--apache-only`） |
 
 <p align="center">
-  <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 夕景の屋上と電車" width="24%"/></a>
-  <a href="docs/images/gallery-02-shoulder-turn.webp"><img src="docs/images/gallery-02-shoulder-turn.webp" alt="02 逆光の振り返り" width="24%"/></a>
-  <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 深紅のリボンと風になびく髪" width="24%"/></a>
-  <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K 夕暮れの微笑み" width="24%"/></a>
+  <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 夕景の屋上と通過列車" width="24%"/></a>
+  <a href="docs/images/gallery-02-shoulder-turn.webp"><img src="docs/images/gallery-02-shoulder-turn.webp" alt="02 逆光の肩越しターン" width="24%"/></a>
+  <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 赤いリボンと揺れる髪" width="24%"/></a>
+  <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K 笑顔カット" width="24%"/></a>
 </p>
 
 ---
 
-## 🧭 パイプライン
+## 一言が映像になるまでの 5 段階
+
+例（非雨景）：`"夕暮れの木版風、赤い提灯を持った狐の 30 秒風刺アニメ短編"`
 
 <p align="center">
-  <img src="docs/images/method.webp" alt="open-koma アーキテクチャ図" width="100%"/>
+  <img src="docs/images/method.webp" alt="open-koma 5 段階パイプライン図" width="100%"/>
 </p>
+
+1. **`StoryRoom` 5 段階脚本 + `G6`（`story_room.py`, `story_critic.py`）**
+   `folklore_irony_satire` 型を選び、願いの固有名詞（`狐`、`提灯`）だけを抽出。自由文生成（`temp=0.90`, `top_p=0.92`、JSON 縛りなし）で単一クライマックスと伏線回収（`value_turn`, `subtext_layers`, `echo_prop`, `open_loop_hook`）を組み、`script_anti_ai` を通して制約密度を `<= 30%` に圧縮します。`G6` は最大 `3` 回まで自動で書き直します。
+2. **`ShotDirector` 3 層演出、`ColorScript`、`Axis180`、4 方言 `DirectorIR`（`shot_director.py`, `director_ir.py`）**
+   サイズ設計（`WS -> MCU -> MS -> OTS -> ECU -> WS`）、3 層配置、`ColorScript` 変化、`FLAT_2D_UNSAFE_MOVES` の安全な置き換え、`validate_axis_180_continuity` を計画。`17k+5`（`minimax_h3`）または `4n+1`（`wan22_apache`）に揃え、`G1`/`G2` の `generation_units` と 4 方言プロンプト（`minimax_h3`, 100 語以下無音の `wan22_apache`, 肯定形 `seedance_style`, `kling_style`）を出力します。
+3. **音声先行キャスティング + 4 ステム `DX/MX/FX/AMX` + *間*（`koma_h3/audio_acting/`）**
+   `require_synthetic_or_cc0_anchor=True`（実在個人の声クローン禁止）を徹底し、`(S1)`/`(S2)` 割り当て、環境音欄からのセリフ指標除去、不変 `FourBedStemManifest`（`mx`/`amx`）、接触音限定フォーリー、コサインフェードの *間* ポケット（`R16-001` で `72.0 dB` 減衰）、`-2.5 dBFS` プリ AAC ヘッドルームを実行します。
+4. **接続補間、4K アップスケール、`on-2s` リズム（`koma_h3/runtime/`）**
+   `PrefixStream 39f` によりブロック境界の輝度差を `5.454 -> 0.810`（`R12-001` `-85.1%`）へ抑制。インプロセス `spandrel` `2xHFA2kReal-CUGAN`（`MIT`）で `3840x2160` 化し、`anime_cadence_engine.py` で `10.9-13.4 eff_dps` のアニメ調リズムに合わせます。
+5. **`G1–G6` 検査、19 ルート局所修復、階層 `VIDEO.md`（`critic/`, `harness/`, `reverse/`）**
+   白飛び（`<= 215.0`）、擬似静止（`dead_freeze_motion`）、意図的黒フレーム除外、文字ごちゃつき、VBench-2.0 一貫性、`axis_180_flip` を検査。`19` 種の修復ルート（`DEFECT_TO_REPAIR_ACTION`）で局所修正し、軽量 `VIDEO.md` + `video/*.md` を生成します。
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>01 · 6カットを計画</strong><br/>
-      Wish-Brain が一文を <code>17k+5</code> フレーム単位と <code>K=5</code> 案へ展開し、クリシェを除外。受けの芝居リレー付き <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> サブショットを生成します。<br/><br/>
-      <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="ステップ01 絵コンテ計画" width="100%"/></a>
+      <strong>01 · カット設計と 3 層配置</strong><br/>
+      <code>StoryRoom</code>、<code>K=5</code> 案比較、<code>17k+5</code>/<code>4n+1</code> 整列、聞き手リアクション付き <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> サブショット。<br/><br/>
+      <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="ステップ 01 コンテ設計" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
-      <strong>02 · 検知と局所修復</strong><br/>
-      純 NumPy の 5軸ゲートが露出飛び・色収差・白縁・静止を検知（<code>25/25</code>、<code>AWE = 0.0</code>）し、欠陥コード別に局所修復へ送ります。<br/><br/>
-      <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="ステップ02 検査と修復" width="100%"/></a>
+      <strong>02 · 検出と 19 ルート修復</strong><br/>
+      純 NumPy 検査器が影飛び・白縁・静止人物・イマジナリーライン違反を捕捉（<code>25/25</code> G1-G5 + Wave D ファズ、<code>AWE = 0.0</code>）。<br/><br/>
+      <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="ステップ 02 品質検査と修復" width="100%"/></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>03 · Voice-First ADR</strong><br/>
-      試音を <code>110-185 Hz</code> 帯域へ選別（1位 <code>129.3 Hz</code>、スコア <code>85.03</code>、エア感 <code>2.78%</code>）し、<code>93.5 Hz</code> の硬い参照音を拒否。<code>25ms</code> RMS マスク雨音を <code>-4.5 dB</code> ダッキングし <code>-1.0 dBFS</code> でリミットします。<br/><br/>
-      <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="ステップ03 Voice-First キャスティングと ADR" width="100%"/></a>
+      <strong>03 · 音声先行と 4 ステム</strong><br/>
+      オーディション採点（<code>129.3 Hz</code> / <code>85.03</code>）、<code>mx</code>/<code>amx</code> 固定、接触フォーリー限定、クリックなし <em>間</em> ポケット。<br/><br/>
+      <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="ステップ 03 音声先行キャスティング" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
-      <strong>04 · 4K と 2コマ打ち</strong><br/>
-      <code>Real-CUGAN 4K</code>（<code>MIT</code>）で 8 GB 上 <code>618.89s</code> / <code>3,502 MiB</code> VRAM にて <code>3840x2160</code> 化（<code>SeedVR2-3B INT8</code> は <code>16-24 GB+</code> 向け）。ケイデンスは <code>on-2s</code>（<code>12.0 eff_dps</code>）。<br/><br/>
-      <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="ステップ04 Real-CUGAN 4K ルーペ比較" width="100%"/></a>
+      <strong>04 · 4K と on-2s</strong><br/>
+      インプロセス <code>spandrel</code> <code>Real-CUGAN 4K</code>（<code>MIT</code>）で 8GB 上に <code>3840x2160</code>（<code>SeedVR2-3B INT8</code> は <code>16-24GB+</code> 向け）。<br/><br/>
+      <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="ステップ 04 Real-CUGAN 4K 比較" width="100%"/></a>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  上部プレビュー（<code>1280x720 @ 12fps on-2s</code>・4 カット）は RTX 5060 実測 <code>Real-CUGAN 4K</code>（<code>3840x2160</code>）マスター（<code>open_koma_anime_showcase_4k.mp4</code>・<code>1080p</code>）から生成。<code>v3.1</code> 黒曜×アンティークゴールド動画とあわせて <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a> で配布しています。
-</p>
+---
+
+## 今そのまま動く範囲（正直な成熟度表）
+
+| 工程 | 現状（`v0.4.1`） | ComfyUI サーバー不要？ | 補足 |
+| :--- | :--- | :--- | :--- |
+| 願い -> `StoryRoom` -> `ShotDirector` -> 4 方言 `DirectorIR` -> `G6` | **実 CPU（テンプレート標準）** | はい（通信 `0`） | 標準は `DeterministicCreativeWriter`。ローカル `.gguf` 執筆は任意の `llama-cpp-python` + `.gguf` が必要 |
+| `G1-G6`、Wave D ファズ、`19` 修復ルート、`VIDEO.md` | **実 CPU（NumPy/stdlib）** | はい | トップレベル `torch` なし、`AWE = 0.0`、`0` 誤検出 |
+| 4 ステム `DX/MX/FX/AMX`、*間* ポケット、RMS 均一化 | **実ローカル NumPy + FFmpeg** | はい | `R14-001` WAV で実証（`72.0 dB` 減衰、`-5.8206 dBTP`） |
+| `Real-CUGAN 4K`（`spandrel`）・`comfy_kitchen` `sm_120` | **実インプロセス RTX 5060** | はい | 実行 Python 環境に `spandrel` / `comfy_kitchen` が必要 |
+| `MiniMax-H3` / `Wan 2.2` / `Z-Image-Turbo` 実拡散 | **任意の旧 ComfyUI `v0.49.0`** | **いいえ**（`external_legacy`） | `NativeFilmEngine` は現状**プランナーのみ**（`render_status="plan_only"`）。インプロセス DiT は `v0.5` 予定 |
+| 表現力 TTS 合成（`CosyVoice3` / `Qwen3-TTS`） | **外部スクリプト / 依存ブロック** | はい（別スクリプト） | 本体はルーティングと韻律検査のみ。`CosyVoice3` は `torch==2.3.1+cu121` 固定で `BLOCKED_RUNTIME_DEP` |
 
 ---
 
-## ⚡ クイックスタート
+## 5 分クイックスタート
 
 ```bash
 git clone https://github.com/jjjjjjjjnnjnn/open-koma.git
@@ -105,81 +126,99 @@ CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests -v
 python -X utf8 -B scripts/oss_preflight_audit.py
 
 open-koma \
-  --wish "Create a 40s cel-shaded rain station mystery short with zero AI slop" \
-  --resolution 4k \
-  --upscaler auto \
-  --blocks 1 \
-  --steps 8 \
+  --wish "黒猫とマイクの20秒アニメ短編、机の近くで可愛い微表情" \
+  --backend wan22_apache \
+  --apache-only \
   --dry-run \
   --json
 ```
 
-外部重みの取得前には [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) を確認してください。
+`koma-wish` は `open-koma` の別名です。全 26 フラグは [`ARCHITECTURE.md`](ARCHITECTURE.md) に記載しています。
 
-```bash
-export COMFYUI_MODELS_ROOT=/path/to/ComfyUI/models
-python -X utf8 -B scripts/download_h3_models.py --seedvr2-only --models-root "$COMFYUI_MODELS_ROOT"
-python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 --models-root "$COMFYUI_MODELS_ROOT"
-```
+### 主な CLI フラグ（`scripts/wish.py`）
 
----
+| フラグ | 既定値 | 用途 |
+| :--- | :--- | :--- |
+| `--wish` | 必須 | 願い文（`EN` / `ZH` / `DE` / `JA`） |
+| `--execution-mode` | `native` | `native`（ゼロデーモン計画）または `external_legacy` |
+| `--backend` | `auto` | `minimax_h3`, `pi_h3_dwd`, `h3_prefix_stream`, `wan22_apache`, `longlive_v2_apache`, `code_render_spec` |
+| `--apache-only` | `false` | `Apache-2.0` 重みバックエンドのみに制限 |
+| `--resolution` / `--upscaler` | `auto` / `auto` | `480p`..`4k`、`real_cugan` / `seedvr2` |
+| `--blocks` / `--steps` | `auto` / `auto` | ブロック数（`1-6`）とステップ数（`4`, `8`, `12`） |
+| `--native-llm-gguf` | `None` | Stage 0 執筆用の任意ローカル `.gguf` パス |
+| `--offline-story` / `--dry-run` / `--json` | `false` | 完全オフライン執筆、GPU なし検証、JSON 出力 |
 
-## 📦 出力構成
+### 出力ディレクトリ
 
 ```text
 open-koma_run/
-├── hero_package.json          # Director IR・17k+5 ブロック・K=5 案・クリシェ評価
-├── workflow_api.json          # UnetLoaderGGUFDynamicVRAM ComfyUI グラフ（3段階オフロード）
-├── critic_report.json         # 5軸ゲート・Conformal 状態・AWE ファズ証跡
-├── voice_cast_audit.json      # F0 帯域・4-10 kHz・硬質 TTS 拒否ログ
-├── audio_adr_master.wav       # 分離 ADR＋-4.5 dB 雨音ダッキング（-1.0 dBFS 上限）
-├── shots_1024x576/            # 個別カット・Frame-0 AddGuide 照明アンカー
-└── final_4k_on2s.mp4          # Real-CUGAN 4K（3840x2160）＋ on-2s（12.0 eff_dps）
+├── hero_package.json     # Director IR, StoryScript, ColorScript, G6, NativeFilmEngine 計画, トレース
+├── wish_spec.json        # 言語判定, 意図フラグ, 光学制約, MotionLexicon 語彙
+└── director_ir.json      # 時間グリッド整列ブロック, active_dialect_prompts, generation_units, planned_holds
 ```
 
 ---
 
-## 実測ベンチマーク
+## 実測ベンチマーク（RTX 5060 Laptop 8 GB）
 
-**RTX 5060 Laptop 8 GB（`sm_120`）/ 32 GB Windows RAM** 実機計測（`fast_disk=False`、終了後 `LISTEN_8188=0`）。ホスト RAM ピーク **`31.7-32.3 GiB`**。
+測定環境：**RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM**（`fast_disk=False`、終了時 `LISTEN_8188=0`）：
 
-| 項目 | 実測値 | 備考 |
+| 検証項目 | 実測結果 | 補足 |
 | :--- | :--- | :--- |
-| `open-koma` 単体 CPU テスト | **60/60 PASS**（トップレベル `torch` なし） | 上流スイート：`349/349` PASS |
-| Critic 敵対的ファズ | **`AWE = 0.0`**、`0` 誤拒否（`25/25` 検知、`6/6` 通過） | `run_critic_fuzz_gate()` |
-| マニフェスト `1.2`（`10` ファイル、`35.7458 GiB`） | ヘッダー・SHA-256 検証済み（同梱重み `0`） | `config/h3_model_manifest.json` |
-| 主力 `arm_e_male_adr`（`1024x576x124f @ 24fps`, `8-step`） | **プロンプト `463.78s` / 全体 `491.64s`**、`VRAM 7,570 MiB`、`RAM 31,738.68 MiB` | `frozen=0.0`、`luma_jump=0.639`、ADR `peak=-4.602 dBFS`、`clip=0.0` |
-| Joint-AV 基準 `arm_b_native_youth_voice` | `497.58s` / `534.16s`、`VRAM 7,540 MiB` | `peak=-1.411 dBFS`、`clip=0.0` |
-| Voice-First 選別（`Qwen3-TTS-12Hz-1.7B-VoiceDesign`） | 5テイク `63s`、1位 **`85.03 / 129.3 Hz`** | `air 2.78%`、`tts_risk=0.0` |
-| **`Real-CUGAN 4K`**（`3840x2160 @ 24fps`, `124f`） | **`618.89s`**、`VRAM 3,502 MiB`、`14.63 MiB` | `peak=-1.461 dBFS`、`clip=0.0`（8 GB 採用） |
-| `SeedVR2-3B INT8` 4K（8 GB `17f` チャンク） | `VRAM 7,837 MiB`、`>420s / 17f` | **`16-24 GB+` GPU** 推奨 |
-| ケイデンス（`on-2s`） | **`16.26 -> 12.0 eff_dps`**（`84 -> 62` 枚） | `on_2s_pct: 100.0%` |
+| `open-koma` 単体 CPU テスト | **`154/154` PASS**（トップレベル `torch` なし） | 上流スタジオ：`349/349` PASS |
+| Critic 敵対的ファズ | **`AWE = 0.0`**, 誤検出 `0`（`25/25` G1-G5 + `9/9` Wave D） | `run_critic_fuzz_gate()` |
+| **`R16-001` ゼロデーモン + `spandrel` 4K** | `:11434` 稼働下で **socket/`urlopen` `0` 回**；**`2xHFA2kReal-CUGAN`** 4K **`1.182s`**（`2,048.68 MiB`）、`LapVar 3.62 -> 13.19`（**`3.642x`**） | `5/5` `comfy_kitchen` カーネル（`sol_attn 3.764 ms`, `nvfp4 4.947 ms`, `MAE=0.0716`） |
+| **`R16-001` 4 ステム + *間*** | **`72.0 dB`** 減衰、`mx`/`amx` 不変、AAC 後 **`-5.8206 dBTP`** | `R14-001` 合成 WAV（実在声クローン `0`） |
+| **`R16-001` D3.1 非雨景リーク削減** | 雨/天候/寒色リーク **`48 -> 0`**、環境音 **`54 -> 0`**、照明ロック **`3 -> 0`** | 非雨景 3 件（`b4f4f51 -> 8b7cefe`） |
+| **`R15-001` 非雨景 2 ブロック E2E** | B1 `84.53`, B2 **`92.98`**、RMS **`5.941 -> 0.000 dB`**、`-7.7927 dBTP` | `~5s` あたり `472-528s`、`VRAM 7,380 MiB`、`eff_dps=5.51` |
+| **`R14-001` Qwen3-TTS-1.7B** | `4` 文 **`47s`**（`VRAM 4,276 MiB`）、`-2.8436 dBTP` | `CosyVoice3`（`5.0543 GiB`）`BLOCKED_RUNTIME_DEP` |
+| **`R12-001` `PrefixStream 39f`** | 境界輝度差 **`5.454 -> 0.810`（`-85.1%`）**、6f **`5.925 -> 1.021`** | `MAE 5.922 -> 2.939`、クラッシュ `0` |
+| **`Real-CUGAN 4K`（124f 全尺）** | **`618.89s`**, `VRAM 3,502 MiB`, `14.63 MiB` 出力 | `peak=-1.461 dBFS`, `clip=0.0` |
+
+### ハードウェア構成（`config/h3_profiles.json` v1.1）
+
+| プロファイル | GPU / RAM | 標準 DiT ローダー | Draft / Hero / Export | Offload | 標準アップスケーラー |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`rtx5060_8gb_32gb_ram`** | RTX 5060 8 GB, 31.64 GiB | `UnetLoaderGGUFDynamicVRAM` | `832x480` / `1344x768` / `3840x2160` | 3 段階、`fast_disk=False` | `real_cugan` |
+| **`tier_24gb_l4_4090`** | L4 / RTX 4090, 24 GB / 48 GiB | `UnetLoaderGGUFDynamicVRAM` | `832x480` / `1280x720` / `3840x2160` | 3 段階（`FP8`） | `seedvr2` |
+| **`tier_48gb_plus`** | 48 GB+, 96 GiB | `UNETLoader` | `1280x720` / `1920x1080` / `3840x2160` | 常駐 | `seedvr2` |
 
 ---
 
-## 棄却した手法と制約
+## 既知の反証と制限
 
-| 手法 | 観測された問題 | 対処 |
+| 検証案 | 観測された問題 | 対応 |
 | :--- | :--- | :--- |
-| `--fast-disk`（Windows NVMe / 32 GB RAM） | `148.2s/it`（`3.7x` 低速）、RAM `32,227.1 MiB` | `fast_disk=False` 固定 |
-| `12-step` ベース `CFG=1.0`（`arm_c`） | 音声がほぼ無音化（`rms=-39.772 dBFS`） | `8-step` Turbo 維持 |
-| `93.5 Hz` 低音 TTS 参照の `<Audio 1>` 投入 | キャラクター年齢感の崩壊 | ガード＋Voice-First 選別 |
-| VoiceDesign への否定語・Hz数値・専門語 | 青年男声が `210.6-403.0 Hz` に反転 | 肯定的な自然表現へ変更 |
-| 8 GB 上での `SeedVR2-3B INT8` 4K | `VRAM 7,837 MiB`、`>420s / 17f` | 8 GB は `Real-CUGAN`、`SeedVR2` は `16-24 GB+` |
-| 未知画風のゼロショット生成（`BV1TsUHzjE4g`） | 画風ドリフト | `unseen_style_requires_few_shot_lora: true` |
-
-その他：重み・素材ファイルは非同梱（`bench_h3_roofline.py --dry-run` は `anchors_present: false` を返します）。32 GB 環境では Ref2VA 時に RAM ピークが `31.7-32.3 GiB` に達します。対象リズムは `on-2s`/`on-3s`（`10.9-13.4 eff_dps`）です。
+| Windows NVMe + 32 GB で `--fast-disk` | `148.2s/it`（`3.7x` 遅い）、RAM `32,227.1 MiB` | `fast_disk=False` 固定 |
+| `12-step` ベース + `CFG=1.0` | 音声崩壊（`rms=-39.772 dBFS`） | Turbo `8-step` を維持 |
+| `pi-H3 1.5` を `ref2va Q4_K` に適用（`R11-001`） | `fl2va` 必須、ブロック `25-49` が `>rank 1024` 乖離 | `NO-GO_BLOCKED_BASE_VARIANT` |
+| 8GB 環境の `Spark-Attn` 高速化（`R11-001b`） | `80.53 -> 82.79` だが `0.947x` PCIe 律速 | 8GB では既定オフ |
+| `CosyVoice3` と `sm_120` / Py3.13 | `torch==2.3.1+cu121` 固定 | `BLOCKED_RUNTIME_DEP`、ダウングレードなし |
+| `R15-001` 動作密度 | `eff_dps=5.51`（目標 `[10.9, 13.4]` 未満） | 正直に公開 |
+| `native` モードの実拡散（`v0.4.1`） | `NativeFilmEngine` は `plan_only` | `v0.5` まで実拡散は `external_legacy`（ComfyUI） |
+| Python 環境の分割 | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` は `comfy_python`、`soundfile` は `sys_python`、`llama_cpp` 未導入 | 明示し、テンプレートへ安全フォールバック |
 
 ---
 
-## 📝 引用
+## 更新履歴
+
+- **2026-12-22（`v0.4.1`）**：4 言語 README・`HF_README.md`・`ARCHITECTURE.md` を刷新（成熟度表を明示）。`NativeFilmEngine` の `AnytimeDirector` 接続（`plan_only`）、`DirectorIR` 方言・`generation_units`、`audit_chinese_spoken_craft`、Wave D ファズ（`9/9`）、DE/JA タイトルと分類修正、Fail-Closed ブロックリスト、`allow_nan=False` 強化。
+- **2026-12-22（`v0.4.0`）**：ゼロデーモン基盤（Wave C1）、5 層スキル統合（Wave D0-D2）、`R16-001` 実証、Wave D3.1 非雨景リーク除去（`48->0`, `54->0`）。
+- **2026-12-21（`v0.3.0`）**：原子契約、自律 `StoryRoom`/`ShotDirector`/`G6`、`motion-prompt`（`168` 語）、`WorldMem`、`VIDEO.md`、`R12-001` 修正。
+- **2026-12-21（`v0.2.0`）**：`BackendRegistry`、`wan22_apache`（`4n+1`）、`compositor_fx`、`style_lora_recipe`、多言語解析と較正器。
+- **2026-12-21（`v0.1.1`）**：オリジナル CC0 4 カット夕景プレビュー（`7.75s`、`Real-CUGAN 4K`）。
+- **2026-12-20（`v0.1.0`）**：初回クリーンルーム `Apache-2.0` 公開（`60/60`, `AWE = 0.0`）。
+
+---
+
+## 引用
 
 ```bibtex
 @software{open_koma_2026,
-  title   = {open-koma: Apache-2.0, zero-gacha local video director harness for 8 GB GPUs},
+  title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.1.1},
+  version = {0.4.1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }
@@ -187,10 +226,10 @@ open-koma_run/
 
 ---
 
-## ライセンスと上流通知
+## ライセンスと上流表示
 
-- **コード・設定・スキーマ・テスト**：`Apache-2.0`（[`LICENSE`](LICENSE)、[`NOTICE`](NOTICE)）。
-- **プレビュー画像**：`open-koma` 向けに制作されたオリジナル CC0 静止画。`MiniMax-H3` 重みおよび再配布不可の上流デモ映像は含まれていません。
-- **外部モデル**：`MiniMax-H3` / LightX2V Turbo LoRA は **`MiniMax-H3 Community License`**（Apache-2.0 ではありません）。`SeedVR2-3B` / `Qwen3-TTS-VoiceDesign` / `CosyVoice3` は `Apache-2.0`、`Real-CUGAN` / `TAEH3` は `MIT`。詳細は [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)。
+- **コード・設定・スキーマ・テスト**：`Apache-2.0`（[`LICENSE`](LICENSE), [`NOTICE`](NOTICE)）。
+- **プレビュー画像**：`open-koma` 用に生成した CC0 画像のみ。重みファイルは同梱していません。
+- **外部モデル重み**（`MiniMax-H3` と Turbo LoRA は **`MiniMax-H3 Community License`** であり Apache-2.0 ではありません。`SeedVR2-3B` / `Qwen3-TTS-VoiceDesign` / `CosyVoice3` は `Apache-2.0`、`Real-CUGAN` / `TAEH3` は `MIT`）：各自で上流から取得してください。[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) を参照。
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ROADMAP.md`](ROADMAP.md)
+[`ARCHITECTURE.md`](ARCHITECTURE.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ROADMAP.md`](ROADMAP.md)

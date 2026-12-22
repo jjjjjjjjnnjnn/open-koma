@@ -171,7 +171,9 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "folklore_irony_satire",
         re.compile(
             r"黄鼠狼|黄大仙|狐仙|狐妖|山神|土地公|妖怪|志怪|民间|寓言|讽刺|讨封|县令|衙门|木版|版画|浮世绘|水墨|神仙"
-            r"|weasel|folklore|fable|satire|woodblock|ukiyo|mythic|trickster|shrine|spirit|ghost|irony|deity",
+            r"|狐|提灯|昔話|風刺|鳥居|神社|狸|幽霊"
+            r"|weasel|folklore|fable|satire|woodblock|ukiyo|mythic|trickster|shrine|spirit|ghost|irony|deity"
+            r"|fuchs|laterne|sage|fabel|geist|tempel|schrein|ironie|satire",
             re.IGNORECASE,
         ),
     ),
@@ -179,7 +181,9 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "intimate_pov_micro_acting",
         re.compile(
             r"第一人称|主观视角|\bpov\b|麦克风|黑猫|小猫|猫耳|桌边|微表情|贴脸|耳语|撒娇|直播间|主播|asmr"
-            r"|microphone|\bmic\b|black[\s-]*cat|\bcat\b|kitten|micro[\s-]*acting|micro[\s-]*expression|desk[\s-]*side|selfie|first[\s-]*person",
+            r"|黒猫|猫|マイク|デスク|近景|日常|可愛い|かわいい|耳"
+            r"|microphone|\bmic\b|black[\s-]*cat|\bcat\b|kitten|micro[\s-]*acting|micro[\s-]*expression|desk[\s-]*side|selfie|first[\s-]*person"
+            r"|katze|mikrofon|nahaufnahme|flüstern|schreibtisch",
             re.IGNORECASE,
         ),
     ),
@@ -187,7 +191,9 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "absurd_workplace_inversion",
         re.compile(
             r"摸鱼|打工人|社畜|工位|老板|甲方|周报|日报|会议|加班|五星|预告片|大片|评比|\bkpi\b|\bppt\b|薪资|考勤|茶水间"
-            r"|office|worker|slacking|boss|coworker|meeting|overtime|corporate|trailer|5[\s-]*star|five[\s-]*star|blockbuster|email|monday|review",
+            r"|オフィス|上司|残業|会議|会社|社畜|プレゼン"
+            r"|office|worker|slacking|boss|coworker|meeting|overtime|corporate|trailer|5[\s-]*star|five[\s-]*star|blockbuster|email|monday|review"
+            r"|büro|chef|überstunden|präsentation|meeting|arbeit|kollege",
             re.IGNORECASE,
         ),
     ),
@@ -195,7 +201,9 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "optical_mystery_reversal",
         re.compile(
             r"镜子|倒影|钟表|指针|旧照|合影|阴影|失踪|悬疑|异常|真相|回声|双重|时间差|错位"
-            r"|mirror|reflection|clock|anomaly|mystery|suspense|disappear|missing|echo|loop|optical|photograph",
+            r"|時計|鏡|謎|影|反射|違和感|サスペンス"
+            r"|mirror|reflection|clock|anomaly|mystery|suspense|disappear|missing|echo|loop|optical|photograph"
+            r"|uhr|spiegel|rätsel|geheimnis|schatten|spiegelung",
             re.IGNORECASE,
         ),
     ),
@@ -203,7 +211,9 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "kinetic_chase_match_cut",
         re.compile(
             r"追逐|奔跑|飞跃|跑酷|滑板|单车|屋顶|逃跑|疾驰|飙车|对决|剑术|跳跃|冲刺|列车"
-            r"|chase|sprint|parkour|skate|bicycle|rooftop|escape|pursuit|duel|sword|match[\s-]*cut|velocity|train",
+            r"|追跡|疾走|走る|屋上|列車|電車"
+            r"|chase|sprint|parkour|skate|bicycle|rooftop|escape|pursuit|duel|sword|match[\s-]*cut|velocity|train"
+            r"|jagd|verfolgung|rennen|flucht|zug",
             re.IGNORECASE,
         ),
     ),
@@ -211,7 +221,9 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "tactile_object_subtext",
         re.compile(
             r"信件|钥匙|茶杯|车票|书信|手帕|围巾|告别|重逢|书店|旧物|面包|咖啡|笔记|陶杯|花束"
-            r"|letter|key|teacup|tea|ticket|ring|gift|scarf|farewell|bakery|library|notebook|handoff|cup|mug",
+            r"|手紙|鍵|切符|喫茶|茶|本屋|ノート|マグ"
+            r"|letter|key|teacup|tea|ticket|ring|gift|scarf|farewell|bakery|library|notebook|handoff|cup|mug"
+            r"|brief|schlüssel|tasse|tee|ticket|abschied|buchhandlung|notiz",
             re.IGNORECASE,
         ),
     ),
@@ -285,16 +297,38 @@ _STOP_WORDS_EN: frozenset[str] = frozenset({
     "that", "this", "very", "like", "your", "show", "scene", "shot", "shots",
     "story", "create", "generate", "high", "quality", "zero", "anti", "slop",
     "no", "ai", "look", "is", "are", "was", "be", "as", "it",
+    "ein", "eine", "einen", "einem", "einer", "eines", "sekundiger", "sekundige",
+    "sekundiges", "sekunden", "sekunde", "minuten", "minute", "kurzfilm",
+    "anime-kurzfilm", "über", "mit", "der", "die", "das", "den", "dem", "des",
+    "und", "oder", "im", "am", "für", "von", "zu", "zum", "zur", "aus", "bei",
+    "auf", "vor", "nach", "ohne", "kurz", "szene", "stil", "komödie", "drama",
+    "geschichte", "kurze", "roter", "rote", "rotes", "kleine", "kleiner",
 })
 
 _STOP_PHRASES_ZH: tuple[str, ...] = (
     "一段", "一个", "一部", "短片", "动画", "日漫", "赛璐璐", "无AI味", "零AI味",
     "去AI味", "横屏", "竖屏", "高清", "超清", "爆款", "反转", "风格", "拍摄",
     "生成", "制作", "故事", "画面", "镜头", "角色", "主角", "场景",
+    "短編", "アニメ", "動画", "映像", "作品", "物語", "秒間", "近く", "コメディ",
 )
 
-_EN_ENTITY_WORDS_RE = re.compile(r"[A-Za-z][A-Za-z0-9'-]{2,}")
+_EN_ENTITY_WORDS_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ0-9'-]{2,}")
 _ZH_CHUNK_RE = re.compile(r"[\u4e00-\u9fff]{2,}")
+_JA_KATAKANA_RE = re.compile(r"[\u30a0-\u30ffー]{2,}")
+_JA_KANA_RE = re.compile(r"[\u3040-\u30ff]")
+_DE_HINT_RE = re.compile(r"[äöüßÄÖÜ]|\b(?:ein|eine|einen|über|kurzfilm|sekundiger|sekundige|büro|fuchs|katze)\b", re.IGNORECASE)
+
+
+def _detect_story_lang(wish_text: str, explicit_lang: str = "") -> str:
+    raw = str(wish_text or "")
+    lang = str(explicit_lang or "").strip().lower()
+    if lang == "ja" or _JA_KANA_RE.search(raw):
+        return "ja"
+    if lang == "de" or _DE_HINT_RE.search(raw):
+        return "de"
+    if lang == "zh" or re.search(r"[\u4e00-\u9fff]", raw):
+        return "zh"
+    return "en"
 
 
 def _normalize_openai_base_url(raw_url: str) -> str | None:
@@ -647,7 +681,7 @@ class OpenAICompatibleCreativeWriter:
 
     def _complete(self, messages: Sequence[Mapping[str, str]]) -> str:
         payload = self.build_request_payload(messages)
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
@@ -764,6 +798,11 @@ def extract_wish_anchors(wish_text: str) -> list[str]:
         if len(low) >= 3 and low not in _STOP_WORDS_EN and not low.isdigit():
             anchors.append(word)
 
+    for m in _JA_KATAKANA_RE.finditer(raw):
+        kw = m.group(0).strip("ー")
+        if len(kw) >= 2 and kw not in _STOP_PHRASES_ZH:
+            anchors.append(kw)
+
     for chunk in _ZH_CHUNK_RE.findall(raw):
         cleaned = chunk
         for stop in _STOP_PHRASES_ZH:
@@ -788,83 +827,121 @@ def _wish_allows_rain(wish_text: str) -> bool:
     return bool(_RAIN_LEAK_RE.search(str(wish_text or "")))
 
 
-def _pick_wish_focus(wish_text: str) -> tuple[str, str, str]:
+def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, str]:
     """Return (subject, setting, prop) grounded strictly in the user's actual wish."""
     raw = str(wish_text or "").strip()
     low = raw.lower()
+    eff_lang = _detect_story_lang(raw, language)
+    is_ja = eff_lang == "ja"
+    is_de = eff_lang == "de"
+    is_zh = eff_lang == "zh"
     anchors = extract_wish_anchors(raw)
-    primary = anchors[0] if anchors else raw[:12].strip() or "主角"
+    default_subj = "主人公" if is_ja else ("Figur" if is_de else ("主角" if is_zh else "protagonist"))
+    primary = anchors[0] if anchors else raw[:12].strip() or default_subj
 
     # Subject detection grounded in wish tokens
     if "黄鼠狼" in raw or "黄大仙" in raw or "weasel" in low:
-        subject = "黄鼠狼" if re.search(r"[\u4e00-\u9fff]", raw) else "yellow weasel"
-    elif "狐" in raw or "fox" in low:
-        subject = "狐仙" if re.search(r"[\u4e00-\u9fff]", raw) else "fox spirit"
-    elif "黑猫" in raw or "black cat" in low:
-        subject = "黑猫" if re.search(r"[\u4e00-\u9fff]", raw) else "black cat"
-    elif "猫" in raw or "cat" in low or "kitten" in low:
-        subject = "猫" if re.search(r"[\u4e00-\u9fff]", raw) else "cat"
+        subject = "イタチ" if is_ja else ("Wiesel" if is_de else ("黄鼠狼" if is_zh else "yellow weasel"))
+    elif "狐" in raw or "fox" in low or "fuchs" in low:
+        subject = "狐" if is_ja else ("Fuchs" if is_de else ("狐仙" if is_zh else "fox spirit"))
+    elif "黒猫" in raw or "黑猫" in raw or "black cat" in low or "schwarze katze" in low:
+        subject = "黒猫" if is_ja else ("schwarze Katze" if is_de else ("黑猫" if is_zh else "black cat"))
+    elif "猫" in raw or "cat" in low or "kitten" in low or "katze" in low:
+        subject = "猫" if is_ja else ("Katze" if is_de else ("猫" if is_zh else "cat"))
+    elif "上司" in raw or "chef" in low:
+        subject = "上司" if is_ja else ("Chef" if is_de else ("老板" if is_zh else "boss"))
     elif "打工人" in raw or "社畜" in raw or "摸鱼" in raw or "worker" in low or "slacking" in low:
-        subject = "打工人" if re.search(r"[\u4e00-\u9fff]", raw) else "office slacker"
+        subject = "会社員" if is_ja else ("Büroangestellter" if is_de else ("打工人" if is_zh else "office slacker"))
     elif "滑板" in raw or "skate" in low:
-        subject = "滑板少年" if re.search(r"[\u4e00-\u9fff]", raw) else "skater"
+        subject = "スケーター" if is_ja else ("Skater" if is_de else ("滑板少年" if is_zh else "skater"))
     elif "剑" in raw or "sword" in low:
-        subject = "剑客" if re.search(r"[\u4e00-\u9fff]", raw) else "duelist"
+        subject = "剣士" if is_ja else ("Fechter" if is_de else ("剑客" if is_zh else "duelist"))
     else:
         subject = primary
 
     # Setting grounded in wish (never defaults to rain/corridor!)
-    if "屋顶" in raw or "屋檐" in raw or "瓦片" in raw or "rooftop" in low or "roof" in low:
-        setting = "青瓦屋檐与庭院" if re.search(r"[\u4e00-\u9fff]", raw) else "tiled courtyard eaves"
-    elif "山" in raw or "村" in raw or "庙" in raw or "shrine" in low or "village" in low:
-        setting = "旧村木院与青石阶" if re.search(r"[\u4e00-\u9fff]", raw) else "old timber shrine yard"
-    elif "工位" in raw or "办公室" in raw or "公司" in raw or "摸鱼" in raw or "office" in low or "desk" in low:
-        setting = "日光灯工位区" if re.search(r"[\u4e00-\u9fff]", raw) else "fluorescent office cubicle"
-    elif "书店" in raw or "library" in low or "book" in low:
-        setting = "靠窗木桌书店" if re.search(r"[\u4e00-\u9fff]", raw) else "sunlit timber bookshop"
-    elif "面包" in raw or "bakery" in low or "咖啡" in low or "cafe" in low:
-        setting = "临街木柜台小店" if re.search(r"[\u4e00-\u9fff]", raw) else "warm neighborhood bakery counter"
-    elif "麦克风" in raw or "mic" in low or "主播" in raw or "直播" in raw:
-        setting = "暖光书桌与近景麦架" if re.search(r"[\u4e00-\u9fff]", raw) else "warm pastel recording desk"
-    elif "列车" in raw or "地铁" in raw or "train" in low:
-        setting = "高架铁道与车厢门边" if re.search(r"[\u4e00-\u9fff]", raw) else "elevated commuter train aisle"
+    if "屋顶" in raw or "屋檐" in raw or "瓦片" in raw or "屋上" in raw or "rooftop" in low or "roof" in low:
+        setting = "瓦の軒先と中庭" if is_ja else ("Ziegeldach und Innenhof" if is_de else ("青瓦屋檐与庭院" if is_zh else "tiled courtyard eaves"))
+    elif "山" in raw or "村" in raw or "庙" in raw or "神社" in raw or "shrine" in low or "village" in low or "schrein" in low:
+        setting = "古い木造の境内" if is_ja else ("alter Holzschrein" if is_de else ("旧村木院与青石阶" if is_zh else "old timber shrine yard"))
+    elif "工位" in raw or "办公室" in raw or "公司" in raw or "摸鱼" in raw or "オフィス" in raw or "残業" in raw or "office" in low or "desk" in low or "büro" in low or "überstunden" in low:
+        setting = "蛍光灯のオフィス" if is_ja else ("Büro unter Deckenlicht" if is_de else ("日光灯工位区" if is_zh else "fluorescent office cubicle"))
+    elif "书店" in raw or "本屋" in raw or "library" in low or "book" in low:
+        setting = "窓辺の木製本屋" if is_ja else ("sonnige Buchhandlung" if is_de else ("靠窗木桌书店" if is_zh else "sunlit timber bookshop"))
+    elif "面包" in raw or "bakery" in low or "咖啡" in raw or "cafe" in low:
+        setting = "街角の小さな店先" if is_ja else ("kleine Bäckerei" if is_de else ("临街木柜台小店" if is_zh else "warm neighborhood bakery counter"))
+    elif "麦克风" in raw or "マイク" in raw or "mic" in low or "mikrofon" in low or "主播" in raw or "直播" in raw:
+        setting = "暖色のデスクとマイク前" if is_ja else ("Schreibtisch vor dem Mikrofon" if is_de else ("暖光书桌与近景麦架" if is_zh else "warm pastel recording desk"))
+    elif "列车" in raw or "地铁" in raw or "列車" in raw or "電車" in raw or "train" in low or "zug" in low:
+        setting = "高架鉄道と車内" if is_ja else ("Hochbahn und Abteil" if is_de else ("高架铁道与车厢门边" if is_zh else "elevated commuter train aisle"))
     elif _wish_allows_rain(raw):
-        setting = "潮湿站台与长廊" if re.search(r"[\u4e00-\u9fff]", raw) else "rain-swept station walkway"
+        setting = "雨のホームと連絡通路" if is_ja else ("regennasser Bahnsteig" if is_de else ("潮湿站台与长廊" if is_zh else "rain-swept station walkway"))
     else:
         arch = select_story_archetype(raw)
-        fallback_settings = {
-            "folklore_irony_satire": "暮色老街木门槛与瓦脊" if re.search(r"[\u4e00-\u9fff]", raw) else "dusk woodblock courtyard eaves",
-            "intimate_pov_micro_acting": "暖色浅调书桌一角" if re.search(r"[\u4e00-\u9fff]", raw) else "high-key pastel desk corner",
-            "absurd_workplace_inversion": "白炽灯格间与茶水角" if re.search(r"[\u4e00-\u9fff]", raw) else "plain fluorescent office bay",
-            "optical_mystery_reversal": "午后窗影斜照的陈列室" if re.search(r"[\u4e00-\u9fff]", raw) else "afternoon sunlit gallery room",
-            "kinetic_chase_match_cut": "风起天桥与街角广告牌间" if re.search(r"[\u4e00-\u9fff]", raw) else "windy overpass and sunlit alleyways",
-            "tactile_object_subtext": "斜光落地的木餐桌边" if re.search(r"[\u4e00-\u9fff]", raw) else "sun-slanted wooden table",
-        }
-        setting = fallback_settings.get(arch, "午后空旷木窗边")
+        if is_ja:
+            setting = {
+                "folklore_irony_satire": "夕暮れの軒先と石畳",
+                "intimate_pov_micro_acting": "淡い暖色のデスク角",
+                "absurd_workplace_inversion": "蛍光灯のオフィス区画",
+                "optical_mystery_reversal": "午後の光が差す展示室",
+                "kinetic_chase_match_cut": "風の抜ける陸橋と路地",
+                "tactile_object_subtext": "斜光の落ちる木の机",
+            }.get(arch, "午後の木窓辺")
+        elif is_de:
+            setting = {
+                "folklore_irony_satire": "Abendhof unter Holzdach",
+                "intimate_pov_micro_acting": "heller Schreibtisch in Pastelltönen",
+                "absurd_workplace_inversion": "nüchterne Büroetage",
+                "optical_mystery_reversal": "sonniger Ausstellungsraum",
+                "kinetic_chase_match_cut": "windige Überführung und Gasse",
+                "tactile_object_subtext": "Holztisch im Nachmittagslicht",
+            }.get(arch, "helles Fensterbrett")
+        elif is_zh:
+            setting = {
+                "folklore_irony_satire": "暮色老街木门槛与瓦脊",
+                "intimate_pov_micro_acting": "暖色浅调书桌一角",
+                "absurd_workplace_inversion": "白炽灯格间与茶水角",
+                "optical_mystery_reversal": "午后窗影斜照的陈列室",
+                "kinetic_chase_match_cut": "风起天桥与街角广告牌间",
+                "tactile_object_subtext": "斜光落地的木餐桌边",
+            }.get(arch, "午后空旷木窗边")
+        else:
+            setting = {
+                "folklore_irony_satire": "dusk woodblock courtyard eaves",
+                "intimate_pov_micro_acting": "high-key pastel desk corner",
+                "absurd_workplace_inversion": "plain fluorescent office bay",
+                "optical_mystery_reversal": "afternoon sunlit gallery room",
+                "kinetic_chase_match_cut": "windy overpass and sunlit alleyways",
+                "tactile_object_subtext": "sun-slanted wooden table",
+            }.get(arch, "sunlit wooden window")
 
     # Prop grounded in wish
-    if "麦克风" in raw or "mic" in low or "microphone" in low:
-        prop = "电容麦克风与防喷网" if re.search(r"[\u4e00-\u9fff]", raw) else "condenser mic with pop filter"
+    if "麦克风" in raw or "マイク" in raw or "mic" in low or "microphone" in low or "mikrofon" in low:
+        prop = "コンデンサーマイク" if is_ja else ("Mikrofon" if is_de else ("电容麦克风与防喷网" if is_zh else "condenser mic with pop filter"))
+    elif "提灯" in raw or "laterne" in low or "lantern" in low or "灯笼" in raw:
+        prop = "赤い提灯" if is_ja else ("Laterne" if is_de else ("红漆纸灯笼" if is_zh else "lacquered lantern"))
     elif "红绸" in raw or "折扇" in raw or "帽子" in raw or "斗笠" in raw or "竹" in raw:
-        prop = "红印折扇" if re.search(r"[\u4e00-\u9fff]", raw) else "vermilion paper fan"
-    elif "杯" in raw or "茶" in raw or "cup" in low or "mug" in low or "tea" in low:
-        prop = "带缺口的粗陶茶杯" if re.search(r"[\u4e00-\u9fff]", raw) else "chipped stoneware teacup"
-    elif "工牌" in raw or "鼠标" in raw or "咖啡" in raw or "外卖" in raw or "摸鱼" in raw or "office" in low or "slacking" in low:
-        prop = "反扣的工牌与半碗泡面" if re.search(r"[\u4e00-\u9fff]", raw) else "flipped staff badge and thermos mug"
-    elif "镜" in raw or "mirror" in low:
-        prop = "铜边旧手镜" if re.search(r"[\u4e00-\u9fff]", raw) else "brass-rimmed hand mirror"
-    elif "钟" in raw or "表" in raw or "clock" in low or "watch" in low:
-        prop = "停摆的发条怀表" if re.search(r"[\u4e00-\u9fff]", raw) else "stopped wind-up pocket watch"
-    elif "信" in raw or "票" in raw or "letter" in low or "ticket" in low:
-        prop = "折过三次的纸票" if re.search(r"[\u4e00-\u9fff]", raw) else "creased paper ticket"
-    elif "钥匙" in raw or "key" in low:
-        prop = "磨亮的黄铜钥匙" if re.search(r"[\u4e00-\u9fff]", raw) else "worn brass key"
+        prop = "赤い扇子" if is_ja else ("Fächer" if is_de else ("红印折扇" if is_zh else "vermilion paper fan"))
+    elif "杯" in raw or "茶" in raw or "cup" in low or "mug" in low or "tea" in low or "tasse" in low:
+        prop = "欠けた湯呑み" if is_ja else ("Teetasse" if is_de else ("带缺口的粗陶茶杯" if is_zh else "chipped stoneware teacup"))
+    elif "残業" in raw or "überstunden" in low or "工牌" in raw or "鼠标" in raw or "咖啡" in raw or "外卖" in raw or "摸鱼" in raw or "office" in low or "slacking" in low or "büro" in low:
+        prop = "社員証とマグカップ" if is_ja else ("Dienstausweis" if is_de else ("反扣的工牌与半碗泡面" if is_zh else "flipped staff badge and thermos mug"))
+    elif "镜" in raw or "鏡" in raw or "mirror" in low or "spiegel" in low:
+        prop = "真鍮の手鏡" if is_ja else ("Handspiegel" if is_de else ("铜边旧手镜" if is_zh else "brass-rimmed hand mirror"))
+    elif "钟" in raw or "表" in raw or "時計" in raw or "clock" in low or "watch" in low or "uhr" in low:
+        prop = "止まった懐中時計" if is_ja else ("Taschenuhr" if is_de else ("停摆的发条怀表" if is_zh else "stopped wind-up pocket watch"))
+    elif "信" in raw or "票" in raw or "手紙" in raw or "切符" in raw or "letter" in low or "ticket" in low or "brief" in low:
+        prop = "折られた切符" if is_ja else ("gefalteter Brief" if is_de else ("折过三次的纸票" if is_zh else "creased paper ticket"))
+    elif "钥匙" in raw or "鍵" in raw or "key" in low or "schlüssel" in low:
+        prop = "真鍮の鍵" if is_ja else ("Messingschlüssel" if is_de else ("磨亮的黄铜钥匙" if is_zh else "worn brass key"))
     elif "黄鼠狼" in raw or "讨封" in raw or "weasel" in low:
-        prop = "供桌红灯笼与破竹筐" if re.search(r"[\u4e00-\u9fff]", raw) else "lacquered lantern and bamboo basket"
-    elif _wish_allows_rain(raw) and ("伞" in raw or "umbrella" in low):
-        prop = "收拢的长柄竹骨伞" if re.search(r"[\u4e00-\u9fff]", raw) else "folded bamboo umbrella"
+        prop = "供桌红灯笼与破竹筐" if is_zh else ("赤い提灯と竹かご" if is_ja else ("Laterne und Korb" if is_de else "lacquered lantern and bamboo basket"))
+    elif _wish_allows_rain(raw) and ("伞" in raw or "umbrella" in low or "schirm" in low):
+        prop = "畳んだ傘" if is_ja else ("Regenschirm" if is_de else ("收拢的长柄竹骨伞" if is_zh else "folded bamboo umbrella"))
     else:
-        prop = f"{anchors[1] if len(anchors) > 1 else '随身旧信物'}" if re.search(r"[\u4e00-\u9fff]", raw) else (anchors[1] if len(anchors) > 1 else "brass pocket token")
+        fallback_prop = "古いお守り" if is_ja else ("Messingmarke" if is_de else ("随身旧信物" if is_zh else "brass pocket token"))
+        alt = next((a for a in anchors if a.lower() != subject.lower()), "")
+        prop = alt or fallback_prop
 
     return subject, setting, prop
 
@@ -895,13 +972,17 @@ class DeterministicCreativeWriter:
         del block_durations_s, constraints_brief
         eff_arch = archetype or archetype_hint
         arch = eff_arch if eff_arch in STORY_ARCHETYPES else select_story_archetype(wish_text)
-        subject, setting, prop = _pick_wish_focus(wish_text)
+        eff_lang = _detect_story_lang(wish_text, language)
+        subject, setting, prop = _pick_wish_focus(wish_text, language=eff_lang)
         anchors = extract_wish_anchors(wish_text)
         anchor_tag = "、".join(anchors[:3]) if anchors else subject
-        is_zh = language == "zh" or bool(re.search(r"[\u4e00-\u9fff]", wish_text))
         n = max(1, int(block_count))
 
-        if is_zh:
+        if eff_lang == "ja":
+            templates = self._build_ja_treatment(arch, subject, setting, prop, anchor_tag, n)
+        elif eff_lang == "de":
+            templates = self._build_de_treatment(arch, subject, setting, prop, anchor_tag, n)
+        elif eff_lang == "zh":
             templates = self._build_zh_treatment(arch, subject, setting, prop, anchor_tag, wish_text, n)
         else:
             templates = self._build_en_treatment(arch, subject, setting, prop, anchor_tag, wish_text, n)
@@ -929,6 +1010,114 @@ class DeterministicCreativeWriter:
             language=language,
             reflection_notes=editorial_notes,
         )
+
+    def _build_ja_treatment(
+        self,
+        arch: str,
+        subject: str,
+        setting: str,
+        prop: str,
+        anchor_tag: str,
+        block_count: int,
+    ) -> str:
+        titles = {
+            "folklore_irony_satire": f"{subject}と{prop}の皮肉",
+            "intimate_pov_micro_acting": f"{subject}と{prop}",
+            "absurd_workplace_inversion": f"{subject}の職場逆転劇",
+            "optical_mystery_reversal": f"{setting}の半拍ずれ",
+            "kinetic_chase_match_cut": f"{setting}を抜ける{subject}",
+            "tactile_object_subtext": f"{subject}に渡した{prop}",
+        }
+        title = titles.get(arch, f"{subject}と{prop}")
+        theme = f"{subject}と{prop}の小さな間合いで関係が反転する。"
+        conflict = f"{setting}で{subject}は{prop}を前に落ち着こうとするが、細部の違和感が隠せない。"
+        setups = f"冒頭で{prop}を前景に置き、画面端に後から回収する小さな手がかりを残す。"
+        reversal = f"余裕を装った直後、{prop}の向きひとつで立場がひっくり返る。"
+        climax = f"一瞬の静寂のあと、{subject}の本音が視線と呼吸の揺れだけで露わになる。"
+        dialogues = [
+            "音量、大丈夫かな。",
+            "今のところ、もう一回だけ。",
+            "端っこ、見ないで。",
+            "よし、この一カットで行こう。",
+        ]
+        beats = [
+            f"導入：{setting}で{subject}が{prop}に指先を添えて静止する。",
+            f"仕込み：{prop}の細部と画面端の小さな動きを静かに見せる。",
+            f"揺らぎ：{subject}が平静を保つほど微表情が本音を漏らす。",
+            f"反転：予想外の動きで空気が切り替わり、主導権が移る。",
+            f"山場：短い間のあと、視線と呼吸がきれいに決まる。",
+            f"余韻：{prop}が静かに揺れ、最初の構図へ戻る。",
+        ][: max(1, block_count)]
+        while len(beats) < block_count:
+            beats.append(f"つなぎ：{subject}が{prop}を置き直し、呼吸を整える。")
+        return "\n".join([
+            f"【标题】{title}",
+            f"【主题】{theme}",
+            f"【冲突】{conflict}",
+            f"【道具】{prop}, {anchor_tag}",
+            f"【伏笔】{setups}",
+            f"【反转】{reversal}",
+            f"【高潮】{climax}",
+            "【台词】",
+            *[f"- {line}" for line in dialogues],
+            "【节拍】",
+            *[f"- {b}" for b in beats],
+            f"【结局】{prop}に柔らかな光が残る。",
+        ])
+
+    def _build_de_treatment(
+        self,
+        arch: str,
+        subject: str,
+        setting: str,
+        prop: str,
+        anchor_tag: str,
+        block_count: int,
+    ) -> str:
+        titles = {
+            "folklore_irony_satire": f"{subject} mit {prop}",
+            "intimate_pov_micro_acting": f"{subject} am {prop}",
+            "absurd_workplace_inversion": f"{subject} im {setting}",
+            "optical_mystery_reversal": f"Halber Takt an {prop}",
+            "kinetic_chase_match_cut": f"{subject} über {setting}",
+            "tactile_object_subtext": f"{subject} und {prop}",
+        }
+        title = titles.get(arch, f"{subject} und {prop}")
+        theme = f"Ein kleiner Bruch rund um {prop} kippt die Rolle von {subject}."
+        conflict = f"In {setting} hält {subject} an {prop} fest, bis ein beiläufiges Detail alles dreht."
+        setups = f"Setze {prop} früh in den Vordergrund und halte einen ruhigen Randhinweis bereit."
+        reversal = f"Gerade als die Szene geordnet wirkt, dreht ein trockener Blick die Erwartung um."
+        climax = f"Nach einem kurzen Stillstand zeigt {subject} ohne Pathos die eigentliche Pointe."
+        dialogues = [
+            "Passt der Ton so?",
+            "Lass das ruhig noch kurz stehen.",
+            "Schau mal an den Rand.",
+            "Gut, genau diese Einstellung behalten.",
+        ]
+        beats = [
+            f"Auftakt: {subject} setzt {prop} in {setting} mit klarem Halt.",
+            f"Hinweis: Ein kleines Detail an {prop} bereitet die Wende vor.",
+            f"Spannung: Ruhige Haltung trifft auf knappe Blickwechsel.",
+            f"Wende: Die erwartete Ordnung kippt über {prop} ins Gegenteil.",
+            f"Höhepunkt: Kurze Pause, dann sitzt die trockene Pointe.",
+            f"Nachklang: Ruhiges Ausklingen auf {prop} ({anchor_tag}).",
+        ][: max(1, block_count)]
+        while len(beats) < block_count:
+            beats.append(f"Übergang: {subject} rückt {prop} in {setting} zurecht.")
+        return "\n".join([
+            f"【Title】{title}",
+            f"【Theme】{theme}",
+            f"【Conflict】{conflict}",
+            f"【Props】{prop}, {anchor_tag}",
+            f"【Setup】{setups}",
+            f"【Reversal】{reversal}",
+            f"【Climax】{climax}",
+            "【Dialogue】",
+            *[f"- {line}" for line in dialogues],
+            "【Beats】",
+            *[f"- {b}" for b in beats],
+            f"【Ending】Ruhiges Bild auf {prop}.",
+        ])
 
     def _build_zh_treatment(
         self,
@@ -1500,8 +1689,8 @@ def run_story_room(
     if not wish_text:
         raise ValueError("spec.raw_wish must be non-empty.")
 
-    lang = str(getattr(spec, "detected_language", None) or ("zh" if re.search(r"[\u4e00-\u9fff]", wish_text) else "en"))
-    is_zh = lang == "zh" or bool(re.search(r"[\u4e00-\u9fff]", wish_text))
+    lang = _detect_story_lang(wish_text, str(getattr(spec, "detected_language", None) or ""))
+    is_zh = lang == "zh"
     raw_durs = getattr(spec, "target_block_durations_s", None) or ()
     block_durations = [float(d) for d in raw_durs if float(d) > 0.0]
     block_count = int(getattr(spec, "target_block_count", 0) or len(block_durations) or 4)
@@ -1555,10 +1744,15 @@ def run_story_room(
             )
 
     parsed = parse_freeform_creative_draft(raw_treatment)
-    subject, setting, default_prop = _pick_wish_focus(wish_text)
+    subject, setting, default_prop = _pick_wish_focus(wish_text, language=lang)
     parsed_props = [p for p in parsed["props"] if p]
     active_props = tuple(dict.fromkeys([default_prop, *parsed_props]))[:4]
-    title = parsed["title"] or (f"{subject}与{default_prop}" if is_zh else f"{subject} and {default_prop}")
+    title = parsed["title"] or (
+        f"{subject}と{default_prop}" if lang == "ja"
+        else f"{subject} und {default_prop}" if lang == "de"
+        else f"{subject}与{default_prop}" if is_zh
+        else f"{subject} and {default_prop}"
+    )
     theme_thesis = parsed["theme_thesis"] or (
         f"围绕{subject}与{default_prop}的克制反转。" if is_zh else f"A restrained reversal anchored in {subject} and {default_prop}."
     )

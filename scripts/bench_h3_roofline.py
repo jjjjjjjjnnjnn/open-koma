@@ -436,7 +436,7 @@ def _run_prompt_with_timings(
         return {
             "status": "validation_error",
             "prompt_id": resp.get("prompt_id"),
-            "error": _sanitize_text(json.dumps(resp.get("node_errors"), ensure_ascii=False)),
+            "error": _sanitize_text(json.dumps(resp.get("node_errors"), ensure_ascii=False, allow_nan=False)),
             "node_timings_s": node_timings,
             "stage_timings_s": stage_timings,
             "wall_s": round(time.monotonic() - t_submit, 3),
@@ -487,7 +487,7 @@ def _run_prompt_with_timings(
         messages = status_info.get("messages") or []
         for m in messages:
             if isinstance(m, list) and len(m) >= 2 and m[0] == "execution_error":
-                err_detail = _sanitize_text(json.dumps(m[1], ensure_ascii=False))
+                err_detail = _sanitize_text(json.dumps(m[1], ensure_ascii=False, allow_nan=False))
                 break
     return {
         "status": status_str,

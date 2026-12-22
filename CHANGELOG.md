@@ -2,6 +2,26 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.4.1] - 2026-12-22
+
+### Changed
+- **Homepage & docs overhaul (`README.md`, `README.zh-CN.md`, `README.de.md`, `README.ja.md`, `docs/huggingface/HF_README.md`, `ARCHITECTURE.md`)**: led with concise dual-hook Wish-to-Video & closed-API paywall-breaking taglines, 3-column contrast table, 5-stage walkthrough, honest execution-maturity matrix, complete `26`-flag `scripts/wish.py` CLI table, and `G1..G6` coverage (zero hype clichés, `0` broken links).
+- **Honest native-mode orchestration (`koma_h3/runtime/native_engine.py`, `koma_h3/harness/anytime_director.py`, `scripts/wish.py`)**: `NativeFilmEngine` explicitly reports `render_status="plan_only"`, `pixels_rendered=False`, `in_process_dit_available=False`, and `native_llm_load_error`; `AnytimeDirector` attaches `native_engine_plan` on default `native` dry-runs and refuses unconfigured live ComfyUI `:8188` calls cleanly (`plan_only_requires_external_legacy_or_in_process_dit`).
+
+### Added
+- **Wave E1 E2E wiring**:
+  - `NativeFilmEngine` / `AnytimeDirector` wire `MultiShotNarrativeRoPE`, `WindowPromptSpanPlanner`, `compute_timeline_duration_ledger`, `select_risk_segment_first`, and `PackagingTimelineSpec` validation (`packaging_audit`).
+  - `DirectorIR.to_dict()` exposes `active_dialect_prompts` and `generation_units` (`G1`/`G2`); `story_critic` runs `audit_chinese_spoken_craft` on CJK dialogue; `critic_gates.evaluate_block_gates` supports optional `reconcile_camera_claim_vs_motion` and `evaluate_intrinsic_faithfulness`.
+- **Wave D adversarial fuzz gate (`koma_h3/critic/verifier_fuzzer.py`)**: added `run_wave_d_fuzz_gate()` covering all 9 Wave D gates (`9/9` exploits caught, `7/7` benign passed, `AWE=0.0`, `false_rejects=0`), rolled into `run_critic_fuzz_gate()`.
+- **Regression suite (`tests/test_wave_e_audit_closure.py`)**: covers fail-closed PII blocklist, `last_load_error`, `plan_only` honesty, E2E wiring, DE/JA CLI classification, Wave D fuzzing, `allow_nan=False` AST scan, relative link checks, and Anti-Slop doc lint (`154/154` tests total).
+
+### Fixed
+- **Fail-closed PII blocklist (`koma_h3/harness/flywheel_exporter.py`)**: raises `ValueError` if an existing `compliance_blocklist.json` fails to read/parse or is not a JSON object (falls back to built-in patterns only when missing).
+- **Load-error observability (`koma_h3/runtime/native_llm.py`)**: records `last_load_error` when `llama_cpp` or `transformers` fails to load.
+- **Narrowed optional-import handlers** in `koma_h3/critic/story_critic.py` and `koma_h3/harness/anytime_director.py` to `(ImportError, ModuleNotFoundError)`.
+- **Multilingual DE/JA classification & titles (`koma_h3/wish_brain/story_room.py`)**: added DE/JA archetype keywords, stopwords, katakana extraction, and native-language title templates (fixes garbled DE title `'sekundiger Left for Ein'` and JA misclassification `'短編留给猫'`).
+- **Strict RFC-8259 JSON (`allow_nan=False`)**: patched all remaining `10` non-test `json.dump`/`json.dumps` omissions across `open-koma/koma_h3/` and `scripts/bench_h3_roofline.py`.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

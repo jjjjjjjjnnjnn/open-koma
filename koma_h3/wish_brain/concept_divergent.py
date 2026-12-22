@@ -105,7 +105,7 @@ def _find_cliche_hits(text: str, blacklist: Sequence[str]) -> tuple[str, ...]:
 
 
 def _seed_hash(spec: WishSpec, suffix: str) -> str:
-    raw = json.dumps({"wish": spec.raw_wish, "style": spec.style, "s": suffix}, ensure_ascii=False, sort_keys=True)
+    raw = json.dumps({"wish": spec.raw_wish, "style": spec.style, "s": suffix}, ensure_ascii=False, sort_keys=True, allow_nan=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:10]
 
 

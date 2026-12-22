@@ -1,6 +1,6 @@
-# open-koma Architecture (`KOMA v3-Atomic`)
+# open-koma Architecture (`KOMA v3-Atomic`, `v0.4.1`)
 
-`open-koma` is an `Apache-2.0`, offline-testable video director harness designed for 8 GB VRAM GPUs. Core planning, world-state continuity tracking, workflow compilation, audio RMS leveling, and critic gates run on pure CPU with zero top-level `import torch`.
+`open-koma` is an `Apache-2.0`, offline-testable Wish-to-Video director harness built for 8 GB VRAM GPUs. Core planning, world-state continuity tracking, workflow compilation, audio RMS leveling, and critic gates run on pure CPU with zero top-level `import torch`.
 
 ## Six-Layer Architecture
 
@@ -10,24 +10,29 @@
 |     TemporalGrid | MasterClock | StyleContract | typing.Protocol      |
 +-----------------------------------------------------------------------+
 | L1  Wish-Brain & Continuity (`koma_h3/wish_brain/`)                   |
-|     intent_parser -> concept_divergent -> director_ir                 |
+|     intent_parser -> story_room -> shot_director -> concept_divergent |
+|     -> director_ir (4 dialects + generation_units)                    |
 |     CastWorldVault (immutable) + WorldStateLedger (mutable per-block) |
 +-----------------------------------------------------------------------+
 | L2  Audio Acting & ADR (`koma_h3/audio_acting/`)                      |
 |     acting_router (native / CosyVoice3 / IndexTTS-2 / GPT-SoVITS /    |
-|     Chatterbox / Seed-VC) + synthetic/CC0 anchor guard                |
+|     Chatterbox / Seed-VC), voice_caster, scene_acoustic_mixer (4-bed  |
+|     DX/MX/FX/AMX + Ma silence pockets) + synthetic/CC0 anchor guard   |
 +-----------------------------------------------------------------------+
 | L3  Harness Loop (`koma_h3/harness/`)                                 |
-|     AnytimeDirector + ConformalPrunerAdapter + CriticGatesAdapter     |
-|     + SurgicalRepairAdapter (constructor DI via Protocols)            |
+|     AnytimeDirector + NativeFilmEngine (plan_only)                    |
+|     + ConformalPrunerAdapter + CriticGatesAdapter                     |
+|     + SurgicalRepairAdapter (19 routes, constructor DI via Protocols) |
 +-----------------------------------------------------------------------+
-| L4  Runtime Graph Compilers (`koma_h3/runtime/`)                      |
+| L4  Runtime Graph Compilers & Native Ops (`koma_h3/runtime/`)         |
 |     BackendRegistry -> minimax_h3 | pi_h3_dwd | h3_prefix_stream |    |
 |     wan22_apache | longlive_v2_apache | code_render_spec              |
-|     chain_bridge.match_block_audio_rms (cross-block RMS leveling)     |
+|     native_vram_stage | native_llm | native_av_ops | native_engine    |
+|     chain_bridge.match_block_audio_rms | upscale_4k (spandrel)        |
 +-----------------------------------------------------------------------+
 | L5  Verification & Reverse Probe (`koma_h3/critic/`, `koma_h3/reverse`)
-|     critic_gates (G1..G5) | motion_qa | video_probe (`VIDEO.md`)      |
+|     critic_gates (G1..G6) | story_critic | motion_qa |                |
+|     verifier_fuzzer (25 G1-G5 + 9 Wave D) | video_probe (`VIDEO.md`)  |
 +-----------------------------------------------------------------------+
 ```
 
@@ -38,57 +43,62 @@
 | Protocol | Default Implementation | Responsibility |
 | --- | --- | --- |
 | `SeedPrunerProtocol` | `ConformalPrunerAdapter` | Split-conformal early accept/continue/abort on nonconformity loss |
-| `ClipCriticProtocol` | `CriticGatesAdapter` | 5-axis hard critic evaluation returning `(overall_pass, defect_codes)` |
-| `RepairRouterProtocol` | `SurgicalRepairAdapter` | Deterministic defect-to-repair routing (blind seed reroll forbidden) |
+| `ClipCriticProtocol` | `CriticGatesAdapter` | `G1..G6` hard critic evaluation returning `(overall_pass, defect_codes)` |
+| `RepairRouterProtocol` | `SurgicalRepairAdapter` | Deterministic `19`-route defect-to-repair routing (blind seed reroll forbidden) |
 | `BackendCompilerProtocol` | `BackendRegistry` dispatchers | Pure-stdlib ComfyUI API workflow JSON compilation |
 | `WorldMemoryProtocol` | `WorldStateLedger` | Immutable anchor resolution + mutable per-block continuity checks |
-| `StoryWriterProtocol` | `DeterministicCreativeWriter` / `OpenAICompatibleCreativeWriter` | Freeform prose drafting (`CreativeModelProfile`: `temp=0.90`, `top_p=0.92`, zero tool-calling/JSON constraint) |
+| `StoryWriterProtocol` | `NativeLocalCreativeWriter` / `DeterministicCreativeWriter` / `OpenAICompatibleCreativeWriter` | Freeform prose drafting (`CreativeModelProfile`: `temp=0.90`, `top_p=0.92`, zero tool-calling/JSON constraint) |
 
-## Zero-Third-Party Native In-Process 4-Stage Architecture
+## Execution Maturity Matrix (Honest Stage Status)
 
-Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside a single `VRAMStageGuard` lifecycle with **zero external daemons** (`external_daemons_called=0`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in legacy bridges (`--execution-mode external_legacy`, `allow_external_daemon=True`).
+Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside `VRAMStageGuard` with **zero external daemons** (`external_daemons_called=0`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in (`--execution-mode external_legacy`, `allow_external_daemon=True`).
 
-```text
-+-----------------------------------------------------------------------+
-| Stage 0  In-Process Creative GGUF (`native_llm.py`)                   |
-|          NativeLocalCreativeWriter (llama_cpp / transformers GGUF     |
-|          or deterministic fallback; temp=0.90, top_p=0.92, no tools)  |
-|          -> compile_director_ir (StoryRoom -> ShotDirector -> G6)     |
-|          -> unload() + gc.collect() + empty_cache()                   |
-+-----------------------------------------------------------------------+
-                                  |
-                                  v
-+-----------------------------------------------------------------------+
-| Stage 1  Native In-Process Keyframe (`native_engine.py`)              |
-|          Style-grounded keyframe spec (zero ComfyUI HTTP)             |
-|          -> unload() + zero-residual VRAM check                       |
-+-----------------------------------------------------------------------+
-                                  |
-                                  v
-+-----------------------------------------------------------------------+
-| Stage 2  Native AV Stream (`native_av_ops.py`)                        |
-|          LayerStreamBudgetPlanner (8/16/24 GB resident vs mmap)       |
-|          + NativePrefixMaskSchedule (39f cosine feather, 65 ticks)    |
-|          + SinkFrameRoPEPhaseShift + MOSAICacheScheduler              |
-|          -> unload() + zero-residual VRAM check                       |
-+-----------------------------------------------------------------------+
-                                  |
-                                  v
-+-----------------------------------------------------------------------+
-| Stage 3  Audio Acting, Finishing & QA                                 |
-|          CosyVoice3 / EmoPilot (synthetic/CC0 anchors only)           |
-|          + chain_bridge RMS leveling (-2.5 dBFS pre-AAC ceiling)      |
-|          + on-2s cadence + in-process spandrel 4K                     |
-|          + motion_qa.parse_freezedetect_log(..., planned_holds=...)   |
-+-----------------------------------------------------------------------+
-```
+| Stage | Module(s) | Execution Maturity (`v0.4.1`) | Notes |
+| --- | --- | --- | --- |
+| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real CPU (template default)** | `DeterministicCreativeWriter` runs offline. Optional local `.gguf` inference requires `llama_cpp` + user `.gguf` (`last_load_error` surfaced cleanly on failure). |
+| **Stage 1: Keyframe** | `native_engine.py` / `memory_orchestrator.py` | **Planner-only (`native`) / ComfyUI-legacy (`external_legacy`)** | `NativeFilmEngine` emits `keyframe_plan` with `render_status="plan_only"`. Real `Z-Image-Turbo`/`Qwen-Image-Edit` weights run via ComfyUI `:8188`. |
+| **Stage 2: AV Stream** | `native_av_ops.py`, `native_engine.py` / `memory_orchestrator.py` | **Planner-only + Real `comfy_kitchen` kernels / ComfyUI-legacy DiT** | `LayerStreamBudgetPlanner`, `NativePrefixMaskSchedule`, `SinkFrameRoPEPhaseShift`, `MultiShotNarrativeRoPE`, `WindowPromptSpanPlanner`, and `MOSAICacheScheduler` emit deterministic schedules; `5/5` `comfy_kitchen` `sm_120` kernels execute in-process (`R16-001`). Real `MiniMax-H3 Q4_K` DiT forward passes still run via ComfyUI `:8188` until `v0.5`. |
+| **Stage 3: Voice / Mix / 4K / QA** | `audio_acting/`, `chain_bridge.py`, `upscale_4k.py`, `anime_cadence_engine.py`, `critic/` | **Real In-Process GPU (`spandrel` 4K) + Real CPU (mix/RMS/QA) / TTS Blocked-dep** | `spandrel` `2xHFA2kReal-CUGAN` 4K runs in-process on RTX 5060 (`comfy_python`); 4-bed mix + *Ma* pocket + RMS + `G1..G6` critics run locally; `CosyVoice3` is `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121`), and `Qwen3-TTS-1.7B` ran standalone in `R14-001`. |
+
+## Complete `scripts/wish.py` CLI Reference (26 Flags)
+
+Synced directly from `scripts/wish.py:build_arg_parser()`:
+
+| Flag | Default | Choices / Type | Description |
+| --- | --- | --- | --- |
+| `--wish` | required | `str` | Natural-language creative wish (`EN`, `ZH`, `DE`, `JA`). |
+| `--style` | `"auto"` | `str` | Style override or `'auto'`. |
+| `--aspect` | `"auto"` | `str` | Aspect ratio (`16:9`, `9:16`, `21:9`, `1:1`) or `'auto'`. |
+| `--duration` | `"auto"` | `str` | Duration in seconds or `'auto'`. |
+| `--quality` | `"auto"` | `str` | Quality tier (`draft`, `balanced`, `hero`) or `'auto'`. |
+| `--voice` | `"auto"` | `str` | Voice mode (`h3_native`, `expressive_tts`, `cosyvoice3`, `indextts2`, `seedvc`) or `'auto'`. |
+| `--platform` | `"auto"` | `str` | Target platform (`bilibili`, `douyin`, `xiaohongshu`, `contest`) or `'auto'`. |
+| `--cast` | `"auto"` | `str` | Comma-separated cast IDs or `'auto'`. |
+| `--resolution` | `"auto"` | `auto\|480p\|720p\|768p\|1080p\|4k` | Target output resolution tier. |
+| `--upscaler` | `"auto"` | `auto\|seedvr2\|real_cugan` | 4K/HD upscaler selection. |
+| `--blocks` | `None` | `int` (`1-6`) | Optional explicit narrative block count override. |
+| `--steps` | `None` | `4\|8\|12` | Sampling step count (`4=turbo4`, `8=turbo8`, `12=base`). |
+| `--backend` | `"auto"` | `auto\|minimax_h3\|pi_h3_dwd\|h3_prefix_stream\|wan22_apache\|longlive_v2_apache\|code_render_spec` | Video backend selection. |
+| `--apache-only` | `False` | flag | Restrict video backend selection to `Apache-2.0` weights only. |
+| `--frame0-guide` | `"on"` | `on\|off` | Enable Frame-0 `AddGuide` lighting lock. |
+| `--dry-run` | `False` | flag | Run deterministic offline CPU simulation (zero GPU). |
+| `--autonomous` | `False` | flag | Enable autonomous repair loop without interactive pauses. |
+| `--execution-mode` | `"native"` | `native\|external_legacy` | Zero-daemon native in-process (default) or opt-in legacy bridge. |
+| `--native-llm-gguf` | `None` | `Path` | Optional local `.gguf` path for in-process Stage-0 creative writing. |
+| `--creative-llm-url` | `None` | `str` | Legacy opt-in OpenAI-compatible URL (requires `--execution-mode external_legacy`). |
+| `--creative-llm-model` | `None` | `str` | Legacy opt-in external creative LLM model ID (requires `--execution-mode external_legacy`). |
+| `--offline-story` | `False` | flag | Force deterministic offline `StoryRoom` writer (zero network). |
+| `--seed` | `42` | `int` | Deterministic base seed. |
+| `--out-dir` | `None` | `Path` | Output directory for hero package JSONs. |
+| `--export-flywheel` | `None` | `Path` | Optional JSONL path for verified contrastive export. |
+| `--json` | `False` | flag | Print compact strict JSON summary to stdout. |
 
 ## Soft-Craft Brain (`StoryRoom` -> `ShotDirector` -> `G6 StoryCritic`)
 
 1. **Creative-vs-Code Decoupling (`CreativeModelProfile`)**: Local model discovery prioritizes literary/creative families (`gemma`, `qwen3`, `glm`, `mistral-nemo`, `deepseek-v3`, `llama-3.3`, `yi`) and deprioritizes coder/math/embed models. Prompts use lightweight headings parsed tolerantly instead of rigid JSON schemas.
-2. **5-Step `StoryRoom` (`koma_h3/wish_brain/story_room.py`)**: Design -> Editorial Audit -> 4-stage Cognitive Reversal & Setup-Payoff -> Anti-AI Lint -> Brief Compression (`<= 30%` constraint density) across 6 wish-adaptive archetypes (`folklore_irony_satire`, `intimate_pov_micro_acting`, `absurd_workplace_inversion`, `optical_mystery_reversal`, `kinetic_chase_match_cut`, `tactile_object_subtext`).
-3. **3-Plane `ShotDirector` (`koma_h3/wish_brain/shot_director.py`)**: Produces motivated shot scales, focal lengths, `MotionLexicon`-validated camera slugs, 3-plane staging (`fg`/`mid`/`bg` payoff), archetype-distinct `ColorScript` cues, and `planned_holds` windows passed to `motion_qa.parse_freezedetect_log`.
-4. **Autonomous `G6 StoryCritic` (`koma_h3/critic/story_critic.py`)**: Checks wish fidelity (zero unprompted rain/umbrella/corridor leakage), single climax & causality, show-don't-tell subtext, shot variety, ColorScript contrast, and hold bounds, driving up to `max_rewrites=3` internal `ReFactor` reflection-rewrite loops with zero human pause.
+2. **5-Step `StoryRoom` (`koma_h3/wish_brain/story_room.py`)**: Design -> Editorial Audit -> 4-stage Cognitive Reversal & Setup-Payoff -> Anti-AI Lint -> Brief Compression (`<= 30%` constraint density) across 6 wish-adaptive archetypes (`folklore_irony_satire`, `intimate_pov_micro_acting`, `absurd_workplace_inversion`, `optical_mystery_reversal`, `kinetic_chase_match_cut`, `tactile_object_subtext`) in `EN`/`ZH`/`DE`/`JA`.
+3. **3-Plane `ShotDirector` (`koma_h3/wish_brain/shot_director.py`)**: Produces motivated shot scales, focal lengths, `MotionLexicon`-validated camera slugs (`FLAT_2D_UNSAFE_MOVES` remapped when `is_flat_2d_style=True`), 3-plane staging, `ColorScript` cues, `ActorBlockingBox` / `validate_axis_180_continuity`, and `planned_holds`.
+4. **Autonomous `G6 StoryCritic` (`koma_h3/critic/story_critic.py`)**: Checks wish fidelity, single climax & causality, show-don't-tell subtext, shot variety, ColorScript contrast, and hold bounds (plus additive `audit_chinese_spoken_craft`, `soundscape_speech_leak`, `axis_180_flip`, `lighting_color_script_mismatch`, `value_turn` diagnostics), driving up to `max_rewrites=3` internal `ReFactor` loops.
 5. **`WorldMem` Continuity (`WorldStateLedger`)**: Tracks `location`, `camera_pose_slug`, `active_props`, `lighting_key`, and `timestamp_s`, flagging `unmotivated_prop_vanish` inside the same non-empty `location` unless `drop_prop:` or `cut_location:` appears in `reason`.
 
 ## License Separation
@@ -103,27 +113,17 @@ Default execution (`--execution-mode native`, `execution_mode="native_in_process
 ## Numeric Directing Contracts
 
 - **Temporal grids (`TemporalGrid`)**:
-  - `17k+5` @ 24 fps: `minimax_h3`, `pi_h3_dwd`, `h3_prefix_stream` (aligned natively inside `compile_director_ir`).
-  - `4n+1` @ 16 fps: `wan22_apache`, `longlive_v2_apache` (aligned natively inside `compile_director_ir`; no `17k+5` leak).
-  - `exact_fps` @ 24 fps: `code_render_spec` (`round(duration_s * fps)` in isolated `code_render_isolated` domain; rejected if targeted at `raster_only`).
-- **Master clock (`MasterClock`)**:
-  - `source`: `"voice_first" | "beat_grid" | "duration_budget"`.
-  - `audio_peak_ceiling_dbtp`: `-2.0` dBTP default ceiling.
-  - `cross_block_rms_tolerance_db`: `2.5` dB adjacent-block tolerance; `chain_bridge.match_block_audio_rms` trims active blocks toward `-18.0` dBFS within `max_gain_db=10.0` while skipping silence safely.
-- **Style contract (`StyleContract`)**:
-  - `focal_mm=28`, `key_temp_k=5600`, `rim_temp_k=4200`, `spring_damping_ratio=0.72`, `hero_min_px_1080p=220`, `max_border_luma=215.0`, `max_same_gag_count=2`, `clean_first_frame_no_text=True`, `draft_resolution=(832, 480)`, `hero_resolution=(3840, 2160)`.
-- **World continuity (`WorldStateLedger`)**:
-  - Carries forward `lighting_state`, `prop_states`, `character_marks_or_injuries`, `palette_drain_or_weather`, and `active_location`.
-  - Changing/clearing marks or injuries requires `revert:`; switching `active_location` requires `cut_location:`; changing lighting, weather, or established prop states requires `revert:` or `cut_location:`.
-- **Voice anchor guard (`acting_router`)**:
-  - `require_synthetic_or_cc0_anchor=True` rejects biometric or personal voice-cloning tags with `ValueError`.
+  - `17k+5` @ 24 fps: `minimax_h3`, `pi_h3_dwd`, `h3_prefix_stream`
+  - `4n+1` @ 16 fps: `wan22_apache`, `longlive_v2_apache`
+  - `exact_fps` @ 24 fps: `code_render_spec` (`code_render_isolated` domain)
+- **Master clock (`MasterClock`)**: `source` in `voice_first | beat_grid | duration_budget`; `audio_peak_ceiling_dbtp=-2.0`; `cross_block_rms_tolerance_db=2.5` (`pre_aac_headroom_db=0.5`, `-2.5 dBFS` effective ceiling).
+- **Style contract (`StyleContract`)**: `focal_mm=28`, `key_temp_k=5600`, `rim_temp_k=4200`, `spring_damping_ratio=0.72`, `hero_min_px_1080p=220`, `max_border_luma=215.0`, `max_same_gag_count=2`, `clean_first_frame_no_text=True`.
+- **Voice anchor guard (`acting_router`)**: `require_synthetic_or_cc0_anchor=True` rejects biometric or personal voice-cloning tags with `ValueError`.
 
-## ComfyUI Node Sync Points
+## ComfyUI Node Sync Points (Legacy Bridge)
 
-Graph builders isolate external custom-node class names as top-level module constants aligned with live `ComfyUI v0.49.0` `/object_info` probes:
-
-- `koma_h3/runtime/pi_h3_graph.py`: `ModelSamplingPiFlow`, `pi-Flow Scheduler` (`max_raw_t=1.0`, `final_step_size_scale=0.5`), `BlockSparseAttention` (`selection="spark-attn"`), and `DWD Decode` (no 3D video VAE decode; ComfyUI `>= 0.45.0` / Spark-Attn `>= 0.48.0`).
-- `koma_h3/runtime/prefix_stream_graph.py`: `MiniMaxPrefixCacheConfig` (`continuation_frames="39"`, `spectral_clamp_strength`, `dit_feature_guard`, `ref_lighting_balance`, `anchor_sink_mode`), `MiniMaxPrefixCacheApplier`, `MiniMaxLoadLatent`, `MiniMaxContextAVVAEDecode`, and `MiniMaxTrimPrefixLatent`.
+- `koma_h3/runtime/pi_h3_graph.py`: `ModelSamplingPiFlow`, `pi-Flow Scheduler`, `BlockSparseAttention`, `DWD Decode`.
+- `koma_h3/runtime/prefix_stream_graph.py`: `MiniMaxPrefixCacheConfig` (`continuation_frames="39"`), `MiniMaxPrefixCacheApplier`, `MiniMaxLoadLatent`, `MiniMaxContextAVVAEDecode`, `MiniMaxTrimPrefixLatent`.
 
 ## Offline Verification
 

@@ -79,6 +79,7 @@ def _summarize(result: Any) -> dict[str, Any]:
     ir = result.director_ir
     win = result.divergent.winner
     repairs = sum(len(bt.repairs_applied) for bt in result.block_traces)
+    native_plan = dict(getattr(result, "native_engine_plan", None) or {})
     return {
         "run_id": result.run_id,
         "dry_run": result.dry_run,
@@ -87,6 +88,12 @@ def _summarize(result: Any) -> dict[str, Any]:
         "execution_mode": str(getattr(result, "execution_mode", "native_in_process")),
         "external_daemons_called": int(getattr(result, "external_daemons_called", 0)),
         "native_writer_kind": str(getattr(result, "native_writer_kind", "")),
+        "render_status": str(native_plan.get("render_status") or "external_legacy_bridge"),
+        "pixels_rendered": bool(native_plan.get("pixels_rendered", False)),
+        "in_process_dit_available": bool(native_plan.get("in_process_dit_available", False)),
+        "native_llm_load_error": str(native_plan.get("native_llm_load_error") or ""),
+        "risk_segment_first_idx": native_plan.get("risk_segment_first_idx"),
+        "packaging_audit_valid": bool((native_plan.get("packaging_audit") or {}).get("valid", True)),
         "title_zh": ir.title_zh,
         "treatment_id": win.treatment_id,
         "physical_concept": win.physical_concept,

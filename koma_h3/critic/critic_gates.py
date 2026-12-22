@@ -1172,6 +1172,67 @@ def evaluate_block_gates(
             )
         )
 
+    # Optional Wave D integrations (zero behavior change when keys are absent).
+    camera_claim_report: dict[str, Any] | None = None
+    if (
+        block_metrics.get("claimed_camera_move") is not None
+        and block_metrics.get("motion_curve_mean_diff") is not None
+    ):
+        from koma_h3.critic.motion_qa import reconcile_camera_claim_vs_motion
+
+        camera_claim_report = reconcile_camera_claim_vs_motion(
+            str(block_metrics.get("claimed_camera_move") or ""),
+            block_metrics.get("motion_curve_mean_diff"),
+            block_metrics.get("motion_curve_active_ratio"),
+        )
+        if not bool(camera_claim_report.get("passed", False)):
+            raw_cc_code = str(camera_claim_report.get("defect_code") or "dead_freeze_motion")
+            mapped_cc_code = (
+                raw_cc_code if raw_cc_code in ("dead_freeze_motion", "local_visual_defect") else "dead_freeze_motion"
+            )
+            defects.append(
+                DefectTrace(
+                    defect_code=mapped_cc_code,
+                    gate="G2_visual_physics",
+                    subcode="camera_claim_motion_mismatch",
+                    severity="high",
+                    metric_name="claimed_camera_move/motion_curve_mean_diff",
+                    observed=f"{camera_claim_report.get('claimed_camera_move')}:{camera_claim_report.get('measured_mean_diff')}",
+                    threshold=f">={camera_claim_report.get('min_move_diff')}",
+                    message=str(camera_claim_report.get("reason") or "Dynamic camera claim lacks measured motion"),
+                    block_id=bid,
+                    evidence_rationale=f"camera_claim={camera_claim_report.get('claimed_camera_move')}, diff={camera_claim_report.get('measured_mean_diff')}",
+                )
+            )
+
+    intrinsic_report: dict[str, Any] | None = None
+    if isinstance(block_metrics.get("intrinsic_faithfulness"), Mapping):
+        intrinsic_report = evaluate_intrinsic_faithfulness(block_metrics["intrinsic_faithfulness"])
+        if not bool(intrinsic_report.get("passed", False)):
+            slot_codes = list(intrinsic_report.get("defect_codes") or ())
+            if not slot_codes:
+                slot_codes = ["local_visual_defect"]
+            for scode in slot_codes:
+                mapped_sc = (
+                    scode
+                    if scode in ("dead_freeze_motion", "object_permanence_fail", "multi_character_blend", "local_visual_defect")
+                    else "local_visual_defect"
+                )
+                defects.append(
+                    DefectTrace(
+                        defect_code=mapped_sc,
+                        gate="G2_visual_physics",
+                        subcode="intrinsic_faithfulness_fail",
+                        severity="high",
+                        metric_name="intrinsic_faithfulness",
+                        observed=intrinsic_report.get("overall_status"),
+                        threshold="PASS",
+                        message="; ".join(intrinsic_report.get("rationale") or ()),
+                        block_id=bid,
+                        evidence_rationale="; ".join(intrinsic_report.get("rationale") or ()),
+                    )
+                )
+
     gate_summary: dict[str, dict[str, Any]] = {}
     for gname in GATE_NAMES:
         g_defects = [d for d in defects if d.gate == gname]
@@ -1191,6 +1252,10 @@ def evaluate_block_gates(
         "verifier_report": verifier_report,
         "guardrails_excluded_from_rank": list(GUARDRAIL_METRICS),
     }
+    if camera_claim_report is not None:
+        result["camera_claim_report"] = camera_claim_report
+    if intrinsic_report is not None:
+        result["intrinsic_faithfulness_report"] = intrinsic_report
     json.dumps(result, allow_nan=False)
     return result
 

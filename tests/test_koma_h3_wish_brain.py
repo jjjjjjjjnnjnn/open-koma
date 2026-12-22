@@ -610,7 +610,7 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
             self.assertFalse(live_res.verified_pass)
             self.assertEqual(live_res.block_traces[0].attempts[0]["status"], "runtime_unavailable")
 
-            # Also verify CUDA_VISIBLE_DEVICES=-1 guard even when studio_root has config/h3_model_manifest.json.
+            # Default native mode refuses live ComfyUI :8188 fallback honestly (zero external daemons).
             real_director = AnytimeDirector(studio_root=STUDIO_ROOT)
             guarded = real_director.direct(
                 "做一个8秒雨夜对峙",
@@ -622,8 +622,10 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
                 max_attempts_per_block=1,
             )
             self.assertFalse(guarded.verified_pass)
-            self.assertEqual(guarded.block_traces[0].attempts[0]["status"], "runtime_unavailable")
-            self.assertIn("CUDA_VISIBLE_DEVICES=-1", guarded.block_traces[0].attempts[0]["error"])
+            self.assertEqual(guarded.external_daemons_called, 0)
+            att0 = guarded.block_traces[0].attempts[0]
+            self.assertEqual(att0["status"], "runtime_unavailable")
+            self.assertIn("plan_only_requires_external_legacy_or_in_process_dit", att0["error"])
 
 
 if __name__ == "__main__":

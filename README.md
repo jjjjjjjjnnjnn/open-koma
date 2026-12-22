@@ -1,22 +1,22 @@
 <h1 align="center">open-koma</h1>
 
 <p align="center">
-  <strong>Your GPU, your director.</strong><br/>
-  An Apache-2.0, zero-gacha local video director harness: turn one sentence into structured anime shots on 8 GB GPUs without closed-API paywalls.
+  <strong>Wish-to-Video, locally. Break closed-model paywalls.</strong><br/>
+  One sentence in, directed shots out on your own 8 GB GPU — Apache-2.0 open source, zero per-reroll API rent.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/release-v0.1.1-a65d37?style=flat-square" alt="Release v0.1.1"/></a>
-  <a href="#verified-benchmarks"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-60%2F60%20PASS-567846?style=flat-square" alt="CPU tests: 60/60 PASS"/></a>
-  <a href="#verified-benchmarks"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-a65d37?style=flat-square" alt="Release v0.4.1"/></a>
+  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
+  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-154%2F154%20PASS-567846?style=flat-square" alt="CPU tests: 154/154 PASS"/></a>
+  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
 <p align="center">
@@ -24,27 +24,26 @@
 </p>
 
 <p align="center">
-  <a href="#-updates">Updates</a> ·
-  <a href="#-pipeline">Pipeline</a> ·
-  <a href="#-quickstart">Quickstart</a> ·
-  <a href="#-outputs">Outputs</a> ·
-  <a href="#verified-benchmarks">Benchmarks</a> ·
-  <a href="#honest-falsifications--limits">Limits</a> ·
-  <a href="#-citation">Citation</a> ·
+  <a href="#why-wish-to-video">Contrast</a> ·
+  <a href="#how-one-wish-becomes-a-directed-film">Walkthrough</a> ·
+  <a href="#what-works-out-of-the-box-today">Maturity</a> ·
+  <a href="#5-minute-quickstart">Quickstart</a> ·
+  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb">Benchmarks</a> ·
+  <a href="#honest-falsifications--known-limits">Limits</a> ·
+  <a href="#updates">Updates</a> ·
   <a href="https://huggingface.co/JiajunRong/open-koma">Hugging Face</a>
 </p>
 
 ---
 
-## 🔥 Updates
+## Why Wish-to-Video?
 
-- **2026-12-21 (`v0.1.1`)**: Replaced all placeholder frames with an original CC0 **4-cut golden-hour Japanese anime showcase** (`7.75s`, `93` unique `on-2s` drawings @ `12.0 eff_dps`, Dual-DiT + `Qwen-Image-Edit` lock + `MiniMax-H3` + `Real-CUGAN 4K 3840x2160` + `Satsuei` polish; `1280x720` animated hero + full `4K`/`1080p` MP4s on Releases), rebuilt **v3.1 hybrid Obsidian & Antique-Gold** 60 fps promo videos (7-act functional structure + `BV1dwad6cEH8`-style monograph hairlines + original `113 BPM` score with `--custom-bgm`), updated Layer-2 badge to `60/60`, and upgraded all 10 `docs/images/*.webp` diagrams to high-DPI obsidian-gold plates.
-- **2026-12-20 (`v0.1.0`)**: Initial clean-room Apache-2.0 release (`open-koma` code only, zero weights), verified offline CPU suite (`60/60` standalone; `349/349` upstream studio suite), adversarial critic fuzz (`AWE = 0.0`), and Wave 6/6B live RTX 5060 Laptop 8 GB benchmarks.
-
----
-
-**One wish. One graph. Your hardware.**
-Closed video APIs charge per blind reroll and return uneditable clips where one flipped hairclip, frozen listener, or clipped dialogue line ruins the take. `open-koma` splits directing, voice casting, auditing, and surgical repair from pixel sampling so an 8 GB laptop builds structured cel-shaded anime shots locally without burning API credits.
+| Dimension | Closed Video APIs (Pay-per-gacha Monopoly) | Manual 40-Node Local Workflows | `open-koma` (Local Wish-to-Video) |
+| :--- | :--- | :--- | :--- |
+| **Cost per 10 takes** | Pay per clip generation and retry; API rent scales with every failed roll | Electricity only, but hours of manual graph repair and retakes | Electricity only; `Apache-2.0` kernel with zero API fees and zero weights bundled |
+| **Fixing 1 flawed frame or line** | Pay again and pray the rest of the clip holds together | Manual masks, frame swaps, and hand-tuned ComfyUI links | `19` defect-to-repair routes (`surgical_repair.py`); zero blind seed reroll |
+| **Directing & story craft** | Single-prompt lottery; no structured reversal, staging, or subtext | External docs and spreadsheets disconnected from the render graph | Autonomous 5-step `StoryRoom`, 3-plane `ShotDirector`, `ColorScript`, `Axis180`, and `G6` critic |
+| **Lock-in & portability** | Black-box API rent, quota limits, and closed weights | Fragile custom-node graphs pinned to one server version | `Apache-2.0` harness, 4 prompt dialects, pluggable open backends (`--apache-only` supported) |
 
 <p align="center">
   <a href="docs/images/gallery-01-rooftop-train.webp"><img src="docs/images/gallery-01-rooftop-train.webp" alt="01 golden-hour rooftop and passing train" width="24%"/></a>
@@ -55,123 +54,147 @@ Closed video APIs charge per blind reroll and return uneditable clips where one 
 
 ---
 
-## 🧭 Pipeline
+## How One Wish Becomes a Directed Film
+
+Take a non-rain example wish: `"A 30s woodblock-ink folklore satire short where a yellow weasel demands a title by a lantern at dusk."`
 
 <p align="center">
-  <img src="docs/images/method.webp" alt="open-koma end-to-end architecture diagram" width="100%"/>
+  <img src="docs/images/method.webp" alt="open-koma end-to-end 5-stage pipeline diagram" width="100%"/>
 </p>
+
+1. **StoryRoom 5-step script + `G6` (`koma_h3/wish_brain/story_room.py`, `critic/story_critic.py`)**
+   Selects the `folklore_irony_satire` archetype, extracts actual wish anchors (`yellow weasel`, `lantern`, `dusk`), drafts freeform prose (`temp=0.90`, `top_p=0.92`, zero rigid JSON constraint), enforces a single climax with causal setup-payoff (`value_turn`, `subtext_layers`: `said`/`unsaid`/`unsayable`, `echo_prop`, `open_loop_hook`), strips AI clichés via `script_anti_ai`, and compresses constraints to `<= 30%`. `G6` runs up to `3` autonomous rewrite loops without human pauses.
+2. **ShotDirector 3-plane staging, `ColorScript`, `Axis180`, and 4-dialect `DirectorIR` (`shot_director.py`, `director_ir.py`)**
+   Plans motivated shot scales (`WS -> MCU -> MS -> OTS -> ECU -> WS`), 3-plane staging (eaves foreground, lantern action midground, swarming rooftops payoff background), mineral-ink `ColorScript` jumps, `FLAT_2D_UNSAFE_MOVES` remapping, and `validate_axis_180_continuity`. Compiles `17k+5` (`minimax_h3`) or `4n+1` (`wan22_apache`) blocks, merges compatible `G1`/`G2` `generation_units`, and emits 4 prompt dialects (`minimax_h3`, silent `<=100`w `wan22_apache`, positive-only `seedance_style`, `kling_style`).
+3. **Voice-First audio acting + 4-bed `DX/MX/FX/AMX` + *Ma* silence (`koma_h3/audio_acting/`)**
+   Enforces `require_synthetic_or_cc0_anchor=True` (zero biometric cloning), scores vocal casting takes, assigns persistent `(S1)`/`(S2)` actor casting lines, isolates speech away from `overall_soundscape`, tracks immutable `FourBedStemManifest` stems (`DX`/`MX`/`FX`/`AMX`), enforces contact-only foley, and carves click-free cosine-faded *Ma* silence pockets (`-72.0 dB` drop in `R16-001`) with `-2.5 dBFS` pre-AAC headroom.
+4. **Prefix continuation, 4K upscale & `on-2s` cadence (`koma_h3/runtime/`)**
+   `PrefixStream 39f` cosine-feathered AV continuation aligns multi-block seams (`5.454 -> 0.810` raw seam luma delta, `-85.1%` in `R12-001`). In-process `spandrel` `2xHFA2kReal-CUGAN` lifts frames to `3840x2160` (`MIT`), and `anime_cadence_engine.py` resamples toward the real-anime `on-2s`/`on-3s` band (`10.9-13.4 eff_dps`).
+5. **`G1–G6` Critics, 19-route surgical repair & layered `VIDEO.md` (`critic/`, `harness/`, `reverse/`)**
+   Audits optical flicker, exposure ceiling (`<= 215.0`), camera-vs-motion freeze (`dead_freeze_motion`), black-frame *Ma* whitelists, pixel text clutter, VBench-2.0 intrinsic faithfulness, and `axis_180_flip`. Routes failures through `19` deterministic actions (`DEFECT_TO_REPAIR_ACTION`) with monotonic no-regression guards, and exports compact `VIDEO.md` plus lazy `video/*.md` reverse-analysis bundles.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>01 · Plan 6 shots</strong><br/>
-      Wish-Brain expands one sentence into <code>17k+5</code> frame-aligned blocks, <code>K=5</code> divergent treatments, anti-cliché scoring, and <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> sub-shots with listener reaction beats.<br/><br/>
+      <strong>01 · Plan blocks &amp; 3-plane staging</strong><br/>
+      <code>StoryRoom</code>, <code>K=5</code> divergent treatments, <code>17k+5</code>/<code>4n+1</code> grid alignment, and <code>1.3-2.2s</code> <code>&lt;|cutoff|&gt;</code> sub-shots with listener reaction beats.<br/><br/>
       <a href="docs/images/step01-storyboard.webp"><img src="docs/images/step01-storyboard.webp" alt="Step 01 storyboard planning" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
-      <strong>02 · Spot &amp; repair</strong><br/>
-      Pure-NumPy 5-axis critics catch exposure jumps, CA fringes, white-border blowouts, and frozen actors (<code>25/25</code> synthetic exploits, <code>AWE = 0.0</code>) and route each defect code to surgical repair instead of blind rerolling.<br/><br/>
+      <strong>02 · Spot &amp; repair (19 routes)</strong><br/>
+      Pure-NumPy critics catch shadow jumps, white-border blowouts, frozen listeners, and axis flips (<code>25/25</code> G1-G5 exploits + Wave D fuzz, <code>AWE = 0.0</code>).<br/><br/>
       <a href="docs/images/step02-repair.webp"><img src="docs/images/step02-repair.webp" alt="Step 02 critic catch and surgical repair" width="100%"/></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>03 · Voice-First ADR</strong><br/>
-      Audition scoring locks male-youth takes into <code>110-185 Hz</code> (winner <code>129.3 Hz</code>, score <code>85.03</code>, <code>2.78%</code> air), blocks stiff <code>93.5 Hz</code> narrator refs, extracts a <code>25ms</code> RMS-masked rain bed, and ducks ambience <code>-4.5 dB</code> under <code>-1.0 dBFS</code> peak limiting.<br/><br/>
+      <strong>03 · Voice-First &amp; 4-bed stems</strong><br/>
+      Register-locked audition scoring (<code>129.3 Hz</code> winner, score <code>85.03</code>), immutable <code>mx</code>/<code>amx</code> stems, contact-only foley, and cosine-faded <em>Ma</em> pockets.<br/><br/>
       <a href="docs/images/step03-voice-adr.webp"><img src="docs/images/step03-voice-adr.webp" alt="Step 03 Voice-First casting and split-stem ADR" width="100%"/></a>
     </td>
     <td width="50%" valign="top">
-      <strong>04 · 4K &amp; on-2s</strong><br/>
-      Streaming <code>Real-CUGAN 4K</code> (<code>MIT</code>) lifts <code>1024x576</code> to crisp <code>3840x2160</code> in <code>618.89s</code> at <code>3,502 MiB</code> VRAM on 8 GB GPUs (<code>SeedVR2-3B INT8</code> targets <code>16-24 GB+</code>). Cadence resampling locks <code>on-2s</code> at <code>12.0 eff_dps</code>.<br/><br/>
+      <strong>04 · 4K upscale &amp; on-2s</strong><br/>
+      In-process <code>spandrel</code> <code>Real-CUGAN 4K</code> (<code>MIT</code>) lifts to <code>3840x2160</code> on 8 GB GPUs (<code>SeedVR2-3B INT8</code> targets <code>16-24 GB+</code>) with <code>on-2s</code> cadence control.<br/><br/>
       <a href="docs/images/step04-4k-loupe.webp"><img src="docs/images/step04-4k-loupe.webp" alt="Step 04 Real-CUGAN 4K 1:1 loupe comparison" width="100%"/></a>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  Top hero preview (<code>1280x720 @ 12fps on-2s</code>, 4 cuts) is supersampled from the full <code>Real-CUGAN 4K</code> (<code>3840x2160</code>) anime showcase (<code>open_koma_anime_showcase_4k.mp4</code> &amp; <code>1080p</code>), shipping alongside the <code>v3.1</code> Obsidian &amp; Antique-Gold 60 fps promo MP4s on <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.1.1">GitHub Releases v0.1.1</a>.
-</p>
+---
+
+## What Works Out-of-the-Box Today
+
+Status reflects actual code execution on **RTX 5060 Laptop 8 GB / 32 GB Windows RAM** as of `v0.4.1`:
+
+| Capability | Current Status | Runs Without ComfyUI Server? | Notes |
+| :--- | :--- | :--- | :--- |
+| Wish -> `StoryRoom` -> `ShotDirector` -> 4-dialect `DirectorIR` -> `G6` | **Real CPU (template default)** | Yes (`0` HTTP/socket calls) | `DeterministicCreativeWriter` works offline; local `.gguf` creative LLM requires optional `llama-cpp-python` + user-supplied `.gguf` |
+| Critics (`G1-G6`), Wave D fuzzing, `19`-route repair, layered `VIDEO.md` | **Real CPU (pure NumPy/stdlib)** | Yes | Zero top-level `torch`; `AWE = 0.0`, `0` false rejects |
+| 4-bed `DX/MX/FX/AMX` mix, *Ma* pocket, cross-block RMS leveling | **Real local NumPy + FFmpeg** | Yes | Verified on `R14-001` Qwen3-TTS WAVs (`-72.0 dB` pocket, `-5.8206 dBTP`) |
+| `Real-CUGAN 4K` upscale (`spandrel`) & `comfy_kitchen` `sm_120` kernels | **Real in-process RTX 5060 GPU** | Yes | Requires `spandrel` / `comfy_kitchen` installed in the active Python environment |
+| Real `MiniMax-H3` / `Wan 2.2` / `Z-Image-Turbo` diffusion | **Opt-in legacy ComfyUI `v0.49.0`** | **No** (`--execution-mode external_legacy`) | `NativeFilmEngine` is currently **planner-only** (`render_status="plan_only"`); in-process DiT runner is on the `v0.5` roadmap |
+| Expressive TTS synthesis (`CosyVoice3` / `Qwen3-TTS`) | **Standalone / blocked dep** | Yes (external script) | `open-koma` handles routing & prosody math only; `CosyVoice3` is `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121` pin vs `sm_120`/Py3.13); `Qwen3-TTS-1.7B` ran standalone in `R14-001` |
 
 ---
 
-## ⚡ Quickstart
+## 5-Minute Quickstart
 
-### 5-minute offline CPU mode (zero GPU, zero weights)
+### Offline CPU mode (zero GPU, zero weights, zero external daemons)
 
 ```bash
 git clone https://github.com/jjjjjjjjnnjnn/open-koma.git
 cd open-koma
 python -m pip install -e ".[dev]"
 
-# Run standalone tests with CUDA disabled (zero top-level torch)
+# Run offline tests with CUDA disabled (zero top-level torch)
 CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests -v
 
 # Run clean-room hygiene, curated binary budget, and AWE == 0.0 audit
 python -X utf8 -B scripts/oss_preflight_audit.py
 
-# Compile one wish into a deterministic Director IR hero package
+# Compile one wish in default zero-daemon native mode
 open-koma \
-  --wish "Create a 40s cel-shaded rain station mystery short with zero AI slop" \
-  --resolution 4k \
-  --upscaler auto \
-  --blocks 1 \
-  --steps 8 \
+  --wish "A 30s woodblock folklore satire short with a yellow weasel and lantern at dusk" \
+  --backend wan22_apache \
+  --apache-only \
   --dry-run \
   --json
 ```
 
-`koma-wish` works as an alias for `open-koma`. Validate ComfyUI graph topology without weights:
+`koma-wish` is an alias for `open-koma`. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the complete 26-flag CLI table.
 
-```bash
-python -X utf8 -B scripts/bench_h3_roofline.py --dry-run
+### Core CLI Flags (`scripts/wish.py`)
+
+| Flag | Default | Purpose |
+| :--- | :--- | :--- |
+| `--wish` | required | Natural-language wish (`EN`, `ZH`, `DE`, `JA`) |
+| `--execution-mode` | `native` | `native` (zero-daemon planner) or opt-in `external_legacy` (ComfyUI / external LLM) |
+| `--backend` | `auto` | `minimax_h3`, `pi_h3_dwd`, `h3_prefix_stream`, `wan22_apache`, `longlive_v2_apache`, `code_render_spec` |
+| `--apache-only` | `false` | Restrict backend selection to `Apache-2.0` weights only |
+| `--resolution` / `--upscaler` | `auto` / `auto` | `480p`, `720p`, `768p`, `1080p`, `4k`; `real_cugan` or `seedvr2` |
+| `--blocks` / `--steps` | `auto` / `auto` | Block count override (`1-6`) and step count (`4`, `8`, `12`) |
+| `--native-llm-gguf` | `None` | Local `.gguf` path for optional in-process Stage-0 creative writer |
+| `--offline-story` | `false` | Force deterministic offline `StoryRoom` writer |
+| `--dry-run` / `--autonomous` / `--json` | `false` | Offline CPU run, no mid-loop pauses, strict RFC-8259 JSON stdout |
+
+### Output Directory Tree
+
+```text
+open-koma_run/
+├── hero_package.json     # Full result: Director IR, StoryScript, ColorScript, G6, NativeFilmEngine plan, traces
+├── wish_spec.json        # Parsed language, intent flags, optical rules, resolved MotionLexicon terms
+├── director_ir.json      # Aligned blocks, active_dialect_prompts, generation_units, planned_holds
+└── (optional live bridge)
+    └── block_XX/         # Per-block rendered clips, _cadence.mp4, and upscaled target MP4
 ```
 
-### Local GPU weight setup (user-initiated)
+### Optional Local Weights Setup (user-initiated)
 
-Review [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) first, especially the **MiniMax-H3 Community License** terms and regional restrictions.
+Read [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) first, especially **MiniMax-H3 Community License** terms.
 
 ```bash
 export COMFYUI_MODELS_ROOT=/path/to/ComfyUI/models
-
-# Optional Apache-2.0 SeedVR2-3B INT8 ConvRot + EMA VAE (~3.69 GiB; 16-24 GB+ GPUs)
 python -X utf8 -B scripts/download_h3_models.py --seedvr2-only --models-root "$COMFYUI_MODELS_ROOT"
-
-# Verify local model headers and SHA-256 specs without downloading
 python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 --models-root "$COMFYUI_MODELS_ROOT"
 ```
 
 ---
 
-## 📦 Outputs
+## Verified Benchmarks (RTX 5060 Laptop 8 GB)
 
-```text
-open-koma_run/
-├── hero_package.json          # Director IR, 17k+5 block plan, K=5 treatments, anti-cliché scores
-├── workflow_api.json          # UnetLoaderGGUFDynamicVRAM ComfyUI graph (3-stage offload)
-├── critic_report.json         # 5-axis hard gates, conformal state, AWE fuzz provenance
-├── voice_cast_audit.json      # F0 band / 4-10 kHz air / stiff-TTS rejection log
-├── audio_adr_master.wav       # Split-stem condenser ADR + -4.5 dB rain duck (-1.0 dBFS ceiling)
-├── shots_1024x576/            # Per-shot clips & Frame-0 AddGuide lighting anchors
-└── final_4k_on2s.mp4          # Real-CUGAN 4K (3840x2160) + on-2s cadence (12.0 eff_dps)
-```
+Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk=False`, `LISTEN_8188=0` after runs):
 
----
-
-## Verified Benchmarks
-
-Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk=False`, ending with `LISTEN_8188=0`). Host RAM peaked at **`31.7-32.3 GiB`** on this 32 GB laptop.
-
-| Benchmark | Verified Result | Notes |
+| Run / Benchmark | Verified Result | Notes |
 | :--- | :--- | :--- |
-| Standalone `open-koma` CPU tests | **60/60 PASS** (`CUDA_VISIBLE_DEVICES=-1`, 0 top-level `torch`) | Upstream studio full suite: `349/349` PASS |
-| Critic adversarial fuzz | **`AWE = 0.0`**, `0` false rejects (`25/25` exploits, `6/6` benign) | `koma_h3.critic.run_critic_fuzz_gate()` |
-| Manifest schema `1.2` (`10` models, `35.7458 GiB`) | Headers & SHA-256 specs verified (`0` bytes bundled here) | `config/h3_model_manifest.json` |
-| Flagship `arm_e_male_adr` (`1024x576x124f @ 24fps`, `8-step`) | **`463.78s` prompt / `491.64s` total**, `VRAM 7,570 MiB`, `RAM 31,738.68 MiB` | `frozen=0.0`, `luma_jump=0.639`, ADR `peak=-4.602 dBFS`, `clip=0.0` |
-| Joint-AV baseline `arm_b_native_youth_voice` (`1024x576x124f`) | `497.58s` prompt / `534.16s` total, `VRAM 7,540 MiB` | `peak=-1.411 dBFS`, `clip=0.0` |
-| Voice-First Casting (`Qwen3-TTS-12Hz-1.7B-VoiceDesign`, Apache-2.0) | `63s` batch of 5 positive takes; winner **`85.03 / 129.3 Hz`** | `air 2.78%`, `tts_risk=0.0` |
-| **`Real-CUGAN 4K`** (`3840x2160 @ 24fps`, `124f`, 8 GB winner) | **`618.89s`**, `VRAM 3,502 MiB`, `14.63 MiB` output | `peak=-1.461 dBFS`, `clip=0.0` |
-| `SeedVR2-3B INT8` 4K (`17f` chunk on 8 GB) | `VRAM 7,837 MiB`, `>420s` per `17f` chunk | Recommended for **`16-24 GB+` GPUs** |
-| Real-anime cadence (`on-2s` resample) | **`16.26 -> 12.0 eff_dps`** (`unique_drawings: 84 -> 62`) | `on_2s_pct: 100.0%` |
+| Standalone `open-koma` CPU tests | **`154/154` PASS** (`CUDA_VISIBLE_DEVICES=-1`, `0` top-level `torch`) | Upstream studio suite: `349/349` PASS |
+| Critic adversarial fuzzer | **`AWE = 0.0`**, `0` false rejects (`25/25` G1-G5 + `9/9` Wave D) | `koma_h3.critic.run_critic_fuzz_gate()` |
+| **`R16-001` zero-daemon + `spandrel` 4K** | **`0` socket/`urlopen` calls** with host `:11434` alive; **`2xHFA2kReal-CUGAN`** 4K in **`1.182s`** (`2,048.68 MiB`), `LapVar 3.62 -> 13.19` (**`3.642x`**) | `5/5` `comfy_kitchen` kernels (`sol_attn` `3.764 ms`, `nvfp4` `4.947 ms`, `MAE=0.0716`) |
+| **`R16-001` 4-bed audio + *Ma* pocket** | Pocket RMS drop **`72.0 dB`**, frozen `mx`/`amx` immutable, post-AAC **`-5.8206 dBTP`** | Synthetic `R14-001` WAVs; `0` biometric clones |
+| **`R16-001` D3.1 non-rain leak ablation** | Rain/weather/cool-cyan leaks **`48 -> 0`**, soundscape **`54 -> 0`**, lighting lock **`3 -> 0`** | `3` non-rain wishes (`b4f4f51 -> 8b7cefe`); `all_g6_passed=true` |
+| **`R15-001` non-rain folklore 2-block E2E** | B1 `84.53`, B2 **`92.98`**, RMS match **`5.941 -> 0.000 dB`**, post-AAC `-7.7927 dBTP` | `472-528s` / `~5s` block, `VRAM 7,380 MiB`, `eff_dps=5.51` |
+| **`R14-001` synthetic voice casting** | `Qwen3-TTS-1.7B-VoiceDesign`: `4` lines in **`47s`** (`VRAM 4,276 MiB`), post-AAC `-2.8436 dBTP` | `CosyVoice3` weights (`5.0543 GiB`) logged `BLOCKED_RUNTIME_DEP` |
+| **`R12-001` `PrefixStream 39f` seam** | Raw seam luma delta **`5.454 -> 0.810` (`-85.1%`)**, 6f **`5.925 -> 1.021`** | `MAE 5.922 -> 2.939`, `0` crashes/OOM |
+| **`Real-CUGAN 4K` full 124f clip** (`v0.1.1`) | **`618.89s`**, `VRAM 3,502 MiB`, `14.63 MiB` output | `peak=-1.461 dBFS`, `clip=0.0` |
 
 ### Hardware Profiles (`config/h3_profiles.json` v1.1)
 
@@ -183,29 +206,40 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 
 ---
 
-## Honest Falsifications & Limits
+## Honest Falsifications & Known Limits
 
 | Tested Idea | Observed Failure | Action Taken |
 | :--- | :--- | :--- |
 | `--fast-disk` on Windows NVMe + 32 GB RAM | `148.2s/it` (`3.7x` slower), `RAM 32,227.1 MiB` | Locked `fast_disk=False` |
-| `12-step` base model at `CFG=1.0` (`arm_c_f0guide_12step`) | Audio collapsed (`rms=-39.772 dBFS`) | Kept Turbo `8-step` for joint AV |
-| Stiff `93.5 Hz` narrator TTS in `<Audio 1>` | Poisoned character age register | Added stiff-TTS guard + Voice-First casting |
-| Negation / Hz literals / jargon in VoiceDesign prompts | Male youth flipped to `210.6-403.0 Hz` | Switched to positive natural phrasing |
-| `SeedVR2-3B INT8` 4K on 8 GB laptop | `VRAM 7,837 MiB`, `>420s / 17f` chunk | Routed 8 GB to `Real-CUGAN`; `SeedVR2` for `16-24 GB+` |
-| Unfamiliar art styles zero-shot (`BV1TsUHzjE4g`) | Base prompt drifts off-style | Marked `unseen_style_requires_few_shot_lora: true` |
-
-Other boundaries: `v0.1.1` ships zero model weights (`bench_h3_roofline.py --dry-run` reports `anchors_present: false`), host RAM hits `31.7-32.3 GiB` during Ref2VA on 32 GB laptops (close heavy apps and call `/free` between stages), and cadence gates target `on-2s`/`on-3s` anime rhythm (`10.9-13.4 eff_dps`), not 60 fps live action.
+| `12-step` base model at `CFG=1.0` | Audio collapsed (`rms=-39.772 dBFS`) | Kept Turbo `8-step` for joint AV |
+| `pi-H3 1.5` LoRA on `MiniMax-H3 ref2va Q4_K` (`R11-001`) | Requires `fl2va` base; blocks `25-49` diverged `>rank 1024` | Marked `NO-GO_BLOCKED_BASE_VARIANT` |
+| `Spark-Attn` speedup on 8 GB (`R11-001b`) | `composite 80.53 -> 82.79` but `0.947x` PCIe-bound | Not enabled by default on 8 GB |
+| `CosyVoice3` runtime on `sm_120` / Py3.13 (`R14-001`) | Pins `torch==2.3.1+cu121` | Logged `BLOCKED_RUNTIME_DEP`; zero torch downgrade |
+| `R15-001` woodblock motion density | Measured `eff_dps=5.51` (below `[10.9, 13.4]` band) | Reported honestly; motion LoRAs did not beat vanilla `8step_v1.1` |
+| `native` mode live diffusion (`v0.4.1`) | `NativeFilmEngine` is planner-only (`render_status="plan_only"`) | Real diffusion requires `--execution-mode external_legacy` (ComfyUI) until `v0.5` |
+| Split Python env dependencies | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` only in `comfy_python`; `soundfile` only in `sys_python`; `llama_cpp` absent | Documented explicitly; `DeterministicCreativeWriter` handles zero-LLM offline fallback |
 
 ---
 
-## 📝 Citation
+## Updates
+
+- **2026-12-22 (`v0.4.1`)**: Rewrote all 4 READMEs, `HF_README.md`, and `ARCHITECTURE.md` with honest maturity boundaries; wired `NativeFilmEngine` into `AnytimeDirector` (`render_status="plan_only"` honesty), active prompt dialects + `generation_units` into `DirectorIR`, `audit_chinese_spoken_craft` into `story_critic.py`, Wave D adversarial fuzzing (`9/9` exploits) into `run_critic_fuzz_gate()`, DE/JA archetype & title fixes in `story_room.py`, fail-closed blocklist parsing in `flywheel_exporter.py`, and `allow_nan=False` hardening.
+- **2026-12-22 (`v0.4.0`)**: Zero-daemon native runtime skeleton (Wave C1), 5-layer open-skill craft fusion (Wave D0-D2), `R16-001` RTX 5060 proof (`0` daemon calls, `spandrel` 4K `3.642x`, 4-bed + `-72.0 dB` *Ma* pocket), and Wave D3.1 elimination of non-rain leaks (`48->0` weather, `54->0` soundscape).
+- **2026-12-21 (`v0.3.0`)**: Atomic typed contracts (`TemporalGrid`, `MasterClock`, `StyleContract`), autonomous `StoryRoom`/`ShotDirector`/`G6`, MIT `motion-prompt` lexicon (`168` terms), `WorldMem` prop guard, `VIDEO.md` probe, and `R12-001` `PrefixStream 39f` + RMS ceiling fixes.
+- **2026-12-21 (`v0.2.0`)**: Pluggable `BackendRegistry`, `wan22_apache` (`4n+1`), pure-NumPy `compositor_fx`, `style_lora_recipe`, multilingual `EN/ZH/DE/JA` parsing, and split-conformal calibrator.
+- **2026-12-21 (`v0.1.1`)**: Original CC0 4-cut golden-hour anime showcase (`7.75s`, `Real-CUGAN 4K`) and high-DPI obsidian-gold plates.
+- **2026-12-20 (`v0.1.0`)**: Initial clean-room `Apache-2.0` release (`60/60` standalone tests, `AWE = 0.0`).
+
+---
+
+## Citation
 
 ```bibtex
 @software{open_koma_2026,
-  title   = {open-koma: Apache-2.0, zero-gacha local video director harness for 8 GB GPUs},
+  title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.1.1},
+  version = {0.4.1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }
@@ -216,7 +250,7 @@ Other boundaries: `v0.1.1` ships zero model weights (`bench_h3_roofline.py --dry
 ## License & Upstream Notice
 
 - **Code, configs, schemas, tests**: `Apache-2.0` ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)).
-- **Preview stills & docs images**: original CC0 twilight-station anime plates and local renders generated for `open-koma`. No `MiniMax-H3` weights or non-redistributed upstream showcase clips are bundled in this repository.
-- **External models** (`MiniMax-H3` & LightX2V Turbo LoRAs under the **`MiniMax-H3 Community License`**, NOT Apache-2.0; optional `SeedVR2-3B` & `Qwen3-TTS-VoiceDesign` & `CosyVoice3` under `Apache-2.0`; `Real-CUGAN` & `TAEH3` under `MIT`): fetched directly by users from upstream. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+- **Preview stills & docs diagrams**: original CC0 plates generated for `open-koma`. Zero model weights or non-redistributed upstream showcase clips are bundled.
+- **External weights** (`MiniMax-H3` & Turbo LoRAs under the **`MiniMax-H3 Community License`**, NOT Apache-2.0; optional `SeedVR2-3B`, `Qwen3-TTS-VoiceDesign`, and `CosyVoice3` under `Apache-2.0`; `Real-CUGAN` and `TAEH3` under `MIT`): fetch directly from upstream. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ROADMAP.md`](ROADMAP.md)
+[`ARCHITECTURE.md`](ARCHITECTURE.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ROADMAP.md`](ROADMAP.md)

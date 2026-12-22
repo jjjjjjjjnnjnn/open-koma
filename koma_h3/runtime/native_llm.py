@@ -111,6 +111,7 @@ class NativeLocalCreativeWriter:
         self._handle: Any | None = None
         self._tokenizer: Any | None = None
         self._active_backend: str = "deterministic"
+        self._last_load_error: str = ""
 
         if gguf_path is not None:
             raw_path = str(gguf_path).strip()
@@ -123,6 +124,11 @@ class NativeLocalCreativeWriter:
     @property
     def gguf_path(self) -> Path | None:
         return self._gguf_path
+
+    @property
+    def last_load_error(self) -> str:
+        """Most recent backend load failure (`""` when none occurred or after a successful load)."""
+        return self._last_load_error
 
     @property
     def writer_kind(self) -> str:
@@ -140,6 +146,8 @@ class NativeLocalCreativeWriter:
         if self._gguf_path is None or not self._gguf_path.is_file():
             return False
 
+        load_errors: list[str] = []
+
         if self.backend in ("auto", "llama_cpp"):
             try:
                 import llama_cpp  # type: ignore[import-not-found]
@@ -151,8 +159,11 @@ class NativeLocalCreativeWriter:
                     verbose=False,
                 )
                 self._active_backend = "llama_cpp"
+                self._last_load_error = ""
                 return True
-            except Exception:
+            except Exception as exc:
+                load_errors.append(f"llama_cpp: {type(exc).__name__}: {exc}")
+                self._last_load_error = "; ".join(load_errors)
                 if self.backend == "llama_cpp":
                     return False
 
@@ -174,8 +185,11 @@ class NativeLocalCreativeWriter:
                     local_files_only=local_only,
                 )
                 self._active_backend = "transformers"
+                self._last_load_error = ""
                 return True
-            except Exception:
+            except Exception as exc:
+                load_errors.append(f"transformers: {type(exc).__name__}: {exc}")
+                self._last_load_error = "; ".join(load_errors)
                 return False
 
         return False

@@ -18,13 +18,14 @@ from koma_h3.wish_brain.motion_lexicon import MotionLexicon, get_default_motion_
 from koma_h3.wish_brain.shot_director import ShotDesign, export_planned_hold_windows, plan_directorial_shots
 from koma_h3.wish_brain.story_room import (
     DeterministicCreativeWriter,
+    OpenAICompatibleCreativeWriter,
     StoryScript,
     StoryWriterProtocol,
+    audit_chinese_spoken_craft,
     discover_local_creative_endpoint,
     extract_wish_anchors,
     run_story_room,
     select_creative_model,
-    OpenAICompatibleCreativeWriter,
 )
 
 _WEATHER_BOILERPLATE_RE = re.compile(
@@ -56,7 +57,7 @@ def _check_axis_180_fallback(shot_designs: Sequence[ShotDesign]) -> dict[str, An
             res = fn(shot_designs)
             if isinstance(res, Mapping):
                 return dict(res)
-    except Exception:
+    except (ImportError, ModuleNotFoundError):
         pass
 
     violations: list[dict[str, Any]] = []
@@ -152,6 +153,21 @@ def _collect_additive_diagnostics(
         for b in story_script.beats
         if str(getattr(b, "value_turn", "") or "").strip()
     ]
+    zh_lines = [
+        str(dt.surface_text or "").strip()
+        for dt in story_script.dialogue_turns
+        if re.search(r"[\u4e00-\u9fff]", str(dt.surface_text or ""))
+    ]
+    zh_narration = "\n".join(
+        part
+        for part in (story_script.logline, *zh_lines)
+        if re.search(r"[\u4e00-\u9fff]", str(part or ""))
+    )
+    chinese_spoken_craft = (
+        audit_chinese_spoken_craft(zh_narration)
+        if zh_narration.strip()
+        else {"valid": True, "passed": True, "skipped": "no_cjk_text", "issues": []}
+    )
     return {
         "soundscape_speech_leak": {
             "detected": len(leak_hits) > 0,
@@ -169,6 +185,7 @@ def _collect_additive_diagnostics(
             "present": len(turns_present) > 0,
             "count": len(turns_present),
         },
+        "chinese_spoken_craft": chinese_spoken_craft,
     }
 
 

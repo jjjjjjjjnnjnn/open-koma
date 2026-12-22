@@ -166,6 +166,8 @@ class DirectorIR:
     color_script: tuple[dict[str, Any], ...] = ()
     planned_holds: tuple[tuple[float, float], ...] = ()
     story_critic: dict[str, Any] | None = None
+    active_dialect_prompts: tuple[dict[str, Any], ...] = ()
+    generation_units: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -193,6 +195,8 @@ class DirectorIR:
             "color_script": [dict(c) for c in self.color_script],
             "planned_holds": [[round(float(a), 4), round(float(b), 4)] for a, b in self.planned_holds],
             "story_critic": None if self.story_critic is None else dict(self.story_critic),
+            "active_dialect_prompts": [dict(p) for p in self.active_dialect_prompts],
+            "generation_units": [dict(u) for u in self.generation_units],
             "fps": self.fps,
             "total_frames": self.total_frames,
             "total_duration_s": round(self.total_duration_s, 3),
@@ -631,6 +635,12 @@ def compile_director_ir(
         world_transitions = world_ledger.transitions
         world_valid = bool(world_ledger.validate_continuity()["valid"])
 
+    active_dialect = "wan22_apache" if grid.rule == "4n+1" else "minimax_h3"
+    active_dialect_prompts = tuple(
+        compile_block_prompt_dialect(b, active_dialect) for b in blocks
+    )
+    gen_units = tuple(group_generation_units(blocks))
+
     total_frames = sum(b.frame_count for b in blocks)
     total_dur = round(total_frames / float(grid.fps), 3)
     id_seed = json.dumps(
@@ -642,6 +652,7 @@ def compile_director_ir(
         },
         ensure_ascii=False,
         sort_keys=True,
+        allow_nan=False,
     )
     ir_hash = hashlib.sha256(id_seed.encode("utf-8")).hexdigest()
 
@@ -677,6 +688,8 @@ def compile_director_ir(
         color_script=tuple(s.to_dict() for s in shot_designs),
         planned_holds=planned_holds,
         story_critic=g6_report,
+        active_dialect_prompts=active_dialect_prompts,
+        generation_units=gen_units,
     )
 
 
