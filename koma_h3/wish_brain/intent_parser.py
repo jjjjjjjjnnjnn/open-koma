@@ -555,6 +555,18 @@ def plan_narrative_blocks(
     return tuple(frames), durations
 
 
+_SINGLE_CJK_PRE = r"(?:^|[\s，,。、：:；;！？!?（）()【】「」\"'和与跟让把被对向给])"
+_SINGLE_CJK_POST = r"(?:$|[\s，,。、：:；;！？!?（）()【】「」\"'和与跟对说问看听笑叹道同学的])"
+
+
+def _alias_matches_wish(wish: str, alias: str) -> bool:
+    if alias.isascii():
+        return bool(re.search(rf"(?<![A-Za-z0-9_]){re.escape(alias)}(?![A-Za-z0-9_])", wish, re.IGNORECASE))
+    if len(alias) == 1 and "\u4e00" <= alias <= "\u9fff":
+        return bool(re.search(rf"{_SINGLE_CJK_PRE}{re.escape(alias)}{_SINGLE_CJK_POST}", wish))
+    return alias.lower() in wish.lower()
+
+
 def _parse_cast_ids(wish: str, explicit_cast: str | Sequence[str] | None) -> tuple[str, ...]:
     found: list[str] = []
     if explicit_cast is not None and not (isinstance(explicit_cast, str) and explicit_cast.strip().lower() in ("", "auto", "none")):
@@ -565,7 +577,7 @@ def _parse_cast_ids(wish: str, explicit_cast: str | Sequence[str] | None) -> tup
         found.extend(raw_items)
     else:
         for cid, aliases in _CAST_ALIASES.items():
-            if any(alias.lower() in wish.lower() for alias in aliases):
+            if any(_alias_matches_wish(wish, alias) for alias in aliases):
                 found.append(cid)
         if not found and _RAIN_DEMO_WISH_RE.search(wish):
             found.extend(["akira_demo", "ren_demo"])

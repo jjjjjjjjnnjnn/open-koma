@@ -164,6 +164,17 @@ class TestWaveDSkillFusion(unittest.TestCase):
         self.assertNotIn("晚自习雨夜", joined_v)
         self.assertNotIn("雨夜站台", joined_v)
 
+        # Cast alias boundaries prevent false substring matches ("明天", "render") while keeping standalone names.
+        self.assertEqual(
+            parse_wish("加班到凌晨三点老板发消息说早点睡，明天早上九点改完十版PPT，荒诞喜剧").cast_ids,
+            (),
+        )
+        self.assertEqual(parse_wish("world render contest anime short").cast_ids, ())
+        self.assertEqual(
+            parse_wish("做一个32秒抖音爆款校园悬疑短片，明和莲对话").cast_ids,
+            ("akira_demo", "ren_demo"),
+        )
+
         for wish in _NON_RAIN_WISHES:
             spec = parse_wish(wish)
             self.assertEqual(spec.cast_ids, (), f"Unexpected default cast_ids for non-rain wish: {spec.cast_ids}")
