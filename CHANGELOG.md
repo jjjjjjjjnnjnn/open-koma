@@ -2,6 +2,36 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.4.0] - 2026-12-22
+
+### Added
+- **Zero-external-daemon native in-process engine (Wave C1)**:
+  - `koma_h3/runtime/native_vram_stage.py`: `NativeExecutionPolicy`, `ExternalServiceForbiddenError`, and `VRAMStageGuard`.
+  - `koma_h3/runtime/native_llm.py`: local GGUF discovery (`discover_local_gguf_models`) and lazy in-process `NativeLocalCreativeWriter` with clean `unload()` and offline fallback.
+  - `koma_h3/runtime/native_av_ops.py`: `SinkFrameRoPEPhaseShift`, `NativePrefixMaskSchedule` (`39f` / `65` audio ticks), `LayerStreamBudgetPlanner` (`8 GB -> 23 resident / 27 streamed`), `probe_native_cuda_kernels`, `MOSAICacheScheduler`, plus Wave D `MultiShotNarrativeRoPE` and `WindowPromptSpanPlanner`.
+  - `koma_h3/runtime/native_engine.py`: 4-stage in-process `NativeFilmEngine` orchestrator; `scripts/wish.py` defaults to `--execution-mode native` (`0` HTTP/socket calls to `Ollama`, `LM Studio`, or `ComfyUI` daemons).
+- **5-layer open-skill native craft fusion (Wave D0–D2, Apache-2.0 clean-room)**:
+  - **Dramaturgy & prose (`koma_h3/wish_brain/story_room.py`)**: `value_turn`, `subtext_layers` (`said`/`unsaid`/`unsayable`), `echo_prop`, `ending_form`, `non_shuffleable_causality`, `open_loop_hook`, `validate_subject_swap_adapt`, `validate_keep_yours_separation`, and `audit_chinese_spoken_craft`.
+  - **Cast & turnaround (`koma_h3/wish_brain/cast_world_vault.py`, `koma_h3/models/style_lora_recipe.py`)**: `look_id` separation, `TurnaroundSheetSpec` / `validate_turnaround_sheet`, and `audit_turnaround_sheet_set` (`front`/`three_quarter`/`side_profile`/`back`, neutral studio light, `1x/2x/3x` thumbnail legibility).
+  - **Acting, blocking & camera safety (`koma_h3/wish_brain/anime_acting_grammar.py`, `shot_director.py`, `motion_lexicon.py`)**: `VISIBLE_MICRO_ACTING_MAP`, `audit_no_abstract_emotion_labels`, colored-ink line-art directive (avoids `#000000`), `FLAT_2D_UNSAFE_MOVES` auto-remap, `ActorBlockingBox`, `validate_axis_180_continuity`, `RHYTHM_TEMPLATES`, `MURCH_CUT_PRIORITIES`, and `suggest_audio_cut_binding`.
+  - **Multi-dialect prompt compiler & unit merging (`koma_h3/wish_brain/director_ir.py`)**: `compile_block_prompt_dialect` (`minimax_h3`, `wan22_apache` silent `<= 100` words, `seedance_style` positive-only linter, `kling_style` `Shot N [t0-t1s]` + `@VoiceName`) and `group_generation_units` (`G1`/`G2`).
+  - **4-bed audio & packaging isolation (`koma_h3/audio_acting/`, `koma_h3/runtime/compositor_fx.py`, `code_render_spec.py`, `chain_bridge.py`)**: `FourBedStemManifest` (`DX`/`MX`/`FX`/`AMX`), `verify_frozen_stem_immutability`, `validate_contact_only_foley`, click-free `apply_ma_silence_pockets`, adaptive silence/syllable-budget/ending-form/audio-stream checks, `voice_binding_token` + `jl_cut_schedule`, `PackagingTimelineSpec` / `validate_packaging_readability` (opaque-stage white-flash guard), `@N` `compile_frame_rhythm_table`, `route_code_render_stack`, `verify_seam_vector_ledger`, and `compute_timeline_duration_ledger`.
+  - **Layered `VIDEO.md` & evidence QA (`koma_h3/reverse/video_probe.py`, `koma_h3/critic/`, `koma_h3/harness/`)**: `render_layered_video_md_bundle`, storyboard/triptych/dense-tile/whitelist-scrub FFmpeg builders, `scan_media_bytes_for_hidden_metadata`, `evaluate_provenance_evidence`, `reconcile_camera_claim_vs_motion`, `audit_black_frames_with_whitelist`, `check_pixel_frame_text_clutter`, `AP_HARD_GATES`/`AN_SOFT_METRICS`, `evaluate_gate_status_strict`, `evaluate_intrinsic_faithfulness`, `compute_scope_digest`, `19`-code `DEFECT_TO_REPAIR_ACTION` (+ `DefectTrace.evidence_rationale`), `check_monotonic_no_longer_cut`, `select_risk_segment_first`, `UCB1DirectionSelector`, and `record_reflection_delta_credit`.
+- **New test suites**: `tests/test_native_engine.py` and `tests/test_wave_d_skill_fusion.py`.
+
+### Fixed
+- Eliminated unprompted weather/rain/fluorescent/speech leaks across `cast_world_vault.py`, `concept_divergent.py`, `anime_acting_grammar.py`, `director_ir.py`, `voice_caster.py`, `intent_parser.py`, and `story_critic.py`:
+  - `resolve_cast()` no longer silently injects `rain_station_demo` (even for `*_demo` IDs unless explicitly requested).
+  - `parse_wish()` returns `()` for non-rain original wishes with no matching cast aliases, and enforces ASCII word / single-CJK compound boundaries on `_CAST_ALIASES` (so `"明天"` does not match `"明"` and `"render"` does not match `"ren"`, while `"明和莲对话"` still matches).
+  - `director_ir.py` wires `sanitize_soundscape_no_speech()`, `(S1)`/`(S2)` `build_h3_actor_casting_line()`, dynamic `ColorScriptCue` lighting locks, neutral non-demo fallbacks, and re-runs `G6` with `compiled_blocks`.
+  - `_WEATHER_BOILERPLATE_RE` adds ASCII word boundaries (avoids false hits on `"restrained"`) and `tokako_bokeh` uses `"crisp specular edge"`.
+  - Renamed private-token test key in `koma_h3/harness/surgical_repair.py` to `strip_unprompted_weather_setting_tokens`.
+
+### Verified
+- `scripts/oss_preflight_audit.py --json`: `PASS` (`0` errors, `146/146` zero-`torch` unit tests OK, `awe=0.0`, `25/25` exploits caught, `0` false rejects, `torch_loaded=false`).
+- Non-rain A/B (`b4f4f51` -> `8b7cefe`, 3 wishes): strict rain/weather/cool-cyan leaks `48 -> 0`, soundscape speech/dBFS leaks `54 -> 0`, lighting-lock leaks `3 -> 0`, `all_spec_cast_ids_empty=true`, `all_g6_passed=true`.
+- Local RTX 5060 `sm_120` verification (`R16-001`, `11/11` checks): `0` external daemon socket/`urlopen` calls while host Ollama `:11434` stayed alive; `comfy_kitchen` `5/5` kernels (`sol_attn` `3.764 ms`, `nvfp4` `4.947 ms`, `MAE=0.0716`); in-process `spandrel` `2xHFA2kReal-CUGAN` 4K in `1.182 s` (`2,048.68 MiB` VRAM, `3.642x` Laplacian sharpness gain); 4-bed `DX/MX/FX/AMX` + `0.35s` *Ma* silence pocket (`72.0 dB` drop, immutable `mx`/`amx`, post-AAC `-5.8206 dBTP`).
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
