@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import math
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from koma_h3.contracts import DefectTrace, VALID_SEVERITY_RANKS
 
@@ -384,7 +384,136 @@ def select_risk_segment_first(blocks: Sequence[Mapping[str, Any] | Any]) -> int:
     return best_idx
 
 
+def _interpret_repair_outcome(outcome: Any) -> bool:
+    if isinstance(outcome, bool):
+        return outcome
+    if isinstance(outcome, Mapping):
+        for key in ("resolved", "passed", "accepted"):
+            if isinstance(outcome.get(key), bool):
+                return bool(outcome[key])
+        return False
+    return False
+
+
+class BoundedRepairExecutor:
+    """Single-variable closed-loop repair executor with strict per-defect & total attempt caps."""
+
+    def __init__(
+        self,
+        *,
+        max_attempts_per_defect: int = 2,
+        max_total_repairs: int = 4,
+    ) -> None:
+        if isinstance(max_attempts_per_defect, bool) or int(max_attempts_per_defect) < 1:
+            raise ValueError(f"max_attempts_per_defect must be >= 1, got {max_attempts_per_defect!r}")
+        if isinstance(max_total_repairs, bool) or int(max_total_repairs) < 1:
+            raise ValueError(f"max_total_repairs must be >= 1, got {max_total_repairs!r}")
+        self.max_attempts_per_defect = int(max_attempts_per_defect)
+        self.max_total_repairs = int(max_total_repairs)
+
+    def plan_repairs(
+        self,
+        defect_traces: Sequence[DefectTrace | Mapping[str, Any] | str],
+        *,
+        block_id: str | None = None,
+    ) -> list[RepairDirective]:
+        """Deterministically route each defect trace to one prioritized single-variable repair."""
+        return route_defects(defect_traces, block_id=block_id)
+
+    def run(
+        self,
+        defect_traces: Sequence[DefectTrace | Mapping[str, Any] | str],
+        repair_fn: Callable[[RepairDirective, int], Any],
+        *,
+        block_id: str | None = None,
+        verify_fn: Callable[[RepairDirective, Any], bool] | None = None,
+    ) -> dict[str, Any]:
+        """Execute bounded single-variable repairs and return an honest escalation ledger."""
+        directives = self.plan_repairs(defect_traces, block_id=block_id)
+        attempts_by_key: dict[tuple[str, str | None], int] = {}
+        ledger: list[dict[str, Any]] = []
+        resolved_defects: list[dict[str, Any]] = []
+        escalations: list[dict[str, Any]] = []
+        total_repairs = 0
+
+        for directive in directives:
+            key = (directive.defect_code, directive.target_block_id)
+            attempts_by_key.setdefault(key, 0)
+            is_resolved = False
+            last_error = ""
+
+            while (
+                attempts_by_key[key] < self.max_attempts_per_defect
+                and total_repairs < self.max_total_repairs
+            ):
+                attempt_num = attempts_by_key[key] + 1
+                attempts_by_key[key] = attempt_num
+                total_repairs += 1
+                last_error = ""
+                try:
+                    outcome = repair_fn(directive, attempt_num)
+                    is_resolved = bool(verify_fn(directive, outcome)) if verify_fn is not None else _interpret_repair_outcome(outcome)
+                    status = "resolved" if is_resolved else "unresolved"
+                except Exception as exc:
+                    is_resolved = False
+                    status = "error"
+                    last_error = f"{type(exc).__name__}: {exc}"
+
+                ledger.append({
+                    "step": total_repairs,
+                    "defect_code": directive.defect_code,
+                    "target_block_id": directive.target_block_id,
+                    "action": directive.action,
+                    "attempt": attempt_num,
+                    "resolved": is_resolved,
+                    "status": status,
+                    "error": last_error,
+                })
+                if is_resolved:
+                    break
+
+            if is_resolved:
+                resolved_defects.append({
+                    "defect_code": directive.defect_code,
+                    "target_block_id": directive.target_block_id,
+                    "action": directive.action,
+                    "attempts_used": attempts_by_key[key],
+                })
+            else:
+                reason = (
+                    "max_attempts_per_defect_reached"
+                    if attempts_by_key[key] >= self.max_attempts_per_defect
+                    else "max_total_repairs_reached"
+                )
+                escalate_to = "concept_rediverge" if directive.action == "concept_rediverge" else "human_review_required"
+                escalations.append({
+                    "defect_code": directive.defect_code,
+                    "target_block_id": directive.target_block_id,
+                    "action": directive.action,
+                    "attempts_used": attempts_by_key[key],
+                    "reason": reason,
+                    "escalation": escalate_to,
+                    "last_error": last_error,
+                })
+
+        result = {
+            "schema_version": "1.0",
+            "max_attempts_per_defect": self.max_attempts_per_defect,
+            "max_total_repairs": self.max_total_repairs,
+            "total_repairs": total_repairs,
+            "total_budget_exhausted": total_repairs >= self.max_total_repairs and len(escalations) > 0,
+            "resolved_all": len(escalations) == 0,
+            "blind_reroll_allowed": False,
+            "resolved_defects": resolved_defects,
+            "escalations": escalations,
+            "ledger": ledger,
+        }
+        json.dumps(result, allow_nan=False)
+        return result
+
+
 __all__ = [
+    "BoundedRepairExecutor",
     "DEFECT_TO_REPAIR_ACTION",
     "FORBIDDEN_REPAIR_ACTIONS",
     "DefectTrace",

@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.4">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.0">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.4"><img src="https://img.shields.io/badge/release-v0.4.4-a65d37?style=flat-square" alt="Release v0.4.4"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-a65d37?style=flat-square" alt="Release v0.5.0"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-233%2F233%20PASS-567846?style=flat-square" alt="CPU tests: 233/233 PASS"/></a>
+  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-281%2F281%20PASS-567846?style=flat-square" alt="CPU tests: 281/281 PASS"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -104,16 +104,16 @@ Take the non-rain wish behind the 4-cut, `7.75s` showcase above: `"Golden-hour r
 
 ## What Works Out-of-the-Box Today
 
-Status reflects actual code execution on **RTX 5060 Laptop 8 GB / 32 GB Windows RAM** as of `v0.4.2`:
+Status reflects actual code execution on **RTX 5060 Laptop 8 GB / 32 GB Windows RAM** as of `v0.5.0`:
 
 | Capability | Current Status | Runs Without ComfyUI Server? | Notes |
 | :--- | :--- | :--- | :--- |
-| Wish -> `StoryRoom` -> `ShotDirector` -> 4-dialect `DirectorIR` -> `G6` | **Real CPU (template default)** | Yes (`0` HTTP/socket calls) | `DeterministicCreativeWriter` works offline; local `.gguf` creative LLM requires optional `llama-cpp-python` + user-supplied `.gguf` |
-| Critics (`G1-G6`), Wave D fuzzing, `19`-route repair, layered `VIDEO.md` | **Real CPU (pure NumPy/stdlib)** | Yes | Zero top-level `torch`; `AWE = 0.0`, `0` false rejects |
-| 4-bed `DX/MX/FX/AMX` mix, *Ma* pocket, cross-block RMS leveling | **Real local NumPy + FFmpeg** | Yes | Verified on `R14-001` Qwen3-TTS WAVs (`-72.0 dB` pocket, `-5.8206 dBTP`) |
-| `Real-CUGAN 4K` upscale (`spandrel`) & `comfy_kitchen` `sm_120` kernels | **Real in-process RTX 5060 GPU** | Yes | Requires `spandrel` / `comfy_kitchen` installed in the active Python environment |
-| Real `MiniMax-H3` / `Wan 2.2` / `Z-Image-Turbo` diffusion | **Opt-in legacy ComfyUI `v0.49.0`** | **No** (`--execution-mode external_legacy`) | `NativeFilmEngine` is currently **planner-only** (`render_status="plan_only"`); in-process DiT runner is on the `v0.5` roadmap |
-| Expressive TTS synthesis (`CosyVoice3` / `Qwen3-TTS`) | **Standalone / blocked dep** | Yes (external script) | `open-koma` handles routing & prosody math only; `CosyVoice3` is `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121` pin vs `sm_120`/Py3.13); `Qwen3-TTS-1.7B` ran standalone in `R14-001` |
+| Wish -> `StoryRoom` -> `ShotDirector` -> 4-dialect `DirectorIR` -> `G6` | **Real local GGUF (`R19-001` / `R20-001`) + template default** | Yes (`0` HTTP/socket calls) | `Qwen3.5-9B-Q4_K_M.gguf` aligns `speaker_id`, rewrites spoken delivery, smooths emotion arcs, and outputs `SceneAudioBlueprint` (`4` foley, `3` *Ma* pockets); `StoryRoom` JSON falls back deterministically when invalid |
+| Critics (`G1-G6`), Wave D/H audits, `19`-route `BoundedRepairExecutor`, `VIDEO.md` | **Real CPU (pure NumPy/stdlib)** | Yes | Zero top-level `torch`; `AWE = 0.0`, `0` false rejects; kappa 95% CI, 10% PASS sampling, correlated-judge dedup |
+| Multi-register SSR Voice (`Qwen3-TTS`) + 4-bed + *Ma* + RMS leveling | **Real local Protocol executor (`R17-001` / `R20-001`)** | Yes (`0` daemons) | ASCII audition slugs (`spk_1e450418_take_01..03.wav`), winner `94.78`, naturalness `87.71/100` (`R19-001`: `96.24`), `4,202.19 MiB`, `0` biometric clones |
+| `Real-CUGAN 4K` (`spandrel` + optional Lanczos blend) & `comfy_kitchen` `sm_120` | **Real in-process / local subprocess RTX 5060 GPU** | Yes | `12f` 4K in `58.432s` (`2.446x` vs bicubic 4K), frame-alignment check, WCAG `11.361`/`7.254` |
+| `NativeDiffusersAVExecutor` (`Wan2.2-TI2V-5B` GGUF / opt-in `LTX-2`) | **In-process executor (`R20-001`: `blocked_dependency`)** | Yes (`local_files_only=True`) | Sequential 3-phase 8 GB staging + CPU-parked tiled VAE + CFG branch step-cache isolation; reports `no_local_video_model_found` honestly when no local checkpoint is cached (`0` downloads) |
+| Expressive TTS (`CosyVoice3` / `Qwen3-TTS`) | **Local subprocess / blocked dep** | Yes | `Qwen3-TTS-1.7B` runs via `.venv_tts`; `CosyVoice3` remains `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121` pin vs `sm_120`/Py3.13) |
 
 ---
 
@@ -186,8 +186,11 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 
 | Run / Benchmark | Verified Result | Notes |
 | :--- | :--- | :--- |
-| Standalone `open-koma` CPU tests | **`162/162` PASS** (`CUDA_VISIBLE_DEVICES=-1`, `0` top-level `torch`) | Upstream studio suite: `349/349` PASS |
+| Standalone `open-koma` CPU tests | **`281/281` PASS** (`CUDA_VISIBLE_DEVICES=-1`, `74.349s`, `0` top-level `torch`) | Curated binaries `14.352 MiB` (< `18.0 MiB`) |
 | Critic adversarial fuzzer | **`AWE = 0.0`**, `0` false rejects (`25/25` G1-G5 + `9/9` Wave D) | `koma_h3.critic.run_critic_fuzz_gate()` |
+| **`R20-001` Wave H offline proof** | `0` HTTP/socket calls, `0` downloads, `0` biometric clones, ASCII slugs only (`spk_1e450418_take_01..03.wav`), `C: 154.29 GiB`: Stage 0 `Qwen3.5-9B` (`offline_story=False`, `538.866s`, `修表匠`, `10/10` prosody matrix, `4` foley / `3` *Ma* pockets) + Stage 3 winner **`94.78`**, naturalness **`87.71/100`** (`speaker_f0_cv=0.076`, `4,202.19 MiB`) + Stage 2 `blocked_dependency` (`no_local_video_model_found`, RSS `8,312.41 -> 300.75 MiB`) | `b01` breathy onset flagged (`2/5=0.40`), `post_aac=null` (no `ffmpeg` on PATH), `device_used_peak_mib=null` (`torch 2.12.0+cpu`) |
+| **`R19-001` Stage 0 GGUF + voice lock** | `Qwen3.5-9B-Q4_K_M.gguf` + `Qwen3-TTS` `VoiceDesign K=3` -> `Base` (`44.636s`, `4,162.92 MiB`), **`naturalness=96.24/100`**, `speaker_f0_cv=0.0566`, `RMS 2.4176->0.0 dB` | `0` HTTP/socket calls, `0` biometric clones |
+| **`R18-001` zero-daemon 2.5D ONNX optics** | `depth=0.842s`, `matte=10.173s`, `12.0 eff_dps`; `dolly_in` `86.32 px` PASS vs `zoom_in` `0.0221 px`; `120.0 BPM` (`0.999`) | Re-checked at `3.2 px` threshold (`1.304 px` PASS) |
 | **`R17-001` zero-daemon Stage-3 executors** | `0` HTTP/socket calls, `0` downloads, `partial_executed`: `Qwen3-TTS` `4` lines (`4,095.58 MiB`, `-2.5578 dBTP`, RMS `4.681->0.0 dB`, immutable 4-bed + `Ma`) + `spandrel` 4K `12f` (`58.432s`, `2,010.91 MiB`, `2.446x` vs bicubic 4K, WCAG `11.361`/`7.254`) | `stage_0/1/2` stay `plan_only` |
 | **`R16-001` zero-daemon + `spandrel` 4K** | **`0` socket/`urlopen` calls** with host `:11434` alive; **`2xHFA2kReal-CUGAN`** 4K in **`1.182s`** (`2,048.68 MiB`), `LapVar 3.62 -> 13.19` (**`3.642x`**) | `5/5` `comfy_kitchen` kernels (`sol_attn` `3.764 ms`, `nvfp4` `4.947 ms`, `MAE=0.0716`) |
 | **`R16-001` 4-bed audio + *Ma* pocket** | Pocket RMS drop **`72.0 dB`**, frozen `mx`/`amx` immutable, post-AAC **`-5.8206 dBTP`** | Synthetic `R14-001` WAVs; `0` biometric clones |
@@ -217,13 +220,14 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 | `Spark-Attn` speedup on 8 GB (`R11-001b`) | `composite 80.53 -> 82.79` but `0.947x` PCIe-bound | Not enabled by default on 8 GB |
 | `CosyVoice3` runtime on `sm_120` / Py3.13 (`R14-001`) | Pins `torch==2.3.1+cu121` | Logged `BLOCKED_RUNTIME_DEP`; zero torch downgrade |
 | `R15-001` woodblock motion density | Measured `eff_dps=5.51` (below `[10.9, 13.4]` band) | Reported honestly; motion LoRAs did not beat vanilla `8step_v1.1` |
-| `native` mode live diffusion (`v0.4.3`) | `NativeFilmEngine` is planner-only for DiT (`render_status="plan_only"`); Stage 2.5D ONNX parallax & Stage 3 execute locally | Real diffusion requires `--execution-mode external_legacy` (ComfyUI) until `v0.5` |
-| Split Python env dependencies | `spandrel`/`comfy_kitchen`/`imageio_ffmpeg` only in `comfy_python`; `soundfile` only in `sys_python`; `llama_cpp` absent | Documented explicitly; `DeterministicCreativeWriter` handles zero-LLM offline fallback |
+| `native` mode live video DiT (`v0.5.0`) | `NativeDiffusersAVExecutor` implemented with 3-phase 8 GB staging + offline discovery; local machine returned `blocked_dependency` (`no_local_video_model_found`, `0` downloads) | Cache a local `Wan2.2-TI2V-5B` GGUF or use `--execution-mode external_legacy` (ComfyUI) |
+| Split Python env dependencies | `spandrel`/`comfy_kitchen` in `comfy_python`; `soundfile`/`qwen_tts` + CUDA `torch` in `.venv_tts`; system Python has `torch 2.12.0+cpu` and no `ffmpeg` on PATH | Documented explicitly; `R20-001` reports `device_used_peak_mib=null` & `post_aac=null` honestly |
 
 ---
 
 ## Updates
 
+- **2026-12-23 (`v0.5.0`)**: Shipped **Wave H**: text-layer spoken delivery rewriter (`rewrite_line_for_spoken_delivery`), `smooth_emotion_arc`, 3-register synthetic anchor bank (`dna_hash`), `10/10` prosody regression matrix, `audit_speech_intelligibility`, ASCII audition slugs, speaker-role alignment (`"修表匠"`), and `offline_story=False` live Stage 0 scene-craft hook (`foley_count=4`, `ma_pocket_count=3`); added **`NativeDiffusersAVExecutor`** (3-phase 8 GB staging, `z_dim==48`, `low_cpu_mem_usage=True`, CPU-parked tiled VAE, opt-in `LTX-2` profile split), `FixedScheduleStepCache` MoE `expert_switch_step` reset + CFG branch isolation, `VRAMStageGuard` `record_planner_decision` / host RSS / `PrivateUsage` / `cudaMemGetInfo`, Lanczos anti-plastic blend, `BoundedRepairExecutor`, clean-room music energy/silence & upscale alignment checks, `studio_clean` mode, `RationalCutFramePlan` (`Fraction`), and `eval_flywheel` kappa 95% CI / PASS sampling / correlated-judge dedup (`281/281` tests, `AWE=0.0`; `R20-001` verified offline with `0` downloads & `0` biometric clones; Stage 2 `blocked_dependency: no_local_video_model_found`).
 - **2026-12-22 (`v0.4.4`)**: Added autonomous **Design-Then-Lock Synthetic Voice & Scene Audio Designer** (`CharacterVoiceBible`, `SceneAudioBlueprint`, `voice_designer.py`, adaptive BPM/key 4-bed synthesis, two-stage `Qwen3-TTS-VoiceDesign` K=3 audition -> `Base` locked synthesis, `0` biometric clones; `R19-001` verified live in-process `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**, `speaker_f0_cv=0.0566`, `stiff=[]`, `4,162.92 MiB`, `0` network calls); added `NativeDiffusersKeyframeExecutor` (Stage 1 opt-in in-process `diffusers`), resolution-relative optical zoom threshold (`3.2 px` @ `1600px`), and synced `ROADMAP.md` (`233/233` tests).
 - **2026-12-22 (`v0.4.3`)**: Closed all 5 `@John6666` audit items from `discuss.huggingface.co t/194294` (`wan_graph.py` 5B 48ch vs A14B 16ch preset split, `Fraction` `plan_cuts`, CPU-testable `ltx_graph.py` `8n+1` adapter, `style_lora_recipe.py` blank vs limited-palette advisory split, `native_vram_stage.py` peak-op/pre-cleanup RAM telemetry + `intermediate_canvas`); added `step_cache.py` (inspired by `@bennylabs`, `t/192801`), zero-daemon `native_depth_parallax.py` (cached `Depth-Anything-V2-Small` + `BiRefNet-Lite`), `CameraOpticsSpec` Dolly-vs-Zoom critic (`audit_camera_optics_parallax`), `BeatGridSpec` / `plan_bpm_cuts` / `estimate_wav_bpm_pure_numpy`, `compile_reference_sheet_guard`, and `compile_op_blueprint_timeline` (`212/212` tests; `R18-001` verified `0` network calls, `12.0 eff_dps`, `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE` caught).
 - **2026-12-22 (`v0.4.2`)**: Fixed all 10 HF Hub `resolve/main/docs/images/*.webp` URLs (+ root-path regression test); added Protocol-based atomic stage executors (`StageExecutionReport`, `NativeVoiceSynthesisExecutor`, `NativeVideoFinishExecutor`, `ctransformers` support, `R17-001` `partial_executed` Stage-3 RTX 5060 proof with `0` daemons); moved `DefectTrace` to `L0 contracts.py` (removed `critic -> harness` upward import); fused `DepthPlaneParallaxSpec`, pure-NumPy WCAG `4.5:1` overlay contrast audit, `eval_flywheel` clustering + Cohen's kappa, and `plan_motion_density_budget` (`162/162` tests). Redrew the five docs diagrams in one gallery-light palette with `v0.4.2` metrics and aligned the walkthrough with the 4-cut rooftop short.
@@ -243,7 +247,7 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.4.4},
+  version = {0.5.0},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

@@ -7,6 +7,8 @@ HTTP calls under default `NativeExecutionPolicy`.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+import inspect
 import json
 from pathlib import Path
 from typing import Any
@@ -36,6 +38,7 @@ from koma_h3.runtime.native_executors import (
     PlanOnlyAVDiffusionExecutor,
     PlanOnlyKeyframeExecutor,
 )
+from koma_h3.runtime.native_av_diffusion import NativeDiffusersAVExecutor
 from koma_h3.runtime.native_keyframe import NativeDiffusersKeyframeExecutor
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy, VRAMStageGuard
@@ -160,6 +163,7 @@ class NativeFilmEngine:
         voice_executor: VoiceSynthesisExecutorProtocol | None = None,
         finish_executor: VideoFinishExecutorProtocol | None = None,
         enable_native_keyframe: bool = False,
+        enable_native_diffusion: bool = False,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         self._vram_probe_fn = vram_probe_fn
@@ -170,17 +174,111 @@ class NativeFilmEngine:
         else:
             # Default remains PlanOnlyKeyframeExecutor so existing callers stay unchanged.
             self._keyframe_executor = PlanOnlyKeyframeExecutor()
-        self._diffusion_executor: AVDiffusionExecutorProtocol = (
-            diffusion_executor
-            if diffusion_executor is not None
-            else PlanOnlyAVDiffusionExecutor(policy=self.policy)
-        )
+        if diffusion_executor is not None:
+            self._diffusion_executor: AVDiffusionExecutorProtocol = diffusion_executor
+        elif enable_native_diffusion:
+            self._diffusion_executor = NativeDiffusersAVExecutor(policy=self.policy)
+        else:
+            # Default remains PlanOnlyAVDiffusionExecutor so existing callers stay unchanged.
+            self._diffusion_executor = PlanOnlyAVDiffusionExecutor(policy=self.policy)
         self._voice_executor: VoiceSynthesisExecutorProtocol = (
             voice_executor if voice_executor is not None else NativeVoiceSynthesisExecutor(policy=self.policy)
         )
         self._finish_executor: VideoFinishExecutorProtocol = (
             finish_executor if finish_executor is not None else NativeVideoFinishExecutor(policy=self.policy)
         )
+
+    def run_bounded_repair_loop(
+        self,
+        defect_traces: Sequence[Any],
+        repair_fn: Any = None,
+        *,
+        max_attempts_per_defect: int = 2,
+        max_total_repairs: int = 4,
+    ) -> dict[str, Any]:
+        """Run or plan a bounded surgical repair loop with strict retry caps.
+
+        Lazily imports `BoundedRepairExecutor` from `koma_h3.harness.surgical_repair`
+        and adapts cleanly across constructor/method signatures. Falls back to a
+        bounded `build_repair_plan` ledger when the executor class is unavailable.
+        """
+        per_cap = max(1, int(max_attempts_per_defect))
+        total_cap = max(1, int(max_total_repairs))
+        traces = list(defect_traces or ())
+
+        from koma_h3.harness import surgical_repair as _sr
+
+        exec_cls = getattr(_sr, "BoundedRepairExecutor", None)
+        if exec_cls is not None:
+            init_sig = inspect.signature(exec_cls)
+            init_kwargs: dict[str, Any] = {}
+            for name, val in (
+                ("max_attempts_per_defect", per_cap),
+                ("max_total_repairs", total_cap),
+            ):
+                if name in init_sig.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in init_sig.parameters.values()
+                ):
+                    init_kwargs[name] = val
+            executor = exec_cls(**init_kwargs)
+            if repair_fn is None and callable(getattr(executor, "plan_repairs", None)):
+                planned = executor.plan_repairs(traces)
+                directives = [
+                    item.to_dict() if hasattr(item, "to_dict") and callable(item.to_dict) else item
+                    for item in (planned or ())
+                ]
+                out: Any = {
+                    "status": "plan_only",
+                    "max_attempts_per_defect": per_cap,
+                    "max_total_repairs": total_cap,
+                    "directives": directives,
+                }
+            else:
+                run_fn = getattr(executor, "run")
+                run_sig = inspect.signature(run_fn)
+                run_kwargs: dict[str, Any] = {}
+                for name, val in (
+                    ("max_attempts_per_defect", per_cap),
+                    ("max_total_repairs", total_cap),
+                ):
+                    if name in run_sig.parameters or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in run_sig.parameters.values()
+                    ):
+                        run_kwargs[name] = val
+                eff_repair_fn = repair_fn if repair_fn is not None else (lambda *_a, **_kw: {"accepted": False})
+                if "repair_fn" in run_sig.parameters:
+                    out = run_fn(traces, repair_fn=eff_repair_fn, **run_kwargs)
+                else:
+                    out = run_fn(traces, eff_repair_fn, **run_kwargs)
+            if hasattr(out, "to_dict") and callable(out.to_dict):
+                ledger: dict[str, Any] = dict(out.to_dict())
+            elif isinstance(out, dict):
+                ledger = dict(out)
+            else:
+                ledger = {"status": "completed", "result": out}
+            json.dumps(ledger, ensure_ascii=False, allow_nan=False)
+            return ledger
+
+        plan = _sr.build_repair_plan(
+            traces,
+            attempt=1,
+            max_attempts=per_cap,
+        )
+        directives = list(plan.get("directives") or ())
+        bounded = directives[:total_cap]
+        fallback_ledger: dict[str, Any] = {
+            "status": "fallback_plan_only",
+            "max_attempts_per_defect": per_cap,
+            "max_total_repairs": total_cap,
+            "total_repairs_scheduled": len(bounded),
+            "escalated_overflow_count": max(0, len(directives) - len(bounded)),
+            "needs_repair": bool(directives),
+            "blind_reroll_allowed": False,
+            "directives": bounded,
+            "escalation": plan.get("escalation") or ("human_review_required" if len(directives) > total_cap else None),
+        }
+        json.dumps(fallback_ledger, ensure_ascii=False, allow_nan=False)
+        return fallback_ledger
 
     def run_wish_native(
         self,
@@ -194,6 +292,7 @@ class NativeFilmEngine:
         max_rewrites: int = 3,
         out_dir: Path | str | None = None,
         input_video: Path | str | None = None,
+        offline_story: bool = True,
     ) -> dict[str, Any]:
         """Compile and optionally execute Stage 0..3 strictly in-process with zero external daemons."""
         if gguf_path is not None:
@@ -232,7 +331,7 @@ class NativeFilmEngine:
                 temporal_grid=temporal_grid,
                 world_ledger=ledger,
                 writer=writer,
-                offline_story=True,
+                offline_story=bool(offline_story),
             )
             ir_val = validate_director_ir(ir)
             writer_kind = writer.writer_kind

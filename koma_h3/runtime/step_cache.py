@@ -56,15 +56,55 @@ class StepCacheConfig:
 
 
 class FixedScheduleStepCache:
-    """Whole-stack residual cache driven by a fixed compute/reuse mask."""
+    """Whole-stack residual cache driven by a fixed compute/reuse mask.
 
-    def __init__(self, config: StepCacheConfig | None = None) -> None:
+    When `expert_switch_step` is set (e.g. a Wan 2.2 MoE high-noise -> low-noise
+    expert boundary), calling `step(expert_switch_step, ...)` clears the cached
+    residual via `reset()` and forces full stack computation across
+    `[expert_switch_step, expert_switch_step + post_switch_warmup_steps)`.
+    """
+
+    def __init__(
+        self,
+        config: StepCacheConfig | None = None,
+        *,
+        expert_switch_step: int | None = None,
+        post_switch_warmup_steps: int = 2,
+    ) -> None:
         self.config = config if config is not None else StepCacheConfig()
+        if expert_switch_step is not None:
+            if isinstance(expert_switch_step, bool) or not isinstance(expert_switch_step, int):
+                raise ValueError(
+                    f"expert_switch_step must be an int or None, got {expert_switch_step!r}"
+                )
+            if expert_switch_step < 0:
+                raise ValueError(
+                    f"expert_switch_step must be >= 0, got {expert_switch_step}"
+                )
+        if isinstance(post_switch_warmup_steps, bool) or not isinstance(post_switch_warmup_steps, int):
+            raise ValueError(
+                f"post_switch_warmup_steps must be an int, got {post_switch_warmup_steps!r}"
+            )
+        if post_switch_warmup_steps < 0:
+            raise ValueError(
+                f"post_switch_warmup_steps must be >= 0, got {post_switch_warmup_steps}"
+            )
+        self.expert_switch_step: int | None = expert_switch_step
+        self.post_switch_warmup_steps: int = post_switch_warmup_steps
         self._schedule: list[bool] = self.plan_schedule()
-        self._residual: Any = None
+        self._residuals: dict[str, Any] = {}
         self._total_calls = 0
         self._computed_calls = 0
         self._reused_calls = 0
+        self._reset_count = 0
+        self._last_switch_step_reset: int | None = None
+
+    def _in_post_switch_warmup(self, step_idx: int) -> bool:
+        if self.expert_switch_step is None or self.post_switch_warmup_steps <= 0:
+            return False
+        return self.expert_switch_step <= step_idx < (
+            self.expert_switch_step + self.post_switch_warmup_steps
+        )
 
     def plan_schedule(self, total_steps: int | None = None) -> list[bool]:
         """Return the mask: `True` = run the full stack, `False` = reuse the cached residual."""
@@ -76,7 +116,7 @@ class FixedScheduleStepCache:
         every = self.config.every
         mask: list[bool] = []
         for idx in range(n):
-            if idx < first or idx >= last_start:
+            if idx < first or idx >= last_start or self._in_post_switch_warmup(idx):
                 mask.append(True)
             else:
                 mask.append((idx - first) % every == 0)
@@ -88,56 +128,102 @@ class FixedScheduleStepCache:
 
     @property
     def has_cached_residual(self) -> bool:
-        return self._residual is not None
+        return bool(self._residuals)
+
+    def has_cached_branch(self, branch: str = "cond") -> bool:
+        key = str(branch or "cond").strip() or "cond"
+        return key in self._residuals
 
     def step(
         self,
         step_idx: int,
         compute_fn: Callable[[Any], Any],
         hidden_states: Any,
+        branch: str = "cond",
     ) -> Any:
-        """Run or skip the whole transformer stack for `step_idx`.
+        """Run or skip the whole transformer stack for `step_idx` and CFG `branch`.
 
         `compute_fn(hidden_states)` must return the stack output with the same shape.
-        A reuse step falls back to a full compute when no residual is cached yet or the
-        cached residual's shape no longer matches (e.g. a new resolution).
+        CFG branches (e.g. `"cond"` vs `"uncond"`) keep separate residual slots at the
+        same step index; `reset()` and `expert_switch_step` clear all branches.
+        A reuse step falls back to a full compute when no residual is cached for that
+        branch or its shape no longer matches (e.g. a new resolution).
         """
         idx = int(step_idx)
-        run_full = self._schedule[idx] if 0 <= idx < len(self._schedule) else True
+        branch_key = str(branch or "cond").strip() or "cond"
+        if self.expert_switch_step is not None:
+            if idx == self.expert_switch_step and self._last_switch_step_reset != idx:
+                self.reset()
+                self._last_switch_step_reset = idx
+            elif idx < self.expert_switch_step:
+                self._last_switch_step_reset = None
+        in_warmup = self._in_post_switch_warmup(idx)
+        run_full = (
+            True
+            if in_warmup
+            else (self._schedule[idx] if 0 <= idx < len(self._schedule) else True)
+        )
         self._total_calls += 1
 
-        if not run_full and self._residual is not None and self._shape_matches(hidden_states):
+        cached = self._residuals.get(branch_key)
+        if not run_full and cached is not None and self._shape_matches(cached, hidden_states):
             self._reused_calls += 1
-            return hidden_states + self._residual
+            return hidden_states + cached
 
         out = compute_fn(hidden_states)
         residual = out - hidden_states
         detach = getattr(residual, "detach", None)
-        self._residual = detach() if callable(detach) else residual
+        self._residuals[branch_key] = detach() if callable(detach) else residual
         self._computed_calls += 1
         return out
 
-    def _shape_matches(self, hidden_states: Any) -> bool:
-        want = getattr(self._residual, "shape", None)
+    def _shape_matches(self, cached_residual: Any, hidden_states: Any) -> bool:
+        want = getattr(cached_residual, "shape", None)
         have = getattr(hidden_states, "shape", None)
         return want is None or have is None or tuple(want) == tuple(have)
 
     def reset(self, *, clear_stats: bool = False) -> None:
-        """Drop the cached residual (new clip, or Wan 2.2 MoE high->low noise boundary)."""
-        self._residual = None
+        """Drop all cached CFG branch residuals (new clip, or Wan 2.2 MoE boundary)."""
+        self._residuals.clear()
+        self._last_switch_step_reset = None
         if clear_stats:
             self._total_calls = 0
             self._computed_calls = 0
             self._reused_calls = 0
+            self._reset_count = 0
+        else:
+            self._reset_count += 1
+
+    @property
+    def cache_events(self) -> dict[str, Any]:
+        full_steps = self._computed_calls
+        total = self._total_calls
+        scheduled_reuses = sum(1 for run_full in self._schedule if not run_full)
+        speedup = round(total / full_steps, 6) if (total > 0 and full_steps > 0) else 1.0
+        return {
+            "resets": self._reset_count,
+            "full_steps": full_steps,
+            "reused_steps": self._reused_calls,
+            "scheduled_reuses": scheduled_reuses,
+            "actual_reuses": self._reused_calls,
+            "theoretical_speedup_ratio": speedup,
+        }
 
     def telemetry(self) -> dict[str, Any]:
         total = self._total_calls
+        events = self.cache_events
         return {
             "total_calls": total,
             "computed_calls": self._computed_calls,
             "reused_calls": self._reused_calls,
+            "scheduled_reuses": events["scheduled_reuses"],
+            "actual_reuses": events["actual_reuses"],
             "saved_fraction": round(self._reused_calls / total, 6) if total else 0.0,
             "has_cached_residual": self.has_cached_residual,
+            "cached_branches": sorted(self._residuals.keys()),
+            "expert_switch_step": self.expert_switch_step,
+            "post_switch_warmup_steps": self.post_switch_warmup_steps,
+            "cache_events": events,
         }
 
 

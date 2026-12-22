@@ -6,6 +6,7 @@ clip-length rules from `ComfyUI/comfy_extras/nodes_minimax_h3.py`.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import math
 from collections.abc import Mapping, Sequence
@@ -14,6 +15,39 @@ from typing import Any
 
 from koma_h3.contracts import BeatGridSpec, CameraOpticsSpec, CutFramePlan
 from koma_h3.runtime.h3_graph import FRAME_RESCALE, H3_AUDIO_LATENT_FPS, H3_FPS, align_h3_frames
+
+
+@dataclass(frozen=True)
+class RationalCutFramePlan(CutFramePlan):
+    """`CutFramePlan` preserving exact rational `delivery_fps: Fraction` (e.g. `24000/1001`)."""
+
+    delivery_fps: Fraction = Fraction(24, 1)  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        frac = self.delivery_fps if isinstance(self.delivery_fps, Fraction) else Fraction(self.delivery_fps)
+        if frac <= 0:
+            raise ValueError(f"delivery_fps must be > 0, got {self.delivery_fps!r}")
+        object.__setattr__(self, "delivery_fps", float(frac))
+        super().__post_init__()
+        object.__setattr__(self, "delivery_fps", frac)
+
+    @property
+    def delivery_fps_rational(self) -> str:
+        return f"{self.delivery_fps.numerator}/{self.delivery_fps.denominator}"
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "shot_index": self.shot_index,
+            "start_frame": self.start_frame,
+            "keep_frames": self.keep_frames,
+            "generate_frames": self.generate_frames,
+            "extra_frames": self.extra_frames,
+            "conditioning_fps": self.conditioning_fps,
+            "delivery_fps": float(self.delivery_fps),
+            "delivery_fps_rational": self.delivery_fps_rational,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
 
 
 def align_guide_clip_length(n_frames: int) -> int:
@@ -378,7 +412,7 @@ def plan_cuts(
     stride: int,
     *,
     conditioning_fps: Any = None,
-) -> list[CutFramePlan]:
+) -> list[RationalCutFramePlan]:
     """Plan per-shot frame budgets with exact cumulative edge rounding.
 
     `cut_times` are shot boundaries in seconds (`int`, `str`, or `Fraction` values keep
@@ -386,11 +420,13 @@ def plan_cuts(
     must be 0. Edges are `round(Fraction(t) * Fraction(fps))`, so per-shot rounding
     error never accumulates: `sum(keep_frames) == edges[-1]`.
 
-    `stride` is the backend temporal grid step (4 for `4n+1`, 8 for `8n+1`); each shot
-    generates `1 + stride * ceil((keep - 1) / stride)` frames and the surplus is trimmed.
+    Preserves exact rational `delivery_fps: Fraction` on each returned plan (for example
+    `Fraction(24000, 1001)` alongside integer `24` / `16`). `stride` is the backend
+    temporal grid step (4 for `4n+1`, 8 for `8n+1`); each shot generates
+    `1 + stride * ceil((keep - 1) / stride)` frames and the surplus is trimmed.
     """
     times = [Fraction(t) for t in cut_times]
-    fps_frac = Fraction(fps)
+    fps_frac = fps if isinstance(fps, Fraction) else Fraction(fps)
     if fps_frac <= 0:
         raise ValueError(f"fps must be > 0, got {fps!r}")
     if isinstance(stride, bool) or int(stride) < 1:
@@ -404,27 +440,28 @@ def plan_cuts(
         if times[idx] <= times[idx - 1]:
             raise ValueError(f"cut_times must be strictly increasing (index {idx})")
 
-    cond_fps = float(fps_frac) if conditioning_fps is None else float(Fraction(conditioning_fps))
+    cond_fps = float(fps_frac) if conditioning_fps is None else float(
+        conditioning_fps if isinstance(conditioning_fps, Fraction) else Fraction(conditioning_fps)
+    )
     if not (math.isfinite(cond_fps) and cond_fps > 0.0):
         raise ValueError(f"conditioning_fps must be finite and > 0, got {conditioning_fps!r}")
-    delivery_fps = float(fps_frac)
 
     edges = [round(t * fps_frac) for t in times]
-    plans: list[CutFramePlan] = []
+    plans: list[RationalCutFramePlan] = []
     for idx in range(len(edges) - 1):
         keep = edges[idx + 1] - edges[idx]
         if keep < 1:
             raise ValueError(f"shot {idx} rounds to {keep} frames at fps={fps!r}; cuts are too close together")
         generate = 1 + step * (-(-(keep - 1) // step))
         plans.append(
-            CutFramePlan(
+            RationalCutFramePlan(
                 shot_index=idx,
                 start_frame=edges[idx],
                 keep_frames=keep,
                 generate_frames=generate,
                 extra_frames=generate - keep,
                 conditioning_fps=cond_fps,
-                delivery_fps=delivery_fps,
+                delivery_fps=fps_frac,
             )
         )
     return plans
@@ -609,7 +646,7 @@ def build_choreography_timeline(
 
     rows: list[dict[str, Any]] = []
     for idx, plan in enumerate(plans):
-        fps_frac = Fraction(str(plan.delivery_fps))
+        fps_frac = plan.delivery_fps if isinstance(plan.delivery_fps, Fraction) else Fraction(str(plan.delivery_fps))
         start_s = Fraction(plan.start_frame) / fps_frac
         end_s = Fraction(plan.start_frame + plan.keep_frames) / fps_frac
         ideal_end = offset + cut_s * (idx + 1)
@@ -868,3 +905,428 @@ def compute_timeline_duration_ledger(
         "transition_count": len(rows),
         "transitions": rows,
     }
+
+
+def verify_cut_frame_identities(
+    frame_ids: Sequence[Any],
+    cut_plans: Sequence[CutFramePlan],
+    *,
+    surplus_marker: int = 1023,
+    expected_frame_ids: Sequence[Any] | None = None,
+) -> dict[str, Any]:
+    """Verify assembled cut frame identities against `cut_plans` and surplus leakage.
+
+    Catches three failure classes even when total assembled frame count matches:
+    1. Leaked surplus frames carrying `surplus_marker` (default `1023`).
+    2. Mid-timeline cut shifts where one shot drops a frame and another keeps an extra frame.
+    3. Non-contiguous or overlapping `cut_plans` start/keep boundaries.
+    """
+    if isinstance(surplus_marker, bool):
+        raise ValueError("surplus_marker must be an int, not bool")
+    marker = int(surplus_marker)
+    plans = list(cut_plans)
+    actual = list(frame_ids)
+
+    boundary_errors: list[str] = []
+    expected_cursor = 0
+    for idx, p in enumerate(plans):
+        if p.start_frame != expected_cursor:
+            boundary_errors.append(
+                f"shot_{p.shot_index}_boundary_mismatch:expected_{expected_cursor}_got_{p.start_frame}"
+            )
+        if idx > 0 and p.start_frame < plans[idx - 1].start_frame + plans[idx - 1].keep_frames:
+            boundary_errors.append(f"shot_{p.shot_index}_overlaps_previous")
+        expected_cursor = p.start_frame + p.keep_frames
+
+    expected_total = sum(p.keep_frames for p in plans)
+    if expected_frame_ids is not None:
+        expected = list(expected_frame_ids)
+    elif actual and isinstance(actual[0], (tuple, list)):
+        expected = [(p.shot_index, local_i) for p in plans for local_i in range(p.keep_frames)]
+    else:
+        expected = list(range(expected_total))
+
+    actual_total = len(actual)
+    count_match = actual_total == len(expected)
+
+    def _is_marker(val: Any) -> bool:
+        return (not isinstance(val, bool)) and isinstance(val, (int, float)) and val == marker
+
+    leaked_indices: list[int] = []
+    mismatched_positions: list[int] = []
+    compare_n = min(actual_total, len(expected))
+    for i in range(compare_n):
+        if _is_marker(actual[i]) and not _is_marker(expected[i]):
+            leaked_indices.append(i)
+        if actual[i] != expected[i]:
+            mismatched_positions.append(i)
+    for i in range(compare_n, actual_total):
+        if _is_marker(actual[i]):
+            leaked_indices.append(i)
+        mismatched_positions.append(i)
+    for i in range(compare_n, len(expected)):
+        mismatched_positions.append(i)
+
+    leaked_shots: set[int] = set()
+    shifted_cuts: list[dict[str, Any]] = []
+    for p in plans:
+        st = p.start_frame
+        en = p.start_frame + p.keep_frames
+        shot_leaks = [i for i in leaked_indices if st <= i < en]
+        if shot_leaks:
+            leaked_shots.add(p.shot_index)
+        shot_mismatches = [i for i in mismatched_positions if st <= i < en]
+        if shot_mismatches:
+            exp_first = expected[st] if st < len(expected) else None
+            act_first = actual[st] if st < actual_total else None
+            exp_last = expected[en - 1] if (en - 1) < len(expected) else None
+            act_last = actual[en - 1] if (en - 1) < actual_total else None
+            shifted_cuts.append({
+                "shot_index": p.shot_index,
+                "start_frame": st,
+                "end_frame_exclusive": en,
+                "expected_first": list(exp_first) if isinstance(exp_first, tuple) else exp_first,
+                "actual_first": list(act_first) if isinstance(act_first, tuple) else act_first,
+                "expected_last": list(exp_last) if isinstance(exp_last, tuple) else exp_last,
+                "actual_last": list(act_last) if isinstance(act_last, tuple) else act_last,
+                "mismatch_count": len(shot_mismatches),
+                "leaked_surplus_count": len(shot_leaks),
+            })
+
+    passed = (
+        count_match
+        and len(boundary_errors) == 0
+        and len(leaked_indices) == 0
+        and len(mismatched_positions) == 0
+    )
+    result = {
+        "passed": passed,
+        "expected_total_frames": len(expected),
+        "actual_total_frames": actual_total,
+        "count_match": count_match,
+        "surplus_marker": marker,
+        "leaked_surplus_indices": leaked_indices,
+        "leaked_surplus_shots": sorted(leaked_shots),
+        "shifted_cuts": shifted_cuts,
+        "mismatched_positions": mismatched_positions,
+        "total_mismatches": len(mismatched_positions),
+        "plan_boundary_errors": boundary_errors,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def detect_music_energy_events(
+    samples: Any,
+    sample_rate: int,
+    step_s: float = 0.25,
+) -> dict[str, Any]:
+    """Detect low-frequency downbeat spikes and sustained energy drops (pure NumPy)."""
+    import numpy as np
+
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be > 0, got {sample_rate!r}")
+    step = float(step_s)
+    if not (math.isfinite(step) and step > 0.0):
+        raise ValueError(f"step_s must be finite and > 0, got {step_s!r}")
+
+    pcm = _wav_to_mono_float(samples)
+    duration_s = float(pcm.size) / float(sr)
+    empty = {
+        "sample_rate": sr,
+        "step_s": round(step, 6),
+        "duration_s": round(duration_s, 6),
+        "events": [],
+        "downbeats_s": [],
+        "drops_s": [],
+    }
+    hop = max(1, int(round(sr * step)))
+    n_frames = pcm.size // hop
+    if n_frames < 3:
+        return empty
+
+    frames = pcm[: n_frames * hop].reshape(n_frames, hop)
+    e_total = np.sqrt(np.mean(np.square(frames), axis=1))
+    max_total = float(e_total.max())
+    if max_total <= 1e-6:
+        return empty
+
+    window = np.hanning(hop) if hop >= 4 else np.ones(hop, dtype=np.float64)
+    freqs = np.fft.rfftfreq(hop, d=1.0 / float(sr))
+    low_mask = (freqs >= 20.0) & (freqs <= 180.0)
+    if not np.any(low_mask):
+        low_mask = freqs <= min(250.0, float(freqs[-1]))
+    spec_mag = np.abs(np.fft.rfft(frames * window[None, :], axis=1))
+    win_norm = max(1e-9, float(np.sum(window)) / 2.0)
+    e_low = np.sqrt(np.mean(np.square(spec_mag[:, low_mask] / win_norm), axis=1))
+    # Also retain band-power fraction so pure high-frequency clicks do not register as bass downbeats.
+    total_spec_pow = np.sum(np.square(spec_mag), axis=1) + 1e-18
+    low_spec_frac = np.sum(np.square(spec_mag[:, low_mask]), axis=1) / total_spec_pow
+
+    med_low = float(np.median(e_low))
+    std_low = float(np.std(e_low))
+    max_low = float(e_low.max())
+    low_thresh = max(1e-4, med_low + max(1.2 * std_low, 0.35 * med_low), 0.35 * max_low)
+
+    events: list[dict[str, Any]] = []
+    downbeats_s: list[float] = []
+    drops_s: list[float] = []
+
+    if max_low > 1e-5:
+        for k in range(n_frames):
+            cur = float(e_low[k])
+            if cur < low_thresh or float(low_spec_frac[k]) < 0.15:
+                continue
+            left_ok = (k == 0) or (cur > float(e_low[k - 1]))
+            right_ok = (k == n_frames - 1) or (cur >= float(e_low[k + 1]))
+            if not (left_ok and right_ok):
+                continue
+            t_k = round(float(k * hop) / float(sr), 6)
+            strength = round(min(1.0, cur / max(max_low, 1e-9)), 4)
+            downbeats_s.append(t_k)
+            events.append({
+                "time_s": t_k,
+                "kind": "downbeat",
+                "energy": round(float(e_total[k]), 5),
+                "low_energy": round(cur, 5),
+                "strength": strength,
+            })
+
+    # Edge-triggered sustained drops: require a multi-frame active baseline before dropping <= 40%.
+    in_drop = False
+    for k in range(2, n_frames):
+        win_start = max(0, k - 4)
+        prev_window = e_total[win_start:k]
+        prev_level = float(np.median(prev_window))
+        active_baseline = prev_level >= max(0.03, 0.25 * max_total)
+        cur_tot = float(e_total[k])
+        is_low_now = active_baseline and (cur_tot <= 0.40 * prev_level)
+        if is_low_now and not in_drop:
+            t_k = round(float(k * hop) / float(sr), 6)
+            drop_strength = round(min(1.0, max(0.0, 1.0 - (cur_tot / max(prev_level, 1e-9)))), 4)
+            drops_s.append(t_k)
+            events.append({
+                "time_s": t_k,
+                "kind": "drop",
+                "energy": round(cur_tot, 5),
+                "low_energy": round(float(e_low[k]), 5),
+                "strength": drop_strength,
+            })
+            in_drop = True
+        elif not is_low_now and cur_tot > 0.55 * max(prev_level, 1e-9):
+            in_drop = False
+
+    events.sort(key=lambda e: (e["time_s"], 0 if e["kind"] == "downbeat" else 1))
+    result = {
+        "sample_rate": sr,
+        "step_s": round(step, 6),
+        "duration_s": round(duration_s, 6),
+        "events": events,
+        "downbeats_s": downbeats_s,
+        "drops_s": drops_s,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def _subtract_intervals(
+    start_s: float,
+    end_s: float,
+    pockets: Sequence[tuple[float, float]],
+    *,
+    edge_tol_s: float = 0.015,
+) -> list[tuple[float, float]]:
+    remaining = [(start_s, end_s)]
+    for ps, pe in pockets:
+        lo = ps - edge_tol_s
+        hi = pe + edge_tol_s
+        nxt: list[tuple[float, float]] = []
+        for rs, re_ in remaining:
+            if hi <= rs or lo >= re_:
+                nxt.append((rs, re_))
+            else:
+                if rs < lo:
+                    nxt.append((rs, lo))
+                if hi < re_:
+                    nxt.append((hi, re_))
+        remaining = nxt
+        if not remaining:
+            break
+    return remaining
+
+
+def audit_music_continuity_silences(
+    samples: Any,
+    sample_rate: int,
+    planned_ma_pockets: Sequence[tuple[float, float]] = (),
+    threshold_db: float = -35.0,
+    min_duration_s: float = 0.08,
+) -> dict[str, Any]:
+    """Flag accidental mid-track silences outside planned `Ma` stillness pockets."""
+    import numpy as np
+
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be > 0, got {sample_rate!r}")
+    thr_db = float(threshold_db)
+    if not (math.isfinite(thr_db) and thr_db <= 0.0):
+        raise ValueError(f"threshold_db must be finite and <= 0.0, got {threshold_db!r}")
+    min_dur = float(min_duration_s)
+    if not (math.isfinite(min_dur) and min_dur > 0.0):
+        raise ValueError(f"min_duration_s must be finite and > 0.0, got {min_duration_s!r}")
+
+    pockets: list[tuple[float, float]] = []
+    for idx, pair in enumerate(planned_ma_pockets):
+        if len(pair) != 2:
+            raise ValueError(f"planned_ma_pockets[{idx}] must be a (start_s, end_s) pair")
+        ps, pe = float(pair[0]), float(pair[1])
+        if not (math.isfinite(ps) and math.isfinite(pe) and ps <= pe):
+            raise ValueError(f"Invalid planned Ma pocket at index {idx}: {pair!r}")
+        pockets.append((ps, pe))
+    pockets.sort()
+
+    pcm = _wav_to_mono_float(samples)
+    duration_s = float(pcm.size) / float(sr)
+    amp_thr = float(10.0 ** (thr_db / 20.0))
+
+    hop = max(1, int(round(sr * 0.01)))
+    n_hops = pcm.size // hop
+    if n_hops == 0:
+        rms = np.array([float(np.sqrt(np.mean(np.square(pcm))))], dtype=np.float64) if pcm.size else np.zeros(0)
+        hop_s = duration_s
+    else:
+        rms = np.sqrt(np.mean(np.square(pcm[: n_hops * hop].reshape(n_hops, hop)), axis=1))
+        hop_s = float(hop) / float(sr)
+
+    active_idx = np.nonzero(rms > amp_thr)[0]
+    detected: list[dict[str, Any]] = []
+    planned_hits: list[dict[str, Any]] = []
+    accidental: list[dict[str, Any]] = []
+    all_silent = active_idx.size == 0
+
+    if all_silent:
+        uncovered = _subtract_intervals(0.0, duration_s, pockets)
+        fully_planned = all((b - a) < min_dur for a, b in uncovered)
+        if duration_s >= min_dur:
+            rec = {"start_s": 0.0, "end_s": round(duration_s, 4), "duration_s": round(duration_s, 4)}
+            detected.append(rec)
+            if fully_planned:
+                planned_hits.append(rec)
+            else:
+                for a, b in uncovered:
+                    if (b - a) >= min_dur:
+                        accidental.append({
+                            "start_s": round(a, 4),
+                            "end_s": round(b, 4),
+                            "duration_s": round(b - a, 4),
+                        })
+        passed = fully_planned
+    else:
+        first_act = int(active_idx[0])
+        last_act = int(active_idx[-1])
+        run_start: int | None = None
+        for idx in range(first_act, last_act + 1):
+            if rms[idx] <= amp_thr:
+                if run_start is None:
+                    run_start = idx
+            elif run_start is not None:
+                s_t = run_start * hop_s
+                e_t = idx * hop_s
+                if (e_t - s_t) + 1e-9 >= min_dur:
+                    rec = {"start_s": round(s_t, 4), "end_s": round(e_t, 4), "duration_s": round(e_t - s_t, 4)}
+                    detected.append(rec)
+                    uncovered = _subtract_intervals(s_t, e_t, pockets)
+                    bad_parts = [(a, b) for a, b in uncovered if (b - a) + 1e-9 >= min_dur]
+                    if not bad_parts:
+                        planned_hits.append(rec)
+                    else:
+                        for a, b in bad_parts:
+                            accidental.append({
+                                "start_s": round(a, 4),
+                                "end_s": round(b, 4),
+                                "duration_s": round(b - a, 4),
+                            })
+                run_start = None
+        passed = len(accidental) == 0
+
+    result = {
+        "passed": passed,
+        "threshold_db": thr_db,
+        "min_duration_s": min_dur,
+        "sample_rate": sr,
+        "duration_s": round(duration_s, 6),
+        "track_is_silent": all_silent,
+        "planned_ma_pockets": [[round(ps, 4), round(pe, 4)] for ps, pe in pockets],
+        "detected_silences": detected,
+        "planned_silences": planned_hits,
+        "accidental_silences": accidental,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def align_cuts_to_downbeats(
+    cut_times_s: Sequence[float],
+    downbeats_s: Sequence[float],
+    max_error_ms: float = 20.0,
+) -> dict[str, Any]:
+    """Measure and snap cut boundaries against detected music downbeats."""
+    tol_ms = float(max_error_ms)
+    if not (math.isfinite(tol_ms) and tol_ms >= 0.0):
+        raise ValueError(f"max_error_ms must be finite and >= 0, got {max_error_ms!r}")
+    cuts = [float(t) for t in cut_times_s]
+    beats = sorted(float(b) for b in downbeats_s)
+    for t in cuts:
+        if not math.isfinite(t):
+            raise ValueError(f"cut_times_s contains non-finite value: {t!r}")
+    for b in beats:
+        if not math.isfinite(b):
+            raise ValueError(f"downbeats_s contains non-finite value: {b!r}")
+
+    if cuts and not beats:
+        result = {
+            "passed": False,
+            "reason": "no_downbeats",
+            "max_error_ms": tol_ms,
+            "worst_error_ms": 0.0,
+            "aligned_count": 0,
+            "total_cuts": len(cuts),
+            "snapped_cut_times_s": [],
+            "alignments": [],
+            "misaligned_cuts": [],
+        }
+        json.dumps(result, allow_nan=False)
+        return result
+
+    alignments: list[dict[str, Any]] = []
+    snapped: list[float] = []
+    for idx, ct in enumerate(cuts):
+        nearest = min(beats, key=lambda b: abs(ct - b))
+        signed_ms = (ct - nearest) * 1000.0
+        err_ms = abs(signed_ms)
+        ok = err_ms <= tol_ms + 1e-9
+        snapped.append(round(nearest, 6))
+        alignments.append({
+            "cut_index": idx,
+            "cut_time_s": round(ct, 6),
+            "nearest_downbeat_s": round(nearest, 6),
+            "signed_error_ms": round(signed_ms, 4),
+            "error_ms": round(err_ms, 4),
+            "aligned": ok,
+        })
+
+    misaligned = [r for r in alignments if not r["aligned"]]
+    result = {
+        "passed": len(misaligned) == 0,
+        "reason": "ok" if not misaligned else "cut_downbeat_misalignment",
+        "max_error_ms": tol_ms,
+        "worst_error_ms": round(max((r["error_ms"] for r in alignments), default=0.0), 4),
+        "aligned_count": len(alignments) - len(misaligned),
+        "total_cuts": len(alignments),
+        "snapped_cut_times_s": snapped,
+        "alignments": alignments,
+        "misaligned_cuts": misaligned,
+    }
+    json.dumps(result, allow_nan=False)
+    return result

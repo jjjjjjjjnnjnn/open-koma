@@ -8,10 +8,11 @@ URLs (`http://`, `https://`, `ws://`, Ollama, LM Studio, ComfyUI HTTP) whenever
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 import gc
+import json
 import re
 import sys
 import time
@@ -78,6 +79,44 @@ class NativeExecutionPolicy:
 
 
 @dataclass(frozen=True)
+class PlannerDecisionRecord:
+    """Per-planning-decision telemetry record for memory/offload planners."""
+
+    stage: str
+    padded_shape: tuple[int, ...] = ()
+    input_dtype: str = ""
+    planner_free_bytes: int | None = None
+    extra_reserved_bytes: int = 0
+    working_bytes: int = 0
+    slice_bytes: int = 0
+    groups_requested: int = 0
+    groups_selected: int = 0
+    head_frames: int = 0
+    cache_offload: bool = False
+    cache_compiled: bool = False
+    actual_call_lengths: tuple[int, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "stage": self.stage,
+            "padded_shape": list(self.padded_shape),
+            "input_dtype": self.input_dtype,
+            "planner_free_bytes": self.planner_free_bytes,
+            "extra_reserved_bytes": int(self.extra_reserved_bytes),
+            "working_bytes": int(self.working_bytes),
+            "slice_bytes": int(self.slice_bytes),
+            "groups_requested": int(self.groups_requested),
+            "groups_selected": int(self.groups_selected),
+            "head_frames": int(self.head_frames),
+            "cache_offload": bool(self.cache_offload),
+            "cache_compiled": bool(self.cache_compiled),
+            "actual_call_lengths": list(self.actual_call_lengths),
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+
+@dataclass(frozen=True)
 class StageLifecycleRecord:
     """Immutable telemetry record for one sequential VRAM stage execution."""
 
@@ -93,25 +132,35 @@ class StageLifecycleRecord:
     torch_reserved_peak_mib: float | None = None
     host_available_before_cleanup_mib: float | None = None
     active_op_at_peak: str = ""
+    host_rss_peak_mib: float | None = None
+    host_rss_after_unload_mib: float | None = None
+    device_used_peak_mib: float | None = None
+    host_private_bytes_mib: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         def _r(val: float | None) -> float | None:
             return None if val is None else round(val, 2)
 
-        return {
+        payload: dict[str, Any] = {
             "stage_name": self.stage_name,
             "backend_kind": self.backend_kind,
             "entered_ts": round(self.entered_ts, 6),
             "exited_ts": round(self.exited_ts, 6),
-            "vram_before_mib": None if self.vram_before_mib is None else round(self.vram_before_mib, 2),
-            "vram_peak_mib": None if self.vram_peak_mib is None else round(self.vram_peak_mib, 2),
-            "vram_after_mib": None if self.vram_after_mib is None else round(self.vram_after_mib, 2),
+            "vram_before_mib": _r(self.vram_before_mib),
+            "vram_peak_mib": _r(self.vram_peak_mib),
+            "vram_after_mib": _r(self.vram_after_mib),
             "unloaded_cleanly": bool(self.unloaded_cleanly),
             "torch_allocated_peak_mib": _r(self.torch_allocated_peak_mib),
             "torch_reserved_peak_mib": _r(self.torch_reserved_peak_mib),
             "host_available_before_cleanup_mib": _r(self.host_available_before_cleanup_mib),
             "active_op_at_peak": str(self.active_op_at_peak or ""),
+            "host_rss_peak_mib": _r(self.host_rss_peak_mib),
+            "host_rss_after_unload_mib": _r(self.host_rss_after_unload_mib),
+            "device_used_peak_mib": _r(self.device_used_peak_mib),
+            "host_private_bytes_mib": _r(self.host_private_bytes_mib),
         }
+        json.dumps(payload, allow_nan=False)
+        return payload
 
 
 def _lazy_torch_reset_peak_stats() -> None:
@@ -175,6 +224,135 @@ def host_available_memory_mib() -> float | None:
     return None
 
 
+def host_process_rss_mib() -> tuple[float | None, float | None]:
+    """Return `(current_rss_mib, peak_rss_mib)` for the current process via pure stdlib.
+
+    Uses `GetProcessMemoryInfo` (`K32GetProcessMemoryInfo` / `psapi.GetProcessMemoryInfo`)
+    on Windows and `resource.getrusage` (+ `/proc/self/status` when present) on POSIX.
+    """
+    mib = 1024.0 * 1024.0
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class _ProcessMemoryCounters(ctypes.Structure):
+                _fields_ = [
+                    ("cb", ctypes.c_ulong),
+                    ("PageFaultCount", ctypes.c_ulong),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            kernel32 = ctypes.windll.kernel32
+            get_proc = kernel32.GetCurrentProcess
+            get_proc.restype = ctypes.c_void_p
+            get_proc.argtypes = []
+            handle = get_proc()
+
+            get_info = getattr(kernel32, "K32GetProcessMemoryInfo", None)
+            if get_info is None:
+                get_info = ctypes.windll.psapi.GetProcessMemoryInfo
+            get_info.argtypes = [
+                ctypes.c_void_p,
+                ctypes.POINTER(_ProcessMemoryCounters),
+                ctypes.c_ulong,
+            ]
+            get_info.restype = ctypes.c_int
+
+            counters = _ProcessMemoryCounters()
+            counters.cb = ctypes.sizeof(_ProcessMemoryCounters)
+            if not get_info(handle, ctypes.byref(counters), counters.cb):
+                return None, None
+            return float(counters.WorkingSetSize) / mib, float(counters.PeakWorkingSetSize) / mib
+
+        import resource
+
+        usage = resource.getrusage(resource.RUSAGE_SELF)
+        peak_raw = float(usage.ru_maxrss)
+        peak_mib = (peak_raw / mib) if sys.platform == "darwin" else (peak_raw / 1024.0)
+        cur_mib: float | None = None
+        try:
+            with open("/proc/self/status", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("VmRSS:"):
+                        cur_mib = float(line.split()[1]) / 1024.0
+                        break
+        except OSError:
+            cur_mib = None
+        return (cur_mib if cur_mib is not None else peak_mib), peak_mib
+    except Exception:
+        return None, None
+
+
+def host_private_bytes_mib() -> float | None:
+    """Process private commit bytes in MiB (Win32 `PROCESS_MEMORY_COUNTERS_EX.PrivateUsage`, `0.0` on POSIX)."""
+    mib = 1024.0 * 1024.0
+    if sys.platform != "win32":
+        return 0.0
+    try:
+        import ctypes
+
+        class _ProcessMemoryCountersEx(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.c_ulong),
+                ("PageFaultCount", ctypes.c_ulong),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+                ("PrivateUsage", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.windll.kernel32
+        get_proc = kernel32.GetCurrentProcess
+        get_proc.restype = ctypes.c_void_p
+        get_proc.argtypes = []
+        handle = get_proc()
+
+        get_info = getattr(kernel32, "K32GetProcessMemoryInfo", None)
+        if get_info is None:
+            get_info = ctypes.windll.psapi.GetProcessMemoryInfo
+        get_info.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(_ProcessMemoryCountersEx),
+            ctypes.c_ulong,
+        ]
+        get_info.restype = ctypes.c_int
+
+        counters = _ProcessMemoryCountersEx()
+        counters.cb = ctypes.sizeof(_ProcessMemoryCountersEx)
+        if not get_info(handle, ctypes.byref(counters), counters.cb):
+            return None
+        return float(counters.PrivateUsage) / mib
+    except Exception:
+        return None
+
+
+def _lazy_cuda_device_used_mib() -> float | None:
+    """Whole-device CUDA used MiB (`total - free` from `mem_get_info`) ONLY if `torch` is already imported."""
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is None:
+        return None
+    try:
+        cuda = getattr(torch_mod, "cuda", None)
+        if cuda is not None and cuda.is_available() and callable(getattr(cuda, "mem_get_info", None)):
+            free_b, total_b = cuda.mem_get_info()
+            return float(max(0, int(total_b) - int(free_b))) / (1024.0 * 1024.0)
+    except Exception:
+        return None
+    return None
+
+
 def _lazy_cuda_allocated_mib() -> float | None:
     """Inspect CUDA allocation ONLY if `torch` is already imported."""
     torch_mod = sys.modules.get("torch")
@@ -210,23 +388,112 @@ class VRAMStageGuard:
         policy: NativeExecutionPolicy | None = None,
         *,
         vram_probe_fn: Callable[[], float | None] | None = None,
+        rss_probe_fn: Callable[[], float | None] | None = None,
+        device_used_probe_fn: Callable[[], float | None] | None = None,
+        private_bytes_probe_fn: Callable[[], float | None] | None = None,
         residual_tolerance_mib: float = 64.0,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         self._vram_probe_fn = vram_probe_fn
+        self._rss_probe_fn = rss_probe_fn
+        self._device_used_probe_fn = device_used_probe_fn
+        self._private_bytes_probe_fn = private_bytes_probe_fn
         self._residual_tolerance_mib = max(0.0, float(residual_tolerance_mib))
         self.records: list[StageLifecycleRecord] = []
+        self.planner_decisions: list[PlannerDecisionRecord] = []
         self._active_stage: str | None = None
         self._active_op: str = ""
         self._peak_op: str = ""
         self._op_peak_mib: float | None = None
+        self._stage_rss_peak_mib: float | None = None
+        self._stage_device_used_peak_mib: float | None = None
+        self._stage_private_peak_mib: float | None = None
 
     @property
     def active_stage(self) -> str | None:
         return self._active_stage
 
+    def _probe_rss_mib(self) -> tuple[float | None, float | None]:
+        if self._rss_probe_fn is not None:
+            val = self._rss_probe_fn()
+            fv = None if val is None else float(val)
+            return fv, fv
+        return host_process_rss_mib()
+
+    def _probe_device_used_mib(self) -> float | None:
+        if self._device_used_probe_fn is not None:
+            val = self._device_used_probe_fn()
+            return None if val is None else float(val)
+        return _lazy_cuda_device_used_mib()
+
+    def _probe_private_bytes_mib(self) -> float | None:
+        if self._private_bytes_probe_fn is not None:
+            val = self._private_bytes_probe_fn()
+            return None if val is None else float(val)
+        return host_private_bytes_mib()
+
+    def _update_stage_rss_peak(self, cur_mib: float | None, os_peak_mib: float | None = None) -> None:
+        for cand in (cur_mib, os_peak_mib):
+            if cand is not None:
+                self._stage_rss_peak_mib = (
+                    cand if self._stage_rss_peak_mib is None else max(self._stage_rss_peak_mib, cand)
+                )
+
+    def _update_stage_memory_peaks(self) -> None:
+        dev_used = self._probe_device_used_mib()
+        if dev_used is not None:
+            self._stage_device_used_peak_mib = (
+                dev_used
+                if self._stage_device_used_peak_mib is None
+                else max(self._stage_device_used_peak_mib, dev_used)
+            )
+        priv_mib = self._probe_private_bytes_mib()
+        if priv_mib is not None:
+            self._stage_private_peak_mib = (
+                priv_mib
+                if self._stage_private_peak_mib is None
+                else max(self._stage_private_peak_mib, priv_mib)
+            )
+
+    def record_planner_decision(
+        self,
+        stage: str | None = None,
+        *,
+        padded_shape: Sequence[int] | None = None,
+        input_dtype: str = "",
+        planner_free_bytes: int | None = None,
+        extra_reserved_bytes: int = 0,
+        working_bytes: int = 0,
+        slice_bytes: int = 0,
+        groups_requested: int = 0,
+        groups_selected: int = 0,
+        head_frames: int = 0,
+        cache_offload: bool = False,
+        cache_compiled: bool = False,
+        actual_call_lengths: Sequence[int] = (),
+    ) -> PlannerDecisionRecord:
+        """Record one memory/streaming planner decision for post-mortem diagnostics."""
+        stage_name = str(stage if stage is not None else (self._active_stage or "unknown")).strip() or "unknown"
+        rec = PlannerDecisionRecord(
+            stage=stage_name,
+            padded_shape=tuple(int(x) for x in (padded_shape or ())),
+            input_dtype=str(input_dtype or ""),
+            planner_free_bytes=None if planner_free_bytes is None else int(planner_free_bytes),
+            extra_reserved_bytes=int(extra_reserved_bytes),
+            working_bytes=int(working_bytes),
+            slice_bytes=int(slice_bytes),
+            groups_requested=int(groups_requested),
+            groups_selected=int(groups_selected),
+            head_frames=int(head_frames),
+            cache_offload=bool(cache_offload),
+            cache_compiled=bool(cache_compiled),
+            actual_call_lengths=tuple(int(x) for x in (actual_call_lengths or ())),
+        )
+        self.planner_decisions.append(rec)
+        return rec
+
     def note_op(self, op_name: str) -> None:
-        """Label the op now running inside an active stage and sample VRAM.
+        """Label the op now running inside an active stage and sample VRAM + host RSS.
 
         The label of the op observed at the highest VRAM sample is recorded as
         `active_op_at_peak` on the stage record.
@@ -238,6 +505,9 @@ class VRAMStageGuard:
         if sample is not None and (self._op_peak_mib is None or sample >= self._op_peak_mib):
             self._op_peak_mib = sample
             self._peak_op = self._active_op
+        rss_cur, rss_peak = self._probe_rss_mib()
+        self._update_stage_rss_peak(rss_cur, rss_peak)
+        self._update_stage_memory_peaks()
 
     def _probe_vram_mib(self) -> float | None:
         if self._vram_probe_fn is not None:
@@ -265,19 +535,33 @@ class VRAMStageGuard:
         self._active_op = ""
         self._peak_op = ""
         self._op_peak_mib = None
+        self._stage_rss_peak_mib = None
+        self._stage_device_used_peak_mib = None
+        self._stage_private_peak_mib = None
         _lazy_torch_reset_peak_stats()
         entered = time.time()
         v_before = self._probe_vram_mib()
         v_peak = v_before
+        rss_before, rss_os_peak = self._probe_rss_mib()
+        self._update_stage_rss_peak(rss_before, rss_os_peak)
+        self._update_stage_memory_peaks()
         unload_ok = True
         try:
             yield
             v_mid = self._probe_vram_mib()
             if v_mid is not None:
                 v_peak = v_mid if v_peak is None else max(v_peak, v_mid)
+            if self._op_peak_mib is not None:
+                v_peak = self._op_peak_mib if v_peak is None else max(v_peak, self._op_peak_mib)
+            rss_mid, rss_mid_peak = self._probe_rss_mib()
+            self._update_stage_rss_peak(rss_mid, rss_mid_peak)
+            self._update_stage_memory_peaks()
         finally:
             torch_alloc_peak, torch_reserved_peak = _lazy_torch_peak_mib()
             host_avail_mib = host_available_memory_mib()
+            rss_pre, rss_pre_peak = self._probe_rss_mib()
+            self._update_stage_rss_peak(rss_pre, rss_pre_peak)
+            self._update_stage_memory_peaks()
             try:
                 if unload_fn is not None:
                     unload_fn()
@@ -286,6 +570,7 @@ class VRAMStageGuard:
             gc.collect()
             _lazy_cuda_empty_cache()
             v_after = self._probe_vram_mib()
+            rss_after, _ = self._probe_rss_mib()
             if (
                 unload_ok
                 and self.policy.verify_zero_residual_after_unload
@@ -309,10 +594,17 @@ class VRAMStageGuard:
                     torch_reserved_peak_mib=torch_reserved_peak,
                     host_available_before_cleanup_mib=host_avail_mib,
                     active_op_at_peak=self._peak_op or self._active_op,
+                    host_rss_peak_mib=self._stage_rss_peak_mib,
+                    host_rss_after_unload_mib=rss_after,
+                    device_used_peak_mib=self._stage_device_used_peak_mib,
+                    host_private_bytes_mib=self._stage_private_peak_mib,
                 )
             )
             self._active_stage = None
             self._active_op = ""
+            self._stage_rss_peak_mib = None
+            self._stage_device_used_peak_mib = None
+            self._stage_private_peak_mib = None
 
     def run_stage(
         self,
@@ -330,7 +622,10 @@ class VRAMStageGuard:
 __all__ = [
     "ExternalServiceForbiddenError",
     "NativeExecutionPolicy",
+    "PlannerDecisionRecord",
     "StageLifecycleRecord",
     "VRAMStageGuard",
     "host_available_memory_mib",
+    "host_private_bytes_mib",
+    "host_process_rss_mib",
 ]

@@ -104,6 +104,7 @@ from koma_h3.runtime.memory_orchestrator import (
 from koma_h3.runtime.upscale_4k import (
     RESOLUTION_TIERS,
     apply_satsuei_4k_polish_frame,
+    blend_upscaled_with_lanczos,
     build_4k_crop_ab_sheet,
     build_real_cugan_upscale_workflow,
     build_seedvr2_upscale_workflow,
@@ -135,9 +136,13 @@ from koma_h3.runtime.speed_patches import (
 from koma_h3.runtime.native_vram_stage import (
     ExternalServiceForbiddenError,
     NativeExecutionPolicy,
+    PlannerDecisionRecord,
     StageLifecycleRecord,
     VRAMStageGuard,
+    host_available_memory_mib,
+    host_process_rss_mib,
 )
+from koma_h3.runtime.native_av_diffusion import NativeDiffusersAVExecutor
 from koma_h3.runtime.native_av_ops import (
     LayerStreamBudgetPlanner,
     MOSAICacheScheduler,
@@ -146,6 +151,7 @@ from koma_h3.runtime.native_av_ops import (
     SinkFrameRoPEPhaseShift,
     WindowPromptSpanPlanner,
 )
+from koma_h3.runtime.native_executors import sanitize_ascii_audition_slug
 from koma_h3.runtime.native_keyframe import NativeDiffusersKeyframeExecutor
 from koma_h3.runtime.native_llm import (
     NativeLocalCreativeWriter,
@@ -177,12 +183,14 @@ __all__ = [
     "NativeExecutionPolicy",
     "NativeFilmEngine",
     "NativeDepthParallaxAnimator",
+    "NativeDiffusersAVExecutor",
     "NativeDiffusersKeyframeExecutor",
     "NativeLocalCreativeWriter",
     "NativePrefixMaskSchedule",
     "NoiseTreeNode",
     "PackagingOverlayItem",
     "PackagingTimelineSpec",
+    "PlannerDecisionRecord",
     "SUPPORTED_FX_KINDS",
     "SageAttention2Spec",
     "SequentialStageExecutor",
@@ -209,6 +217,7 @@ __all__ = [
     "align_ltx_frames",
     "align_wan_canvas",
     "align_wan_frames",
+    "blend_upscaled_with_lanczos",
     "build_add_guide_bridge_workflow",
     "build_backend_workflow",
     "build_chain_segment_plan",
@@ -236,6 +245,8 @@ __all__ = [
     "estimate_wav_bpm_pure_numpy",
     "free_comfy_memory",
     "h3_temporal_shape",
+    "host_available_memory_mib",
+    "host_process_rss_mib",
     "ltx_latent_t",
     "normalize_seam_audio_rms",
     "normalize_seam_frames_luma",
@@ -246,6 +257,7 @@ __all__ = [
     "resolve_add_guide_frame_index",
     "resolve_manifest_loaders",
     "resolve_wan_loaders",
+    "sanitize_ascii_audition_slug",
     "select_backend",
     "select_noise_tree_survivors",
     "validate_guidance_for_mode",

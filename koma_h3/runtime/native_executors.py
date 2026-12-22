@@ -13,7 +13,7 @@ files via `argv` (`shell=False`, zero f-string path interpolation).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import gc
 import hashlib
 import importlib.util
@@ -68,12 +68,17 @@ _EMOTION_INSTRUCT_ZH: dict[str, str] = {
 }
 
 _TTS_WORKER_CODE = (
-    "import gc, json, math, sys, time\n"
+    "import gc, hashlib, json, math, re, sys, time\n"
     "from pathlib import Path\n"
     "import numpy as np\n"
     "import soundfile as sf\n"
     "import torch\n"
     "from qwen_tts import Qwen3TTSModel\n"
+    "def _ascii_slug(raw_id):\n"
+    "    s = str(raw_id or '').strip()\n"
+    "    if s and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', s):\n"
+    "        return s\n"
+    "    return 'spk_' + hashlib.sha256(s.encode('utf-8')).hexdigest()[:8]\n"
     "def _resolve_local(ref):\n"
     "    if Path(ref).is_dir():\n"
     "        return str(ref), True\n"
@@ -172,6 +177,10 @@ _TTS_WORKER_CODE = (
     "audition_reports = []\n"
     "for anc in job.get('anchors', []):\n"
     "    sid = str(anc['speaker_id'])\n"
+    "    slug = str(anc.get('speaker_slug') or _ascii_slug(sid))\n"
+    "    if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', slug):\n"
+    "        slug = _ascii_slug(sid)\n"
+    "    reg_name = str(anc.get('register_name') or 'neutral_core')\n"
     "    cands = []\n"
     "    for k in range(audition_takes):\n"
     "        seed = 20261222 + k * 131\n"
@@ -179,14 +188,15 @@ _TTS_WORKER_CODE = (
     "        if device.startswith('cuda'):\n"
     "            torch.cuda.manual_seed_all(seed)\n"
     "        wavs, sr = vd_model.generate_voice_design(text=anc['anchor_text'], language=anc['language'], instruct=anc['anchor_design_prompt'])\n"
-    "        cand_p = audition_dir / f'{sid}_take_{k+1:02d}.wav'\n"
+    "        take_id = f'{slug}_take_{k+1:02d}'\n"
+    "        cand_p = audition_dir / f'{take_id}.wav'\n"
     "        sf.write(str(cand_p), wavs[0], int(sr))\n"
     "        metrics = _score_candidate(wavs[0], int(sr), anc['expected_f0_band_hz'])\n"
-    "        cands.append({'take_id': f'{sid}_take_{k+1:02d}', 'wav_path': str(cand_p), 'sample_rate': int(sr), 'seed': seed, **metrics})\n"
+    "        cands.append({'take_id': take_id, 'speaker_id': sid, 'speaker_slug': slug, 'register_name': reg_name, 'wav_path': str(cand_p), 'sample_rate': int(sr), 'seed': seed, **metrics})\n"
     "    cands_sorted = sorted(cands, key=lambda c: c['score'], reverse=True)\n"
     "    win = cands_sorted[0]\n"
-    "    winners[sid] = {'wav_path': win['wav_path'], 'anchor_text': anc['anchor_text'], 'take_id': win['take_id'], 'score': win['score']}\n"
-    "    audition_reports.append({'speaker_id': sid, 'anchor_kind': 'self_designed_synthetic_qwen3_vd', 'biometric_clones': 0, 'winner_take_id': win['take_id'], 'winner_wav_path': win['wav_path'], 'winner_score': win['score'], 'takes': cands_sorted})\n"
+    "    winners[sid] = {'wav_path': win['wav_path'], 'anchor_text': anc['anchor_text'], 'take_id': win['take_id'], 'score': win['score'], 'speaker_slug': slug, 'register_name': reg_name}\n"
+    "    audition_reports.append({'speaker_id': sid, 'speaker_slug': slug, 'register_name': reg_name, 'anchor_kind': 'self_designed_synthetic_qwen3_vd', 'biometric_clones': 0, 'winner_take_id': win['take_id'], 'winner_wav_path': win['wav_path'], 'winner_score': win['score'], 'takes': cands_sorted})\n"
     "Path(job['audition_scores_path']).write_text(json.dumps({'auditions': audition_reports, 'biometric_clones': 0}, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8', newline='\\n')\n"
     "items = []\n"
     "mode = 'single_stage_voice_design_fallback' if design_then_lock else 'single_stage_voice_design'\n"
@@ -230,7 +240,8 @@ _TTS_WORKER_CODE = (
     "        torch.cuda.empty_cache()\n"
     "    mode = 'two_stage_design_then_lock'\n"
     "first_win = audition_reports[0]['winner_take_id'] if audition_reports else ''\n"
-    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': mode, 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'base_cache_hit': bool(base_cached), 'biometric_clones': 0, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
+    "speaker_slugs = {r['speaker_id']: r['speaker_slug'] for r in audition_reports}\n"
+    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': mode, 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'speaker_slugs': speaker_slugs, 'base_cache_hit': bool(base_cached), 'biometric_clones': 0, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
 )
 
 _UPSCALE_WORKER_CODE = (
@@ -253,6 +264,88 @@ _UPSCALE_WORKER_CODE = (
     "res['torch_peak_alloc_mib'] = round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2) if torch.cuda.is_available() else 0.0\n"
     "Path(job['result_path']).write_text(json.dumps(res, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
 )
+
+
+_ASCII_SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def sanitize_ascii_audition_slug(speaker_id: str) -> str:
+    """Map any Unicode/arbitrary speaker_id to a deterministic ASCII-safe filename slug."""
+    raw = str(speaker_id or "").strip()
+    if raw and _ASCII_SLUG_RE.fullmatch(raw):
+        return raw
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+    return f"spk_{digest}"
+
+
+def _resolve_register_anchor(bible: Any, register_name: str = "neutral_core") -> dict[str, Any]:
+    """Read optional multi-register `anchor_bank` / `registers` metadata without hard-coupling."""
+    want = str(register_name or "neutral_core").strip() or "neutral_core"
+    is_map = isinstance(bible, Mapping)
+    base_prompt = str(bible.get("anchor_design_prompt", "") if is_map else getattr(bible, "anchor_design_prompt", ""))
+    bank = bible.get("anchor_bank") if is_map else getattr(bible, "anchor_bank", None)
+    if bank is None:
+        bank = bible.get("registers") if is_map else getattr(bible, "registers", None)
+
+    if isinstance(bank, Mapping) and bank:
+        avail = [str(k) for k in bank.keys()]
+        sel_key = want if want in bank else ("neutral_core" if "neutral_core" in bank else avail[0])
+        entry = bank[sel_key]
+        prompt = base_prompt
+        meta: Any = None
+        if isinstance(entry, Mapping):
+            cand_p = str(
+                entry.get("anchor_design_prompt")
+                or entry.get("prompt")
+                or entry.get("design_prompt")
+                or ""
+            ).strip()
+            if cand_p:
+                prompt = cand_p
+            meta = dict(entry)
+        elif isinstance(entry, str) and entry.strip():
+            prompt = entry.strip()
+            meta = {"anchor_design_prompt": prompt}
+        return {
+            "register_name": sel_key,
+            "anchor_bank_available": True,
+            "available_registers": avail,
+            "selected_register_meta": meta,
+            "anchor_design_prompt": prompt,
+        }
+
+    if isinstance(bank, Sequence) and not isinstance(bank, (str, bytes)) and bank:
+        by_name: dict[str, Mapping[str, Any]] = {}
+        for item in bank:
+            if isinstance(item, Mapping):
+                rn = str(item.get("register_name") or item.get("name") or "").strip()
+                if rn:
+                    by_name[rn] = item
+        if by_name:
+            avail = list(by_name.keys())
+            sel_key = want if want in by_name else ("neutral_core" if "neutral_core" in by_name else avail[0])
+            entry = by_name[sel_key]
+            cand_p = str(
+                entry.get("anchor_design_prompt")
+                or entry.get("prompt")
+                or entry.get("design_prompt")
+                or ""
+            ).strip()
+            return {
+                "register_name": sel_key,
+                "anchor_bank_available": True,
+                "available_registers": avail,
+                "selected_register_meta": dict(entry),
+                "anchor_design_prompt": cand_p or base_prompt,
+            }
+
+    return {
+        "register_name": want,
+        "anchor_bank_available": False,
+        "available_registers": [],
+        "selected_register_meta": None,
+        "anchor_design_prompt": base_prompt,
+    }
 
 
 def _sha256_file(path: Path) -> str:
@@ -457,6 +550,7 @@ class NativeVoiceSynthesisExecutor:
         writer: Any = None,
         design_then_lock: bool = True,
         audition_takes: int = 3,
+        register_name: str = "neutral_core",
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         self.model_id = str(model_id or "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign")
@@ -473,6 +567,7 @@ class NativeVoiceSynthesisExecutor:
         self.writer = writer
         self.design_then_lock = bool(design_then_lock)
         self.audition_takes = max(1, int(audition_takes))
+        self.register_name = str(register_name or "neutral_core").strip() or "neutral_core"
         self._designer = AutonomousAudioDesigner()
 
     def _design_audio_context(self, ir: Any) -> tuple[dict[str, Any], Any, Any, list[dict[str, Any]]]:
@@ -553,14 +648,21 @@ class NativeVoiceSynthesisExecutor:
             bible = bibles[sid]
             anchor_text = s_lines[0]
             a_lang = "Chinese" if any("\u4e00" <= ch <= "\u9fff" for ch in anchor_text) else "English"
-            anchors.append({
+            reg_info = _resolve_register_anchor(bible, self.register_name)
+            anchor_entry: dict[str, Any] = {
                 "speaker_id": sid,
+                "speaker_slug": sanitize_ascii_audition_slug(sid),
+                "register_name": reg_info["register_name"],
+                "available_registers": reg_info["available_registers"],
                 "anchor_text": anchor_text,
                 "language": a_lang,
-                "anchor_design_prompt": bible.anchor_design_prompt,
+                "anchor_design_prompt": reg_info["anchor_design_prompt"],
                 "expected_f0_band_hz": [bible.expected_f0_band_hz[0], bible.expected_f0_band_hz[1]],
                 "anchor_kind": bible.anchor_kind,
-            })
+            }
+            if reg_info["anchor_bank_available"]:
+                anchor_entry["anchor_bank_selected"] = reg_info["selected_register_meta"]
+            anchors.append(anchor_entry)
 
         return bibles, primary_bible, blueprint, anchors
 
@@ -747,6 +849,8 @@ class NativeVoiceSynthesisExecutor:
                 try:
                     for anc in anchors:
                         sid = str(anc["speaker_id"])
+                        slug = sanitize_ascii_audition_slug(str(anc.get("speaker_slug") or sid))
+                        reg_name = str(anc.get("register_name") or self.register_name)
                         cands: list[dict[str, Any]] = []
                         for k in range(self.audition_takes):
                             seed = 20261222 + k * 131
@@ -758,7 +862,8 @@ class NativeVoiceSynthesisExecutor:
                                 language=anc["language"],
                                 instruct=anc["anchor_design_prompt"],
                             )
-                            cand_p = audition_dir / f"{sid}_take_{k + 1:02d}.wav"
+                            take_id = f"{slug}_take_{k + 1:02d}"
+                            cand_p = audition_dir / f"{take_id}.wav"
                             sf.write(str(cand_p), wavs[0], int(sr))
                             nat = score_cross_line_naturalness(
                                 [(np.asarray(wavs[0], dtype=np.float32), int(sr))],
@@ -768,7 +873,10 @@ class NativeVoiceSynthesisExecutor:
                                 ),
                             )
                             cands.append({
-                                "take_id": f"{sid}_take_{k + 1:02d}",
+                                "take_id": take_id,
+                                "speaker_id": sid,
+                                "speaker_slug": slug,
+                                "register_name": reg_name,
                                 "wav_path": str(cand_p),
                                 "sample_rate": int(sr),
                                 "seed": seed,
@@ -782,9 +890,13 @@ class NativeVoiceSynthesisExecutor:
                             "anchor_text": anc["anchor_text"],
                             "take_id": win["take_id"],
                             "score": win["score"],
+                            "speaker_slug": slug,
+                            "register_name": reg_name,
                         }
                         audition_reports.append({
                             "speaker_id": sid,
+                            "speaker_slug": slug,
+                            "register_name": reg_name,
                             "anchor_kind": "self_designed_synthetic_qwen3_vd",
                             "biometric_clones": 0,
                             "winner_take_id": win["take_id"],
@@ -854,11 +966,13 @@ class NativeVoiceSynthesisExecutor:
                         _lazy_cuda_empty_cache()
 
                 first_win = audition_reports[0]["winner_take_id"] if audition_reports else ""
+                speaker_slugs = {r["speaker_id"]: r["speaker_slug"] for r in audition_reports}
                 worker_result = {
                     "torch_peak_alloc_mib": peak_mib,
                     "voice_design_mode": resolved_mode,
                     "audition_winner_id": first_win,
                     "audition_scores_path": str(audition_scores_path),
+                    "speaker_slugs": speaker_slugs,
                     "base_cache_hit": bool(base_cached),
                     "biometric_clones": 0,
                     "items": items,
@@ -1346,4 +1460,5 @@ __all__ = [
     "NativeVoiceSynthesisExecutor",
     "PlanOnlyAVDiffusionExecutor",
     "PlanOnlyKeyframeExecutor",
+    "sanitize_ascii_audition_slug",
 ]

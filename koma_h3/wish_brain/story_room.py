@@ -705,6 +705,14 @@ class OpenAICompatibleCreativeWriter:
             raise ValueError("Creative LLM returned empty content.")
         return content.strip()
 
+    def complete(self, prompt: str, *, system_prompt: str = "") -> str:
+        """Public plain-text completion hook used by live audio & scene-craft planners."""
+        messages: list[dict[str, str]] = []
+        if system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({"role": "user", "content": str(prompt or "").strip()})
+        return self._complete(messages)
+
     def draft_creative_treatment(
         self,
         wish_text: str,
@@ -839,11 +847,19 @@ def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, s
     default_subj = "主人公" if is_ja else ("Figur" if is_de else ("主角" if is_zh else "protagonist"))
     primary = anchors[0] if anchors else raw[:12].strip() or default_subj
 
-    # Subject detection grounded in wish tokens
-    if "黄鼠狼" in raw or "黄大仙" in raw or "weasel" in low:
+    # Subject detection grounded in wish tokens — align actual speaking protagonist first
+    # so incidental recipients (e.g. "黑猫" in "老钟表匠对黑猫低语") never steal speaker role.
+    from koma_h3.wish_brain.intent_parser import infer_speaking_protagonist
+
+    protagonist = infer_speaking_protagonist(raw)
+    if protagonist and not any(tok in protagonist.lower() for tok in ("黑猫", "黒猫", "猫", "cat", "katze")):
+        subject = protagonist
+    elif "黄鼠狼" in raw or "黄大仙" in raw or "weasel" in low:
         subject = "イタチ" if is_ja else ("Wiesel" if is_de else ("黄鼠狼" if is_zh else "yellow weasel"))
     elif "狐" in raw or "fox" in low or "fuchs" in low:
         subject = "狐" if is_ja else ("Fuchs" if is_de else ("狐仙" if is_zh else "fox spirit"))
+    elif protagonist:
+        subject = protagonist
     elif "黒猫" in raw or "黑猫" in raw or "black cat" in low or "schwarze katze" in low:
         subject = "黒猫" if is_ja else ("schwarze Katze" if is_de else ("黑猫" if is_zh else "black cat"))
     elif "猫" in raw or "cat" in low or "kitten" in low or "katze" in low:
@@ -1544,6 +1560,9 @@ class StoryScript:
     ending_form: str = "statement"
     non_shuffleable_causality: tuple[str, str] = ("", "")
     open_loop_hook: str = ""
+    foley_cues: tuple[dict[str, Any], ...] = ()
+    ma_pockets: tuple[dict[str, Any], ...] = ()
+    scene_details_source: str = "deterministic_offline"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1567,6 +1586,9 @@ class StoryScript:
             "ending_form": self.ending_form,
             "non_shuffleable_causality": list(self.non_shuffleable_causality),
             "open_loop_hook": self.open_loop_hook,
+            "foley_cues": [dict(c) for c in self.foley_cues],
+            "ma_pockets": [dict(p) for p in self.ma_pockets],
+            "scene_details_source": self.scene_details_source,
         }
 
 
@@ -1675,6 +1697,306 @@ def _build_compressed_brief(
     return brief, ratio
 
 
+_NON_LIVE_WRITER_KINDS: frozenset[str] = frozenset({
+    "",
+    "native_deterministic_fallback",
+    "deterministic_offline_creative",
+})
+_FORBIDDEN_CONTACT_FOLEY_KINDS: frozenset[str] = frozenset({
+    "air_swing",
+    "subtitle_popup",
+    "text_card",
+})
+_SCENE_CRAFT_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+
+
+def _reject_nonfinite_json(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant rejected: {token}")
+
+
+def _extract_strict_json_dict(raw: str) -> dict[str, Any] | None:
+    txt = str(raw or "").strip()
+    if not txt:
+        return None
+    candidates: list[str] = [m.group(1) for m in _SCENE_CRAFT_JSON_FENCE_RE.finditer(txt)]
+    if txt.startswith("{") and txt.endswith("}"):
+        candidates.append(txt)
+    start = txt.find("{")
+    if start >= 0:
+        depth = 0
+        for idx in range(start, len(txt)):
+            if txt[idx] == "{":
+                depth += 1
+            elif txt[idx] == "}":
+                depth -= 1
+                if depth == 0:
+                    candidates.append(txt[start : idx + 1])
+                    break
+    for cand in candidates:
+        try:
+            obj = json.loads(cand, parse_constant=_reject_nonfinite_json)
+        except (ValueError, json.JSONDecodeError):
+            continue
+        if isinstance(obj, dict):
+            return obj
+    return None
+
+
+def _invoke_scene_craft_writer(writer: Any, prompt: str, *, archetype_hint: str = "") -> str | None:
+    for method_name in ("complete", "generate_prose", "draft_prose"):
+        fn = getattr(writer, method_name, None)
+        if callable(fn):
+            try:
+                res = fn(prompt)
+            except TypeError:
+                continue
+            if isinstance(res, str) and res.strip():
+                return res.strip()
+    dct = getattr(writer, "draft_creative_treatment", None)
+    if callable(dct):
+        try:
+            res = dct(prompt, archetype_hint=archetype_hint, reflection_notes="strict JSON scene craft payload")
+        except TypeError:
+            res = dct(prompt)
+        if isinstance(res, str) and res.strip():
+            return res.strip()
+    return None
+
+
+def request_live_scene_craft_payload(
+    writer: Any,
+    wish_text: str,
+    *,
+    block_count: int,
+    total_duration_s: float,
+    speaker_id: str = "",
+    setting: str = "",
+    props: Sequence[str] = (),
+    language: str = "zh",
+) -> dict[str, Any]:
+    """Request & strictly validate bespoke dialogue, contact foley, and ma pockets from a live local writer.
+
+    Falls back deterministically (`source="deterministic_fallback"`) when writer is offline/fallback,
+    JSON schema validation fails, or any line violates Anti-AI script rules.
+    Zero HTTP/daemon calls — only invokes the supplied `writer` object in-process.
+    """
+    kind = str(getattr(writer, "writer_kind", "") or "").strip().lower()
+    if writer is None or kind in _NON_LIVE_WRITER_KINDS:
+        return {
+            "source": "deterministic_fallback",
+            "writer_kind": kind or "none",
+            "schema_valid": False,
+            "anti_ai_valid": True,
+            "dialogue_lines": [],
+            "foley_cues": [],
+            "ma_pockets": [],
+            "errors": ["offline_or_fallback_writer"],
+        }
+
+    dur = max(0.5, float(total_duration_s))
+    n_blocks = max(1, int(block_count))
+    prompt = (
+        "Return strict RFC-8259 JSON (zero NaN/Infinity, zero markdown commentary) with keys:\n"
+        "- dialogue_lines: list of objects {block_index, speaker, emotion, text, subtext} "
+        f"(at least 1 and at most {n_blocks} concise spoken lines grounded in the wish, zero AI-cliche phrasing)\n"
+        "- foley_cues: list of contact-only sound objects {time_s, kind, gain_db, contact_surface, contact_frame} "
+        f"(0 <= time_s <= {dur:.2f}, -40 <= gain_db <= -3, contact_surface required; forbid air_swing/subtitle_popup/text_card)\n"
+        "- ma_pockets: list of dramatic silence pocket objects {start_s, end_s, reason} "
+        f"(0 <= start_s < end_s <= {dur:.2f}, duration between 0.05 and 3.0 seconds)\n"
+        f"Language: {language}\nWish: {wish_text}\nSpeaker: {speaker_id}\n"
+        f"Setting: {setting}\nProps: {json.dumps(list(props), ensure_ascii=False, allow_nan=False)}"
+    )
+    try:
+        raw = _invoke_scene_craft_writer(writer, prompt, archetype_hint=setting)
+    except Exception as exc:
+        return {
+            "source": "deterministic_fallback",
+            "writer_kind": kind,
+            "schema_valid": False,
+            "anti_ai_valid": True,
+            "dialogue_lines": [],
+            "foley_cues": [],
+            "ma_pockets": [],
+            "errors": [f"writer_exception:{exc}"],
+        }
+
+    parsed = _extract_strict_json_dict(raw or "")
+    if parsed is None:
+        return {
+            "source": "deterministic_fallback",
+            "writer_kind": kind,
+            "schema_valid": False,
+            "anti_ai_valid": True,
+            "dialogue_lines": [],
+            "foley_cues": [],
+            "ma_pockets": [],
+            "errors": ["invalid_or_missing_json_object"],
+        }
+
+    errors: list[str] = []
+    # 1. Validate dialogue_lines schema
+    raw_lines = parsed.get("dialogue_lines")
+    clean_lines: list[dict[str, Any]] = []
+    if not isinstance(raw_lines, list) or len(raw_lines) == 0:
+        errors.append("dialogue_lines_must_be_non_empty_list")
+    else:
+        for idx, item in enumerate(raw_lines):
+            if isinstance(item, str):
+                text_val = item.strip()
+                if not text_val:
+                    errors.append(f"dialogue_lines[{idx}].text_empty")
+                    continue
+                clean_lines.append({
+                    "block_index": min(n_blocks - 1, idx),
+                    "speaker": speaker_id or "protagonist",
+                    "emotion": "calm",
+                    "text": text_val,
+                    "subtext": "",
+                })
+            elif isinstance(item, Mapping):
+                text_val = str(item.get("text") or "").strip()
+                if not text_val:
+                    errors.append(f"dialogue_lines[{idx}].text_empty")
+                    continue
+                b_raw = item.get("block_index", idx)
+                try:
+                    b_idx = int(b_raw)
+                except (TypeError, ValueError):
+                    errors.append(f"dialogue_lines[{idx}].invalid_block_index")
+                    continue
+                b_idx = max(0, min(n_blocks - 1, b_idx))
+                clean_lines.append({
+                    "block_index": b_idx,
+                    "speaker": str(item.get("speaker") or speaker_id or "protagonist").strip(),
+                    "emotion": str(item.get("emotion") or "calm").strip(),
+                    "text": text_val,
+                    "subtext": str(item.get("subtext") or "").strip(),
+                })
+            else:
+                errors.append(f"dialogue_lines[{idx}].invalid_entry_type")
+
+    # 2. Validate contact-only foley_cues schema
+    raw_foley = parsed.get("foley_cues", [])
+    clean_foley: list[dict[str, Any]] = []
+    if not isinstance(raw_foley, list):
+        errors.append("foley_cues_must_be_list")
+    else:
+        for idx, cue in enumerate(raw_foley):
+            if not isinstance(cue, Mapping):
+                errors.append(f"foley_cues[{idx}].not_object")
+                continue
+            c_kind = str(cue.get("kind") or cue.get("event_type") or "").strip().lower()
+            if not c_kind:
+                errors.append(f"foley_cues[{idx}].missing_kind")
+                continue
+            if c_kind in _FORBIDDEN_CONTACT_FOLEY_KINDS:
+                errors.append(f"foley_cues[{idx}].forbidden_kind:{c_kind}")
+                continue
+            c_surf = str(cue.get("contact_surface") or "").strip()
+            if not c_surf:
+                errors.append(f"foley_cues[{idx}].missing_contact_surface")
+                continue
+            t_raw = cue.get("time_s")
+            if isinstance(t_raw, bool) or not isinstance(t_raw, (int, float)):
+                errors.append(f"foley_cues[{idx}].invalid_time_s")
+                continue
+            t_val = float(t_raw)
+            if not (0.0 <= t_val <= dur):
+                errors.append(f"foley_cues[{idx}].time_out_of_bounds")
+                continue
+            g_raw = cue.get("gain_db", -16.0)
+            if isinstance(g_raw, bool) or not isinstance(g_raw, (int, float)):
+                errors.append(f"foley_cues[{idx}].invalid_gain_db")
+                continue
+            g_val = float(g_raw)
+            if not (-45.0 <= g_val <= 0.0):
+                errors.append(f"foley_cues[{idx}].gain_db_out_of_bounds")
+                continue
+            entry: dict[str, Any] = {
+                "time_s": round(t_val, 3),
+                "kind": c_kind,
+                "gain_db": round(g_val, 2),
+                "contact_surface": c_surf,
+            }
+            if "contact_frame" in cue and cue["contact_frame"] is not None:
+                cf = cue["contact_frame"]
+                if isinstance(cf, bool) or not isinstance(cf, int) or cf < 0:
+                    errors.append(f"foley_cues[{idx}].invalid_contact_frame")
+                    continue
+                entry["contact_frame"] = int(cf)
+            clean_foley.append(entry)
+
+    # 3. Validate ma_pockets schema
+    raw_pockets = parsed.get("ma_pockets", [])
+    clean_pockets: list[dict[str, Any]] = []
+    if not isinstance(raw_pockets, list):
+        errors.append("ma_pockets_must_be_list")
+    else:
+        for idx, pk in enumerate(raw_pockets):
+            if not isinstance(pk, Mapping):
+                errors.append(f"ma_pockets[{idx}].not_object")
+                continue
+            s_raw = pk.get("start_s")
+            e_raw = pk.get("end_s")
+            if isinstance(s_raw, bool) or not isinstance(s_raw, (int, float)) or isinstance(e_raw, bool) or not isinstance(e_raw, (int, float)):
+                errors.append(f"ma_pockets[{idx}].invalid_bounds")
+                continue
+            s_val = float(s_raw)
+            e_val = float(e_raw)
+            span = e_val - s_val
+            if not (0.0 <= s_val < e_val <= dur) or not (0.05 <= span <= 3.0):
+                errors.append(f"ma_pockets[{idx}].bounds_out_of_range")
+                continue
+            clean_pockets.append({
+                "start_s": round(s_val, 3),
+                "end_s": round(e_val, 3),
+                "reason": str(pk.get("reason") or "dramatic_pause").strip(),
+            })
+
+    schema_valid = len(errors) == 0
+
+    # 4. Validate Anti-AI rules on all dialogue lines
+    anti_ai_hits: list[dict[str, Any]] = []
+    for idx, ln in enumerate(clean_lines):
+        anti_ai_hits.extend(_safe_lint(ln["text"], layer="dialogue", field_name=f"live.dialogue[{idx}]"))
+    joined_zh = "\n".join(ln["text"] for ln in clean_lines if re.search(r"[\u4e00-\u9fff]", ln["text"]))
+    if joined_zh:
+        if joined_zh.count("——") > 1:
+            anti_ai_hits.append({"rule_id": "cap_em_dash", "match": f"—— x{joined_zh.count('——')}"})
+        abrupt_hits = re.findall(r"突然|忽然|猛地|顿时|忍不住", joined_zh)
+        if len(abrupt_hits) > 1:
+            anti_ai_hits.append({"rule_id": "cap_abrupt_adverbs", "match": str(abrupt_hits)})
+    anti_ai_valid = len(anti_ai_hits) == 0
+    if not anti_ai_valid:
+        errors.append(f"anti_ai_violations:{len(anti_ai_hits)}")
+
+    if not (schema_valid and anti_ai_valid):
+        return {
+            "source": "deterministic_fallback",
+            "writer_kind": kind,
+            "schema_valid": schema_valid,
+            "anti_ai_valid": anti_ai_valid,
+            "dialogue_lines": [],
+            "foley_cues": [],
+            "ma_pockets": [],
+            "errors": errors,
+            "anti_ai_hits": anti_ai_hits,
+        }
+
+    result = {
+        "source": "live_local_writer",
+        "writer_kind": kind,
+        "schema_valid": True,
+        "anti_ai_valid": True,
+        "dialogue_lines": clean_lines,
+        "foley_cues": clean_foley,
+        "ma_pockets": clean_pockets,
+        "errors": [],
+    }
+    json.dumps(result, ensure_ascii=False, allow_nan=False)
+    return result
+
+
 def run_story_room(
     spec: Any,
     *,
@@ -1683,6 +2005,7 @@ def run_story_room(
     reflection_notes: str = "",
     rewrite_round: int = 0,
     previous_draft: str = "",
+    offline_story: bool = True,
 ) -> StoryScript:
     """Execute the 5-step internal screenwriting & editorial room for one WishSpec."""
     wish_text = str(getattr(spec, "raw_wish", None) or (spec.get("raw_wish") if isinstance(spec, Mapping) else "") or "").strip()
@@ -1968,6 +2291,54 @@ def run_story_room(
         reflection_delta="; ".join(notes),
     )
 
+    live_foley_cues: tuple[dict[str, Any], ...] = ()
+    live_ma_pockets: tuple[dict[str, Any], ...] = ()
+    scene_details_source = "deterministic_offline"
+    if (not offline_story) and writer is not None and writer_kind not in _NON_LIVE_WRITER_KINDS:
+        craft_payload = request_live_scene_craft_payload(
+            writer,
+            wish_text,
+            block_count=block_count,
+            total_duration_s=sum(block_durations),
+            speaker_id=subject,
+            setting=setting,
+            props=active_props,
+            language=lang,
+        )
+        if craft_payload.get("source") == "live_local_writer" and craft_payload.get("dialogue_lines"):
+            from koma_h3.wish_brain.intent_parser import resolve_speaker_role_alignment
+
+            live_lines = craft_payload["dialogue_lines"]
+            sub_bank_live = _subtext_bank(archetype, is_zh)
+            live_turns: list[DialogueTurn] = []
+            for t_idx, entry in enumerate(live_lines):
+                blk_idx = int(entry.get("block_index", min(block_count - 1, t_idx)))
+                aligned = resolve_speaker_role_alignment(
+                    str(entry.get("speaker") or subject),
+                    wish_text,
+                )
+                sub_fb, emo_fb, cue_fb, cut_fb, pre_fb = sub_bank_live[t_idx % len(sub_bank_live)]
+                surface_ln = str(entry["text"]).strip()
+                sub_ln = str(entry.get("subtext") or "").strip() or sub_fb
+                if sub_ln == surface_ln:
+                    sub_ln = sub_fb
+                live_turns.append(
+                    DialogueTurn(
+                        block_index=blk_idx,
+                        speaker=aligned["speaker_id"] or subject,
+                        surface_text=surface_ln,
+                        subtext=sub_ln,
+                        emotion=str(entry.get("emotion") or emo_fb).strip(),
+                        acting_cue_emopilot=cue_fb,
+                        audio_cut_mode=cut_fb,
+                        prelap_s=pre_fb,
+                    )
+                )
+            dialogue_turns = live_turns
+            live_foley_cues = tuple(craft_payload.get("foley_cues") or ())
+            live_ma_pockets = tuple(craft_payload.get("ma_pockets") or ())
+            scene_details_source = "live_local_writer"
+
     cognitive_arc = tuple(dict.fromkeys(b.cognitive_stage for b in beats))
     return StoryScript(
         title=title,
@@ -1991,6 +2362,9 @@ def run_story_room(
         ending_form=ending_form,
         non_shuffleable_causality=causality_pair,
         open_loop_hook=open_loop_hook,
+        foley_cues=live_foley_cues,
+        ma_pockets=live_ma_pockets,
+        scene_details_source=scene_details_source,
     )
 
 
@@ -2182,6 +2556,7 @@ __all__ = [
     "discover_local_creative_endpoint",
     "extract_wish_anchors",
     "parse_freeform_creative_draft",
+    "request_live_scene_craft_payload",
     "run_story_room",
     "select_creative_model",
     "select_story_archetype",

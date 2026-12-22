@@ -61,6 +61,66 @@ RHYTHM_TEMPLATES: dict[str, dict[str, Any]] = {
 
 _AXIS_BRIDGE_SCALES: frozenset[str] = frozenset({"OTS", "EWS", "WS", "ESTABLISHING"})
 
+VALID_SHOT_MODES: tuple[str, ...] = ("narrative", "studio_clean")
+STUDIO_CLEAN_MAX_REFERENCES = 2
+
+_TYPOGRAPHY_LEAK_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:zero\s+overlaid\s+text\.?)\s*", re.IGNORECASE), " "),
+    (re.compile(r"\b(?:on[-\s]?screen\s+text|banner\s+text|text\s+overlays?|text\s+space|text\s+box(?:es)?|text\s+areas?|subtitle\s+space|caption\s+space|title\s+cards?|title\s+space|label\s+space)\b", re.IGNORECASE), "open negative space"),
+    (re.compile(r"\b(?:typographic|typography|lettering|headlines?|taglines?|subtitles?|captions?|calligraphy|titles?)\b", re.IGNORECASE), "open negative space"),
+    (re.compile(r"\b(?:wordmarks?|logotypes?|watermarks?|logos?)\b", re.IGNORECASE), "unmarked surface"),
+    (re.compile(r"\b(?:ui\s+overlays?|hud)\b", re.IGNORECASE), "open negative space"),
+    (re.compile(r"\btext\b", re.IGNORECASE), "open negative space"),
+)
+_DUP_NEG_SPACE_RE = re.compile(r"\bopen negative space(?:\s*(?:,|/|and)?\s*open negative space)+\b", re.IGNORECASE)
+_DUP_UNMARKED_RE = re.compile(r"\bunmarked surface(?:\s*(?:,|/|and)?\s*unmarked surface)+\b", re.IGNORECASE)
+
+
+def sanitize_negative_space_prompt(prompt: str) -> str:
+    """Replace typography leak words with clean negative-space phrasing + 'Zero overlaid text.'.
+
+    Idempotent: sanitizing an already-sanitized prompt produces the exact same string.
+    """
+    text = str(prompt or "").strip()
+    if not text:
+        return "Zero overlaid text."
+    for pat, repl in _TYPOGRAPHY_LEAK_PATTERNS:
+        text = pat.sub(repl, text)
+    text = _DUP_NEG_SPACE_RE.sub("open negative space", text)
+    text = _DUP_UNMARKED_RE.sub("unmarked surface", text)
+    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
+    text = " ".join(text.split()).strip(" ,")
+    if not text:
+        return "Zero overlaid text."
+    if text[-1] not in ".!?":
+        text += "."
+    return f"{text} Zero overlaid text."
+
+
+def resolve_studio_clean_profile(
+    reference_sheets: Sequence[str] = (),
+    *,
+    max_references: int = STUDIO_CLEAN_MAX_REFERENCES,
+) -> dict[str, Any]:
+    """Return a clean single-shot macro/product/still-life profile capped at 1-2 reference sheets."""
+    cap = int(max_references)
+    if isinstance(max_references, bool) or cap < 1 or cap > STUDIO_CLEAN_MAX_REFERENCES:
+        raise ValueError(f"max_references for studio_clean must be 1 or 2, got {max_references!r}")
+    cleaned_refs = [str(r).strip() for r in reference_sheets if str(r).strip()]
+    capped = cleaned_refs[:cap]
+    return {
+        "shot_mode": "studio_clean",
+        "single_shot_locked": True,
+        "skip_multi_cut_action_lora": True,
+        "skip_fight_rules": True,
+        "max_references": cap,
+        "input_reference_count": len(cleaned_refs),
+        "reference_sheets": capped,
+        "references_truncated": len(cleaned_refs) > cap,
+        "recommended_scales": ["CU", "ECU", "MS"],
+        "recommended_moves": ["locked-off-shot", "dolly-in", "rack-focus"],
+    }
+
 
 @dataclass(frozen=True)
 class ActorBlockingBox:
@@ -145,6 +205,9 @@ class ShotDesign:
     rhythm_template: str = ""
     blocking_boxes: tuple[ActorBlockingBox, ...] = ()
     depth_parallax: DepthPlaneParallaxSpec | None = None
+    shot_mode: str = "narrative"
+    skip_action_lora: bool = False
+    reference_sheets: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         payload = {
@@ -167,6 +230,10 @@ class ShotDesign:
         }
         if self.depth_parallax is not None:
             payload["depth_parallax"] = self.depth_parallax.to_dict()
+        if self.shot_mode != "narrative" or self.skip_action_lora or self.reference_sheets:
+            payload["shot_mode"] = self.shot_mode
+            payload["skip_action_lora"] = self.skip_action_lora
+            payload["reference_sheets"] = list(self.reference_sheets)
         return payload
 
 
@@ -693,15 +760,70 @@ def plan_directorial_shots(
     *,
     lexicon: MotionLexicon | None = None,
     is_flat_2d_style: bool = False,
+    shot_mode: str = "narrative",
+    reference_sheets: Sequence[str] = (),
 ) -> tuple[ShotDesign, ...]:
     """Compile a StoryScript into motivated ShotDesign directives with valid MotionLexicon slugs."""
     del spec
+    mode = str(shot_mode or "narrative").strip().lower()
+    if mode not in VALID_SHOT_MODES:
+        raise ValueError(f"Unsupported shot_mode {shot_mode!r}; expected one of {VALID_SHOT_MODES}")
     lex = lexicon if lexicon is not None else get_default_motion_lexicon()
     arch = story_script.archetype
     beats = story_script.beats
     n = len(beats)
     if n == 0:
         return ()
+
+    if mode == "studio_clean":
+        profile = resolve_studio_clean_profile(reference_sheets, max_references=STUDIO_CLEAN_MAX_REFERENCES)
+        lead = beats[0]
+        primary_prop = story_script.active_props[0] if story_script.active_props else "hero product"
+        shot_scale = "CU"
+        focal_mm = _SCALE_FOCAL_MM[shot_scale]
+        cam_slug = _resolve_camera_slug(lex, profile["recommended_moves"], fallback="locked-off-shot")
+        color_cue = ColorScriptCue(
+            palette_name="studio_clean_neutral",
+            dominant_hex="#ECEAE4",
+            accent_hex="#B89B72",
+            shadow_hex="#404347",
+            key_temp_k=5400,
+            rim_temp_k=5800,
+            saturation_band="neutral_clean",
+            contrast_mode="studio_softbox",
+            shift_reason="single-shot studio macro/product framing with zero action cuts",
+        )
+        staging = StagingPlanes(
+            foreground_occluder="clean unobstructed frame edge with generous negative space",
+            midground_action=sanitize_negative_space_prompt(lead.visual_action or f"hero view of {primary_prop}"),
+            background_story_payoff=f"seamless matte studio sweep framing {primary_prop}",
+        )
+        return (
+            ShotDesign(
+                block_index=lead.block_index,
+                beat_role="studio_hero",
+                shot_scale=shot_scale,
+                focal_mm=focal_mm,
+                camera_move_slug=cam_slug,
+                camera_motivation=f"studio_clean single-shot macro/product framing via {shot_scale} {focal_mm}mm {cam_slug}",
+                eyeline_axis="direct_lens_pov",
+                staging=staging,
+                color_script=color_cue,
+                audio_cut_mode="hard_cut",
+                prelap_s=0.0,
+                planned_hold_s=round(min(1.0, max(0.0, float(lead.duration_s) * 0.25)), 3),
+                micro_acting_beats=(),
+                reads=("read_1:clean_silhouette",),
+                rhythm_template="studio_clean_still",
+                blocking_boxes=(
+                    ActorBlockingBox(actor_id="hero_subject", bbox_norm=(0.24, 0.18, 0.76, 0.86), screen_side="center", facing="lens"),
+                ),
+                depth_parallax=plan_depth_parallax_spec(shot_scale, cam_slug, is_opening=True),
+                shot_mode="studio_clean",
+                skip_action_lora=True,
+                reference_sheets=tuple(profile["reference_sheets"]),
+            ),
+        )
 
     scale_plan = _ARCHETYPE_SCALE_PLANS.get(arch, _ARCHETYPE_SCALE_PLANS["tactile_object_subtext"])
     cam_plan = _ARCHETYPE_CAMERA_PLANS.get(arch, _ARCHETYPE_CAMERA_PLANS["tactile_object_subtext"])
@@ -983,13 +1105,17 @@ __all__ = [
     "ColorScriptCue",
     "FLAT_2D_UNSAFE_MOVES",
     "RHYTHM_TEMPLATES",
+    "STUDIO_CLEAN_MAX_REFERENCES",
     "ShotDesign",
     "StagingPlanes",
+    "VALID_SHOT_MODES",
     "VALID_SHOT_SCALES",
     "compile_optics_prompt_clause",
     "compile_reference_sheet_guard",
     "export_planned_hold_windows",
     "plan_depth_parallax_spec",
     "plan_directorial_shots",
+    "resolve_studio_clean_profile",
+    "sanitize_negative_space_prompt",
     "validate_axis_180_continuity",
 ]

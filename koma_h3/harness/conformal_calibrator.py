@@ -13,6 +13,12 @@ from typing import Any
 
 import numpy as np
 
+from koma_h3.critic.eval_flywheel import (
+    cohens_kappa_with_ci95,
+    deduplicate_correlated_judges,
+    gate_judge_by_defect_type,
+    select_pass_audit_sample,
+)
 from koma_h3.harness.conformal_seed_pruner import (
     DualThresholdConformalPruner,
     clopper_pearson_ucb,
@@ -217,6 +223,17 @@ def main(argv: list[str] | None = None) -> int:
         args.out.write_text(payload, encoding="utf-8", newline="\n")
     print(payload, end="")
     return 0 if report["disjoint_ok"] else 1
+
+
+__all__ = [
+    "build_arg_parser",
+    "calibrate_from_jsonl",
+    "cohens_kappa_with_ci95",
+    "deduplicate_correlated_judges",
+    "gate_judge_by_defect_type",
+    "main",
+    "select_pass_audit_sample",
+]
 
 
 if __name__ == "__main__":

@@ -93,6 +93,8 @@ def validate_ltx_decoded_frames(
         "planned_frames": planned,
         "decoded_frames": dec,
         "keep_frames": min(req, dec),
+        "planned_mismatch": dec != planned,
+        "plan_delta": dec - planned,
     }
 
 

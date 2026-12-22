@@ -35,7 +35,9 @@ from koma_h3.wish_brain.intent_parser import (
     MIN_BLOCK_SECONDS,
     MIN_NARRATIVE_BLOCKS,
     WishSpec,
+    resolve_speaker_role_alignment,
 )
+from koma_h3.wish_brain.story_room import request_live_scene_craft_payload
 from koma_h3.wish_brain.motion_lexicon import format_optical_directive
 from koma_h3.wish_brain.shot_director import ShotDesign, export_planned_hold_windows
 from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
@@ -458,9 +460,46 @@ def compile_director_ir(
 
     roles = _block_roles(n_blocks)
     anchor_map = {a.anchor_id: a for a in cast_anchors}
-    raw_lines = list(dialogue_overrides) if dialogue_overrides is not None else [dict(d) for d in winner.dialogue_seed_lines]
+
+    # Wave H: When offline_story=False and a live local writer is provided, request and validate
+    # bespoke scene dialogue lines, contact foley cues, and dramatic ma silence pockets.
+    live_craft: dict[str, Any] | None = None
+    writer_kind_str = str(getattr(writer, "writer_kind", "") or "").strip().lower()
+    if (
+        (not offline_story)
+        and writer is not None
+        and writer_kind_str not in ("", "native_deterministic_fallback", "deterministic_offline_creative")
+    ):
+        aligned_head = resolve_speaker_role_alignment(
+            spec.cast_ids[0] if spec.cast_ids else "",
+            spec.raw_wish,
+            cast_ids=spec.cast_ids,
+        )
+        setting_hint = story_script.beats[0].setting_anchor if story_script.beats else ""
+        live_craft = request_live_scene_craft_payload(
+            writer,
+            spec.raw_wish,
+            block_count=n_blocks,
+            total_duration_s=sum(block_durations_s),
+            speaker_id=aligned_head["speaker_id"],
+            setting=setting_hint,
+            props=story_script.active_props,
+            language=spec.detected_language,
+        )
+
+    if dialogue_overrides is not None:
+        raw_lines = list(dialogue_overrides)
+    elif live_craft is not None and live_craft.get("source") == "live_local_writer" and live_craft.get("dialogue_lines"):
+        raw_lines = [dict(d) for d in live_craft["dialogue_lines"]]
+    else:
+        raw_lines = [dict(d) for d in winner.dialogue_seed_lines]
     if not raw_lines:
-        raw_lines = [{"speaker": spec.cast_ids[0] if spec.cast_ids else "protagonist", "emotion": "calm", "text": "先看手里这个。"}]
+        default_spk = resolve_speaker_role_alignment(
+            spec.cast_ids[0] if spec.cast_ids else "",
+            spec.raw_wish,
+            cast_ids=spec.cast_ids,
+        )["speaker_id"]
+        raw_lines = [{"speaker": default_spk, "emotion": "calm", "text": "先看手里这个。"}]
 
     safe_neg = _sanitize_negative_prompt(
         spec.optical_spec.safe_negative_prompt if spec.optical_spec else "blurry deformed hands, extra fingers, watermark"
@@ -486,7 +525,19 @@ def compile_director_ir(
         f_cnt = block_frames[idx]
         dur_s = round(f_cnt / float(grid.fps), 3)
         line_obj = raw_lines[idx % len(raw_lines)]
-        speaker_id = str(line_obj.get("speaker") or (spec.cast_ids[0] if spec.cast_ids else "protagonist"))
+        raw_spk = str(line_obj.get("speaker") or (spec.cast_ids[0] if spec.cast_ids else "protagonist"))
+        if dialogue_overrides is None:
+            spk_align = resolve_speaker_role_alignment(
+                raw_spk,
+                spec.raw_wish,
+                cast_ids=spec.cast_ids,
+                dialogue_text=str(line_obj.get("text") or ""),
+            )
+            speaker_id = spk_align["speaker_id"]
+            aligned_listener_hint = spk_align["listener_id"]
+        else:
+            speaker_id = raw_spk
+            aligned_listener_hint = ""
         if speaker_id not in speaker_label_map:
             speaker_label_map[speaker_id] = f"S{len(speaker_label_map) + 1}"
         speaker_label = speaker_label_map[speaker_id]
@@ -530,7 +581,10 @@ def compile_director_ir(
         trans_out = "loop_seam_match_cut_to_block_01" if idx == n_blocks - 1 else winner.transition_mechanic
 
         char_ids = [a.anchor_id for a in cast_anchors if a.kind == "character"] or list(spec.cast_ids)
-        listener_id = next((cid for cid in char_ids if cid != speaker_id), "counterpart" if speaker_id != "counterpart" else "protagonist")
+        listener_id = next(
+            (cid for cid in char_ids if cid != speaker_id),
+            aligned_listener_hint or ("counterpart" if speaker_id != "counterpart" else "protagonist"),
+        )
         block_id = f"block_{idx + 1:02d}"
 
         sections, ref_images, sub_shots, lock_dirs, stinger_dict = _build_block_sections(
@@ -671,6 +725,15 @@ def compile_director_ir(
     )
     ir_hash = hashlib.sha256(id_seed.encode("utf-8")).hexdigest()
 
+    story_script_dict = story_script.to_dict()
+    if live_craft is not None and live_craft.get("source") == "live_local_writer":
+        story_script_dict["foley_cues"] = list(live_craft.get("foley_cues") or ())
+        story_script_dict["ma_pockets"] = list(live_craft.get("ma_pockets") or ())
+        story_script_dict["scene_details_source"] = "live_local_writer"
+    elif live_craft is not None:
+        story_script_dict["scene_details_source"] = "deterministic_fallback"
+        story_script_dict["scene_details_errors"] = list(live_craft.get("errors") or ())
+
     return DirectorIR(
         ir_id=f"ir_{ir_hash[:12]}",
         title_zh=winner.title,
@@ -699,7 +762,7 @@ def compile_director_ir(
         style_contract=style_c.to_dict(),
         world_state_transitions=world_transitions,
         world_state_valid=world_valid,
-        story_script=story_script.to_dict(),
+        story_script=story_script_dict,
         color_script=tuple(s.to_dict() for s in shot_designs),
         planned_holds=planned_holds,
         story_critic=g6_report,

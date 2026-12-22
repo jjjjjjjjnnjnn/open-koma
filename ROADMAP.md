@@ -24,16 +24,21 @@ Status labels follow Claim-Evidence discipline: every completed entry cites veri
 - [x] Native 2.5D parallax animator (`koma_h3/runtime/native_depth_parallax.py`, `on-2s` cadence), `FixedScheduleStepCache` residual reuse (`koma_h3/runtime/step_cache.py`), `CameraOpticsSpec` prompt clauses and anti-sheet-leak guard (`koma_h3/wish_brain/shot_director.py`), and `audit_camera_optics_parallax` (`koma_h3/critic/critic_gates.py`), verified by `tests/test_wave_f_community_and_native.py`.
 - [x] Style LoRA audit distinction between flat blank frames and two-tone cel plates with `limited_palette_advisory` (`koma_h3/models/style_lora_recipe.py`).
 
-## v0.4.4 (Current: Wave G)
+## v0.4.4 (Completed: Wave G)
 - [x] Stage 0 real local GGUF creative brain (`NativeLocalCreativeWriter` in `koma_h3/runtime/native_llm.py`, strictly local loading with zero external daemons).
 - [x] Stage 1 native `diffusers` keyframe executor (`NativeDiffusersKeyframeExecutor` in `koma_h3/runtime/native_keyframe.py`): local cache and directory discovery (`local_files_only=True`), ColorScript / ShotDesign / optics / reference-sheet-guard prompt compilation with subtitles excluded, lazy `torch`/`diffusers` loading with `enable_model_cpu_offload()` and `vae.enable_tiling()`, honest `plan_only` / `blocked_dependency` / `executed_in_process` reports.
 - [x] Autonomous Design-Then-Lock synthetic voice and scene audio designer (`koma_h3/audio_acting/`).
 - [x] Resolution-relative optical zoom threshold in `audit_camera_optics_parallax` (`max(1.2, round(0.002 * max(H, W), 4))`), clearing the `R18-001` `factor=9` sub-pixel rounding false positive (`1.3301 px` at `1600 px`) while preserving `1.2 px` at `<= 600 px` and reporting `effective_max_zoom_differential_px`.
 
-## v0.5.0 (Planned: Wave H)
-- [ ] Stage 2 in-process `diffusers` video DiT (`Wan2.2-TI2V-5B` GGUF / `LTX-2`) wired to `FixedScheduleStepCache` inside `VRAMStageGuard`.
-- [ ] Bounded closed-loop repair executor consuming critic `DefectTrace` entries and routing deterministic single-variable retries.
-- [ ] Single-command native E2E runner verified on local 8 GB GPU hardware (`LISTEN_8188=0`).
+## v0.5.0 (Current: Wave H)
+- [x] Stage 2 in-process `diffusers` video DiT executor (`NativeDiffusersAVExecutor`, `Wan2.2-TI2V-5B` GGUF 48ch `z_dim` contract + opt-in `LTX-2` profile split, CPU-parked tiled VAE, `low_cpu_mem_usage=True`, `FixedScheduleStepCache` CFG branch isolation & MoE `expert_switch_step` reset, `VRAMStageGuard` planner/RSS/private-bytes/`cudaMemGetInfo` telemetry). Verified offline discovery (`blocked_dependency: no_local_video_model_found`, `0` downloads) in `R20-001`.
+- [x] Voice-craft & Stage 0 fixes: text-layer spoken delivery rewriter, emotion arc smoother, 3-register synthetic anchor bank (`dna_hash`), 10-condition prosody regression matrix (`10/10`), `audit_speech_intelligibility`, ASCII audition WAV slugs (`spk_1e450418_take_01..03.wav`), speaker-role alignment (`"修表匠"`), and `offline_story=False` live scene-craft hook (`foley_count=4`, `ma_pocket_count=3`).
+- [x] Community audits (`t/194294 #4`, `t/194350 #2/#3`, `t/192801 #5/#6`, `t/194351 #2/#3`), clean-room music energy/silence & upscale alignment checks, `studio_clean` shot mode, Lanczos anti-plastic blend, and `BoundedRepairExecutor` (`max_attempts_per_defect=2`, `max_total_repairs=4`).
+- [x] Local zero-daemon offline verification (`R20-001`, `LISTEN_8188=0`, `urlopen=0`, `socket=0`, `biometric_clones=0`, `281/281` tests PASS, `AWE=0.0`).
+
+## v0.5.1 (Planned Follow-Up)
+- [ ] Run Stage 2 `NativeDiffusersAVExecutor` on a cached local `Wan2.2-TI2V-5B` Q4_K_M GGUF checkpoint under a CUDA Python env (`device_used_peak_mib` + `ffmpeg` post-AAC measurement).
+- [ ] Tighten `StoryRoom` structured JSON adherence for `offline_story=False` IR-level `foley_cues`/`ma_pockets`, trim `listener_id` trailing boundary slice, and scope `audit_music_continuity_silences()` to the isolated `mx` bed.
 
 ## v0.6.0 (Planned: Wave I)
 - [ ] Flagship 15–20s showreel rendered locally with verified critic gate telemetry.

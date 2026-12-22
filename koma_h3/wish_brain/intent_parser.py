@@ -837,3 +837,243 @@ def parse_wish(
         detected_language=_detect_language(raw_wish),
         resolved_motion_terms=resolved_motion_terms,
     )
+
+
+_ZH_SPEECH_VERB_PAIR_RE = re.compile(
+    r"(?P<spk>[\u4e00-\u9fff]{1,8}?)\s*(?:轻轻|低声|小声|悄悄|轻声|慢慢|认真地?)?\s*"
+    r"(?:对着|对|向着|向|朝|冲|跟|同|与|给)\s*"
+    r"(?:一只|这只|那只|一个|这个|那个|一条|这条|一位|那位)?\s*"
+    r"(?P<dst>[\u4e00-\u9fff]{1,8}?)\s*"
+    r"(?:低语|耳语|开口|轻声说|小声说|说道|说|问|答|喃喃|念叨|叮嘱|交代|吐槽|解释|诉说|撒娇)",
+)
+_EN_SPEECH_VERB_PAIR_RE = re.compile(
+    r"\b(?:an?|the|one)?\s*(?P<spk>(?:[A-Za-z][A-Za-z'-]*\s+){0,2}[A-Za-z][A-Za-z'-]{2,})\s+"
+    r"(?:quietly|softly|gently|slowly|calmly)?\s*"
+    r"(?:speaks?|talks?|whispers?|mutters?|murmurs?|tells?|asks?|replies?|says?|calls?|reads?|explains?)\s+"
+    r"(?:quietly|softly|gently|slowly|calmly)?\s*"
+    r"(?:to|at|with)\s+(?:an?|the|his|her|their)?\s*"
+    r"(?P<dst>(?:[A-Za-z][A-Za-z'-]*\s+)?[A-Za-z][A-Za-z'-]{2,})",
+    re.IGNORECASE,
+)
+_DE_SPEECH_VERB_PAIR_RE = re.compile(
+    r"\b(?:ein(?:e|er|en)?|der|die|das)\s+(?P<spk>[A-ZÄÖÜa-zäöüß-]{3,24})\s+"
+    r"(?:spricht|flüstert|redet|fragt|sagt|erklärt)\s+"
+    r"(?:leise|ruhig|sanft)?\s*(?:mit|zu)\s+(?:ein(?:e|er|em|en)?|der|die|dem)?\s*"
+    r"(?P<dst>(?:schwarze[rn]?\s+)?[A-ZÄÖÜa-zäöüß-]{3,24})",
+    re.IGNORECASE,
+)
+
+_ZH_HUMAN_ROLE_PATTERNS: tuple[str, ...] = (
+    "老钟表匠", "钟表匠", "修表匠", "表匠", "守灯人", "咖啡师", "面包师", "程序员", "工程师",
+    "打工人", "图书管理员", "老妇人", "老人家", "小女孩", "小男孩", "老先生", "老奶奶", "老爷爷",
+    "侦探", "医生", "老师", "导师", "学徒", "学生", "店主", "老板", "掌柜", "店员",
+    "道长", "道士", "法师", "和尚", "剑客", "铁匠", "木匠", "画师", "画家", "乐手",
+    "琴师", "诗人", "作家", "厨师", "船夫", "邮差", "信使", "护士", "记者", "社畜",
+    "少女", "少年", "女孩", "男孩", "姑娘", "老者", "老人", "大叔", "大妈", "爷爷",
+    "奶奶", "婆婆", "父亲", "母亲", "爸爸", "妈妈", "姐姐", "妹妹", "哥哥", "弟弟",
+    "青年", "男人", "女人", "女子", "男子", "匠人", "职员", "主管", "经理", "主播",
+)
+_EN_HUMAN_ROLE_RE = re.compile(
+    r"\b(?P<role>(?:old|young|tired|quiet|elderly)?\s*"
+    r"(?:watchmaker|clockmaker|baker|barista|shopkeeper|bookseller|librarian|detective|doctor|teacher|"
+    r"student|apprentice|blacksmith|carpenter|painter|artist|musician|poet|writer|chef|postman|courier|"
+    r"engineer|programmer|nurse|journalist|artisan|craftsman|keeper|worker|manager|boss|monk|priest|"
+    r"woman|man|girl|boy|elder|grandma|grandpa|mother|father|sister|brother|lady|gentleman))\b",
+    re.IGNORECASE,
+)
+_DE_HUMAN_ROLE_RE = re.compile(
+    r"\b(?P<role>(?:Uhrmacher|Bäcker|Barista|Detektiv|Arzt|Lehrer|Schüler|Lehrling|Schmied|"
+    r"Maler|Musiker|Koch|Postbote|Ingenieur|Mädchen|Junge|Frau|Mann|Chef|Büroangestellter))\b",
+    re.IGNORECASE,
+)
+_JA_HUMAN_ROLE_PATTERNS: tuple[str, ...] = (
+    "時計職人", "職人", "店主", "会社員", "少女", "少年", "老人", "先生", "探偵", "医者", "店員", "上司",
+)
+
+_NON_HUMAN_RECIPIENT_TOKENS: tuple[str, ...] = (
+    "黑猫", "黒猫", "白猫", "橘猫", "花猫", "小猫", "猫", "黑狗", "白狗", "小狗", "狗",
+    "乌鸦", "白鸽", "鹦鹉", "金鱼", "金丝雀", "麻雀", "怀表", "旧表", "钟表", "镜子", "茶杯",
+    "咖啡杯", "纸条", "信件", "照片", "窗户", "木门", "台灯", "雨伞", "麦克风",
+    "black cat", "white cat", "stray cat", "cat", "kitten", "dog", "crow", "bird", "fish",
+    "pocket watch", "watch", "clock", "mirror", "teacup", "cup", "letter", "photo", "window", "door", "lamp", "mic", "microphone",
+    "schwarze katze", "katze", "hund", "uhr", "spiegel", "tasse", "brief",
+)
+
+_ZH_RECIPIENT_RE = re.compile(
+    r"(?:对着|对|向着|向|朝|冲|跟|给)\s*(?:一只|这只|那只|一个|这个|那个|一条|这条)?\s*([\u4e00-\u9fff]{1,6})"
+)
+_EN_RECIPIENT_RE = re.compile(
+    r"\b(?:to|at|toward|towards|with)\s+(?:an?|the|his|her|their)?\s*((?:black|white|old|stray|small|little)?\s*[A-Za-z][A-Za-z'-]{2,})",
+    re.IGNORECASE,
+)
+
+_WORLD_ANCHOR_SUFFIXES = ("_station", "_demo_scene", "rain_station_demo", "corridor", "room", "hall")
+
+
+def _clean_en_role_phrase(raw: str) -> str:
+    txt = re.sub(r"\s+", " ", str(raw or "").strip(" ,.;:!?\"'"))
+    txt = re.sub(r"^(?:an?|the|one|in|on|at|beside|near|inside|while)\s+", "", txt, flags=re.IGNORECASE)
+    return txt.strip()
+
+
+def _is_non_human_token(token: str) -> bool:
+    low = str(token or "").strip().lower()
+    if not low:
+        return False
+    return any(low == tok or (len(tok) >= 2 and tok in low) for tok in _NON_HUMAN_RECIPIENT_TOKENS)
+
+
+def _extract_recipient_nouns(wish_text: str) -> list[str]:
+    raw = str(wish_text or "")
+    out: list[str] = []
+    for m in _ZH_RECIPIENT_RE.finditer(raw):
+        out.append(m.group(1).strip())
+    for m in _EN_RECIPIENT_RE.finditer(raw):
+        out.append(_clean_en_role_phrase(m.group(1)))
+    for m in _ZH_SPEECH_VERB_PAIR_RE.finditer(raw):
+        out.append(m.group("dst").strip())
+    for m in _EN_SPEECH_VERB_PAIR_RE.finditer(raw):
+        out.append(_clean_en_role_phrase(m.group("dst")))
+    for m in _DE_SPEECH_VERB_PAIR_RE.finditer(raw):
+        out.append(m.group("dst").strip())
+    return [x for x in dict.fromkeys(out) if x]
+
+
+def _extract_human_role(wish_text: str) -> str:
+    raw = str(wish_text or "").strip()
+    if not raw:
+        return ""
+    for pat in _ZH_HUMAN_ROLE_PATTERNS:
+        if pat in raw:
+            return pat
+    for pat in _JA_HUMAN_ROLE_PATTERNS:
+        if pat in raw:
+            return pat
+    m_de = _DE_HUMAN_ROLE_RE.search(raw)
+    if m_de:
+        return m_de.group("role").strip()
+    m_en = _EN_HUMAN_ROLE_RE.search(raw)
+    if m_en:
+        return _clean_en_role_phrase(m_en.group("role"))
+    return ""
+
+
+def _is_likely_world_id(cid: str) -> bool:
+    low = str(cid or "").strip().lower()
+    return any(low.endswith(sfx) or low == sfx for sfx in _WORLD_ANCHOR_SUFFIXES)
+
+
+def infer_speaking_protagonist(
+    wish_text: str,
+    *,
+    cast_ids: Sequence[str] = (),
+    role_hint: str = "",
+) -> str:
+    """Identify the actual speaking protagonist from grammar and role priority.
+
+    Avoids selecting an incidental recipient/noun (e.g. "黑猫" in "老钟表匠对黑猫低语").
+    Returns empty string when no specific speaker is grounded in the wish.
+    """
+    hint = str(role_hint or "").strip()
+    if hint:
+        return hint
+
+    char_casts = [str(c).strip() for c in cast_ids if str(c).strip() and not _is_likely_world_id(str(c))]
+    raw = str(wish_text or "").strip()
+    if not raw:
+        return char_casts[0] if char_casts else ""
+
+    # 1. Explicit speech-verb grammar: <speaker> speaks/whispers/says to <recipient>.
+    m_zh = _ZH_SPEECH_VERB_PAIR_RE.search(raw)
+    if m_zh:
+        spk = re.sub(r"^(?:一位|一名|一个|那个|这个|那位|这位|老的|年轻的)+", "", m_zh.group("spk").strip())
+        # Prefer canonical role inside the subject chunk when prefixed with qualifiers.
+        sub_role = _extract_human_role(spk)
+        return sub_role or spk
+
+    m_en = _EN_SPEECH_VERB_PAIR_RE.search(raw)
+    if m_en:
+        spk = _clean_en_role_phrase(m_en.group("spk"))
+        sub_role = _extract_human_role(spk)
+        if sub_role or spk:
+            return sub_role or spk
+
+    m_de = _DE_SPEECH_VERB_PAIR_RE.search(raw)
+    if m_de:
+        spk = m_de.group("spk").strip()
+        if spk:
+            return spk
+
+    # 2. Explicit human protagonist role wins over incidental non-human nouns.
+    human_role = _extract_human_role(raw)
+    if human_role:
+        return human_role
+
+    # 3. Explicit non-world cast_id when provided.
+    if char_casts:
+        return char_casts[0]
+
+    return ""
+
+
+def resolve_speaker_role_alignment(
+    speaker_id: str,
+    wish_text: str,
+    *,
+    cast_ids: Sequence[str] = (),
+    role_hint: str = "",
+    dialogue_text: str = "",
+) -> dict[str, str]:
+    """Align a candidate speaker_id against the wish's grammatical speaking role.
+
+    When `speaker_id` is blank, generic, or matches an incidental recipient noun (such as
+    "黑猫" when a human watchmaker speaks to a black cat), re-aligns to the actual speaker
+    and reports the displaced noun as `listener_id`.
+    """
+    _ = dialogue_text
+    raw_sid = str(speaker_id or "").strip()
+    hint = str(role_hint or "").strip()
+    if hint:
+        return {
+            "speaker_id": raw_sid or hint,
+            "role_hint": hint,
+            "listener_id": "",
+            "alignment_reason": "explicit_role_hint",
+        }
+
+    protagonist = infer_speaking_protagonist(wish_text, cast_ids=cast_ids, role_hint="")
+    recipients = _extract_recipient_nouns(wish_text)
+    sid_low = raw_sid.lower()
+    prot_low = protagonist.lower()
+
+    is_generic = sid_low in ("", "protagonist", "hero_synth", "synth_speaker", "speaker", "narrator", "主角", "未知")
+    sid_is_recipient = bool(raw_sid) and any(
+        sid_low == rec.lower() or (len(sid_low) >= 2 and sid_low in rec.lower()) or (len(rec) >= 2 and rec.lower() in sid_low)
+        for rec in recipients
+    )
+    sid_is_nonhuman = bool(raw_sid) and _is_non_human_token(raw_sid)
+    prot_is_human = bool(_extract_human_role(protagonist))
+
+    if protagonist and (
+        is_generic
+        or (sid_is_recipient and sid_low != prot_low)
+        or (sid_is_nonhuman and prot_is_human and sid_low != prot_low)
+    ):
+        listener = raw_sid if (raw_sid and not is_generic and sid_low != prot_low) else (recipients[0] if recipients else "")
+        reason = "recipient_realigned_to_speaker" if sid_is_recipient else (
+            "nonhuman_realigned_to_human_role" if (sid_is_nonhuman and prot_is_human) else "filled_from_protagonist"
+        )
+        return {
+            "speaker_id": protagonist,
+            "role_hint": protagonist,
+            "listener_id": listener,
+            "alignment_reason": reason,
+        }
+
+    listener = next((r for r in recipients if r.lower() != sid_low), "")
+    return {
+        "speaker_id": raw_sid or protagonist or "protagonist",
+        "role_hint": raw_sid or protagonist or "",
+        "listener_id": listener,
+        "alignment_reason": "preserved_candidate",
+    }

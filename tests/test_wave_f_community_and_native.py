@@ -280,7 +280,15 @@ class TestLtxGraphAndRegistry(unittest.TestCase):
         self.assertEqual((short["status"], short["keep_frames"]), ("short_output", 97))
         self.assertEqual(
             sorted(short),
-            ["decoded_frames", "keep_frames", "planned_frames", "requested_frames", "status"],
+            [
+                "decoded_frames",
+                "keep_frames",
+                "plan_delta",
+                "planned_frames",
+                "planned_mismatch",
+                "requested_frames",
+                "status",
+            ],
         )
         with self.assertRaises(ValueError):
             validate_ltx_decoded_frames(0, 1, 1)

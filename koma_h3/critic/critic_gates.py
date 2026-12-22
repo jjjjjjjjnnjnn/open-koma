@@ -1602,12 +1602,271 @@ def audit_camera_optics_parallax(
     return result
 
 
+def _to_gray_float64(frames: Any, name: str) -> Any:
+    arr = np.asarray(frames)
+    if arr.ndim == 3:
+        gray = arr.astype(np.float64)
+    elif arr.ndim == 4 and arr.shape[-1] in (1, 3, 4):
+        rgb = arr[..., :3].astype(np.float64)
+        if arr.shape[-1] == 1:
+            gray = rgb[..., 0]
+        else:
+            gray = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
+    else:
+        raise ValueError(f"{name} must have shape [T, H, W] or [T, H, W, 1|3|4], got {tuple(arr.shape)}")
+    if gray.shape[0] < 1:
+        raise ValueError(f"{name} must contain at least 1 frame")
+    if not np.all(np.isfinite(gray)):
+        raise ValueError(f"{name} contains non-finite values")
+    if arr.dtype == np.uint8 or float(gray.max()) > 1.5:
+        gray = gray / 255.0
+    return np.clip(gray, 0.0, 1.0)
+
+
+def _bilinear_resize_batch(gray_thw: Any, grid_h: int, grid_w: int) -> Any:
+    _t, h, w = gray_thw.shape
+    if h == grid_h and w == grid_w:
+        return gray_thw
+    ys = np.linspace(0.0, max(0, h - 1), grid_h, dtype=np.float64)
+    xs = np.linspace(0.0, max(0, w - 1), grid_w, dtype=np.float64)
+    y0 = np.floor(ys).astype(np.int64)
+    x0 = np.floor(xs).astype(np.int64)
+    y1 = np.minimum(y0 + 1, h - 1)
+    x1 = np.minimum(x0 + 1, w - 1)
+    wy = (ys - y0)[None, :, None]
+    wx = (xs - x0)[None, None, :]
+    c00 = gray_thw[:, y0[:, None], x0[None, :]]
+    c01 = gray_thw[:, y0[:, None], x1[None, :]]
+    c10 = gray_thw[:, y1[:, None], x0[None, :]]
+    c11 = gray_thw[:, y1[:, None], x1[None, :]]
+    return (
+        c00 * (1.0 - wy) * (1.0 - wx)
+        + c01 * (1.0 - wy) * wx
+        + c10 * wy * (1.0 - wx)
+        + c11 * wy * wx
+    )
+
+
+def _frame_pearson(a: Any, b: Any) -> float:
+    af = a.reshape(-1)
+    bf = b.reshape(-1)
+    ac = af - float(af.mean())
+    bc = bf - float(bf.mean())
+    sa = float(np.sqrt(np.sum(ac * ac)))
+    sb = float(np.sqrt(np.sum(bc * bc)))
+    if sa < 1e-9 and sb < 1e-9:
+        return 1.0 if abs(float(af.mean() - bf.mean())) < 0.05 else 0.0
+    if sa < 1e-9 or sb < 1e-9:
+        return 0.0
+    return max(-1.0, min(1.0, float(np.sum(ac * bc) / (sa * sb))))
+
+
+def audit_upscale_frame_alignment(
+    src_frames: Any,
+    up_frames: Any,
+    *,
+    grid_w: int = 64,
+    grid_h: int = 36,
+    min_correlation: float = 0.90,
+) -> dict[str, Any]:
+    """Verify exact frame-count parity and 64x36 grayscale frame-by-frame correlation (pure NumPy)."""
+    gw, gh = int(grid_w), int(grid_h)
+    if gw < 2 or gh < 2:
+        raise ValueError(f"grid_w and grid_h must be >= 2, got {(gw, gh)}")
+    corr_thr = float(min_correlation)
+    if not (math.isfinite(corr_thr) and -1.0 <= corr_thr <= 1.0):
+        raise ValueError(f"min_correlation must lie in [-1, 1], got {min_correlation!r}")
+
+    src_g = _bilinear_resize_batch(_to_gray_float64(src_frames, "src_frames"), gh, gw)
+    up_g = _bilinear_resize_batch(_to_gray_float64(up_frames, "up_frames"), gh, gw)
+    src_n, up_n = int(src_g.shape[0]), int(up_g.shape[0])
+    count_match = src_n == up_n
+    common_n = min(src_n, up_n)
+
+    corrs = [_frame_pearson(src_g[i], up_g[i]) for i in range(common_n)]
+    low_indices = [i for i, c in enumerate(corrs) if c < corr_thr]
+    shifted: list[dict[str, Any]] = []
+    for i in low_indices:
+        best_j = i
+        best_c = corrs[i]
+        for j in range(max(0, i - 3), min(src_n, i + 4)):
+            if j == i:
+                continue
+            cand = _frame_pearson(src_g[j], up_g[i])
+            if cand > best_c:
+                best_c = cand
+                best_j = j
+        if best_j != i and best_c > corrs[i] + 0.05:
+            shifted.append({
+                "frame_index": i,
+                "self_corr": round(float(corrs[i]), 6),
+                "best_src_index": best_j,
+                "best_corr": round(float(best_c), 6),
+                "offset": best_j - i,
+            })
+
+    min_c = min(corrs) if corrs else 0.0
+    mean_c = (sum(corrs) / float(len(corrs))) if corrs else 0.0
+    result = {
+        "passed": count_match and len(low_indices) == 0 and len(shifted) == 0,
+        "src_frame_count": src_n,
+        "up_frame_count": up_n,
+        "count_match": count_match,
+        "frame_delta": up_n - src_n,
+        "grid_w": gw,
+        "grid_h": gh,
+        "correlation_threshold": round(corr_thr, 4),
+        "min_correlation": round(float(min_c), 6),
+        "mean_correlation": round(float(mean_c), 6),
+        "low_correlation_indices": low_indices,
+        "shifted_indices": shifted,
+        "per_frame_correlations": [round(float(c), 6) for c in corrs],
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def _best_lag_corr(sig_a: Any, sig_b: Any, max_lag: int) -> tuple[int, float, float]:
+    """Return `(lag_frames, best_corr, corr_at_lag0)` where `sig_a[t] ~ sig_b[t - lag]`."""
+    n = int(sig_a.size)
+    ac = sig_a - float(np.mean(sig_a))
+    bc = sig_b - float(np.mean(sig_b))
+    sa = float(np.sqrt(np.sum(ac * ac)))
+    sb = float(np.sqrt(np.sum(bc * bc)))
+    if sa < 1e-9 or sb < 1e-9:
+        return 0, 0.0, 0.0
+
+    best_lag = 0
+    best_corr = -2.0
+    lag0_corr = 0.0
+    cap = min(int(max_lag), max(0, n - 3))
+    for lag in range(-cap, cap + 1):
+        if lag >= 0:
+            a_sl = ac[lag:]
+            b_sl = bc[: n - lag]
+        else:
+            a_sl = ac[: n + lag]
+            b_sl = bc[-lag:]
+        if a_sl.size < 3:
+            continue
+        an = float(np.sqrt(np.sum(a_sl * a_sl)))
+        bn = float(np.sqrt(np.sum(b_sl * b_sl)))
+        if an < 1e-9 or bn < 1e-9:
+            c = 0.0
+        else:
+            c = float(np.sum(a_sl * b_sl) / (an * bn))
+        if lag == 0:
+            lag0_corr = c
+        if c > best_corr or (abs(c - best_corr) < 1e-9 and abs(lag) < abs(best_lag)):
+            best_corr = c
+            best_lag = lag
+    return best_lag, max(-1.0, min(1.0, best_corr)), max(-1.0, min(1.0, lag0_corr))
+
+
+def audit_step_cache_lipsync_drift(
+    ref_mouth_energy: Any,
+    cached_mouth_energy: Any,
+    audio_envelope: Any,
+    fps: float = 24.0,
+    *,
+    max_lag_ms: float = 40.0,
+    min_ref_corr: float = 0.80,
+    max_audio_corr_drop: float = 0.15,
+) -> dict[str, Any]:
+    """Detect mouth-timing drift introduced by step caching even when TTS audio is untouched."""
+    fps_f = float(fps)
+    if not (math.isfinite(fps_f) and fps_f > 0.0):
+        raise ValueError(f"fps must be finite and > 0, got {fps!r}")
+    ref = np.asarray(ref_mouth_energy, dtype=np.float64)
+    cached = np.asarray(cached_mouth_energy, dtype=np.float64)
+    audio = np.asarray(audio_envelope, dtype=np.float64)
+    if ref.ndim != 1 or cached.ndim != 1 or audio.ndim != 1:
+        raise ValueError("ref_mouth_energy, cached_mouth_energy, and audio_envelope must be 1-D")
+    if ref.size < 4 or cached.size != ref.size or audio.size != ref.size:
+        raise ValueError(
+            f"All curves must share equal length >= 4, got {ref.size}, {cached.size}, {audio.size}"
+        )
+    if not (np.all(np.isfinite(ref)) and np.all(np.isfinite(cached)) and np.all(np.isfinite(audio))):
+        raise ValueError("Input curves contain non-finite values")
+
+    frame_ms = 1000.0 / fps_f
+    max_lag_frames = max(1, min(int(ref.size // 3), int(math.ceil(fps_f * 0.5))))
+    ref_std = float(np.std(ref))
+    cache_std = float(np.std(cached))
+    audio_std = float(np.std(audio))
+
+    if ref_std < 1e-9 and cache_std < 1e-9:
+        ok = bool(np.allclose(ref, cached, atol=1e-4))
+        result = {
+            "passed": ok,
+            "defect_code": "" if ok else "audio_flat_or_lip_drift",
+            "reason": "both_flat_equal" if ok else "flat_offset_mismatch",
+            "fps": fps_f,
+            "cache_vs_ref_lag_frames": 0,
+            "cache_vs_ref_lag_ms": 0.0,
+            "ref_vs_audio_lag_ms": 0.0,
+            "cached_vs_audio_lag_ms": 0.0,
+            "relative_drift_ms": 0.0,
+            "corr_cache_ref_lag0": 1.0 if ok else 0.0,
+            "corr_ref_audio_lag0": 0.0,
+            "corr_cache_audio_lag0": 0.0,
+            "audio_corr_drop": 0.0,
+            "max_lag_ms": float(max_lag_ms),
+        }
+        json.dumps(result, allow_nan=False)
+        return result
+
+    lag_cr, _best_cr, corr_cr_0 = _best_lag_corr(cached, ref, max_lag_frames)
+    lag_ra, _best_ra, corr_ra_0 = _best_lag_corr(ref, audio, max_lag_frames) if audio_std >= 1e-9 else (0, 0.0, 0.0)
+    lag_ca, _best_ca, corr_ca_0 = _best_lag_corr(cached, audio, max_lag_frames) if audio_std >= 1e-9 else (0, 0.0, 0.0)
+
+    cache_vs_ref_ms = lag_cr * frame_ms
+    ref_vs_audio_ms = lag_ra * frame_ms
+    cached_vs_audio_ms = lag_ca * frame_ms
+    relative_drift_ms = cached_vs_audio_ms - ref_vs_audio_ms
+    audio_corr_drop = (corr_ra_0 - corr_ca_0) if audio_std >= 1e-9 else 0.0
+
+    reasons: list[str] = []
+    if cache_std < 1e-9 and ref_std >= 1e-9:
+        reasons.append("step_cache_collapsed_mouth_motion")
+    if abs(cache_vs_ref_ms) > float(max_lag_ms) + 1e-9:
+        reasons.append(f"cache_vs_ref_lag:{cache_vs_ref_ms:.2f}ms")
+    if audio_std >= 1e-9 and abs(relative_drift_ms) > float(max_lag_ms) + 1e-9:
+        reasons.append(f"relative_audio_drift:{relative_drift_ms:.2f}ms")
+    if corr_cr_0 < float(min_ref_corr):
+        reasons.append(f"low_ref_correlation:{corr_cr_0:.4f}")
+    if audio_std >= 1e-9 and audio_corr_drop > float(max_audio_corr_drop) + 1e-9:
+        reasons.append(f"audio_corr_drop:{audio_corr_drop:.4f}")
+
+    passed = len(reasons) == 0
+    result = {
+        "passed": passed,
+        "defect_code": "" if passed else "audio_flat_or_lip_drift",
+        "reason": "ok" if passed else ";".join(reasons),
+        "fps": fps_f,
+        "cache_vs_ref_lag_frames": int(lag_cr),
+        "cache_vs_ref_lag_ms": round(float(cache_vs_ref_ms), 4),
+        "ref_vs_audio_lag_ms": round(float(ref_vs_audio_ms), 4),
+        "cached_vs_audio_lag_ms": round(float(cached_vs_audio_ms), 4),
+        "relative_drift_ms": round(float(relative_drift_ms), 4),
+        "corr_cache_ref_lag0": round(float(corr_cr_0), 6),
+        "corr_ref_audio_lag0": round(float(corr_ra_0), 6),
+        "corr_cache_audio_lag0": round(float(corr_ca_0), 6),
+        "audio_corr_drop": round(float(audio_corr_drop), 6),
+        "max_lag_ms": float(max_lag_ms),
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
 __all__ = [
     "GATE_NAMES",
     "AP_HARD_GATES",
     "AN_SOFT_METRICS",
     "DEFAULT_GATE_THRESHOLDS",
     "audit_camera_optics_parallax",
+    "audit_step_cache_lipsync_drift",
+    "audit_upscale_frame_alignment",
     "estimate_eff_dps_from_frames",
     "evaluate_block_gates",
     "evaluate_gate_status_strict",

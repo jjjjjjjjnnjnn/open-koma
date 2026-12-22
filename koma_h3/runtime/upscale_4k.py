@@ -321,6 +321,86 @@ def _cover_resize_rgb(frame_rgb: Any, target_w: int, target_h: int) -> Any:
     return resized[y0:y0 + target_h, x0:x0 + target_w]
 
 
+def blend_upscaled_with_lanczos(neural_rgb: Any, lanczos_rgb: Any, alpha: float = 0.0) -> Any:
+    """Pure-NumPy anti-plastic detail blend between neural upscale and Lanczos reference.
+
+    `alpha` is clamped to `[0.0, 0.5]`, returning `(1 - alpha) * neural + alpha * lanczos`.
+    Preserves `uint8` or floating dtype semantics without requiring OpenCV or torch.
+    """
+    import numpy as np
+
+    a_raw = float(alpha)
+    if not math.isfinite(a_raw):
+        raise ValueError(f"alpha must be finite, got {alpha!r}")
+    a = max(0.0, min(0.5, a_raw))
+
+    n_arr = np.asarray(neural_rgb)
+    l_arr = np.asarray(lanczos_rgb)
+    if n_arr.shape != l_arr.shape:
+        raise ValueError(f"Shape mismatch: neural_rgb={n_arr.shape}, lanczos_rgb={l_arr.shape}")
+    if a == 0.0:
+        return n_arr.copy()
+
+    is_u8 = n_arr.dtype == np.uint8
+    nf = n_arr.astype(np.float32)
+    lf = l_arr.astype(np.float32)
+    blended = (1.0 - a) * nf + a * lf
+    if is_u8:
+        return np.clip(np.round(blended), 0, 255).astype(np.uint8)
+    max_val = max(float(np.max(nf)) if nf.size else 0.0, float(np.max(lf)) if lf.size else 0.0)
+    if max_val <= 1.5:
+        return np.clip(blended, 0.0, 1.0).astype(np.float32)
+    return np.clip(blended, 0.0, 255.0).astype(np.float32)
+
+
+def _gray_thumb_64x36(rgb: Any) -> Any:
+    import cv2
+    import numpy as np
+
+    small = cv2.resize(rgb, (64, 36), interpolation=cv2.INTER_AREA)
+    gray = 0.2126 * small[..., 0] + 0.7152 * small[..., 1] + 0.0722 * small[..., 2]
+    return np.clip(np.round(gray), 0, 255).astype(np.uint8)
+
+
+def _estimate_max_frame_offset(src_thumbs: list[Any], out_thumbs: list[Any]) -> int:
+    import numpy as np
+
+    n = min(len(src_thumbs), len(out_thumbs))
+    if n == 0:
+        return abs(len(out_thumbs) - len(src_thumbs))
+    if n <= 64:
+        indices = list(range(n))
+    else:
+        step = max(1, n // 24)
+        indices = list(range(0, n, step))
+
+    def _corr(a: Any, b: Any) -> float:
+        af = a.astype(np.float32).ravel()
+        bf = b.astype(np.float32).ravel()
+        af = af - float(af.mean())
+        bf = bf - float(bf.mean())
+        denom = float(np.linalg.norm(af) * np.linalg.norm(bf))
+        if denom <= 1e-6:
+            return 1.0 if float(np.mean(np.abs(af - bf))) < 1e-3 else 0.0
+        return float(np.dot(af, bf) / denom)
+
+    max_off = 0
+    for i in indices:
+        base_c = _corr(src_thumbs[i], out_thumbs[i])
+        best_c = base_c
+        best_d = 0
+        for d in (-3, -2, -1, 1, 2, 3):
+            j = i + d
+            if 0 <= j < len(src_thumbs):
+                c = _corr(src_thumbs[j], out_thumbs[i])
+                if c > best_c + 1e-4:
+                    best_c = c
+                    best_d = d
+        if abs(best_d) > max_off:
+            max_off = abs(best_d)
+    return int(max_off)
+
+
 def upscale_video_real_cugan_streaming(
     input_mp4: str | Path,
     output_mp4: str | Path,
@@ -335,6 +415,7 @@ def upscale_video_real_cugan_streaming(
     audio_limit_dbfs: float = TRUE_PEAK_LIMIT_DBFS,
     crf: int = 16,
     use_gpu: bool = True,
+    lanczos_detail_blend: float = 0.0,
 ) -> dict[str, Any]:
     """Stream frame-by-frame tiled Real-CUGAN 2x (x2 -> 4K) directly into FFmpeg pipe.
 
@@ -346,6 +427,11 @@ def upscale_video_real_cugan_streaming(
     import cv2
     import numpy as np
     from koma_h3._compat.io_utils import find_ffmpeg
+
+    blend_raw = float(lanczos_detail_blend)
+    if not math.isfinite(blend_raw):
+        raise ValueError(f"lanczos_detail_blend must be finite, got {lanczos_detail_blend!r}")
+    blend_alpha = max(0.0, min(0.5, blend_raw))
 
     src = Path(input_mp4)
     dst = Path(output_mp4)
@@ -458,6 +544,7 @@ def upscale_video_real_cugan_streaming(
     count = 0
     inter_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
     inter_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    src_thumbs: list[Any] = []
     with tempfile.TemporaryFile() as err_fh:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_fh)
         assert proc.stdin is not None
@@ -466,11 +553,17 @@ def upscale_video_real_cugan_streaming(
                 ok, bgr = cap.read()
                 if not ok:
                     break
-                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                orig_rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                if len(src_thumbs) < 512:
+                    src_thumbs.append(_gray_thumb_64x36(orig_rgb))
+                rgb = orig_rgb
                 if upscale_fn is not None:
-                    rgb = upscale_fn(rgb)
+                    rgb = upscale_fn(orig_rgb)
                 inter_h, inter_w = int(rgb.shape[0]), int(rgb.shape[1])
                 rgb = _cover_resize_rgb(rgb, int(target_width), int(target_height))
+                if blend_alpha > 0.0 and upscale_fn is not None:
+                    lanczos_rgb = _cover_resize_rgb(orig_rgb, int(target_width), int(target_height))
+                    rgb = blend_upscaled_with_lanczos(rgb, lanczos_rgb, alpha=blend_alpha)
                 if satsuei_polish:
                     rgb = apply_satsuei_4k_polish_frame(rgb, seed=count)
                 proc.stdin.write(np.ascontiguousarray(rgb, dtype=np.uint8).tobytes())
@@ -489,10 +582,36 @@ def upscale_video_real_cugan_streaming(
     if rc != 0 or not dst.is_file():
         raise RuntimeError(f"4K encode failed (rc={rc}): {err.decode('utf-8', 'replace')[-400:]}")
 
+    # Post-upscale frame-alignment check (0 drop / 0 shift).
+    out_cap = cv2.VideoCapture(str(dst))
+    out_frame_count = 0
+    out_thumbs: list[Any] = []
+    if out_cap.isOpened():
+        try:
+            while True:
+                ok_o, bgr_o = out_cap.read()
+                if not ok_o:
+                    break
+                if len(out_thumbs) < 512:
+                    out_thumbs.append(_gray_thumb_64x36(cv2.cvtColor(bgr_o, cv2.COLOR_BGR2RGB)))
+                out_frame_count += 1
+        finally:
+            out_cap.release()
+    frame_count_exact = out_frame_count == count
+    max_frame_offset_detected = (
+        _estimate_max_frame_offset(src_thumbs, out_thumbs)
+        if src_thumbs and out_thumbs
+        else abs(out_frame_count - count)
+    )
+
     return {
         "mode": neural_mode,
         "output_mp4": dst.name,
         "frame_count": count,
+        "decoded_output_frame_count": out_frame_count,
+        "frame_count_exact": bool(frame_count_exact),
+        "max_frame_offset_detected": int(max_frame_offset_detected),
+        "lanczos_detail_blend": float(blend_alpha),
         "width": int(target_width),
         "height": int(target_height),
         "intermediate_canvas": [int(inter_w), int(inter_h)],
