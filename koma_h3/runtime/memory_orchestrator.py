@@ -192,7 +192,9 @@ def render_wish_block(
     ref_audios = list(block_spec.get("ref_audios") or [])
     frame0_image = block_spec.get("frame0_image")
     if use_frame0_guide and not frame0_image:
-        frame0_image = "demo_assets/rain_station_demo_anchor.png"
+        raise ValueError(
+            "use_frame0_guide=True requires an explicit frame0_image path; demo asset fallback is disabled."
+        )
     cfg = float(block_spec.get("cfg", 1.0))
 
     if not mpath.is_file():
@@ -254,7 +256,7 @@ def render_wish_block(
             "metrics": {},
         }
 
-    # Check ComfyUI portable availability before attempting subprocess execution
+    # Check ComfyUI portable availability honestly; never shell out to wheel-excluded scripts.
     cdir = Path(comfy_dir).resolve() if comfy_dir else (repo_root.parent / "ComfyUI_windows_portable").resolve()
     py_exe = cdir / "python_embeded" / "python.exe"
     main_py = cdir / "ComfyUI" / "main.py"
@@ -262,6 +264,7 @@ def render_wish_block(
         return {
             "status": "runtime_unavailable",
             "error": "comfyui_portable_not_found",
+            "comfy_dir": str(cdir.name),
             "mp4_path": None,
             "output_mp4": None,
             "video_path": None,
@@ -272,70 +275,26 @@ def render_wish_block(
     odir.mkdir(parents=True, exist_ok=True)
     prompt_file = odir / "block_prompt.txt"
     prompt_file.write_text(prompt, encoding="utf-8", newline="\n")
-    cmd = [
-        sys.executable,
-        "-X",
-        "utf8",
-        "-B",
-        str(repo_root / "scripts" / "bench_h3_roofline.py"),
-        "--manifest",
-        str(mpath),
-        "--out-dir",
-        str(odir),
-        "--width",
-        str(width),
-        "--height",
-        str(height),
-        "--frames",
-        str(frames),
-        "--steps",
-        str(eff_steps),
-        "--seed",
-        str(eff_seed),
-        "--cfg",
-        str(cfg),
-        "--comfy-url",
-        str(comfy_url),
-        "--comfy-dir",
-        str(cdir),
-        "--timeout-s",
-        str(float(timeout_s)),
-        "--prompt-file",
-        str(prompt_file),
-    ]
-    if frame0_image:
-        cmd.extend(["--frame0-guide", str(frame0_image)])
-    if block_spec.get("fast_disk"):
-        cmd.append("--fast-disk")
-    if block_spec.get("dit_loader"):
-        cmd.extend(["--dit-loader", str(block_spec["dit_loader"])])
-    if block_spec.get("audio_limit_dbfs") is not None:
-        cmd.extend(["--audio-limit-dbfs", str(float(block_spec["audio_limit_dbfs"]))])
-
-    env = dict(os.environ)
-    if env.get("CUDA_VISIBLE_DEVICES", "").strip() == "-1":
-        env.pop("CUDA_VISIBLE_DEVICES", None)
-    res = subprocess.run(cmd, cwd=str(repo_root), env=env, capture_output=True, text=True, check=False)
-    summary_path = odir / "summary.json"
-    summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
-    mp4_rel = summary.get("mp4_path")
+    wf_path = odir / "workflow_api.json"
+    wf_path.write_text(
+        json.dumps(wf, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     return {
-        "status": "success" if res.returncode == 0 and summary.get("status") == "success" else "error",
-        "error": summary.get("error") or (res.stderr[-500:] if res.returncode != 0 else ""),
-        "mp4_path": mp4_rel,
-        "output_mp4": mp4_rel,
-        "video_path": mp4_rel,
-        "wav_path": summary.get("wav_path"),
-        "strip_png_path": summary.get("strip_png_path"),
-        "motion_4fps_sheet_path": summary.get("motion_4fps_sheet_path"),
-        "summary_path": str(summary_path.relative_to(repo_root).as_posix()) if summary_path.is_file() and summary_path.is_relative_to(repo_root) else str(summary_path.name),
-        "metrics": {
-            "prompt_wall_s": summary.get("prompt_wall_s"),
-            "memory_peak": summary.get("memory_peak"),
-            "video_stats": summary.get("video_stats"),
-            "audio_stats": summary.get("audio_stats"),
-            "listen_8188_after_stop": summary.get("listen_8188_after_stop"),
-        },
+        "status": "blocked_dependency",
+        "error": (
+            "legacy_comfy_script_runner_removed: wheel-excluded runner script is no longer invoked; "
+            "submit workflow_api.json via a live ComfyUI API client or run NativeFilmEngine in-process."
+        ),
+        "workflow_path": str(wf_path),
+        "prompt_path": str(prompt_file),
+        "comfy_url": str(comfy_url),
+        "mp4_path": None,
+        "output_mp4": None,
+        "video_path": None,
+        "wav_path": None,
+        "metrics": {},
     }
 
 

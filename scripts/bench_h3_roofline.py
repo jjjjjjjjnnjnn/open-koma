@@ -61,7 +61,7 @@ from koma_h3.runtime.upscale_4k import RESOLUTION_TIERS, resolve_target_resoluti
 DEFAULT_ANCHORS = {
     "akira_png": "demo_assets/akira_demo_anchor.png",
     "ren_png": "demo_assets/ren_demo_anchor.png",
-    "rain_station_png": "demo_assets/rain_station_demo_anchor.png",
+    "rain_station_png": "",
     "akira_wav": "demo_assets/akira_demo_voice.wav",
 }
 
@@ -214,6 +214,8 @@ def _stage_anchor_files(comfy_input_dir: Path) -> dict[str, str]:
         "akira_wav": "h3_smoke_akira_voice.wav",
     }
     for key, rel in DEFAULT_ANCHORS.items():
+        if not rel:
+            raise FileNotFoundError(f"Required anchor asset {key!r} is unset; supply an explicit anchor path.")
         src = _REPO_ROOT / rel
         if not src.is_file():
             raise FileNotFoundError(f"Required anchor asset missing: {rel}")
@@ -782,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         + [{"kind": "audio", "id": "akira_wav"}],
     )
     stage_plan = build_three_stage_plan(cache_key, width=w, height=h, length=frames)
-    anchors_present = {k: (_REPO_ROOT / rel).is_file() for k, rel in DEFAULT_ANCHORS.items()}
+    anchors_present = {k: bool(rel) and (_REPO_ROOT / rel).is_file() for k, rel in DEFAULT_ANCHORS.items()}
 
     if args.dry_run:
         summary = {

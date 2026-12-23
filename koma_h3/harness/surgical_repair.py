@@ -29,6 +29,8 @@ DEFECT_TO_REPAIR_ACTION: dict[str, str] = {
     "multi_character_blend": "enforce_spatial_cast_separation_and_turnaround",
     "object_permanence_fail": "lock_world_ledger_prop_anchor",
     "soundscape_speech_leak": "sanitize_soundscape_and_recast_actor_lines",
+    "DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE": "rerender_camera_rig",
+    "DEFECT_ZOOM_PERSPECTIVE_WARP": "rerender_camera_rig",
 }
 
 FORBIDDEN_REPAIR_ACTIONS: frozenset[str] = frozenset({
@@ -58,6 +60,7 @@ _ACTION_PRIORITY: dict[str, int] = {
     "lock_world_ledger_prop_anchor": 3,
     "sanitize_soundscape_and_recast_actor_lines": 4,
     "insert_neutral_or_ots_axis_bridge": 5,
+    "rerender_camera_rig": 3,
 }
 
 _DEFAULT_ACTION_PARAMS: dict[str, dict[str, Any]] = {
@@ -117,6 +120,12 @@ _DEFAULT_ACTION_PARAMS: dict[str, dict[str, Any]] = {
     "sanitize_soundscape_and_recast_actor_lines": {
         "strip_numeric_voice_targets_and_dbfs": True,
         "route_dialogue_through_acting_router": True,
+    },
+    "rerender_camera_rig": {
+        "require_3d_camera_parallax_rig": True,
+        "lock_focal_length_or_dolly_axis": True,
+        "forbid_masked_inpaint_substitution": True,
+        "rerender_full_shot": True,
     },
 }
 

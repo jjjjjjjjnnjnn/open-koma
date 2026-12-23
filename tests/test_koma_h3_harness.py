@@ -363,8 +363,10 @@ class TestSurgicalRepair(unittest.TestCase):
             "multi_character_blend": "enforce_spatial_cast_separation_and_turnaround",
             "object_permanence_fail": "lock_world_ledger_prop_anchor",
             "soundscape_speech_leak": "sanitize_soundscape_and_recast_actor_lines",
+            "DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE": "rerender_camera_rig",
+            "DEFECT_ZOOM_PERSPECTIVE_WARP": "rerender_camera_rig",
         }
-        self.assertEqual(len(expected), 19)
+        self.assertEqual(len(expected), 21)
         self.assertEqual(DEFECT_TO_REPAIR_ACTION, expected)
         for code, action in expected.items():
             d = route_defect(code, block_id="b01")

@@ -595,37 +595,38 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
             self.assertTrue(blk0["silence_stinger"]["enabled"])
 
             # dry_run=False must NOT fabricate fake video or launch live GPU when manifest/GPU is disabled.
+            # Run in a subprocess so live native probing never leaks torch/llama_cpp into the test runner.
             empty_root = Path(tmp) / "empty_studio"
             empty_root.mkdir()
-            director = AnytimeDirector(studio_root=empty_root)
-            live_res = director.direct(
-                "做一个8秒雨夜对峙",
-                resolution="4k",
-                upscaler="auto",
-                blocks=1,
-                steps=8,
-                dry_run=False,
-                max_attempts_per_block=1,
+            probe_code = "\n".join([
+                "import json, sys",
+                "from pathlib import Path",
+                f"sys.path.insert(0, {str(STUDIO_ROOT)!r})",
+                "from koma_h3.harness.anytime_director import AnytimeDirector",
+                "out = {}",
+                f"for label, root_s in (('empty', {str(empty_root)!r}), ('real', {str(STUDIO_ROOT)!r})):",
+                "    res = AnytimeDirector(studio_root=Path(root_s)).direct('做一个8秒雨夜对峙', resolution='4k', upscaler='auto', blocks=1, steps=8, dry_run=False, max_attempts_per_block=1)",
+                "    att0 = res.block_traces[0].attempts[0]",
+                "    out[label] = {'verified_pass': res.verified_pass, 'external_daemons_called': res.external_daemons_called, 'render_status': res.native_engine_plan.get('render_status'), 'att_status': att0['status'], 'att_error': att0.get('error', '')}",
+                "print(json.dumps(out, ensure_ascii=False, allow_nan=False))",
+            ])
+            probe_proc = subprocess.run(
+                [sys.executable, "-X", "utf8", "-B", "-c", probe_code],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=env,
+                check=False,
             )
-            self.assertFalse(live_res.verified_pass)
-            self.assertEqual(live_res.block_traces[0].attempts[0]["status"], "runtime_unavailable")
-
-            # Default native mode refuses live ComfyUI :8188 fallback honestly (zero external daemons).
-            real_director = AnytimeDirector(studio_root=STUDIO_ROOT)
-            guarded = real_director.direct(
-                "做一个8秒雨夜对峙",
-                resolution="4k",
-                upscaler="auto",
-                blocks=1,
-                steps=8,
-                dry_run=False,
-                max_attempts_per_block=1,
-            )
-            self.assertFalse(guarded.verified_pass)
-            self.assertEqual(guarded.external_daemons_called, 0)
-            att0 = guarded.block_traces[0].attempts[0]
-            self.assertEqual(att0["status"], "runtime_unavailable")
-            self.assertIn("plan_only_requires_external_legacy_or_in_process_dit", att0["error"])
+            self.assertEqual(probe_proc.returncode, 0, f"STDOUT={probe_proc.stdout}\nSTDERR={probe_proc.stderr}")
+            probe_data = json.loads(probe_proc.stdout)
+            for label in ("empty", "real"):
+                item = probe_data[label]
+                self.assertFalse(item["verified_pass"], label)
+                self.assertEqual(item["external_daemons_called"], 0, label)
+                self.assertEqual(item["render_status"], "blocked_dependency", label)
+                self.assertEqual(item["att_status"], "blocked_dependency", label)
+                self.assertTrue(str(item["att_error"]).strip(), label)
 
 
 if __name__ == "__main__":

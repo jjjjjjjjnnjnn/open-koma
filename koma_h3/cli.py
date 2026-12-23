@@ -18,24 +18,13 @@ import json
 import os
 from pathlib import Path
 import platform
-import shutil
-import subprocess
 import sys
 from typing import Any
 
 from koma_h3 import __version__
+from koma_h3.core.paths import find_ffmpeg, probe_cuda_runtime, resolve_studio_root
 
-_PACKAGE_ROOT = Path(__file__).resolve().parent
-
-
-def _resolve_studio_root() -> Path:
-    repo_candidate = _PACKAGE_ROOT.parent
-    if (repo_candidate / "config" / "taste_cliche_rules.json").is_file():
-        return repo_candidate
-    return Path.cwd()
-
-
-STUDIO_ROOT = _resolve_studio_root()
+STUDIO_ROOT = resolve_studio_root()
 
 DOCTOR_OPTIONAL_DEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("numpy", ("numpy",)),
@@ -106,17 +95,7 @@ def _check_optional_dependencies() -> dict[str, dict[str, Any]]:
 
 
 def _check_ffmpeg() -> dict[str, Any]:
-    exe: Path | None = None
-    try:
-        from koma_h3.runtime.native_executors import resolve_ffmpeg_executable
-
-        exe = resolve_ffmpeg_executable()
-    except Exception:
-        found = shutil.which("ffmpeg")
-        if found:
-            candidate = Path(found)
-            if candidate.is_file():
-                exe = candidate
+    exe = find_ffmpeg()
     return {
         "available": exe is not None,
         "executable": _mask_home(str(exe)) if exe is not None else None,
@@ -124,72 +103,7 @@ def _check_ffmpeg() -> dict[str, Any]:
 
 
 def _check_gpu() -> dict[str, Any]:
-    cuda_env = os.environ.get("CUDA_VISIBLE_DEVICES")
-    cuda_disabled = cuda_env is not None and cuda_env.strip() in ("-1", "")
-    nvidia_smi = shutil.which("nvidia-smi")
-    info: dict[str, Any] = {
-        "torch_cuda_called": False,
-        "cuda_visible_devices": cuda_env,
-        "cuda_visible_devices_disabled": cuda_disabled,
-        "nvidia_smi_found": nvidia_smi is not None,
-        "gpu_detected": False,
-        "gpus": [],
-        "note": "",
-    }
-    if not nvidia_smi:
-        info["note"] = "nvidia-smi not found on PATH; GPU probe skipped (zero torch.cuda call)."
-        return info
-    try:
-        proc = subprocess.run(
-            [
-                nvidia_smi,
-                "--query-gpu=name,memory.total,memory.free,driver_version",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=5,
-            check=False,
-        )
-    except Exception as exc:
-        info["note"] = f"nvidia-smi probe failed: {type(exc).__name__}"
-        return info
-    if proc.returncode != 0:
-        info["note"] = f"nvidia-smi exited with code {proc.returncode}"
-        return info
-
-    gpus: list[dict[str, Any]] = []
-    for raw_line in (proc.stdout or "").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        parts = [p.strip() for p in line.split(",")]
-        if len(parts) < 4:
-            continue
-        try:
-            total_mib: float | None = float(parts[1])
-            free_mib: float | None = float(parts[2])
-        except ValueError:
-            total_mib = None
-            free_mib = None
-        gpus.append(
-            {
-                "name": parts[0],
-                "memory_total_mib": total_mib,
-                "memory_free_mib": free_mib,
-                "driver_version": parts[3],
-            }
-        )
-    info["gpus"] = gpus
-    info["gpu_detected"] = bool(gpus)
-    if cuda_disabled:
-        info["note"] = "Hardware GPU reported by nvidia-smi, but CUDA_VISIBLE_DEVICES disables CUDA for this process."
-    elif gpus:
-        info["note"] = "Detected via nvidia-smi without importing torch or calling torch.cuda."
-    else:
-        info["note"] = "nvidia-smi returned no GPU rows."
-    return info
+    return probe_cuda_runtime()
 
 
 def _hf_cache_candidate_dirs() -> list[Path]:
@@ -363,6 +277,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "h3_prefix_stream",
             "wan22_apache",
             "longlive_v2_apache",
+            "ltx_video",
+            "ltx_2_5",
+            "h3_ncnn_vulkan",
+            "tela_cpp",
             "code_render_spec",
         ),
         help="Video backend selection.",
@@ -374,8 +292,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--execution-mode",
         default="native",
-        choices=("native", "external_legacy"),
-        help="Execution mode: zero-daemon native in-process (default) or opt-in external_legacy bridge.",
+        choices=("native", "plan-only", "external_legacy"),
+        help="Execution mode: native in-process (default), fast torch-free plan-only, or opt-in external_legacy bridge.",
     )
     ap.add_argument("--native-llm-gguf", type=Path, default=None, help="Optional local .gguf path for in-process Stage-0 creative writing.")
     ap.add_argument("--creative-llm-url", default=None, help="Legacy opt-in OpenAI-compatible external creative LLM URL (requires --execution-mode external_legacy).")
@@ -404,6 +322,8 @@ def _summarize(result: Any) -> dict[str, Any]:
         "render_status": str(native_plan.get("render_status") or "external_legacy_bridge"),
         "pixels_rendered": bool(native_plan.get("pixels_rendered", False)),
         "in_process_dit_available": bool(native_plan.get("in_process_dit_available", False)),
+        "native_engine_routed": bool(native_plan.get("native_engine_routed", False)),
+        "missing_dependencies": [str(x) for x in (native_plan.get("missing_dependencies") or ())],
         "native_llm_load_error": str(native_plan.get("native_llm_load_error") or ""),
         "risk_segment_first_idx": native_plan.get("risk_segment_first_idx"),
         "packaging_audit_valid": bool((native_plan.get("packaging_audit") or {}).get("valid", True)),
@@ -456,9 +376,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_doctor(raw_argv[1:])
 
     args = build_arg_parser().parse_args(raw_argv)
-    if args.execution_mode == "native" and (args.creative_llm_url or args.creative_llm_model):
+    if args.execution_mode in ("native", "plan-only") and (args.creative_llm_url or args.creative_llm_model):
         print(
-            "[wish] ERROR: --creative-llm-url and --creative-llm-model are forbidden in native mode. "
+            f"[wish] ERROR: --creative-llm-url and --creative-llm-model are forbidden in {args.execution_mode} mode. "
             "Use --native-llm-gguf for in-process weights or opt in via --execution-mode external_legacy.",
             file=sys.stderr,
         )
@@ -466,7 +386,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_dir = args.out_dir if args.out_dir is not None else _default_out_dir(args.wish)
     from koma_h3.harness.anytime_director import AnytimeDirector
 
-    director = AnytimeDirector(studio_root=_resolve_studio_root())
+    director = AnytimeDirector(studio_root=resolve_studio_root())
     result = director.direct(
         args.wish,
         style=args.style,
@@ -493,7 +413,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         allow_external_daemon=(args.execution_mode == "external_legacy"),
         offline_story=bool(
             args.offline_story
-            or args.execution_mode == "native"
+            or args.execution_mode in ("native", "plan-only")
             or (args.dry_run and not args.creative_llm_url)
         ),
         seed=args.seed,
@@ -532,6 +452,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"rules={summary['taste_rules_source']}"
         )
         print(f"[wish] acting_modes={summary['acting_modes']}")
+        if summary["missing_dependencies"]:
+            print(
+                f"[wish] render_status={summary['render_status']} "
+                f"missing_dependencies={summary['missing_dependencies']}"
+            )
         print(f"[wish] hero_package={summary['hero_package_path']}")
     return 0 if result.verified_pass else 1
 

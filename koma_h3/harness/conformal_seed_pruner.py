@@ -341,6 +341,7 @@ class AuditedStoppingGate:
         delta: float = 0.05,
         max_error_ucb: float = 0.15,
         min_audit_samples: int = 20,
+        min_armed_audits: int = 5,
         audit_salt: str = "koma-h3-audit-v1",
     ) -> None:
         if not (0.0 < float(audit_rate) <= 1.0):
@@ -351,10 +352,13 @@ class AuditedStoppingGate:
             raise ValueError("max_error_ucb must lie in (0, 1)")
         if int(min_audit_samples) < 1:
             raise ValueError("min_audit_samples must be >= 1")
+        if isinstance(min_armed_audits, bool) or int(min_armed_audits) < 5:
+            raise ValueError(f"min_armed_audits must be >= 5, got {min_armed_audits!r}")
         self.audit_rate = float(audit_rate)
         self.delta = float(delta)
         self.max_error_ucb = float(max_error_ucb)
         self.min_audit_samples = int(min_audit_samples)
+        self.min_armed_audits = int(min_armed_audits)
         self.audit_salt = str(audit_salt)
         self._scopes: dict[str, _ScopeRecord] = {}
 
@@ -403,10 +407,11 @@ class AuditedStoppingGate:
                 rec.armed_n = 0
                 rec.armed_k = 0
         elif rec.state == "ARMED":
-            # Demote immediately if overall or post-arming UCB exceeds ceiling (or any false abort breaches).
+            # Demote when overall UCB breaches ceiling, or once post-arming window has
+            # enough samples (`>= min_armed_audits`) and its Clopper-Pearson UCB exceeds ceiling.
             if ucb_total > self.max_error_ucb:
                 rec.state = "DEMOTED_TO_SHADOW"
-            elif rec.armed_n >= 1 and rec.armed_k > 0:
+            elif rec.armed_n >= self.min_armed_audits and rec.armed_k > 0:
                 ucb_armed = clopper_pearson_ucb(rec.armed_k, rec.armed_n, self.delta)
                 if ucb_armed > self.max_error_ucb:
                     rec.state = "DEMOTED_TO_SHADOW"
@@ -474,6 +479,9 @@ class AuditedStoppingGate:
             "state": rec.state,
             "audit_n": rec.audit_n,
             "audit_k": rec.audit_k,
+            "armed_n": rec.armed_n,
+            "armed_k": rec.armed_k,
+            "min_armed_audits": self.min_armed_audits,
             "error_ucb": round(clopper_pearson_ucb(rec.audit_k, rec.audit_n, self.delta), 6),
             "total_stops": rec.total_stops,
             "shadow_aborts": rec.shadow_aborts,

@@ -223,7 +223,7 @@ def default_seed_anchors() -> dict[str, CastWorldAnchor]:
             anchor_id="rain_station_demo",
             kind="world",
             display_name_zh="雨夜站台",
-            image_anchor="demo_assets/rain_station_demo_anchor.png",
+            image_anchor="demo_assets/world_anchor_placeholder.png",
             voice_ref_wav="",
             voice_profile="",
             immutable_traits={

@@ -37,6 +37,9 @@ from koma_h3.runtime.wan_graph import WAN_FPS, align_wan_frames, build_wan_i2v_w
 WorkflowBuilder = Callable[..., dict[str, dict[str, Any]]]
 
 
+VALID_BACKEND_STATUSES: tuple[str, ...] = ("ready", "planned_stub")
+
+
 @dataclass(frozen=True)
 class VideoBackendSpec:
     """Declarative capability & licensing contract for a video generation backend."""
@@ -54,6 +57,7 @@ class VideoBackendSpec:
     default_fps: int = 24
     auto_eligible: bool = True
     auto_priority: int = 100
+    status: str = "ready"
     runtime_metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -69,6 +73,10 @@ class VideoBackendSpec:
             raise ValueError("default_steps must be >= 1")
         if int(self.default_fps) < 1:
             raise ValueError("default_fps must be >= 1")
+        norm_status = str(self.status or "").strip().lower()
+        if norm_status not in VALID_BACKEND_STATUSES:
+            raise ValueError(f"Unsupported backend status {self.status!r}; expected {VALID_BACKEND_STATUSES}")
+        object.__setattr__(self, "status", norm_status)
         object.__setattr__(self, "runtime_metadata", dict(self.runtime_metadata))
 
     def temporal_grid(self, fps: int | None = None) -> TemporalGrid:
@@ -104,8 +112,29 @@ class VideoBackendSpec:
             "default_steps": int(self.default_steps),
             "auto_eligible": bool(self.auto_eligible),
             "auto_priority": int(self.auto_priority),
+            "status": self.status,
             "runtime_metadata": dict(self.runtime_metadata),
         }
+
+
+def _planned_stub_response(spec: VideoBackendSpec) -> dict[str, Any]:
+    """Return honest structured metadata for unimplemented `planned_stub` backends."""
+    notes = spec.runtime_metadata.get("notes") or ()
+    return {
+        "status": "planned_stub",
+        "backend_id": spec.backend_id,
+        "display_name": spec.display_name,
+        "weight_license": spec.weight_license,
+        "is_apache_only": bool(spec.is_apache_only),
+        "frame_rule": spec.frame_rule,
+        "workflow_available": False,
+        "reason": (
+            f"Backend {spec.backend_id!r} is registered as planned_stub; "
+            "no live workflow builder is implemented."
+        ),
+        "notes": [str(n) for n in notes],
+        "runtime_metadata": dict(spec.runtime_metadata),
+    }
 
 
 def _build_minimax_h3_dispatch(
@@ -202,34 +231,6 @@ def _build_prefix_stream_dispatch(
     return build_prefix_stream_workflow(manifest, prompt, **call_kw)
 
 
-def _build_longlive_v2_dispatch(
-    manifest: dict[str, Any] | None,
-    prompt: str,
-    *,
-    vram_gb: float = 8.0,
-    mode: str = "i2v",
-    upscaler: str | None = None,
-    frames: int | None = None,
-    ref_images: list[str] | None = None,
-    ref_audios: list[str] | None = None,
-    **kwargs: Any,
-) -> dict[str, dict[str, Any]]:
-    call_kw = dict(kwargs)
-    call_kw.setdefault("steps", 4)
-    call_kw.setdefault("filename_prefix", "open_koma/longlive_v2")
-    return _build_wan22_apache_dispatch(
-        manifest,
-        prompt,
-        vram_gb=vram_gb,
-        mode=mode,
-        upscaler=upscaler,
-        frames=frames,
-        ref_images=ref_images,
-        ref_audios=ref_audios,
-        **call_kw,
-    )
-
-
 def _build_ltx_video_dispatch(
     manifest: dict[str, Any] | None,
     prompt: str,
@@ -298,7 +299,10 @@ class BackendRegistry:
             candidates = [
                 s
                 for s in self._specs.values()
-                if s.auto_eligible and s.min_vram_gb <= avail_vram and (not apache_only or s.is_apache_only)
+                if s.status == "ready"
+                and s.auto_eligible
+                and s.min_vram_gb <= avail_vram
+                and (not apache_only or s.is_apache_only)
             ]
             if not candidates:
                 raise ValueError(
@@ -337,8 +341,10 @@ class BackendRegistry:
         apache_only: bool = False,
         upscaler: str | None = None,
         **kwargs: Any,
-    ) -> dict[str, dict[str, Any]]:
+    ) -> dict[str, Any]:
         spec = self.select(backend_id, vram_gb=vram_gb, apache_only=apache_only)
+        if spec.status == "planned_stub":
+            return _planned_stub_response(spec)
         key = spec.backend_id.strip().lower()
         builder = self._builders.get(key)
         if builder is None:
@@ -437,7 +443,7 @@ def _create_default_registry() -> BackendRegistry:
     reg.register(
         VideoBackendSpec(
             backend_id="longlive_v2_apache",
-            display_name="LongLive-2.0 (Apache-2.0, NVFP4 Blackwell sm_120 Autoregressive)",
+            display_name="LongLive-2.0 (Apache-2.0, NVFP4 Blackwell sm_120 Autoregressive, Planned Stub)",
             weight_license="Apache-2.0",
             is_apache_only=True,
             frame_rule="4n+1",
@@ -447,16 +453,21 @@ def _create_default_registry() -> BackendRegistry:
             supported_upscalers=("real_cugan", "seedvr2"),
             supports_native_audio=False,
             default_steps=4,
-            auto_eligible=True,
+            auto_eligible=False,
             auto_priority=20,
+            status="planned_stub",
             runtime_metadata={
+                "status": "planned_stub",
                 "quantization": "NVFP4",
                 "target_sm": "sm_120",
                 "gpu_arch": "Blackwell",
                 "streaming_mode": "autoregressive_kv_cache",
+                "notes": [
+                    "Autoregressive NVFP4 KV-cache streaming builder is not yet implemented.",
+                    "Prior alias redirecting longlive_v2_apache to wan22_apache 4-step was removed.",
+                ],
             },
-        ),
-        builder=_build_longlive_v2_dispatch,
+        )
     )
     reg.register(
         VideoBackendSpec(
@@ -480,7 +491,7 @@ def _create_default_registry() -> BackendRegistry:
     reg.register(
         VideoBackendSpec(
             backend_id="ltx_2_5",
-            display_name="LTX-2.5 (Distilled INT8 Joint-AV, Explicit Opt-In)",
+            display_name="LTX-2.5 (Distilled INT8 Joint-AV, Explicit Opt-In, Planned Stub)",
             weight_license=LTX_WEIGHT_LICENSE,
             is_apache_only=False,
             frame_rule="8n+1",
@@ -492,20 +503,26 @@ def _create_default_registry() -> BackendRegistry:
             default_steps=8,
             auto_eligible=False,
             auto_priority=60,
+            status="planned_stub",
             runtime_metadata={
+                "status": "planned_stub",
                 "engine": "ltx_2_5_distilled",
                 "quantization": "INT8",
                 "joint_av_native": True,
                 "distilled": True,
                 "separate_connector_vocoder_budget": True,
                 "opt_in_required": True,
+                "notes": [
+                    "Full bf16 weights (~66 GiB) carry LTX-2.x Community License (non-Apache-2.0) and require heavy quantization plus 64-128 GB pagefile.",
+                    "No live ComfyUI workflow builder is wired yet.",
+                ],
             },
         )
     )
     reg.register(
         VideoBackendSpec(
             backend_id="h3_ncnn_vulkan",
-            display_name="H3-ncnn-Vulkan (C++ Vulkan 6 GB Cross-Vendor, Opt-In)",
+            display_name="H3-ncnn-Vulkan (C++ Vulkan 6 GB Cross-Vendor, Opt-In, Planned Stub)",
             weight_license="MiniMax-H3 Community License",
             is_apache_only=False,
             frame_rule="17k+5",
@@ -517,19 +534,27 @@ def _create_default_registry() -> BackendRegistry:
             default_steps=8,
             auto_eligible=False,
             auto_priority=70,
+            status="planned_stub",
             runtime_metadata={
+                "status": "planned_stub",
                 "engine": "ncnn_vulkan_cpp",
                 "wrapper_license": "Apache-2.0",
                 "cross_vendor_gpu": True,
                 "zero_python_runtime": True,
                 "opt_in_required": True,
+                "approx_disk_streaming_gb": 128,
+                "observed_rtx3060_s_per_step": 40.4,
+                "notes": [
+                    "Requires ~128 GB disk streaming and runs ~40.4s/step on RTX 3060 (BF16 VRAM ~4,608 MiB at 1280x736 5s).",
+                    "C++ wrapper is Apache-2.0; MiniMax-H3 weights remain non-Apache opt-in with territory restrictions (EU/UK/KR/US excluded).",
+                ],
             },
         )
     )
     reg.register(
         VideoBackendSpec(
             backend_id="tela_cpp",
-            display_name="Tela.cpp (C++ NVFP4/INT4 Low-VRAM Engine, Opt-In)",
+            display_name="Tela.cpp (C++ NVFP4/INT4 Low-VRAM Engine, Opt-In, Planned Stub)",
             weight_license="Model-Dependent (Opt-In)",
             is_apache_only=False,
             frame_rule="4n+1",
@@ -541,12 +566,18 @@ def _create_default_registry() -> BackendRegistry:
             default_steps=8,
             auto_eligible=False,
             auto_priority=80,
+            status="planned_stub",
             runtime_metadata={
+                "status": "planned_stub",
                 "engine": "tela_cpp",
                 "quantization": ["NVFP4", "INT4"],
                 "low_vram_tier": True,
                 "zero_python_runtime": True,
                 "opt_in_required": True,
+                "notes": [
+                    "C++ NVFP4/INT4 low-VRAM engine integration is not yet implemented.",
+                    "Weight licensing depends on the loaded model checkpoint (opt-in only).",
+                ],
             },
         )
     )
@@ -600,7 +631,7 @@ def build_backend_workflow(
     upscaler: str | None = None,
     registry: BackendRegistry | None = None,
     **kwargs: Any,
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, Any]:
     """Build a ComfyUI API workflow dict via the selected backend compiler."""
     reg = registry if registry is not None else DEFAULT_BACKEND_REGISTRY
     return reg.build_workflow(
@@ -617,6 +648,7 @@ def build_backend_workflow(
 __all__ = [
     "BackendRegistry",
     "DEFAULT_BACKEND_REGISTRY",
+    "VALID_BACKEND_STATUSES",
     "VideoBackendSpec",
     "build_backend_workflow",
     "select_backend",

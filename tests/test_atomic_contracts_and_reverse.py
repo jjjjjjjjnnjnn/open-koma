@@ -745,8 +745,12 @@ class TestAtomicContractsAndBackends(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             build_prefix_stream_workflow(manifest, "bad overlap", overlap_frames=0)
+        with self.assertRaises(TypeError):
+            build_prefix_stream_workflow(manifest, "removed dead params", shadow_floor=0.9, highlight_ceiling=0.5)
         with self.assertRaises(ValueError):
-            build_prefix_stream_workflow(manifest, "bad bounds", shadow_floor=0.9, highlight_ceiling=0.5)
+            build_prefix_stream_workflow(manifest, "bad clamp", spectral_clamp_sigma=1.5)
+        with self.assertRaises(ValueError):
+            build_prefix_stream_workflow(manifest, "bad sink", anchor_sink_mode="bogus")
 
     def test_match_block_audio_rms_cures_858_db_mismatch(self) -> None:
         t = np.linspace(0.0, 0.25, 8000, endpoint=False, dtype=np.float32)

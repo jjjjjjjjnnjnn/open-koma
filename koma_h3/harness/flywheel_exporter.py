@@ -15,7 +15,9 @@ from pathlib import Path
 import re
 from typing import Any
 
-STUDIO_ROOT = Path(__file__).resolve().parents[2]
+from koma_h3.core.paths import resolve_studio_root
+
+STUDIO_ROOT = resolve_studio_root()
 DEFAULT_BLOCKLIST_PATH: Path | None = None
 
 _BUILTIN_PII_PATTERNS = (

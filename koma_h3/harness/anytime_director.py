@@ -23,10 +23,12 @@ from koma_h3.audio_acting.acting_router import route_acting_audio
 from koma_h3.contracts import (
     ClipCriticProtocol,
     MasterClock,
+    OPTICS_DEFECT_CODES,
     RepairRouterProtocol,
     SeedPrunerProtocol,
     StyleContract,
 )
+from koma_h3.core.paths import find_ffmpeg, probe_cuda_runtime, resolve_studio_root
 from koma_h3.critic.critic_gates import evaluate_block_gates
 from koma_h3.critic.motion_qa import parse_freezedetect_log
 from koma_h3.harness.conformal_seed_pruner import DualThresholdConformalPruner
@@ -60,7 +62,7 @@ from koma_h3.wish_brain.story_room import (
 )
 from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
 
-STUDIO_ROOT = Path(__file__).resolve().parents[2]
+STUDIO_ROOT = resolve_studio_root()
 
 RendererCallback = Callable[[NarrativeBlock, int, int, dict[str, Any], str | None], dict[str, Any]]
 
@@ -199,6 +201,8 @@ class SurgicalRepairAdapter:
 
     def route(self, defect_code: str, *, block_id: str | None = None) -> str:
         canonical = _LEGACY_DEFECT_ALIASES.get(defect_code, defect_code)
+        if canonical in OPTICS_DEFECT_CODES:
+            return "rerender_camera_rig"
         if canonical not in DEFECT_TO_REPAIR_ACTION:
             canonical = "local_visual_defect"
         directive = route_defect(canonical, block_id=block_id)
@@ -264,21 +268,29 @@ def _write_json_strict(path: Path, payload: Mapping[str, Any]) -> Path:
     return path
 
 
-def _native_plan_only_render(
-    block: NarrativeBlock,
-    attempt: int,
-    seed: int,
-    route: dict[str, Any],
-    repair_action: str | None,
-) -> dict[str, Any]:
-    """Honest native-mode callback: no in-process DiT exists yet and ComfyUI is never contacted."""
-    _ = (block, attempt, seed, route, repair_action)
-    return {
-        "status": "runtime_unavailable",
-        "error": RENDER_STATUS_REQUIRES_RENDERER,
-        "draft_score": 0.0,
-        "intent_score": 0.0,
-    }
+def _collect_native_missing_dependencies(native_result: Mapping[str, Any]) -> list[str]:
+    """Collect exact missing packages, weights, binaries, or GPU blockers from a native run."""
+    missing: list[str] = []
+    stage_reports = native_result.get("stage_reports")
+    if isinstance(stage_reports, Mapping):
+        for stage_id, rep in stage_reports.items():
+            if not isinstance(rep, Mapping):
+                continue
+            if str(rep.get("status") or "") == "blocked_dependency":
+                err = str(rep.get("error") or "blocked_dependency").strip()
+                item = f"{stage_id}: {err}"
+                if item not in missing:
+                    missing.append(item)
+    if find_ffmpeg() is None and "binary:ffmpeg" not in missing:
+        missing.append("binary:ffmpeg")
+    gpu = probe_cuda_runtime()
+    if gpu.get("cuda_visible_devices_disabled"):
+        if "env:CUDA_VISIBLE_DEVICES_disabled" not in missing:
+            missing.append("env:CUDA_VISIBLE_DEVICES_disabled")
+    elif not gpu.get("gpu_detected"):
+        if "hardware:cuda_gpu_not_detected" not in missing:
+            missing.append("hardware:cuda_gpu_not_detected")
+    return missing
 
 
 def _resolve_video_backend(
@@ -566,17 +578,19 @@ class AnytimeDirector:
         eff_mode_raw = str(execution_mode or "native").strip().lower()
         if eff_mode_raw in ("native", "native_in_process"):
             eff_execution_mode = "native_in_process"
+        elif eff_mode_raw in ("plan-only", "plan_only"):
+            eff_execution_mode = "plan_only"
         elif eff_mode_raw == "external_legacy":
             eff_execution_mode = "external_legacy"
         else:
             raise ValueError(
-                f"Unsupported execution_mode {execution_mode!r}; expected 'native' or 'external_legacy'"
+                f"Unsupported execution_mode {execution_mode!r}; expected 'native', 'plan-only', or 'external_legacy'"
             )
 
         eff_ext_url = external_llm_url or creative_llm_url
-        if eff_execution_mode == "native_in_process" and eff_ext_url and not allow_external_daemon:
+        if eff_execution_mode in ("native_in_process", "plan_only") and eff_ext_url and not allow_external_daemon:
             raise ExternalServiceForbiddenError(
-                f"External creative LLM URL {eff_ext_url!r} is forbidden in native mode; "
+                f"External creative LLM URL {eff_ext_url!r} is forbidden in {eff_execution_mode} mode; "
                 "use execution_mode='external_legacy' with allow_external_daemon=True."
             )
 
@@ -625,17 +639,30 @@ class AnytimeDirector:
         )
         ir_val = validate_director_ir(director_ir)
 
-        plan_render_status = RENDER_STATUS_PLAN_ONLY
-        if eff_execution_mode == "native_in_process" and not dry_run and renderer_fn is None:
-            plan_render_status = RENDER_STATUS_REQUIRES_RENDERER
         native_engine_plan: dict[str, Any] = {}
-        if eff_execution_mode == "native_in_process":
+        native_live_result: dict[str, Any] | None = None
+        route_live_native = (
+            eff_execution_mode == "native_in_process" and not dry_run and renderer_fn is None
+        )
+        if eff_execution_mode == "plan_only":
+            native_engine_plan = NativeFilmEngine().plan_existing_ir(
+                director_ir,
+                dry_run=True,
+                render_status=RENDER_STATUS_PLAN_ONLY,
+                native_llm_load_error=str(getattr(eff_writer, "last_load_error", "") or ""),
+            )
+            native_engine_plan["missing_dependencies"] = []
+            native_engine_plan["native_engine_routed"] = False
+        elif eff_execution_mode == "native_in_process" and not route_live_native:
             native_engine_plan = NativeFilmEngine().plan_existing_ir(
                 director_ir,
                 dry_run=dry_run,
-                render_status=plan_render_status,
+                render_status=RENDER_STATUS_PLAN_ONLY if dry_run else RENDER_STATUS_REQUIRES_RENDERER,
                 native_llm_load_error=str(getattr(eff_writer, "last_load_error", "") or ""),
             )
+            native_engine_plan["missing_dependencies"] = []
+            native_engine_plan["native_engine_routed"] = False
+
         pruner_backend = str(getattr(self._pruner, "backend_name", type(self._pruner).__name__))
         critic_backend_used = str(getattr(self._critic, "backend_name", type(self._critic).__name__))
         repair_backend_used = str(
@@ -643,14 +670,114 @@ class AnytimeDirector:
         )
         runtime_info: dict[str, str] = {}
 
+        if route_live_native:
+            work_dir = Path(out_dir) if out_dir is not None else (self.studio_root / "work" / "wish_live" / director_ir.ir_id)
+            if backend_spec.status == "planned_stub":
+                notes = [str(n) for n in (backend_spec.runtime_metadata.get("notes") or ())]
+                missing = [f"backend_planned_stub:{backend_spec.backend_id}"]
+                native_live_result = {
+                    "render_status": "blocked_dependency",
+                    "pixels_rendered": False,
+                    "in_process_dit_available": False,
+                    "verified_pass": False,
+                    "stage_reports": {},
+                    "missing_dependencies": missing,
+                    "notes": notes,
+                }
+                runtime_info = {"runtime_renderer": f"blocked_planned_stub:{backend_spec.backend_id}"}
+            else:
+                try:
+                    live_engine = NativeFilmEngine(
+                        enable_native_keyframe=True,
+                        enable_native_diffusion=True,
+                    )
+                    native_live_result = live_engine.run_wish_native(
+                        spec.raw_wish,
+                        resolution=director_ir.resolution,
+                        backend=backend_spec.backend_id,
+                        apache_only=spec.apache_only,
+                        gguf_path=native_llm_gguf,
+                        dry_run=False,
+                        out_dir=work_dir,
+                        offline_story=(external_daemons_called == 0),
+                    )
+                except (OSError, ModuleNotFoundError, ImportError) as exc:
+                    err_text = f"{type(exc).__name__}: {exc}"
+                    try:
+                        home_str = str(Path.home())
+                        if home_str:
+                            err_text = err_text.replace(home_str, "<USER_HOME>")
+                            home_posix = home_str.replace("\\", "/")
+                            if home_posix != home_str:
+                                err_text = err_text.replace(home_posix, "<USER_HOME>")
+                    except OSError:
+                        pass
+                    native_live_result = {
+                        "render_status": "blocked_dependency",
+                        "pixels_rendered": False,
+                        "in_process_dit_available": False,
+                        "verified_pass": False,
+                        "stage_reports": {},
+                        "missing_dependencies": [err_text],
+                    }
+                runtime_info = {"runtime_renderer": "koma_h3.runtime.native_engine.NativeFilmEngine.run_wish_native"}
+
+            missing_deps = list(native_live_result.get("missing_dependencies") or ())
+            if not missing_deps and not bool(native_live_result.get("pixels_rendered", False)):
+                missing_deps = _collect_native_missing_dependencies(native_live_result)
+            elif native_live_result.get("stage_reports"):
+                for item in _collect_native_missing_dependencies(native_live_result):
+                    if item not in missing_deps:
+                        missing_deps.append(item)
+
+            pixels_rendered = bool(native_live_result.get("pixels_rendered", False))
+            raw_status = str(native_live_result.get("render_status") or "blocked_dependency")
+            eff_render_status = (
+                raw_status
+                if pixels_rendered and raw_status == "rendered_full"
+                else "blocked_dependency"
+            )
+            native_engine_plan = {
+                "render_status": eff_render_status,
+                "pixels_rendered": pixels_rendered,
+                "in_process_dit_available": bool(native_live_result.get("in_process_dit_available", False)),
+                "native_llm_load_error": str(
+                    native_live_result.get("native_llm_load_error")
+                    or getattr(eff_writer, "last_load_error", "")
+                    or ""
+                ),
+                "risk_segment_first_idx": native_live_result.get("risk_segment_first_idx"),
+                "packaging_audit": dict(native_live_result.get("packaging_audit") or {}),
+                "stage_reports": dict(native_live_result.get("stage_reports") or {}),
+                "missing_dependencies": missing_deps,
+                "native_engine_routed": True,
+                "native_keyframe_enabled": True,
+                "native_diffusion_enabled": True,
+                "notes": list(native_live_result.get("notes") or ()),
+                "dry_run": False,
+            }
+
         render_cb = renderer_fn
-        if render_cb is None:
-            if dry_run:
+        if not route_live_native and render_cb is None:
+            if eff_execution_mode == "plan_only":
+                def _plan_only_cb(
+                    block: NarrativeBlock,
+                    attempt: int,
+                    seed_val: int,
+                    route: dict[str, Any],
+                    repair_action: str | None,
+                ) -> dict[str, Any]:
+                    _ = (block, attempt, seed_val, route, repair_action)
+                    return {
+                        "status": RENDER_STATUS_PLAN_ONLY,
+                        "draft_score": 0.0,
+                        "intent_score": 0.0,
+                    }
+                render_cb = _plan_only_cb
+                runtime_info = {"runtime_renderer": "plan_only"}
+            elif dry_run:
                 render_cb = _simulated_dry_run_render
                 runtime_info = {"runtime_renderer": "dry_run_simulator"}
-            elif eff_execution_mode == "native_in_process":
-                render_cb = _native_plan_only_render
-                runtime_info = {"runtime_renderer": "native_plan_only"}
             else:
                 work_dir = Path(out_dir) if out_dir is not None else (self.studio_root / "work" / "wish_live" / director_ir.ir_id)
                 render_cb, runtime_info = _make_live_runtime_renderer(
@@ -661,6 +788,13 @@ class AnytimeDirector:
                     selected_backend=selected_backend,
                 )
                 if render_cb is None:
+                    missing_legacy: list[str] = []
+                    if not (self.studio_root / "config" / "h3_model_manifest.json").is_file():
+                        missing_legacy.append("config/h3_model_manifest.json")
+                    if runtime_info.get("runtime_renderer") == "unavailable":
+                        missing_legacy.append("koma_h3.runtime.memory_orchestrator.render_wish_block")
+                    err_msg = f"external_legacy missing: {', '.join(missing_legacy) or 'comfyui_port_8188'}"
+
                     def _unavailable_cb(
                         block: NarrativeBlock,
                         attempt: int,
@@ -670,8 +804,8 @@ class AnytimeDirector:
                     ) -> dict[str, Any]:
                         _ = (block, attempt, seed_val, route, repair_action)
                         return {
-                            "status": "runtime_unavailable",
-                            "error": "koma_h3.runtime.memory_orchestrator.render_wish_block or config/h3_model_manifest.json unavailable",
+                            "status": "blocked_dependency",
+                            "error": err_msg,
                             "draft_score": 0.0,
                             "intent_score": 0.0,
                         }
@@ -691,108 +825,159 @@ class AnytimeDirector:
         ]
 
         all_blocks_passed = bool(ir_val["valid"])
-        for block in director_ir.blocks:
-            attempts: list[dict[str, Any]] = []
-            repairs_applied: list[str] = []
-            current_route = dict(block.acting_route)
-            repair_action: str | None = None
-            block_seed = int(seed) + block.index * 101
-            passed = False
-            last_metrics: dict[str, Any] = {}
+        if route_live_native and native_live_result is not None:
+            pixels_ok = (
+                bool(native_engine_plan.get("pixels_rendered", False))
+                and native_engine_plan.get("render_status") == "rendered_full"
+            )
+            native_ok = bool(native_live_result.get("verified_pass", False))
+            all_blocks_passed = bool(ir_val["valid"]) and pixels_ok and native_ok
+            err_summary = "; ".join(native_engine_plan.get("missing_dependencies") or ())
+            for block in director_ir.blocks:
+                block_seed = int(seed) + block.index * 101
+                attempt_status = "executed_in_process" if pixels_ok else "blocked_dependency"
+                traces.append(
+                    BlockExecutionTrace(
+                        block_id=block.block_id,
+                        attempts=({
+                            "attempt": 0,
+                            "seed": block_seed,
+                            "status": attempt_status,
+                            "error": "" if pixels_ok else (err_summary or str(native_engine_plan.get("render_status"))),
+                            "gate_pass": bool(pixels_ok and native_ok),
+                            "defect_codes": [] if pixels_ok else ["blocked_dependency"],
+                        },),
+                        final_status="passed" if (pixels_ok and native_ok) else "failed",
+                        final_seed=block_seed,
+                        repairs_applied=(),
+                        final_metrics={
+                            "status": attempt_status,
+                            "pixels_rendered": pixels_ok,
+                            "missing_dependencies": list(native_engine_plan.get("missing_dependencies") or ()),
+                        },
+                        final_route=dict(block.acting_route),
+                    )
+                )
+        else:
+            for block in director_ir.blocks:
+                attempts: list[dict[str, Any]] = []
+                repairs_applied: list[str] = []
+                current_route = dict(block.acting_route)
+                repair_action: str | None = None
+                block_seed = int(seed) + block.index * 101
+                passed = False
+                last_metrics: dict[str, Any] = {}
 
-            for att in range(max(1, int(max_attempts_per_block))):
-                metrics = dict(render_cb(block, att, block_seed, current_route, repair_action))
-                last_metrics = metrics
-                if metrics.get("status") == "runtime_unavailable":
-                    attempts.append({
+                for att in range(max(1, int(max_attempts_per_block))):
+                    assert render_cb is not None
+                    metrics = dict(render_cb(block, att, block_seed, current_route, repair_action))
+                    last_metrics = metrics
+                    if metrics.get("status") == RENDER_STATUS_PLAN_ONLY:
+                        attempts.append({
+                            "attempt": att,
+                            "seed": block_seed,
+                            "status": RENDER_STATUS_PLAN_ONLY,
+                            "gate_pass": True,
+                            "defect_codes": [],
+                        })
+                        passed = True
+                        break
+                    if metrics.get("status") in ("runtime_unavailable", "blocked_dependency"):
+                        status_tag = str(metrics.get("status"))
+                        attempts.append({
+                            "attempt": att,
+                            "seed": block_seed,
+                            "status": status_tag,
+                            "error": str(metrics.get("error") or status_tag),
+                            "gate_pass": False,
+                            "defect_codes": [status_tag],
+                        })
+                        passed = False
+                        break
+                    draft_score = float(metrics.get("draft_score", 0.85))
+                    prune_decision = self._pruner.decide_step(draft_score, att, max_attempts_per_block)
+                    gate_ok, defect_codes = self._critic.evaluate(
+                        block.block_id,
+                        metrics,
+                        border_luma_ceiling=director_ir.border_luma_ceiling,
+                    )
+                    if isinstance(metrics.get("freezedetect_log"), str):
+                        fz = parse_freezedetect_log(
+                            metrics["freezedetect_log"],
+                            planned_holds=director_ir.planned_holds,
+                        )
+                        if not fz["passed"]:
+                            gate_ok = False
+                            for dc in fz["defect_codes"]:
+                                if dc not in defect_codes:
+                                    defect_codes.append(dc)
+
+                    attempt_rec: dict[str, Any] = {
                         "attempt": att,
                         "seed": block_seed,
-                        "status": "runtime_unavailable",
-                        "error": str(metrics.get("error") or "runtime unavailable"),
-                        "gate_pass": False,
-                        "defect_codes": ["runtime_unavailable"],
-                    })
-                    passed = False
-                    break
-                draft_score = float(metrics.get("draft_score", 0.85))
-                prune_decision = self._pruner.decide_step(draft_score, att, max_attempts_per_block)
-                gate_ok, defect_codes = self._critic.evaluate(
-                    block.block_id,
-                    metrics,
-                    border_luma_ceiling=director_ir.border_luma_ceiling,
-                )
-                if isinstance(metrics.get("freezedetect_log"), str):
-                    fz = parse_freezedetect_log(
-                        metrics["freezedetect_log"],
-                        planned_holds=director_ir.planned_holds,
-                    )
-                    if not fz["passed"]:
-                        gate_ok = False
-                        for dc in fz["defect_codes"]:
-                            if dc not in defect_codes:
-                                defect_codes.append(dc)
+                        "repair_action_applied": repair_action,
+                        "draft_score": round(draft_score, 4),
+                        "prune_decision": prune_decision,
+                        "gate_pass": gate_ok,
+                        "defect_codes": defect_codes,
+                        "acting_mode": current_route.get("mode"),
+                        "acting_engine": current_route.get("engine"),
+                    }
 
-                attempt_rec: dict[str, Any] = {
-                    "attempt": att,
-                    "seed": block_seed,
-                    "repair_action_applied": repair_action,
-                    "draft_score": round(draft_score, 4),
-                    "prune_decision": prune_decision,
-                    "gate_pass": gate_ok,
-                    "defect_codes": defect_codes,
-                    "acting_mode": current_route.get("mode"),
-                    "acting_engine": current_route.get("engine"),
-                }
+                    if gate_ok and prune_decision != "abort":
+                        attempts.append(attempt_rec)
+                        passed = True
+                        break
 
-                if gate_ok and prune_decision != "abort":
+                    # Surgical defect-to-repair routing (never blind random seed reroll!).
+                    primary_defect = defect_codes[0] if defect_codes else "local_visual_defect"
+                    next_repair = self._repair_router.route(primary_defect, block_id=block.block_id)
+                    attempt_rec["routed_next_repair"] = next_repair
                     attempts.append(attempt_rec)
-                    passed = True
-                    break
+                    repairs_applied.append(next_repair)
+                    rejected_trace.append({
+                        "stage": "block_gate_repair",
+                        "block_id": block.block_id,
+                        "attempt": att,
+                        "defect_codes": defect_codes,
+                        "repair_action": next_repair,
+                        "blind_seed_reroll": False,
+                    })
+                    repair_action = next_repair
 
-                # Surgical defect-to-repair routing (never blind random seed reroll!).
-                primary_defect = defect_codes[0] if defect_codes else "local_visual_defect"
-                next_repair = self._repair_router.route(primary_defect, block_id=block.block_id)
-                attempt_rec["routed_next_repair"] = next_repair
-                attempts.append(attempt_rec)
-                repairs_applied.append(next_repair)
-                rejected_trace.append({
-                    "stage": "block_gate_repair",
-                    "block_id": block.block_id,
-                    "attempt": att,
-                    "defect_codes": defect_codes,
-                    "repair_action": next_repair,
-                    "blind_seed_reroll": False,
-                })
-                repair_action = next_repair
+                    # If defect is audio/lip related, escalate acting router using critic feedback!
+                    if primary_defect in ("audio_flat_or_lip_drift", "audio_flat_monotone", "silent_mouth_twitch", "truncated_vo"):
+                        escalated = route_acting_audio(
+                            block.dialogue_zh,
+                            speaker_id=block.speaker_id,
+                            emotion=block.emotion,
+                            acting_complexity=0.85,
+                            voice_ref_wav=block.ref_audio,
+                            voice_pref="auto",
+                            critic_feedback=defect_codes,
+                            duration_s=block.duration_s,
+                        )
+                        current_route = escalated.to_dict()
 
-                # If defect is audio/lip related, escalate acting router using critic feedback!
-                if primary_defect in ("audio_flat_or_lip_drift", "audio_flat_monotone", "silent_mouth_twitch", "truncated_vo"):
-                    escalated = route_acting_audio(
-                        block.dialogue_zh,
-                        speaker_id=block.speaker_id,
-                        emotion=block.emotion,
-                        acting_complexity=0.85,
-                        voice_ref_wav=block.ref_audio,
-                        voice_pref="auto",
-                        critic_feedback=defect_codes,
-                        duration_s=block.duration_s,
-                    )
-                    current_route = escalated.to_dict()
+                if not passed:
+                    all_blocks_passed = False
 
-            if not passed:
-                all_blocks_passed = False
-
-            traces.append(
-                BlockExecutionTrace(
-                    block_id=block.block_id,
-                    attempts=tuple(attempts),
-                    final_status="passed" if passed else "failed",
-                    final_seed=block_seed,
-                    repairs_applied=tuple(repairs_applied),
-                    final_metrics=last_metrics,
-                    final_route=current_route,
+                final_status = (
+                    RENDER_STATUS_PLAN_ONLY
+                    if eff_execution_mode == "plan_only" and passed
+                    else ("passed" if passed else "failed")
                 )
-            )
+                traces.append(
+                    BlockExecutionTrace(
+                        block_id=block.block_id,
+                        attempts=tuple(attempts),
+                        final_status=final_status,
+                        final_seed=block_seed,
+                        repairs_applied=tuple(repairs_applied),
+                        final_metrics=last_metrics,
+                        final_route=current_route,
+                    )
+                )
 
         run_sig = json.dumps(
             {"ir": director_ir.ir_sha256, "dry_run": dry_run, "seed": seed, "autonomous": autonomous},

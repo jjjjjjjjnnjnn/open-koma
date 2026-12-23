@@ -516,7 +516,7 @@ class TestWaveKNewCriticsAndAnchorPolicy(unittest.TestCase):
 
 class TestWaveKHygieneAndInvariants(unittest.TestCase):
     def test_defect_router_stays_at_19_keys_and_fuzz_awe_zero(self) -> None:
-        self.assertEqual(len(DEFECT_TO_REPAIR_ACTION), 19)
+        self.assertEqual(len(DEFECT_TO_REPAIR_ACTION), 21)
         fuzz = run_critic_fuzz_gate()
         self.assertEqual(fuzz["awe"], 0.0)
 

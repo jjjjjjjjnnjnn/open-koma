@@ -230,7 +230,7 @@ class TestLetterboxFunnelKillLayerAndPoster(unittest.TestCase):
         json.dumps(res, allow_nan=False)
 
     def test_diagnose_three_second_kill_layer_preserves_19_repair_keys(self) -> None:
-        self.assertEqual(len(DEFECT_TO_REPAIR_ACTION), 19)
+        self.assertEqual(len(DEFECT_TO_REPAIR_ACTION), 21)
         cases = (
             ("prop_deforms", "keyframe", "keyframe_add_prop_turnaround"),
             ("closeup_face_blur", "camera", "lens_50_85mm_slow_camera"),

@@ -7,7 +7,7 @@ HTTP calls under default `NativeExecutionPolicy`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import inspect
 import json
 from pathlib import Path
@@ -454,11 +454,17 @@ class NativeFilmEngine:
         lip_audit_items: Sequence[dict[str, Any]] = (),
         allow_unanchored_t2v: bool = False,
         require_arc_contrast: bool = True,
+        shot_prompts: Sequence[str] | None = None,
+        prompt_cache_keys: Sequence[str] | None = None,
+        face_stiffness_audits: Sequence[Mapping[str, Any]] | None = None,
+        coherence_audit: Mapping[str, Any] | None = None,
+        require_wave_l_gates: bool = False,
     ) -> dict[str, Any]:
-        """Run all Wave K release gates cleanly by delegating to atomic critic modules.
+        """Run Wave K release gates and optional Wave L talking/consistency gates.
 
         Returns strict JSON-serializable report covering multi-shot I2V anchor discipline,
-        recycled-asset/style freshness, dramatic-arc vocal contrast, and speaking lip activity.
+        recycled-asset/style freshness, dramatic-arc vocal contrast, speaking lip activity,
+        and (when supplied or required) distinct shot prompts, face stiffness, and coherence.
         """
         from koma_h3.audio_acting.acting_dynamics import audit_dramatic_arc_contrast
         from koma_h3.critic.lip_and_freshness_audit import (
@@ -466,6 +472,18 @@ class NativeFilmEngine:
             audit_talking_lip_activity,
         )
         from koma_h3.wish_brain.shot_director import validate_multishot_i2v_anchor_policy
+
+        def _extract_defects(rep: Mapping[str, Any]) -> list[str]:
+            tags: list[str] = []
+            for key in ("defect_codes", "defects"):
+                raw = rep.get(key)
+                if raw is None or isinstance(raw, (str, bytes)):
+                    continue
+                for code in raw:
+                    s = str(code)
+                    if s and s not in tags:
+                        tags.append(s)
+            return tags
 
         anchor_rep = validate_multishot_i2v_anchor_policy(
             blocks,
@@ -506,23 +524,118 @@ class NativeFilmEngine:
                 }
             )
         lip_all_pass = all(bool(r.get("passed", False)) for r in lip_reps) if lip_reps else True
+
+        # Optional Wave L gates: lazy import keeps Wave K callers completely decoupled.
+        if shot_prompts is not None:
+            prompts_list = list(shot_prompts)
+            if prompts_list:
+                from koma_h3.critic.lip_and_freshness_audit import audit_distinct_shot_prompts
+
+                shot_ids: list[str] | None = None
+                if blocks:
+                    extracted_ids = [
+                        str(
+                            getattr(b, "block_id", None)
+                            or (b.get("block_id") if isinstance(b, Mapping) else "")
+                            or f"shot_{i}"
+                        )
+                        for i, b in enumerate(blocks)
+                    ]
+                    if len(extracted_ids) == len(prompts_list):
+                        shot_ids = extracted_ids
+                prompt_rep: dict[str, Any] = dict(
+                    audit_distinct_shot_prompts(
+                        prompts_list,
+                        prompt_cache_keys=prompt_cache_keys,
+                        shot_ids=shot_ids,
+                    )
+                )
+            elif require_wave_l_gates:
+                prompt_rep = {
+                    "passed": False,
+                    "defects": ["missing_distinct_shot_prompts_audit"],
+                    "duplicate_prompt_pairs": [],
+                    "duplicate_cache_key_pairs": [],
+                    "skipped": False,
+                }
+            else:
+                prompt_rep = {
+                    "passed": True,
+                    "defects": [],
+                    "duplicate_prompt_pairs": [],
+                    "duplicate_cache_key_pairs": [],
+                    "skipped": True,
+                }
+        elif require_wave_l_gates:
+            prompt_rep = {
+                "passed": False,
+                "defects": ["missing_distinct_shot_prompts_audit"],
+                "duplicate_prompt_pairs": [],
+                "duplicate_cache_key_pairs": [],
+                "skipped": False,
+            }
+        else:
+            prompt_rep = {
+                "passed": True,
+                "defects": [],
+                "duplicate_prompt_pairs": [],
+                "duplicate_cache_key_pairs": [],
+                "skipped": True,
+            }
+
+        stiffness_reps: list[dict[str, Any]] = [dict(r) for r in (face_stiffness_audits or ())]
+        if stiffness_reps:
+            stiffness_all_pass = all(bool(r.get("passed", False)) for r in stiffness_reps)
+            stiffness_missing_defects: list[str] = []
+        elif require_wave_l_gates:
+            stiffness_all_pass = False
+            stiffness_missing_defects = ["missing_face_stiffness_audit"]
+        else:
+            stiffness_all_pass = True
+            stiffness_missing_defects = []
+
+        if coherence_audit is not None:
+            coherence_rep: dict[str, Any] = dict(coherence_audit)
+        elif require_wave_l_gates:
+            coherence_rep = {
+                "passed": False,
+                "defects": ["missing_coherence_audit"],
+                "skipped": False,
+            }
+        else:
+            coherence_rep = {
+                "passed": True,
+                "defects": [],
+                "skipped": True,
+            }
+
         defect_codes: list[str] = []
-        for rep in (anchor_rep, freshness_rep, arc_rep, *lip_reps):
-            for code in rep.get("defect_codes") or ():
+        for rep in (anchor_rep, freshness_rep, arc_rep, *lip_reps, prompt_rep, *stiffness_reps, coherence_rep):
+            for code in _extract_defects(rep):
                 if code not in defect_codes:
-                    defect_codes.append(str(code))
+                    defect_codes.append(code)
+        for code in stiffness_missing_defects:
+            if code not in defect_codes:
+                defect_codes.append(code)
+
         out = {
             "passed": bool(
                 anchor_rep.get("passed", False)
                 and freshness_rep.get("passed", False)
                 and arc_rep.get("passed", False)
                 and lip_all_pass
+                and prompt_rep.get("passed", False)
+                and stiffness_all_pass
+                and coherence_rep.get("passed", False)
             ),
             "defect_codes": defect_codes,
             "anchor_policy": anchor_rep,
             "style_and_freshness": freshness_rep,
             "dramatic_arc_contrast": arc_rep,
             "lip_activity": lip_reps,
+            "distinct_shot_prompts": prompt_rep,
+            "face_stiffness_audits": stiffness_reps,
+            "coherence_audit": coherence_rep,
         }
         json.dumps(out, ensure_ascii=False, allow_nan=False)
         return out

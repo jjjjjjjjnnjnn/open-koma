@@ -158,7 +158,8 @@ class TestWaveE2AtomicExecutors(unittest.TestCase):
 
     def test_defect_trace_moved_to_l0_and_critic_decoupled(self) -> None:
         self.assertIs(DefectTrace, ReexportedDefectTrace)
-        self.assertEqual(set(DEFECT_TO_REPAIR_ACTION.keys()), set(VALID_DEFECT_CODES) - set(OPTICS_DEFECT_CODES))
+        self.assertEqual(set(DEFECT_TO_REPAIR_ACTION.keys()), set(VALID_DEFECT_CODES))
+        self.assertTrue(all(DEFECT_TO_REPAIR_ACTION[c] == "rerender_camera_rig" for c in OPTICS_DEFECT_CODES))
         self.assertTrue(set(OPTICS_DEFECT_CODES) <= set(VALID_DEFECT_CODES))
 
         critic_path = REPO_ROOT / "koma_h3" / "critic" / "critic_gates.py"
