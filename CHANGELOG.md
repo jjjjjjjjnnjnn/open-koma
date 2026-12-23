@@ -2,6 +2,34 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [1.0.0rc1] - 2026-12-23 (Pre-Release Candidate — Wave J)
+
+> Pre-release candidate (`v1.0.0-rc1`) for community validation before `v1.0.0` GA. **Not uploaded to PyPI yet.**
+
+### Added
+- **Packaged CLI & offline `doctor` (`koma_h3/cli.py`, `scripts/wish.py`, `pyproject.toml`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/good_first_issue.md`)**:
+  - Moved full CLI from `scripts/wish.py` into `koma_h3/cli.py` (`open-koma` and `koma-wish` console scripts); kept `scripts/wish.py` as a backward-compatible thin wrapper.
+  - Added `--version` and offline `open-koma doctor [--json]` (`importlib.util.find_spec` + `nvidia-smi` + offline HF cache scan; zero `torch` imported).
+  - Cleaned wheel packaging (`include = ["koma_h3*"]`, `exclude = ["tests*", "docs*", "config*", "scripts*"]`), upgraded classifier to `Development Status :: 4 - Beta`, and added optional dependency groups (`native`, `voice`, `audio`, `media`, `dev`; core stays `["numpy>=1.24"]`).
+  - Added Hardware Benchmark (`KomaBench` / `VRAMStageGuard`) contribution guide and `good first issue` template.
+
+### Fixed
+- **Four Real-Hardware Wave J Fixes (caught & verified on RTX 5060 Laptop 8 GB, `R22-001`)**:
+  - `_StepCacheTransformerProxy` + `_PinnedExecDevicePipe` (`koma_h3/runtime/native_av_diffusion.py`): fixes `R21-001`'s `use_stream=True` `total_calls=1` bypass AND preserves `DiffusionPipeline._execution_device` on `cuda:0` while the proxy is installed (restores `pipe.__class__` and `pipe.transformer` in `finally:`).
+  - Cross-device `FixedScheduleStepCache` alignment (`koma_h3/runtime/step_cache.py`): duck-typed `_align_like()` avoids `cuda:0` vs `cpu` mismatch under `enable_group_offload(use_stream=True)` with zero top-level `torch`.
+  - Real `WanImageToVideoPipeline` I2V + CPU-parked VAE encode (`koma_h3/runtime/native_av_diffusion.py`): supports `init_image_path` (`expand_timesteps=True`), temporarily borrows input device for the single init-image `vae.encode`, then re-parks VAE on CPU for denoise.
+  - On-disk atomic UMT5 prompt-pair `.pt` cache (`prompt_cache_dir`, `torch.load(..., weights_only=True)`): cuts Stage 2a CPU UMT5 encode from `404.871s` down to `0.492s–0.522s`.
+  - Static-frame offset tie-breaker (`koma_h3/runtime/upscale_4k.py`): resolves `R21-001`'s spurious `max_frame_offset_detected=2` (`R21-001` re-checked -> `0`; `R22-001` -> `0`).
+  - Live 9B JSON alias & silent-beat parser (`koma_h3/wish_brain/story_room.py`): accepts `text`/`line`/`content`/`speech`/`dialogue_zh`/`utterance` aliases and silent beats (`is_silent_beat=True`), requiring >=1 non-empty Anti-AI-clean line.
+  - VoxCPM2 `seed` facade fix (`koma_h3/runtime/native_executors.py`): inspects `VoxCPM._generate` instead of the `**kwargs` facade so `voxcpm==2.0.3` runs cleanly without `TypeError: unexpected keyword argument 'seed'`.
+
+### Verified
+- **`R22-001` Flagship E2E (`PASS_WAVE_J_V100RC1_FLAGSHIP_E2E`, 15/15 gates, `local_files_only=True`, `LISTEN_8188=0`, `urlopen=0`, `socket=0`, `bytes_downloaded=0`, `biometric_clones=0`, `ascii_filenames_only=true`, `C: 144.147 GiB`)**:
+  - **Exp A (Stage 0 live `Qwen3.5-9B-Q4_K_M.gguf`)**: `source="live_local_writer"`, `schema_valid=true`, `anti_ai_valid=true`, `errors=[]`, `load_s=4.672s`, `craft_wall_s=50.312s` (`dialogue=3`, `foley=2`, `ma=2`).
+  - **Exp B (20-step `Wan2.2-TI2V-5B-Q4_K_M.gguf` `832x480x17f`, `use_stream=True`)**: `t2v_off` (`40` calls / `0` reuses, DiT `109.233s`, `5.3649 s/step`, CPU UMT5 `404.871s`, whole-GPU `7,466 MiB` / delta `6,438 MiB` from `1,028 MiB` baseline) vs `t2v_on` (`every=2, keep_first=2, keep_last=2`: `40` calls / **`16` reuses**, `40%` saved, `prompt_cache_hit=true` in `0.522s`, DiT **`54.504s`**, `2.6555 s/step`, **`2.004x` speedup**, mean SSIM `0.77529` / L2 `32.912`, whole-GPU `7,868 MiB` / delta `6,101 MiB` from `1,767 MiB` baseline) + **`i2v_on`** (`gallery-01-rooftop-train.webp`, `WanImageToVideoPipeline`, `expand_timesteps=True`, `mode="i2v"`, `40` calls / `16` reuses, `prompt_cache_hit=true` in `0.492s`, DiT `47.327s`, `2.1891 s/step`, VAE `18.759s`, total `74.417s`, driver peak **`5,558 MiB`**).
+  - **Exp C (`OpenBMB/VoxCPM2` 48 kHz vs `Qwen3-TTS` 24 kHz, K=3 synthetic SSR)**: `VoxCPM2` (`voxcpm==2.0.3`, `--no-deps`, `load_denoiser=False`, `normalize=False`, `denoise=False`, `62.313s`, `48 kHz`, `torch_peak=5,646.48 MiB`, `driver=6,393 MiB`, SSR `100.0`, naturalness `78.4`, `speaker_f0_cv=0.1646`, `timbre_consistent=false`, intelligibility `3/4` / `91.46`, `b04` ~349 Hz `tail_truncated`) vs **`Qwen3-TTS`** (winner: `153.422s`, `24 kHz`, `torch_peak=4,350.18 MiB`, `driver=7,835 MiB`, SSR `100.0`, naturalness **`92.63`**, `speaker_f0_cv=0.0804`, `timbre_consistent=true`, intelligibility **`4/4`** / `99.14`).
+  - **Exp D (15.0s Flagship Showreel `r22_flagship_showreel.mp4`)**: `3840x2160`, `360f` @ `24.0 fps` (`27,462,711 B`), 4 real ONNX 2.5D `on-2s` parallax shots (`12.0 eff_dps`) + Stage 2 20-step I2V + Stage 2 20-step T2V `StepCache=ON`, `Real-CUGAN 4K` (`lanczos_detail_blend=0.15`, `Satsuei` polish, showreel `p1` `1,054.36s` + I2V 4K master `p2` `85.184s`, both `max_frame_offset_detected=0`), Qwen3-TTS (3 non-overlapping trimmed lines `b01`/`b02`/`b04`; `b03` dropped for breathing room + `Ma` pocket), immutable 4-bed (`mx_rms=-38.1 dBFS`), `-72.0 dB` `Ma` pocket `[8.45, 9.05]s`, `post_aac_dbtp=-2.4 dBTP`, `audit_upscale_frame_alignment` `passed=true` (`frame_delta=0`, `min_corr=0.998986`, `mean_corr=0.999306`), `audit_hidden_letterbox_bars` `passed=true` (`top_bar_px=0`, `bottom_bar_px=0`, `active_height_ratio=1.0`).
+
 ## [0.6.1] - 2026-12-23
 
 ### Added

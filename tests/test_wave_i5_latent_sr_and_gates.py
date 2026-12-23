@@ -133,6 +133,7 @@ class TestVoxCPM2PluggableBackend(unittest.TestCase):
             (snap / "model.safetensors.incomplete").write_bytes(b"PART")
             with (
                 mock.patch.dict(os.environ, {"HF_HOME": td, "HF_HUB_CACHE": str(hub)}),
+                mock.patch.object(Path, "home", return_value=Path(td)),
                 mock.patch("importlib.util.find_spec", return_value=None),
             ):
                 miss = discover_local_voxcpm2_model()
@@ -142,6 +143,7 @@ class TestVoxCPM2PluggableBackend(unittest.TestCase):
             (snap / "config.json").write_text("{}", encoding="utf-8")
             with (
                 mock.patch.dict(os.environ, {"HF_HOME": td, "HF_HUB_CACHE": str(hub)}),
+                mock.patch.object(Path, "home", return_value=Path(td)),
                 mock.patch("importlib.util.find_spec", return_value=None),
             ):
                 hit = discover_local_voxcpm2_model()

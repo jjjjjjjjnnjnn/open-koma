@@ -169,14 +169,29 @@ class FixedScheduleStepCache:
         cached = self._residuals.get(branch_key)
         if not run_full and cached is not None and self._shape_matches(cached, hidden_states):
             self._reused_calls += 1
-            return hidden_states + cached
+            return self._align_like(hidden_states, cached) + cached
 
         out = compute_fn(hidden_states)
-        residual = out - hidden_states
+        residual = out - self._align_like(hidden_states, out)
         detach = getattr(residual, "detach", None)
         self._residuals[branch_key] = detach() if callable(detach) else residual
         self._computed_calls += 1
         return out
+
+    def _align_like(self, tensor: Any, ref: Any) -> Any:
+        ref_dev = getattr(ref, "device", None)
+        cur_dev = getattr(tensor, "device", None)
+        ref_dt = getattr(ref, "dtype", None)
+        cur_dt = getattr(tensor, "dtype", None)
+        to_fn = getattr(tensor, "to", None)
+        if not callable(to_fn) or ref_dev is None:
+            return tensor
+        kwargs: dict[str, Any] = {}
+        if cur_dev != ref_dev:
+            kwargs["device"] = ref_dev
+        if ref_dt is not None and cur_dt != ref_dt:
+            kwargs["dtype"] = ref_dt
+        return to_fn(**kwargs) if kwargs else tensor
 
     def _shape_matches(self, cached_residual: Any, hidden_states: Any) -> bool:
         want = getattr(cached_residual, "shape", None)

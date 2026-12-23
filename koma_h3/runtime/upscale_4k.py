@@ -362,7 +362,13 @@ def _gray_thumb_64x36(rgb: Any) -> Any:
     return np.clip(np.round(gray), 0, 255).astype(np.uint8)
 
 
-def _estimate_max_frame_offset(src_thumbs: list[Any], out_thumbs: list[Any]) -> int:
+def _estimate_max_frame_offset(
+    src_thumbs: list[Any],
+    out_thumbs: list[Any],
+    *,
+    static_delta_thresh: float = 2.5,
+    static_corr_margin: float = 0.05,
+) -> int:
     import numpy as np
 
     n = min(len(src_thumbs), len(out_thumbs))
@@ -386,6 +392,7 @@ def _estimate_max_frame_offset(src_thumbs: list[Any], out_thumbs: list[Any]) -> 
 
     max_off = 0
     for i in indices:
+        src_i_f = src_thumbs[i].astype(np.float32)
         base_c = _corr(src_thumbs[i], out_thumbs[i])
         best_c = base_c
         best_d = 0
@@ -393,9 +400,16 @@ def _estimate_max_frame_offset(src_thumbs: list[Any], out_thumbs: list[Any]) -> 
             j = i + d
             if 0 <= j < len(src_thumbs):
                 c = _corr(src_thumbs[j], out_thumbs[i])
+                if c <= base_c + 1e-4:
+                    continue
+                pair_mad = float(np.mean(np.abs(src_i_f - src_thumbs[j].astype(np.float32))))
+                if pair_mad < static_delta_thresh and c <= base_c + static_corr_margin:
+                    continue
                 if c > best_c + 1e-4:
                     best_c = c
                     best_d = d
+        if base_c >= best_c - 1e-4:
+            best_d = 0
         if abs(best_d) > max_off:
             max_off = abs(best_d)
     return int(max_off)

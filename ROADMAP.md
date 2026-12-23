@@ -41,10 +41,12 @@ Status labels follow Claim-Evidence discipline: every completed entry cites veri
 - [x] Director-craft & community audit upgrades: `manju-first-principles` 4 operators, `listener_id` boundary fix (`"迷路的黑猫"`), `Act2Cut` 3-layer prompt isolation + shot causal mask, kinetic action beats, `VIDEO.md` blueprint export, `LowRankModulationCache`, driver-first `VRAMStageGuard`, lip-sync cross-correlation lag offset, disagreement audit slice, and CI-lower-bound auto-reject gating.
 - [x] Stage 3 Multi-Register SSR winner **`98.05/100`**, `naturalness=93.99/100`, calibrated intelligibility `4/4` PASS, real `ffmpeg` AAC mux (`post_aac_dbtp=-23.9 dBTP`), real 2-pass 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`), and local wheel packaging smoke check (no PyPI upload).
 
-## v0.6.1 (Current: Wave I.5)
+## v0.6.1 (Completed: Wave I.5)
 - [x] OpenBMB/VoxCPM2 (`Apache-2.0`) pluggable 48 kHz Design-Then-Controllable-Lock voice backend + 9 Chinese dialects (`biometric_clones=0`, zero downloads, automatic `qwen3_tts` fallback).
 - [x] `N20D3` two-stage latent-SR planner + `CodecOPSD` reference token pruning planner, `PropTurnaroundSpec`, `<=0.12` monumental scale ratio, Interactive-Lens camera grammar, optical HUD overlay, WCAG-safe `2..4f` graphic flash accents, `1.65s` vacuum-blast transition, hidden letterbox pixel auditor, still-frame triage funnel, 3-second kill layer diagnostic router, and lossless `avcC` Frame-0 poster prepend (`321/321` tests PASS, `AWE=0.0`).
 
-## v0.7.0 / Wave J (Planned)
-- [ ] Full 20–40 step `Wan2.2-TI2V-5B` / distilled Turbo quality render (clearing `R21-001` 5-step warm under-denoising & `512x288` ghosting) + live 9B JSON empty-line handling.
-- [ ] Optional PyPI publication and broader community launch.
+## v1.0.0-rc1 (Current Pre-Release: Wave J)
+- [x] Packaged CLI (`koma_h3/cli.py`, `open-koma` / `koma-wish` console scripts, `--version`, offline `doctor [--json]`, clean wheel with zero `scripts/` entries) + Hardware Benchmark contribution guide & `good first issue` template.
+- [x] Four real-hardware Wave J fixes verified on RTX 5060 8 GB (`R22-001`, 15/15 gates): `_StepCacheTransformerProxy` + `_PinnedExecDevicePipe`, cross-device `step_cache.py` `_align_like()`, real `WanImageToVideoPipeline` I2V with CPU-parked VAE encode, atomic `.pt` prompt-pair cache (`404.87s -> 0.52s`), `upscale_4k.py` static-frame tie-breaker (`0`), `story_room.py` alias/silent-beat parser (`live_local_writer`), and `VoxCPM2` `_generate` seed inspection.
+- [x] Flagship `15.0s` 4K `Real-CUGAN` showreel (`3840x2160`, `360f`, `post_aac_dbtp=-2.4 dBTP`, `mean_corr=0.999306`, `letterbox passed=true`), `20`-step `StepCache` `2.004x` DiT speedup (`40/40` calls, `16` reuses), and `VoxCPM2` 48 kHz vs `Qwen3-TTS` 24 kHz A/B.
+- [ ] Community RC validation & optional PyPI publication for `v1.0.0` GA.

@@ -631,8 +631,8 @@ _VOXCPM2_WORKER_CODE = (
     "    torch.cuda.reset_peak_memory_stats()\n"
     "model = VoxCPM.from_pretrained(local_ref, load_denoiser=False)\n"
     "sr = int(getattr(getattr(model, 'tts_model', None), 'sample_rate', 48000) or 48000)\n"
-    "gen_sig = inspect.signature(model.generate)\n"
-    "has_seed = 'seed' in gen_sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_sig.parameters.values())\n"
+    "gen_sig = inspect.signature(getattr(model, '_generate', None) or model.generate)\n"
+    "has_seed = 'seed' in gen_sig.parameters\n"
     "load_s = round(time.monotonic() - t0, 3)\n"
     "audition_dir = Path(job['audition_dir'])\n"
     "audition_dir.mkdir(parents=True, exist_ok=True)\n"
@@ -1122,10 +1122,10 @@ class NativeVoiceSynthesisExecutor:
                         torch.cuda.reset_peak_memory_stats()
                     model = VoxCPM.from_pretrained(str(vox_model_ref), load_denoiser=False)
                     sr = int(getattr(getattr(model, "tts_model", None), "sample_rate", 48000) or 48000)
-                    gen_sig = _inspect.signature(model.generate)
-                    has_seed = "seed" in gen_sig.parameters or any(
-                        p.kind == _inspect.Parameter.VAR_KEYWORD for p in gen_sig.parameters.values()
-                    )
+                    # `VoxCPM.generate(*args, **kwargs)` forwards to `_generate`, which has no `seed`
+                    # parameter in voxcpm 2.0.3; inspect the real target, not the **kwargs facade.
+                    gen_sig = _inspect.signature(getattr(model, "_generate", None) or model.generate)
+                    has_seed = "seed" in gen_sig.parameters
                     audition_dir.mkdir(parents=True, exist_ok=True)
                     winners: dict[str, dict[str, Any]] = {}
                     audition_reports: list[dict[str, Any]] = []

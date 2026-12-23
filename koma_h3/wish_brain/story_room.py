@@ -1707,6 +1707,14 @@ _FORBIDDEN_CONTACT_FOLEY_KINDS: frozenset[str] = frozenset({
     "subtitle_popup",
     "text_card",
 })
+_DIALOGUE_TEXT_ALIASES: tuple[str, ...] = (
+    "text",
+    "line",
+    "content",
+    "speech",
+    "dialogue_zh",
+    "utterance",
+)
 _SCENE_CRAFT_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*?</think>", re.DOTALL | re.IGNORECASE)
 _UNCLOSED_THINK_PREFIX_RE = re.compile(r"^.*?<think\b[^>]*>.*?(?=\{)", re.DOTALL | re.IGNORECASE)
@@ -1958,21 +1966,28 @@ def request_live_scene_craft_payload(
         for idx, item in enumerate(raw_lines):
             if isinstance(item, str):
                 text_val = item.strip()
-                if not text_val:
-                    errors.append(f"dialogue_lines[{idx}].text_empty")
-                    continue
                 clean_lines.append({
                     "block_index": min(n_blocks - 1, idx),
                     "speaker": speaker_id or "protagonist",
                     "emotion": "calm",
                     "text": text_val,
                     "subtext": "",
+                    "is_silent_beat": not bool(text_val),
                 })
             elif isinstance(item, Mapping):
-                text_val = str(item.get("text") or item.get("line") or "").strip()
-                if not text_val:
-                    errors.append(f"dialogue_lines[{idx}].text_empty")
-                    continue
+                text_val = ""
+                matched_text_key: str | None = None
+                for key in _DIALOGUE_TEXT_ALIASES:
+                    raw_val = item.get(key)
+                    if raw_val is None:
+                        continue
+                    cand_txt = str(raw_val).strip()
+                    if cand_txt:
+                        text_val = cand_txt
+                        matched_text_key = key
+                        break
+                if matched_text_key is not None and matched_text_key != "text":
+                    aliases_used.append(f"dialogue_lines[{idx}].{matched_text_key}->text")
                 b_raw = item.get("block_index", idx)
                 try:
                     b_idx = int(b_raw)
@@ -1986,9 +2001,15 @@ def request_live_scene_craft_payload(
                     "emotion": str(item.get("emotion") or "calm").strip(),
                     "text": text_val,
                     "subtext": str(item.get("subtext") or "").strip(),
+                    "is_silent_beat": not bool(text_val),
                 })
             else:
                 errors.append(f"dialogue_lines[{idx}].invalid_entry_type")
+    non_empty_lines = [
+        ln for ln in clean_lines if (not ln.get("is_silent_beat")) and str(ln.get("text") or "").strip()
+    ]
+    if isinstance(raw_lines, list) and len(raw_lines) > 0 and len(non_empty_lines) == 0:
+        errors.append("dialogue_lines_require_at_least_one_non_empty_line")
 
     # 2. Validate contact-only foley_cues schema (accept tolerant alias: foley)
     if "foley_cues" in parsed:
@@ -2082,11 +2103,11 @@ def request_live_scene_craft_payload(
 
     schema_valid = len(errors) == 0
 
-    # 4. Validate Anti-AI rules on all dialogue lines
+    # 4. Validate Anti-AI rules on all non-empty dialogue lines
     anti_ai_hits: list[dict[str, Any]] = []
-    for idx, ln in enumerate(clean_lines):
+    for idx, ln in enumerate(non_empty_lines):
         anti_ai_hits.extend(_safe_lint(ln["text"], layer="dialogue", field_name=f"live.dialogue[{idx}]"))
-    joined_zh = "\n".join(ln["text"] for ln in clean_lines if re.search(r"[\u4e00-\u9fff]", ln["text"]))
+    joined_zh = "\n".join(ln["text"] for ln in non_empty_lines if re.search(r"[\u4e00-\u9fff]", ln["text"]))
     if joined_zh:
         if joined_zh.count("——") > 1:
             anti_ai_hits.append({"rule_id": "cap_em_dash", "match": f"—— x{joined_zh.count('——')}"})

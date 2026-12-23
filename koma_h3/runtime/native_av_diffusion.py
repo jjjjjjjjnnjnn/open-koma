@@ -352,6 +352,256 @@ def _supports_kwarg(fn: Any, kw_name: str) -> bool:
     return False
 
 
+def _extract_timestep_key(ts: Any) -> tuple[bool, Any]:
+    """Extract a hashable canonical key for a scalar/tensor `timestep` value."""
+    if ts is None:
+        return (False, None)
+    if isinstance(ts, bool):
+        return (True, float(int(ts)))
+    if isinstance(ts, (int, float)):
+        return (True, round(float(ts), 6))
+    try:
+        det = ts.detach() if hasattr(ts, "detach") and callable(ts.detach) else ts
+        if hasattr(det, "reshape"):
+            flat = det.reshape(-1)
+            n = int(len(flat)) if hasattr(flat, "__len__") else int(getattr(flat, "numel", lambda: 0)())
+            if n == 0:
+                return (False, None)
+            if n == 1:
+                first = flat[0]
+                val = first.item() if hasattr(first, "item") and callable(first.item) else first
+                return (True, round(float(val), 6))
+            # Multi-element vector (e.g. expand_timesteps=True I2V where frame-0 tokens are 0).
+            if all(callable(getattr(flat, fn, None)) for fn in ("min", "max")):
+                mn = float(flat.min().item())
+                mx = float(flat.max().item())
+                if callable(getattr(flat, "mean", None)):
+                    try:
+                        avg = float(flat.mean().item())
+                    except Exception:
+                        avg = float(flat.float().mean().item())
+                    return (True, (n, round(mn, 6), round(mx, 6), round(avg, 6)))
+                return (True, (n, round(mn, 6), round(mx, 6)))
+            cpu_obj = flat.cpu() if hasattr(flat, "cpu") and callable(flat.cpu) else flat
+            if hasattr(cpu_obj, "tolist"):
+                vals = [float(v) for v in cpu_obj.tolist()]
+                return (True, (len(vals), round(min(vals), 6), round(max(vals), 6), round(sum(vals) / len(vals), 6)))
+        if hasattr(det, "item") and callable(det.item):
+            return (True, round(float(det.item()), 6))
+    except Exception:
+        pass
+    if isinstance(ts, (list, tuple)) and ts:
+        try:
+            vals = [float(v) for v in ts]
+            return (True, (len(vals), round(min(vals), 6), round(max(vals), 6), round(sum(vals) / len(vals), 6)))
+        except Exception:
+            return (True, str(ts))
+    return (True, str(ts))
+
+
+def _move_to_cpu_detached(obj: Any) -> Any:
+    if obj is None:
+        return None
+    out = obj
+    detach_fn = getattr(out, "detach", None)
+    if callable(detach_fn):
+        try:
+            out = detach_fn()
+        except Exception:
+            pass
+    cpu_fn = getattr(out, "cpu", None)
+    if callable(cpu_fn):
+        try:
+            out = cpu_fn()
+        except Exception:
+            pass
+    return out
+
+
+def _load_prompt_pair_cache(cache_path: Path, torch_mod: Any) -> tuple[Any, Any] | None:
+    """Load cached `{prompt_embeds, negative_prompt_embeds}` via `weights_only=True`."""
+    if torch_mod is None or not cache_path.is_file():
+        return None
+    load_fn = getattr(torch_mod, "load", None)
+    if not callable(load_fn):
+        return None
+    try:
+        payload = load_fn(str(cache_path), map_location="cpu", weights_only=True)
+    except Exception:
+        return None
+    if not isinstance(payload, Mapping):
+        return None
+    pos = payload.get("prompt_embeds")
+    if pos is None:
+        return None
+    return pos, payload.get("negative_prompt_embeds")
+
+
+def _save_prompt_pair_cache_atomic(
+    cache_path: Path,
+    prompt_embeds: Any,
+    negative_prompt_embeds: Any,
+    torch_mod: Any,
+) -> bool:
+    """Atomically write `{prompt_embeds, negative_prompt_embeds}` `.pt` cache entry."""
+    if torch_mod is None or prompt_embeds is None:
+        return False
+    save_fn = getattr(torch_mod, "save", None)
+    if not callable(save_fn):
+        return False
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{cache_path.stem[:12]}_",
+        suffix=".pt.tmp",
+        dir=str(cache_path.parent),
+    )
+    os.close(fd)
+    try:
+        save_fn(
+            {
+                "prompt_embeds": _move_to_cpu_detached(prompt_embeds),
+                "negative_prompt_embeds": _move_to_cpu_detached(negative_prompt_embeds),
+            },
+            tmp_name,
+        )
+        os.replace(tmp_name, cache_path)
+        return True
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        return False
+
+
+class _StepCacheTransformerProxy:
+    """Proxy installed on `pipe.transformer` so group-offload hooks stay on the real inner model.
+
+    Routes both `__call__` and `.forward` through `FixedScheduleStepCache.step(...)` and
+    auto-infers `(step_idx, branch)` from the `timestep` tensor/scalar unless an explicit
+    `cfg_branch` kwarg is supplied.
+    """
+
+    def __init__(self, inner: Any, step_cache: FixedScheduleStepCache) -> None:
+        object.__setattr__(self, "_inner", inner)
+        object.__setattr__(self, "_step_cache", step_cache)
+        object.__setattr__(self, "_step_idx", -1)
+        object.__setattr__(self, "_has_seen_ts", False)
+        object.__setattr__(self, "_last_ts_key", None)
+        object.__setattr__(self, "_ts_pair_count", 0)
+        object.__setattr__(self, "_wrapper_meta", {})
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(object.__getattribute__(self, "_inner"), name)
+
+    def _resolve_step_and_branch(
+        self,
+        args: tuple[Any, ...],
+        call_kwargs: dict[str, Any],
+    ) -> tuple[int, str]:
+        explicit_branch: str | None = None
+        if "cfg_branch" in call_kwargs:
+            raw_br = call_kwargs.pop("cfg_branch")
+            explicit_branch = str(raw_br).strip() or "cond"
+
+        ts_raw: Any = None
+        if "timestep" in call_kwargs:
+            ts_raw = call_kwargs.get("timestep")
+        elif "hidden_states" not in call_kwargs and len(args) >= 2:
+            ts_raw = args[1]
+
+        has_ts, ts_key = _extract_timestep_key(ts_raw)
+        step_idx = object.__getattribute__(self, "_step_idx")
+        has_seen_ts = object.__getattribute__(self, "_has_seen_ts")
+        last_ts_key = object.__getattribute__(self, "_last_ts_key")
+        pair_count = object.__getattribute__(self, "_ts_pair_count")
+
+        if has_ts:
+            if (not has_seen_ts) or ts_key != last_ts_key:
+                step_idx += 1
+                object.__setattr__(self, "_step_idx", step_idx)
+                object.__setattr__(self, "_has_seen_ts", True)
+                object.__setattr__(self, "_last_ts_key", ts_key)
+                object.__setattr__(self, "_ts_pair_count", 1)
+                auto_branch = "cond"
+            else:
+                auto_branch = "uncond" if pair_count == 1 else f"cfg_{pair_count}"
+                object.__setattr__(self, "_ts_pair_count", pair_count + 1)
+            branch = explicit_branch if explicit_branch is not None else auto_branch
+        else:
+            step_idx += 1
+            object.__setattr__(self, "_step_idx", step_idx)
+            branch = explicit_branch if explicit_branch is not None else "cond"
+        return step_idx, branch
+
+    def _invoke(self, orig_fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+        call_kwargs = dict(kwargs)
+        cur_idx, br = self._resolve_step_and_branch(args, call_kwargs)
+        ret_dict = call_kwargs.get("return_dict", None)
+        step_cache: FixedScheduleStepCache = object.__getattribute__(self, "_step_cache")
+        wrapper_meta: dict[str, tuple[str, Any, Any]] = object.__getattribute__(self, "_wrapper_meta")
+
+        hidden_is_kw = "hidden_states" in call_kwargs
+        if hidden_is_kw:
+            hidden_states = call_kwargs["hidden_states"]
+        elif args:
+            hidden_states = args[0]
+        else:
+            return orig_fn(*args, **call_kwargs)
+
+        def _unwrap_compute(h: Any) -> Any:
+            if hidden_is_kw:
+                kw_run = dict(call_kwargs)
+                kw_run["hidden_states"] = h
+                raw = orig_fn(*args, **kw_run)
+            else:
+                raw = orig_fn(h, *args[1:], **call_kwargs)
+            if isinstance(raw, tuple) and raw:
+                sample = raw[0]
+                wrapper_meta[br] = ("tuple", raw[1:], getattr(sample, "dtype", None))
+                return sample
+            if hasattr(raw, "sample"):
+                sample = raw.sample
+                wrapper_meta[br] = ("sample", type(raw), getattr(sample, "dtype", None))
+                return sample
+            wrapper_meta[br] = ("raw", None, getattr(raw, "dtype", None))
+            return raw
+
+        out = step_cache.step(
+            cur_idx,
+            _unwrap_compute,
+            hidden_states,
+            branch=br,
+        )
+        kind, extra, out_dtype = wrapper_meta.get(br, ("raw", None, None))
+        if out_dtype is not None and getattr(out, "dtype", None) != out_dtype:
+            to_fn = getattr(out, "to", None)
+            if callable(to_fn):
+                try:
+                    out = to_fn(dtype=out_dtype)
+                except TypeError:
+                    pass
+        if kind == "tuple":
+            return (out, *extra)
+        if ret_dict is False:
+            return (out,)
+        if kind == "sample":
+            try:
+                return extra(sample=out)
+            except Exception:
+                return (out,)
+        return out
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        inner = object.__getattribute__(self, "_inner")
+        target = inner if callable(inner) else inner.forward
+        return self._invoke(target, args, kwargs)
+
+    def forward(self, *args: Any, **kwargs: Any) -> Any:
+        inner = object.__getattribute__(self, "_inner")
+        return self._invoke(inner.forward, args, kwargs)
+
+
 class NativeDiffusersAVExecutor:
     """Atomic Stage 2 Video DiT executor running local diffusers models strictly in-process."""
 
@@ -368,6 +618,7 @@ class NativeDiffusersAVExecutor:
         record_stream: bool = False,
         num_blocks_per_group: int = 1,
         prompt_max_length: int = 512,
+        prompt_cache_dir: Path | str | None = None,
         step_cache_config: StepCacheConfig | None = None,
         expert_switch_step: int | None = None,
         post_switch_warmup_steps: int = 2,
@@ -397,6 +648,11 @@ class NativeDiffusersAVExecutor:
         self.record_stream = bool(record_stream)
         self.num_blocks_per_group = max(1, int(num_blocks_per_group))
         self.prompt_max_length = max(1, int(prompt_max_length))
+        if prompt_cache_dir is not None and str(prompt_cache_dir).strip():
+            self.policy.assert_no_external_url(str(prompt_cache_dir))
+            self._prompt_cache_dir: Path | None = Path(prompt_cache_dir)
+        else:
+            self._prompt_cache_dir = None
         self.step_cache_config = step_cache_config
         self.expert_switch_step = expert_switch_step
         self.post_switch_warmup_steps = int(post_switch_warmup_steps)
@@ -670,21 +926,26 @@ class NativeDiffusersAVExecutor:
         base_dir: Path,
         torch_mod: Any,
         diffusers_mod: Any,
+        *,
+        init_image_path: Path | str | None = None,
+        skip_text_encoder: bool = False,
     ) -> tuple[Any, str]:
         """John6666 HF t/194350 #3 exact offline recipe for Wan2.2-TI2V-5B-Q4_K_M.gguf."""
+        want_i2v = bool(init_image_path is not None and str(init_image_path).strip())
+        pipe_cls_name = "WanImageToVideoPipeline" if want_i2v else "WanPipeline"
         qcfg_cls = getattr(diffusers_mod, "GGUFQuantizationConfig", None)
         tr_cls = getattr(diffusers_mod, "WanTransformer3DModel", None)
         vae_cls = getattr(diffusers_mod, "AutoencoderKLWan", None)
         sched_cls = getattr(diffusers_mod, "UniPCMultistepScheduler", None)
-        pipe_cls = getattr(diffusers_mod, "WanPipeline", None)
+        pipe_cls = getattr(diffusers_mod, pipe_cls_name, None)
         if None in (qcfg_cls, tr_cls, vae_cls, sched_cls, pipe_cls):
-            return None, "missing_wan22_gguf_recipe_classes"
+            return None, f"missing_wan22_gguf_recipe_classes:{pipe_cls_name}"
 
         import transformers  # type: ignore[import-not-found]
 
         tok_cls = getattr(transformers, "AutoTokenizer", None)
         umt5_cls = getattr(transformers, "UMT5EncoderModel", None)
-        if tok_cls is None or umt5_cls is None:
+        if tok_cls is None or (not skip_text_encoder and umt5_cls is None):
             return None, "missing_transformers_umt5_classes"
 
         cuda_ok = bool(getattr(torch_mod, "cuda", None) and torch_mod.cuda.is_available())
@@ -693,11 +954,15 @@ class NativeDiffusersAVExecutor:
         compute_dtype = bf16 if cuda_ok else fp32
 
         tokenizer = tok_cls.from_pretrained(str(base_dir), subfolder="tokenizer", local_files_only=True)
-        text_encoder = umt5_cls.from_pretrained(
-            str(base_dir),
-            subfolder="text_encoder",
-            torch_dtype=compute_dtype,
-            local_files_only=True,
+        text_encoder = (
+            None
+            if skip_text_encoder
+            else umt5_cls.from_pretrained(
+                str(base_dir),
+                subfolder="text_encoder",
+                torch_dtype=compute_dtype,
+                local_files_only=True,
+            )
         )
         vae = vae_cls.from_pretrained(
             str(base_dir),
@@ -743,14 +1008,19 @@ class NativeDiffusersAVExecutor:
         resolved_path: Path,
         family: str,
         torch_mod: Any,
+        *,
+        init_image_path: Path | str | None = None,
+        skip_text_encoder: bool = False,
     ) -> tuple[Any, str]:
         import diffusers  # type: ignore[import-not-found]
 
+        want_i2v = bool(init_image_path is not None and str(init_image_path).strip())
         if family == "wan22_ti2v_5b" and resolved_path.suffix.lower() == ".gguf":
+            recipe_pipe_name = "WanImageToVideoPipeline" if want_i2v else "WanPipeline"
             has_recipe = all(
                 getattr(diffusers, name, None) is not None
                 for name in (
-                    "WanPipeline",
+                    recipe_pipe_name,
                     "WanTransformer3DModel",
                     "AutoencoderKLWan",
                     "UniPCMultistepScheduler",
@@ -761,12 +1031,21 @@ class NativeDiffusersAVExecutor:
                 base_dir = self._resolve_wan_diffusers_base_dir()
                 if base_dir is None:
                     return None, "missing_companion_diffusers_dir: Wan-AI/Wan2.2-TI2V-5B-Diffusers"
-                return self._load_wan22_gguf_recipe(resolved_path, base_dir, torch_mod, diffusers)
+                return self._load_wan22_gguf_recipe(
+                    resolved_path,
+                    base_dir,
+                    torch_mod,
+                    diffusers,
+                    init_image_path=init_image_path,
+                    skip_text_encoder=skip_text_encoder,
+                )
 
         if family == "ltx2":
             if not self.enable_ltx2:
                 return None, "ltx2_opt_in_required"
             pipe_candidates = ("LTX2ImageToVideoPipeline",)
+        elif want_i2v:
+            pipe_candidates = ("WanImageToVideoPipeline",)
         else:
             pipe_candidates = ("Wan22ImageToVideoModularPipeline", "WanImageToVideoPipeline")
 
@@ -825,10 +1104,24 @@ class NativeDiffusersAVExecutor:
         dry_run: bool = True,
         model_path: Path | str | None = None,
         use_stream: bool | None = None,
+        init_image_path: Path | str | None = None,
+        prompt_cache_dir: Path | str | None = None,
     ) -> StageExecutionReport:
         raw_model: Path | str | None = model_path if model_path is not None else self._model_path
         if raw_model is not None:
             self.policy.assert_no_external_url(str(raw_model))
+
+        init_img_path: Path | None = None
+        if init_image_path is not None and str(init_image_path).strip():
+            self.policy.assert_no_external_url(str(init_image_path))
+            init_img_path = Path(init_image_path)
+        mode = "i2v" if init_img_path is not None else "t2v"
+        init_image_str = str(init_img_path) if init_img_path is not None else ""
+
+        eff_cache_dir: Path | None = self._prompt_cache_dir
+        if prompt_cache_dir is not None and str(prompt_cache_dir).strip():
+            self.policy.assert_no_external_url(str(prompt_cache_dir))
+            eff_cache_dir = Path(prompt_cache_dir)
 
         eff_use_stream = self.use_stream if use_stream is None else bool(use_stream)
         plans = self._build_plans(ir, eff_use_stream=eff_use_stream)
@@ -859,6 +1152,10 @@ class NativeDiffusersAVExecutor:
         )
         base_artifacts: dict[str, Any] = {
             **plans,
+            "mode": mode,
+            "init_image_path": init_image_str,
+            "prompt_cache_hit": False,
+            "prompt_cache_path": "",
             "compiled_prompt": prompt,
             "negative_prompt": neg_prompt,
             "keyframe_input_path": keyframe_path,
@@ -876,6 +1173,10 @@ class NativeDiffusersAVExecutor:
                 artifacts=base_artifacts,
                 metrics={
                     "block_count": len(blocks),
+                    "mode": mode,
+                    "init_image_path": init_image_str,
+                    "prompt_cache_hit": False,
+                    "prompt_cache_path": "",
                     "pixels_rendered": 0,
                     "use_stream": eff_use_stream,
                     "enable_ltx2": self.enable_ltx2,
@@ -883,6 +1184,25 @@ class NativeDiffusersAVExecutor:
                     "zero_http_daemons": True,
                 },
                 error="",
+            )
+
+        if init_img_path is not None and not init_img_path.is_file():
+            return StageExecutionReport(
+                stage_id="stage_2_av_diffusion",
+                status="blocked_dependency",
+                backend_id="native_diffusers_av",
+                artifacts=base_artifacts,
+                metrics={
+                    "block_count": len(blocks),
+                    "mode": mode,
+                    "init_image_path": init_image_str,
+                    "prompt_cache_hit": False,
+                    "prompt_cache_path": "",
+                    "pixels_rendered": 0,
+                    "use_stream": eff_use_stream,
+                    "zero_http_daemons": True,
+                },
+                error=f"init_image_not_found: {init_img_path}",
             )
 
         resolved_path: Path | None
@@ -903,6 +1223,10 @@ class NativeDiffusersAVExecutor:
                 artifacts=base_artifacts,
                 metrics={
                     "block_count": len(blocks),
+                    "mode": mode,
+                    "init_image_path": init_image_str,
+                    "prompt_cache_hit": False,
+                    "prompt_cache_path": "",
                     "pixels_rendered": 0,
                     "use_stream": eff_use_stream,
                     "zero_http_daemons": True,
@@ -922,6 +1246,10 @@ class NativeDiffusersAVExecutor:
                     artifacts=base_artifacts,
                     metrics={
                         "block_count": len(blocks),
+                        "mode": mode,
+                        "init_image_path": init_image_str,
+                        "prompt_cache_hit": False,
+                        "prompt_cache_path": "",
                         "pixels_rendered": 0,
                         "use_stream": eff_use_stream,
                         "zero_http_daemons": True,
@@ -941,6 +1269,10 @@ class NativeDiffusersAVExecutor:
                     artifacts=base_artifacts,
                     metrics={
                         "block_count": len(blocks),
+                        "mode": mode,
+                        "init_image_path": init_image_str,
+                        "prompt_cache_hit": False,
+                        "prompt_cache_path": "",
                         "pixels_rendered": 0,
                         "use_stream": eff_use_stream,
                         "zero_http_daemons": True,
@@ -973,6 +1305,12 @@ class NativeDiffusersAVExecutor:
             max_length=self.prompt_max_length,
             dtype=prompt_dtype,
         )
+        prompt_cache_file: Path | None = (
+            (eff_cache_dir / f"{prompt_pair_cache_key}.pt") if eff_cache_dir is not None else None
+        )
+        prompt_cache_path_str = str(prompt_cache_file) if prompt_cache_file is not None else ""
+        base_artifacts["prompt_cache_path"] = prompt_cache_path_str
+        prompt_cache_hit = False
 
         encoded_state: dict[str, Any] = {
             "prompt_embeds": None,
@@ -981,6 +1319,8 @@ class NativeDiffusersAVExecutor:
             "prompt_pair_batched": False,
             "prompt_pair_cache_key": prompt_pair_cache_key,
             "prompt_max_length": self.prompt_max_length,
+            "prompt_cache_hit": False,
+            "prompt_cache_path": prompt_cache_path_str,
         }
         denoise_state: dict[str, Any] = {
             "latents": None,
@@ -998,26 +1338,61 @@ class NativeDiffusersAVExecutor:
         }
 
         try:
-            if self._pipeline_factory is not None:
-                pipe = self._pipeline_factory(
-                    model_path=str(resolved_path) if resolved_path is not None else "",
-                    family=family,
-                    local_files_only=True,
-                )
-            else:
-                import torch as _torch  # type: ignore[import-not-found]
+            # Check on-disk UMT5 prompt-pair cache BEFORE loading pipeline/text_encoder.
+            if prompt_cache_file is not None and prompt_cache_file.is_file():
+                cache_torch = sys.modules.get("torch")
+                if cache_torch is None and _module_available("torch"):
+                    import torch as _cache_torch  # type: ignore[import-not-found]
 
-                torch_mod = _torch
+                    cache_torch = _cache_torch
+                loaded_pair = _load_prompt_pair_cache(prompt_cache_file, cache_torch)
+                if loaded_pair is not None:
+                    encoded_state["prompt_embeds"] = loaded_pair[0]
+                    encoded_state["negative_prompt_embeds"] = loaded_pair[1]
+                    encoded_state["text_encoder_unloaded"] = True
+                    encoded_state["prompt_cache_hit"] = True
+                    prompt_cache_hit = True
+                    torch_mod = cache_torch
+
+            if self._pipeline_factory is not None:
+                fac_kwargs: dict[str, Any] = {
+                    "model_path": str(resolved_path) if resolved_path is not None else "",
+                    "family": family,
+                    "local_files_only": True,
+                }
+                if _supports_kwarg(self._pipeline_factory, "init_image_path"):
+                    fac_kwargs["init_image_path"] = init_image_str or None
+                if _supports_kwarg(self._pipeline_factory, "skip_text_encoder"):
+                    fac_kwargs["skip_text_encoder"] = prompt_cache_hit
+                pipe = self._pipeline_factory(**fac_kwargs)
+            else:
+                if torch_mod is None:
+                    import torch as _torch  # type: ignore[import-not-found]
+
+                    torch_mod = _torch
                 assert resolved_path is not None
-                pipe, load_err = self._load_diffusers_pipeline(resolved_path, family, torch_mod)
+                pipe, load_err = self._load_diffusers_pipeline(
+                    resolved_path,
+                    family,
+                    torch_mod,
+                    init_image_path=init_img_path,
+                    skip_text_encoder=prompt_cache_hit,
+                )
                 if pipe is None:
                     return StageExecutionReport(
                         stage_id="stage_2_av_diffusion",
                         status="blocked_dependency",
                         backend_id="native_diffusers_av",
-                        artifacts=base_artifacts,
+                        artifacts={
+                            **base_artifacts,
+                            "prompt_cache_hit": prompt_cache_hit,
+                        },
                         metrics={
                             "block_count": len(blocks),
+                            "mode": mode,
+                            "init_image_path": init_image_str,
+                            "prompt_cache_hit": prompt_cache_hit,
+                            "prompt_cache_path": prompt_cache_path_str,
                             "pixels_rendered": 0,
                             "use_stream": eff_use_stream,
                             "zero_http_daemons": True,
@@ -1038,9 +1413,17 @@ class NativeDiffusersAVExecutor:
                         stage_id="stage_2_av_diffusion",
                         status="blocked_dependency",
                         backend_id="native_diffusers_av",
-                        artifacts={**base_artifacts, "channel_contract": ch_check},
+                        artifacts={
+                            **base_artifacts,
+                            "prompt_cache_hit": prompt_cache_hit,
+                            "channel_contract": ch_check,
+                        },
                         metrics={
                             "block_count": len(blocks),
+                            "mode": mode,
+                            "init_image_path": init_image_str,
+                            "prompt_cache_hit": prompt_cache_hit,
+                            "prompt_cache_path": prompt_cache_path_str,
                             "pixels_rendered": 0,
                             "use_stream": eff_use_stream,
                             "zero_http_daemons": True,
@@ -1054,22 +1437,25 @@ class NativeDiffusersAVExecutor:
                     )
 
             # Sub-stage (a): CPU UMT5 prompt-pair encoding ([pos, neg], padded 512, mask-zeroed)
-            # and immediately release text encoder before loading/running DiT.
+            # or skip completely when on-disk `.pt` prompt-pair cache hits.
             def _unload_text_encoder() -> None:
                 unloaded = _offload_module(pipe, "text_encoder", clear_attr=True)
                 _offload_module(pipe, "text_encoder_2", clear_attr=True)
                 _offload_module(pipe, "tokenizer", clear_attr=False)
-                encoded_state["text_encoder_unloaded"] = unloaded
+                encoded_state["text_encoder_unloaded"] = bool(unloaded or prompt_cache_hit)
 
             with sub_guard.stage(
                 "stage_2a_text_encode",
                 f"{family}_text_encoder",
                 unload_fn=_unload_text_encoder,
             ):
-                sub_guard.note_op("encode_prompt_cpu_pair")
-                # Keep UMT5 text encoder on CPU during encoding.
-                _offload_module(pipe, "text_encoder", clear_attr=False)
-                _offload_module(pipe, "text_encoder_2", clear_attr=False)
+                if prompt_cache_hit:
+                    sub_guard.note_op("prompt_pair_cache_hit")
+                else:
+                    sub_guard.note_op("encode_prompt_cpu_pair")
+                    # Keep UMT5 text encoder on CPU during encoding.
+                    _offload_module(pipe, "text_encoder", clear_attr=False)
+                    _offload_module(pipe, "text_encoder_2", clear_attr=False)
                 sub_guard.record_planner_decision(
                     stage="stage_2a_text_encode",
                     padded_shape=(2, self.prompt_max_length),
@@ -1086,7 +1472,7 @@ class NativeDiffusersAVExecutor:
                     actual_call_lengths=(len(prompt), len(neg_prompt)),
                 )
                 encode_fn = getattr(pipe, "encode_prompt", None)
-                if callable(encode_fn):
+                if (not prompt_cache_hit) and callable(encode_fn):
                     enc_kwargs: dict[str, Any] = {}
                     if _supports_kwarg(encode_fn, "max_sequence_length"):
                         enc_kwargs["max_sequence_length"] = self.prompt_max_length
@@ -1117,6 +1503,18 @@ class NativeDiffusersAVExecutor:
                         encoded_state["negative_prompt_embeds"] = second_e
                     else:
                         encoded_state["prompt_embeds"] = enc_out
+                    if prompt_cache_file is not None and encoded_state["prompt_embeds"] is not None:
+                        save_torch = torch_mod if torch_mod is not None else sys.modules.get("torch")
+                        if save_torch is None and _module_available("torch"):
+                            import torch as _save_torch  # type: ignore[import-not-found]
+
+                            save_torch = _save_torch
+                        _save_prompt_pair_cache_atomic(
+                            prompt_cache_file,
+                            encoded_state["prompt_embeds"],
+                            encoded_state["negative_prompt_embeds"],
+                            save_torch,
+                        )
 
             # Sub-stage (b): Keep VAE parked on CPU, register block-level group offload (NEVER pipe.to("cuda")),
             # and run DiT denoise wired to FixedScheduleStepCache.
@@ -1218,56 +1616,34 @@ class NativeDiffusersAVExecutor:
                         )
                     denoise_state["latents"] = latents
                 else:
-                    transformer = getattr(pipe, "transformer", None)
-                    orig_forward = getattr(transformer, "forward", None) if transformer is not None else None
-                    step_counter = {"idx": 0}
-                    wrapper_meta: dict[str, tuple[str, Any, Any]] = {}
-                    if callable(orig_forward):
-                        def _cached_forward(hidden_states: Any, *args: Any, **kwargs: Any) -> Any:
-                            cur_idx = step_counter["idx"]
-                            step_counter["idx"] += 1
-                            br = str(kwargs.pop("cfg_branch", "cond"))
-                            ret_dict = kwargs.get("return_dict", None)
+                    orig_transformer = getattr(pipe, "transformer", None)
+                    orig_pipe_cls = type(pipe)
+                    orig_exec_device = None
+                    pipe_cls_swapped = False
+                    proxy_installed = False
+                    if orig_transformer is not None:
+                        try:
+                            orig_exec_device = getattr(pipe, "_execution_device", None)
+                        except Exception:
+                            orig_exec_device = None
+                        proxy = _StepCacheTransformerProxy(orig_transformer, step_cache)
+                        setattr(pipe, "transformer", proxy)
+                        proxy_installed = True
+                        if orig_exec_device is not None and isinstance(
+                            getattr(orig_pipe_cls, "_execution_device", None), property
+                        ):
+                            _pinned_dev = orig_exec_device
 
-                            def _unwrap_compute(h: Any) -> Any:
-                                raw = orig_forward(h, *args, **kwargs)
-                                if isinstance(raw, tuple) and raw:
-                                    sample = raw[0]
-                                    wrapper_meta[br] = ("tuple", raw[1:], getattr(sample, "dtype", None))
-                                    return sample
-                                if hasattr(raw, "sample"):
-                                    sample = raw.sample
-                                    wrapper_meta[br] = ("sample", type(raw), getattr(sample, "dtype", None))
-                                    return sample
-                                wrapper_meta[br] = ("raw", None, getattr(raw, "dtype", None))
-                                return raw
+                            class _PinnedExecDevicePipe(orig_pipe_cls):  # type: ignore[misc,valid-type]
+                                @property
+                                def _execution_device(self) -> Any:
+                                    return _pinned_dev
 
-                            out = step_cache.step(
-                                cur_idx,
-                                _unwrap_compute,
-                                hidden_states,
-                                branch=br,
-                            )
-                            kind, extra, out_dtype = wrapper_meta.get(br, ("raw", None, None))
-                            if out_dtype is not None and getattr(out, "dtype", None) != out_dtype:
-                                to_fn = getattr(out, "to", None)
-                                if callable(to_fn):
-                                    try:
-                                        out = to_fn(dtype=out_dtype)
-                                    except TypeError:
-                                        pass
-                            if kind == "tuple":
-                                return (out, *extra)
-                            if ret_dict is False:
-                                return (out,)
-                            if kind == "sample":
-                                try:
-                                    return extra(sample=out)
-                                except Exception:
-                                    return (out,)
-                            return out
-
-                        setattr(transformer, "forward", _cached_forward)
+                            _PinnedExecDevicePipe.__name__ = orig_pipe_cls.__name__
+                            _PinnedExecDevicePipe.__qualname__ = orig_pipe_cls.__qualname__
+                            pipe.__class__ = _PinnedExecDevicePipe
+                            pipe_cls_swapped = True
+                    vae_encode_patched: Any = None
                     try:
                         call_kwargs: dict[str, Any] = {
                             "num_inference_steps": eff_steps,
@@ -1275,6 +1651,35 @@ class NativeDiffusersAVExecutor:
                             "width": eff_w,
                             "height": eff_h,
                         }
+                        if init_img_path is not None:
+                            from PIL import Image  # type: ignore[import-not-found]
+
+                            with Image.open(init_img_path) as _init_im:
+                                call_kwargs["image"] = _init_im.convert("RGB")
+                            # I2V `prepare_latents` VAE-encodes the init image while the VAE is parked on
+                            # CPU for denoise; borrow the input's device for that one encode, then re-park.
+                            _vae_enc = getattr(pipe, "vae", None)
+                            _orig_enc = getattr(_vae_enc, "encode", None) if _vae_enc is not None else None
+                            if callable(_orig_enc) and callable(getattr(_vae_enc, "to", None)):
+
+                                def _encode_on_input_device(x: Any, *e_args: Any, **e_kwargs: Any) -> Any:
+                                    tgt = getattr(x, "device", None)
+                                    moved = False
+                                    if tgt is not None and str(tgt) != "cpu":
+                                        _vae_enc.to(tgt)
+                                        moved = True
+                                    try:
+                                        return _orig_enc(x, *e_args, **e_kwargs)
+                                    finally:
+                                        if moved:
+                                            _vae_enc.to("cpu")
+                                            _lazy_cuda_empty_cache()
+
+                                try:
+                                    setattr(_vae_enc, "encode", _encode_on_input_device)
+                                    vae_encode_patched = _vae_enc
+                                except Exception:
+                                    vae_encode_patched = None
                         if encoded_state["prompt_embeds"] is not None and _supports_kwarg(pipe, "prompt_embeds"):
                             call_kwargs["prompt_embeds"] = encoded_state["prompt_embeds"]
                             if encoded_state["negative_prompt_embeds"] is not None and _supports_kwarg(pipe, "negative_prompt_embeds"):
@@ -1297,8 +1702,16 @@ class NativeDiffusersAVExecutor:
                         else:
                             denoise_state["latents"] = pipe_out
                     finally:
-                        if callable(orig_forward) and transformer is not None:
-                            setattr(transformer, "forward", orig_forward)
+                        if vae_encode_patched is not None:
+                            try:
+                                if "encode" in getattr(vae_encode_patched, "__dict__", {}):
+                                    del vae_encode_patched.__dict__["encode"]
+                            except Exception:
+                                pass
+                        if pipe_cls_swapped:
+                            pipe.__class__ = orig_pipe_cls
+                        if proxy_installed:
+                            setattr(pipe, "transformer", orig_transformer)
 
             # Sub-stage (c): Move VAE to CUDA ONLY here with explicit spatial tiling under inference_mode.
             def _unload_vae() -> None:
@@ -1409,6 +1822,10 @@ class NativeDiffusersAVExecutor:
 
         artifacts: dict[str, Any] = {
             **base_artifacts,
+            "mode": mode,
+            "init_image_path": init_image_str,
+            "prompt_cache_hit": bool(prompt_cache_hit),
+            "prompt_cache_path": prompt_cache_path_str,
             "sub_stages": sub_telemetry,
             "planner_decisions": planner_decisions,
             "step_cache_telemetry": step_tel,
@@ -1427,6 +1844,10 @@ class NativeDiffusersAVExecutor:
         }
         metrics: dict[str, Any] = {
             "block_count": len(blocks),
+            "mode": mode,
+            "init_image_path": init_image_str,
+            "prompt_cache_hit": bool(prompt_cache_hit),
+            "prompt_cache_path": prompt_cache_path_str,
             "use_stream": eff_use_stream,
             "low_cpu_mem_usage": self.low_cpu_mem_usage,
             "record_stream": self.record_stream,
@@ -1444,6 +1865,7 @@ class NativeDiffusersAVExecutor:
                 for r in sub_telemetry
             },
             "text_encode_handoff_rss_mib": handoff_rss_mib,
+            "step_cache_total_calls": int(step_tel["total_calls"]),
             "step_cache_events": step_tel["cache_events"],
             "pixels_rendered": 0,
             "frames_written": 0,
@@ -1600,6 +2022,7 @@ def upsample_video_latent_numpy_or_torch(
 __all__ = [
     "LatentUpscaleRefineSpec",
     "NativeDiffusersAVExecutor",
+    "_StepCacheTransformerProxy",
     "compute_prompt_pair_cache_key",
     "plan_latent_upscale_refine_schedule",
     "plan_reference_token_pruning",

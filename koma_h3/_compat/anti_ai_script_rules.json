@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.0",
+  "rules_id": "anti_ai_script_rules_v1",
+  "source_note": "Data-driven anti-AI Chinese script and dialogue lint rules (zero personal names or PII).",
+  "forbidden_words_narration": [
+    "仿佛",
+    "犹如",
+    "宛如",
+    "好似",
+    "如同",
+    "他意识到",
+    "她意识到",
+    "他感到",
+    "她感到",
+    "原来如此",
+    "这意味着",
+    "也就是说",
+    "说白了",
+    "换句话说",
+    "总而言之",
+    "综上所述",
+    "首先",
+    "其次",
+    "最后",
+    "值得注意",
+    "需要指出",
+    "瞬间",
+    "顿时",
+    "霎时间",
+    "刹那间",
+    "猛然",
+    "蓦地",
+    "不由得",
+    "情不自禁",
+    "下意识地",
+    "带着一丝",
+    "透着一股",
+    "浮现出一抹",
+    "掠过一抹",
+    "不易察觉",
+    "不容置疑",
+    "不可置信",
+    "行云流水",
+    "话锋一转",
+    "挑了挑眉",
+    "嘴角勾起一抹",
+    "邪魅",
+    "深邃",
+    "宠溺",
+    "波涛汹涌",
+    "似笑非笑",
+    "死死",
+    "紧紧",
+    "狠狠",
+    "微微",
+    "指节发白",
+    "指尖发凉",
+    "倒吸一口",
+    "如遭雷击",
+    "天灵盖",
+    "心头一紧",
+    "生疼",
+    "隐隐作痛",
+    "炸开",
+    "炸裂",
+    "爆开",
+    "炸响",
+    "撕裂",
+    "语调平稳",
+    "声音很低",
+    "声音平静",
+    "语调冰冷",
+    "语气平缓",
+    "那动作",
+    "这行为",
+    "这种感觉",
+    "这一幕",
+    "便当",
+    "国中",
+    "福利社",
+    "机车",
+    "生管",
+    "宿管老师",
+    "得以",
+    "使之",
+    "的存在",
+    "准确无误",
+    "完完全全"
+  ],
+  "forbidden_words_dialogue": [
+    "小东西",
+    "小妖精",
+    "惹火",
+    "玩火",
+    "邪魅",
+    "宠溺",
+    "老娘",
+    "仿佛",
+    "犹如",
+    "宛如",
+    "综上所述",
+    "不言而喻",
+    "值得注意的是",
+    "总而言之",
+    "也就是说"
+  ],
+  "forbidden_sentence_patterns": [
+    {
+      "id": "neg_contrast_bushi_shi",
+      "regex": "不是[^。！？]{1,20}[，,]?\\s*(?:而是|是)",
+      "layers": [
+        "narration",
+        "dialogue"
+      ],
+      "fix_hint": "Delete the '不是X，而是Y' contrast frame; state the positive action or spoken feeling directly."
+    },
+    {
+      "id": "neg_contrast_meiyou_ershi",
+      "regex": "没有[^。，！？]{1,12}[，,]?\\s*(?:而是|只有)",
+      "layers": [
+        "narration",
+        "dialogue"
+      ],
+      "fix_hint": "Replace '没有X，只有/而是Y' with concrete observable detail."
+    },
+    {
+      "id": "neg_contrast_zhejiao_busuan",
+      "regex": "(?:这叫|这是|那是|这算)[^。！？]{1,20}[，,]?\\s*(?:不是|不算|并非|根本不叫)",
+      "layers": [
+        "narration",
+        "dialogue"
+      ],
+      "fix_hint": "Avoid clever self-explaining negation quips ('这叫X，不算Y'); show the gag through plain spoken reaction."
+    },
+    {
+      "id": "neg_contrast_x_bushi_y",
+      "regex": "[^。！？]{2,18}[，,]\\s*(?:不是|不算|并非)[^。！？]{1,12}[。！？]?$",
+      "layers": [
+        "narration",
+        "dialogue"
+      ],
+      "fix_hint": "Rewrite 'X，不是/不算Y' negation tail into direct natural speech."
+    },
+    {
+      "id": "double_negation",
+      "regex": "不得不|不能不",
+      "layers": [
+        "narration",
+        "dialogue"
+      ],
+      "fix_hint": "Replace stiff double negation with plain affirmative phrasing."
+    },
+    {
+      "id": "quoted_onomatopoeia",
+      "regex": "[“\"][哐啪砰咚咔呲咕骨铛叮嗡呜喵嗷]+[！!。—~]*[”\"]",
+      "layers": [
+        "narration",
+        "dialogue"
+      ],
+      "fix_hint": "Remove quoted comic sound-effect text; let audio Foley carry the sound."
+    }
+  ],
+  "frequency_caps": {
+    "em_dash_per_short_max": 1,
+    "abrupt_adverbs_per_short_max": 1,
+    "abrupt_adverbs_regex": "突然|忽然|猛地|顿时|忍不住"
+  },
+  "dialogue_craft_principles": [
+    "朗读为王",
+    "写动作不写说明，写梗不解释梗",
+    "删对比留动作（优先直接正向口语）",
+    "禁止精巧闭环比喻与AI造梗",
+    "口语短句优先（单句目标<=15字）",
+    "豁免必须显式标注（静默豁免=FAIL）"
+  ]
+}

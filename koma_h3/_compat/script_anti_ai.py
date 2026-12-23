@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 DEFAULT_RULES_PATH = Path(__file__).resolve().parents[2] / "config" / "anti_ai_script_rules.json"
+BUNDLED_RULES_PATH = Path(__file__).resolve().parent / "anti_ai_script_rules.json"
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[。！？；\n])(?![”\"’'])")
 
 
@@ -22,8 +23,13 @@ def _reject_nonfinite(token: str) -> Any:
 
 
 def load_anti_ai_rules(rules_path: Path | str | None = None) -> dict[str, Any]:
-    """Load strict RFC-8259 anti-AI rules JSON."""
-    path = Path(rules_path) if rules_path is not None else DEFAULT_RULES_PATH
+    """Load strict RFC-8259 anti-AI rules JSON (repo config first, bundled wheel copy fallback)."""
+    if rules_path is not None:
+        path = Path(rules_path)
+    elif DEFAULT_RULES_PATH.is_file():
+        path = DEFAULT_RULES_PATH
+    else:
+        path = BUNDLED_RULES_PATH
     if not path.is_file():
         raise FileNotFoundError(f"Anti-AI rules file not found: {path}")
     data = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite)

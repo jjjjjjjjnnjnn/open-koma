@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v1.0.0-rc1">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 カット夕景アニメ実測プレビュー（1280x720 @ 12fps on-2s、Real-CUGAN 4K 由来）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/release-v0.6.1-a65d37?style=flat-square" alt="Release v0.6.1"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v1.0.0-rc1"><img src="https://img.shields.io/badge/release-v1.0.0--rc1-a65d37?style=flat-square" alt="Release v1.0.0-rc1"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-321%2F321%20PASS-567846?style=flat-square" alt="CPU tests: 321/321 PASS"/></a>
+  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-345%2F345%20PASS-567846?style=flat-square" alt="CPU tests: 345/345 PASS"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -205,6 +205,7 @@ open-koma_run/
 
 ## 更新履歴
 
+- **2026-12-23（`v1.0.0-rc1`、プレリリース RC）**：**Wave J**。CLI パッケージ化（`koma_h3/cli.py`、`open-koma`/`koma-wish`、`--version`、オフライン `doctor [--json]`、`scripts/` 非混入 wheel、PyPI 未公開）、実機バグ 4 件修正（`_StepCacheTransformerProxy` + `_PinnedExecDevicePipe`、デバイス跨ぎ `step_cache.py`、I2V VAE encode 借用、`VoxCPM2._generate` seed 判定）、`.pt` プロンプトキャッシュ（`404.87s -> 0.52s`）、静止フレーム offset=`0` 修正、9B エイリアス/無音ビート対応（`live_local_writer`）。**`R22-001`（15/15 ゲート）**：20-step `t2v_off`（`109.233s`, `40/0`）対 `t2v_on`（**`54.504s`**, **`2.004x`**, `40/16`, SSIM `0.77529`）+ `i2v_on`（`47.327s`, **`5,558 MiB`**）、**`Qwen3-TTS`**（`92.63`, `4/4`）対 `VoxCPM2`（`78.4`, `3/4`, `2.5x` 高速 / `48 kHz`）、`15.0s` 4K `Real-CUGAN`（`3840x2160`, `360f`, `-2.4 dBTP`, `mean_corr=0.999306`, **`345/345` テスト**）。
 - **2026-12-23（`v0.6.1`）**：**Wave I.5** を公開。差し替え可能な Apache-2.0 **`OpenBMB/VoxCPM2`**（48 kHz Design-Then-Controllable-Lock、中国語 9 方言、`biometric_clones=0`、未キャッシュ時は `qwen3_tts` へ自動フォールバック）、`N20D3` 潜在空間 2 段階 SR プランナー + `CodecOPSD` トークン削減、`PropTurnaroundSpec`、`<=0.12` スケール比、Interactive-Lens カメラ、光学 HUD オーバーレイ、WCAG 対応 `2..4f` フラッシュ、`1.65s` 真空ブラスト遷移（`-14.0 LUFS / -1.5 dBTP`）、黒帯監査、静止画ファネル、3 秒診断ルーター、無劣化 `avcC` ポスター連結（`321/321` テスト PASS、`AWE=0.0`）。
 - **2026-12-23（`v0.6.0`）**：**Wave I** と RTX 5060 8GB 初のプロセス内 **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** E2E 実証（**`R21-001`**、DL `0`、クローン `0`）を公開。`512x288 x 17f` `stream=False`（`6,929.56 MiB`, `8.49 s/step`）対 `stream=True`（`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` 高速、MP4 バイト一致）および `832x480 x 17f`（`6,724.77 MiB`, `8.34 s/step`）。`listener_id="迷路的黑猫"`、`_ensure_loaded()` 修正、`manju` 4 演算子、`Act2Cut` 3 層分離、`VIDEO.md` 出力、ドライバ VRAM ガード、`LowRankModulationCache`、リップシンク遅延検出、不一致スライス、CI 下限ゲートを実装。Stage 3 SSR **`98.05/100`**、自然度 **`93.99/100`**、明瞭度 **`4/4`**、`ffmpeg` AAC **`-23.9 dBTP`**、4K `Real-CUGAN`（`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`；`306/306` テスト、`AWE=0.0`、ローカル wheel 検証済み）。
 - **2026-12-23（`v0.5.0`）**：**Wave H** を公開。テキスト層発話リライト（`rewrite_line_for_spoken_delivery`）、`smooth_emotion_arc`、3 レジスタ合成アンカー（`dna_hash`）、`10/10` 韻律回帰マトリクス、`audit_speech_intelligibility`、ASCII 試聴ファイル名、話者整合（`修表匠`）、`offline_story=False` シーン音響（フォーリー `4`・*間* `3`）を追加。さらに **`NativeDiffusersAVExecutor`**（3 段階 8GB ステージング、`z_dim==48`、`low_cpu_mem_usage=True`、CPU 退避タイル VAE、任意 `LTX-2`）、`FixedScheduleStepCache` MoE リセットと CFG 分離、`VRAMStageGuard` 拡張計測、Lanczos ブレンド、`BoundedRepairExecutor`、音楽エネルギー/無音・アップスケール整合検査、`studio_clean`、`RationalCutFramePlan`、kappa 95% CI / PASS 抽出 / 相関ジャッジ統合を実装（`281/281` テスト、`AWE=0.0`、`R20-001` オフライン実証、Stage 2 は `blocked_dependency`）。
@@ -227,7 +228,7 @@ open-koma_run/
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.6.1},
+  version = {1.0.0rc1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }
