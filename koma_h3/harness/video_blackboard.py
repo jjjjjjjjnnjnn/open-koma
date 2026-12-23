@@ -230,6 +230,35 @@ class VideoBlackboardDAG:
         path.reverse()
         return path
 
+    def find_parent_cycles(self) -> list[str]:
+        """Return node_ids participating in parent-pointer cycles (empty if acyclic)."""
+        cycle_nodes: set[str] = set()
+        state: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=done
+        for start in sorted(self._nodes):
+            if state.get(start, 0) != 0:
+                continue
+            trail: list[str] = []
+            trail_pos: dict[str, int] = {}
+            cur: str | None = start
+            while cur is not None and cur in self._nodes:
+                st = state.get(cur, 0)
+                if st == 2:
+                    break
+                if st == 1:
+                    cycle_nodes.update(trail[trail_pos[cur]:])
+                    break
+                state[cur] = 1
+                trail_pos[cur] = len(trail)
+                trail.append(cur)
+                cur = self._nodes[cur].parent_id
+            for nid in trail:
+                state[nid] = 2
+        return sorted(cycle_nodes)
+
+    def check_acyclic(self) -> bool:
+        """Return True iff the parent-pointer graph contains no cycles."""
+        return len(self.find_parent_cycles()) == 0
+
     def add_node(
         self,
         *,

@@ -288,6 +288,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--apache-only", action="store_true", help="Restrict video backend selection to Apache-2.0 weights only.")
     ap.add_argument("--frame0-guide", default="on", choices=("on", "off"), help="Enable Frame-0 AddGuide lighting lock.")
     ap.add_argument("--dry-run", action="store_true", help="Run deterministic offline CPU simulation (zero GPU).")
+    ap.add_argument("--animatic-only", action="store_true", help="Run Stage-1.5 animatic gate & NLE export, stopping before Stage-2 diffusion.")
     ap.add_argument("--autonomous", action="store_true", help="Enable autonomous repair loop without interactive pauses.")
     ap.add_argument(
         "--execution-mode",
@@ -387,6 +388,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from koma_h3.harness.anytime_director import AnytimeDirector
 
     director = AnytimeDirector(studio_root=resolve_studio_root())
+    eff_mode = "plan-only" if (args.animatic_only and args.execution_mode == "native") else args.execution_mode
     result = director.direct(
         args.wish,
         style=args.style,
@@ -405,15 +407,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         apache_only=args.apache_only,
         dry_run=args.dry_run,
         autonomous=args.autonomous,
-        execution_mode=args.execution_mode,
+        execution_mode=eff_mode,
         native_llm_gguf=args.native_llm_gguf,
         external_llm_url=args.creative_llm_url,
         creative_llm_url=args.creative_llm_url,
         creative_llm_model=args.creative_llm_model,
-        allow_external_daemon=(args.execution_mode == "external_legacy"),
+        allow_external_daemon=(eff_mode == "external_legacy"),
         offline_story=bool(
             args.offline_story
-            or args.execution_mode in ("native", "plan-only")
+            or eff_mode in ("native", "plan-only")
             or (args.dry_run and not args.creative_llm_url)
         ),
         seed=args.seed,
@@ -432,6 +434,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     summary = _summarize(result)
+    overall_pass = bool(result.verified_pass)
+    if args.animatic_only:
+        from koma_h3.export.nle_exporter import export_nle_bundle
+        from koma_h3.harness.animatic_gate import run_stage15_animatic_gate
+        from koma_h3.timing.subshot_composer import compose_subshots_from_director_ir
+
+        tl = compose_subshots_from_director_ir(result.director_ir)
+        anim = run_stage15_animatic_gate(tl, out_dir=out_dir / "animatic", dry_run=bool(args.dry_run), width=min(640, int(result.director_ir.width)), height=min(360, int(result.director_ir.height)))
+        svg_txt = Path(anim["svg_map_path"]).read_text(encoding="utf-8") if anim.get("svg_map_path") else ""
+        bundle = export_nle_bundle(tl, out_dir=out_dir / "export", animatic_manifest=anim, svg_axis_map=svg_txt, width=int(result.director_ir.width), height=int(result.director_ir.height))
+        summary["animatic_only"] = True
+        summary["animatic_gate"] = {k: anim[k] for k in ("stage", "mode", "fallback_reason", "video_rendered", "axis_valid", "pacing_cv", "clipped_turns_count", "ma_gap_count", "visible_mouth_desync_count", "within_10s_target", "passed")}
+        summary["animatic_gate"]["manifest_path"] = _mask_home(str(anim.get("manifest_path") or ""))
+        summary["animatic_gate"]["svg_map_path"] = _mask_home(str(anim.get("svg_map_path") or ""))
+        summary["nle_export"] = {"files": {k: _mask_home(v) for k, v in bundle["files"].items()}, "srt_drift": bundle["srt_drift"], "engine": bundle["engine"], "license_spdx": bundle["license_spdx"]}
+        overall_pass = bool(overall_pass and anim["passed"])
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False))
     else:
@@ -457,8 +475,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"[wish] render_status={summary['render_status']} "
                 f"missing_dependencies={summary['missing_dependencies']}"
             )
+        if args.animatic_only:
+            print(f"[wish] animatic_mode={summary['animatic_gate']['mode']} axis_valid={summary['animatic_gate']['axis_valid']} cv={summary['animatic_gate']['pacing_cv']}")
         print(f"[wish] hero_package={summary['hero_package_path']}")
-    return 0 if result.verified_pass else 1
+    return 0 if overall_pass else 1
 
 
 __all__ = [
