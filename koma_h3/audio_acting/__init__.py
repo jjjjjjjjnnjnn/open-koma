@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from koma_h3.audio_acting.acting_dynamics import (
+    audit_dramatic_arc_contrast,
+    compile_per_line_acting_directive,
+    trim_leading_breath_artifact,
+)
 from koma_h3.audio_acting.acting_router import (
     ActingRouteDecision,
     VoiceCastSpec,
@@ -82,6 +87,7 @@ __all__ = [
     "apply_ma_silence_pockets",
     "apply_vacuum_blast_transition",
     "assert_audio_stream_present",
+    "audit_dramatic_arc_contrast",
     "audit_pcm_array",
     "audit_speech_intelligibility",
     "audit_wav_bytes",
@@ -93,6 +99,7 @@ __all__ = [
     "build_voxcpm2_design_then_lock_plan",
     "check_ending_form_parity",
     "check_spoken_syllable_budget",
+    "compile_per_line_acting_directive",
     "compute_adaptive_silence_threshold",
     "extract_clean_ambience_bed",
     "extract_dialect_hint_from_wish",
@@ -116,6 +123,7 @@ __all__ = [
     "synthesize_adaptive_scene_beds",
     "synthesize_scene_acoustic_preset",
     "tag_sound_source_prior",
+    "trim_leading_breath_artifact",
     "validate_contact_only_foley",
     "verify_frozen_stem_immutability",
 ]

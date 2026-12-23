@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v1.0.0-rc1">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v1.0.0-rc2">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 镜头黄金夕阳日漫实测预览（1280x720 @ 12fps on-2s，下采样自 Real-CUGAN 4K）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v1.0.0-rc1"><img src="https://img.shields.io/badge/release-v1.0.0--rc1-a65d37?style=flat-square" alt="Release v1.0.0-rc1"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v1.0.0-rc2"><img src="https://img.shields.io/badge/release-v1.0.0--rc2-a65d37?style=flat-square" alt="Release v1.0.0-rc2"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-345%2F345%20PASS-567846?style=flat-square" alt="CPU tests: 345/345 PASS"/></a>
+  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-365%2F365%20PASS-567846?style=flat-square" alt="CPU tests: 365/365 PASS"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -227,6 +227,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 
 ## 更新记录
 
+- **2026-12-23（`v1.0.0-rc2`，预发布候选版）**：上线 **Wave K**：原子化 `anime_kuchipaku.py`（3 态赛璐璐口型+眨眼+`on-2s` 驱动+头部微动跟踪）、`lip_and_freshness_audit.py`（防闭嘴不动与防复用/清晰度门禁）、`acting_dynamics.py`（分句演技、吸气杂音裁切、反平读考核）、情绪解耦 `VoxCPM2`（`K=3`）与 `Qwen3-TTS` 多情绪锚点库，以及 `NativeFilmEngine.evaluate_multishot_release_gates`。**`R23-001`《深夜偷吃布丁被抓包》**（`15.96s`、`383f`、`3840x2160`、`0` 复用旧图、`0` 裸 T2V、`4/4` 锚定 I2V、`3/3` 口型 `av_corr=0.690–0.778` / `sil_twitch=0.0`、`qwen3_tts` 胜出 `f0_span=6.587 st`、`Ma -114.98 dBFS`、`-4.5 dBTP`、**`365/365` 单测**；剧情开灯突变触发 `palette_l1_jump=0.6829`）。
 - **2026-12-23（`v1.0.0-rc1`，预发布候选版）**：上线 **Wave J**：打包 `open-koma` / `koma-wish` CLI（`koma_h3/cli.py`、`--version`、离线 `doctor [--json]`、干净 wheel 不含 `scripts/`，暂未上传 PyPI）；修复 4 项真机 bug（`_StepCacheTransformerProxy` + `_PinnedExecDevicePipe`、`step_cache.py` 跨设备对齐、I2V CPU 驻留 VAE 临时上卡编码、`VoxCPM2._generate` seed 检测），并新增原子 `.pt` 提示词缓存（`404.87s -> 0.52s`）、静止帧偏移平局优先 `0` 及 9B JSON 别名/静音节拍解析（`live_local_writer`, `50.312s`）。**`R22-001`（15/15 门控，RTX 5060 8GB，`0` 下载、`0` 克隆）**：20 步 `Wan2.2-TI2V-5B` `t2v_off`（`40` 次调用 / `0` 复用，DiT `109.233s`，增量 `6,438 MiB`）对比 `t2v_on`（`40` / **`16` 复用**，DiT **`54.504s`**，**`2.004x` 提速**，SSIM `0.77529`，增量 `6,101 MiB`）+ 真 `WanImageToVideoPipeline` `i2v_on`（`47.327s`，峰值 **`5,558 MiB`**）；`VoxCPM2` 48 kHz（`62.313s`，自然度 `78.4`，明瞭 `3/4`）对比 **`Qwen3-TTS`** 24 kHz（`153.422s`，自然度 **`92.63`**，可懂度 **`4/4`**）；`15.0s` 4K `Real-CUGAN` 旗舰成片（`3840x2160`，`360f`，`post_aac_dbtp=-2.4 dBTP`，`mean_corr=0.999306`，无黑边，**`345/345` 单测**）。
 - **2026-12-23（`v0.6.1`）**：上线 **Wave I.5**：可插拔 Apache-2.0 **`OpenBMB/VoxCPM2`** 48 kHz 设计即锁声双后端与 9 种汉语方言（`biometric_clones=0`、零下载、缺失时自动回退 `qwen3_tts`）；`N20D3` 潜空间两阶段超分规划器（`1.42x–1.5x`，无中间 VAE 往返）+ `CodecOPSD` 参考 token 剪枝（`70%–80%`）；`PropTurnaroundSpec`、一镜一意图、`<=0.12` 巨物比例、互动镜头语法、后合成去电子化光学 HUD、WCAG 安全 `2..4f` 图形闪切、`1.65s` 真空爆破转场（`-14.0 LUFS / -1.5 dBTP`）、隐藏黑边像素审计、静帧漏斗、3 秒定位修补路由及无损 `avcC` 首帧海报拼接（`321/321` 单测 PASS，`AWE=0.0`）。
 - **2026-12-23（`v0.6.0`）**：上线 **Wave I** 并完成首轮 RTX 5060 8GB 进程内 **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** 全流程实测（**`R21-001`**，`0` 下载、`0` 真人克隆）：`512x288 x 17f` `stream=False`（`6,929.56 MiB`, `8.49 s/step`）对比 `stream=True`（`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` 提速、字节一致 `201,446 B` MP4）及 `832x480 x 17f`（`6,724.77 MiB`, `8.34 s/step`）；修复 `listener_id="迷路的黑猫"` 与冷启动 `_ensure_loaded()`；新增 `manju` 4 算子、`Act2Cut` 三层隔离、动能动作切片、`VIDEO.md` 导出、驱动显存守卫、`LowRankModulationCache`、口型互相关偏移检测、分歧抽检切片及 CI 下界门控；Stage 3 SSR **`98.05/100`**、自然度 **`93.99/100`**、可懂度 **`4/4`**、`ffmpeg` AAC **`-23.9 dBTP`**、4K `Real-CUGAN`（`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`；`306/306` 单测，`AWE=0.0`，本地 wheel 构建通过）。
@@ -250,7 +251,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {1.0.0rc1},
+  version = {1.0.0rc2},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

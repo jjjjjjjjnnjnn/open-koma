@@ -832,3 +832,9 @@ def tag_sound_source_prior(signals: Mapping[str, Any] | None) -> dict[str, Any]:
         "scores": norm_scores,
         "signals_used": sorted(data.keys()),
     }
+
+
+from koma_h3.audio_acting.acting_dynamics import (  # noqa: E402
+    audit_dramatic_arc_contrast,
+    detect_leading_breath_artifact,
+)

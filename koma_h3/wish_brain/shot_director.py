@@ -1619,6 +1619,50 @@ def compile_interactive_lens_beat(
     return payload
 
 
+def validate_multishot_i2v_anchor_policy(
+    blocks: Sequence[Any],
+    init_image_paths: Sequence[Any] | Mapping[Any, Any],
+    *,
+    allow_unanchored_t2v: bool = False,
+) -> dict[str, Any]:
+    """Enforce keyframe-anchored I2V across multi-shot character scenes (no unanchored T2V splices)."""
+    if isinstance(blocks, (str, bytes)):
+        raise ValueError("blocks must be a sequence of shot blocks, not str/bytes")
+    block_list = list(blocks or ())
+    if isinstance(init_image_paths, (str, bytes)):
+        raise ValueError("init_image_paths must be a sequence or mapping, not str/bytes")
+
+    unanchored_indices: list[int] = []
+    if isinstance(init_image_paths, Mapping):
+        for i, blk in enumerate(block_list):
+            bid = getattr(blk, "block_id", blk.get("block_id") if isinstance(blk, Mapping) else None)
+            cand = init_image_paths.get(i)
+            if cand is None and bid is not None:
+                cand = init_image_paths.get(bid)
+            if cand is None or not str(cand).strip():
+                unanchored_indices.append(i)
+    else:
+        anchor_list = list(init_image_paths or ())
+        for i in range(len(block_list)):
+            cand = anchor_list[i] if i < len(anchor_list) else None
+            if cand is None or not str(cand).strip():
+                unanchored_indices.append(i)
+
+    is_multishot = len(block_list) >= 2
+    fail = is_multishot and len(unanchored_indices) > 0 and (not bool(allow_unanchored_t2v))
+    defect_codes = ["unanchored_t2v_splice"] if fail else []
+    result = {
+        "passed": not fail,
+        "unanchored_indices": unanchored_indices,
+        "defect_codes": defect_codes,
+        "block_count": len(block_list),
+        "anchored_count": len(block_list) - len(unanchored_indices),
+        "allow_unanchored_t2v": bool(allow_unanchored_t2v),
+    }
+    json.dumps(result, ensure_ascii=False, allow_nan=False)
+    return result
+
+
 __all__ = [
     "ActorBlockingBox",
     "ColorScriptCue",
@@ -1643,5 +1687,6 @@ __all__ = [
     "resolve_studio_clean_profile",
     "sanitize_negative_space_prompt",
     "validate_axis_180_continuity",
+    "validate_multishot_i2v_anchor_policy",
     "validate_one_shot_one_intent",
 ]

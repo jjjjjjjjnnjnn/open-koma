@@ -24,8 +24,6 @@ import sys
 from typing import Any
 
 from koma_h3 import __version__
-from koma_h3.harness.anytime_director import AnytimeDirector
-from koma_h3.harness.flywheel_exporter import export_flywheel_record
 
 _PACKAGE_ROOT = Path(__file__).resolve().parent
 
@@ -466,6 +464,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     out_dir = args.out_dir if args.out_dir is not None else _default_out_dir(args.wish)
+    from koma_h3.harness.anytime_director import AnytimeDirector
+
     director = AnytimeDirector(studio_root=_resolve_studio_root())
     result = director.direct(
         args.wish,
@@ -501,6 +501,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     if args.export_flywheel is not None:
+        from koma_h3.harness.flywheel_exporter import export_flywheel_record
+
         export_flywheel_record(
             args.export_flywheel,
             wish=result.wish_spec.raw_wish,

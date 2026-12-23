@@ -2,6 +2,28 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [1.0.0rc2] - 2026-12-23 (Pre-Release Candidate — Wave K)
+
+> Pre-release candidate (`v1.0.0-rc2`) resolving all 4 quality defects flagged on `v1.0.0-rc1` (`R22-001`). **Not uploaded to PyPI yet** — awaiting user visual & audio sign-off.
+
+### Added (Atomic Modules, Zero Bloat in Existing Large Files)
+- **Native 2D Anime Kuchipaku Engine (`koma_h3/runtime/anime_kuchipaku.py`)**: `KuchipakuSpec`, `KuchipakuMouthGeneratorProtocol`, `compute_audio_kuchipaku_timeline` (adaptive silence hard-lock, spectral-centroid openness, hysteresis, `on-2s` quantization, deterministic 3.2–4.5s 3-frame blink cadence), `detect_anime_mouth_roi_from_diff`, `composite_kuchipaku_frames` (cosine feathering, lazy `cv2.matchTemplate` + pure-NumPy FFT SSD fallback upper-face tracking), and `build_kuchipaku_mouth_edit_workflow` (`Qwen-Image-Edit-2511`).
+- **Lip-Activity & Freshness Critics (`koma_h3/critic/lip_and_freshness_audit.py`, thin re-export in `critic_gates.py`)**: `audit_talking_lip_activity` (catches `frozen_mouth_during_speech` and `silent_mouth_twitch`) and `audit_cross_shot_style_and_freshness` (catches `recycled_demo_asset_detected` and `cross_shot_style_or_sharpness_mismatch`). `DEFECT_TO_REPAIR_ACTION` stays at 19 keys.
+- **Emotion-Disentangled Acting Dynamics (`koma_h3/audio_acting/acting_dynamics.py`, thin re-exports in `voice_designer.py` / `prosody_audit.py` / `__init__.py`)**: `compile_per_line_acting_directive` (shared timbre core with distinct per-beat vocal cues), `trim_leading_breath_artifact` (strips isolated leading inhale/click bursts), and `audit_dramatic_arc_contrast` (catches `flat_script_reading_monotony` and `leading_breath_artifact`).
+- **Stage 1 ComfyUI Builder & Recycled-Hash Scanner (`koma_h3/runtime/native_keyframe.py`)**: `compute_recycled_asset_hashes` and `build_netayume_comfy_keyframe_workflow`.
+- **Multi-Shot I2V Anchor Discipline & Unified QA Gate (`koma_h3/wish_brain/shot_director.py`, `native_av_diffusion.py`, `native_engine.py`)**: `validate_multishot_i2v_anchor_policy` (blocks unanchored raw T2V splices) and `NativeFilmEngine.evaluate_multishot_release_gates(...)`.
+
+### Fixed
+- **Per-line emotion acting in `koma_h3/runtime/native_executors.py`**: Replaced static `bible.anchor_design_prompt` per line with `compile_per_line_acting_directive(...)` via DRY helpers (`_extract_block_acting_fields`, `_select_emotion_anchor_buckets`, `_score_voxcpm2_take`, `_trim_and_write_wav`). Upgraded `VoxCPM2` with per-line `({acting_ctrl}){text}`, `inference_timesteps=15`, bounded `line_audition_takes=3` retry, and breath trimming; upgraded `Qwen3-TTS` with `emotion_anchor_bank=True` (up to 3 emotion-matched synthetic anchors) and breath trimming.
+
+### Verified
+- **`R23-001` 100% Net-New Flagship Short *Midnight Pudding Heist* (`15.9583s`, `383f` @ `24.0 fps`, `0` recycled frames, `0` raw T2V, `LISTEN_8188=0`, `biometric_clones=0`, `C: 144.205 GiB`)**:
+  - **Stage 1**: Net-new `S01_closed.png` (`NetaYumev4` `1344x768`, 28 steps) + `S02`–`S04` + 9 tight pixel-locked mouth/blink cels (`Qwen-Image-Edit-2511`). `recycled_matches=[]`, `sharpness_ratio=1.8844` (`<= 3.2`).
+  - **Stage 2 (all 4 shots anchored `mode="i2v"`, `Wan2.2-TI2V-5B-Q4_K_M.gguf` `832x480x33f`, 20 steps, `StepCache ON`, `use_stream=True`)**: `S01` (`40/16`, `426.44s` incl. 1x UMT5 `.pt` build, `5,974 MiB`), `S02` (`40/16`, hit, `113.73s`, `5,974 MiB`), `S03` (`40/16`, hit, `106.54s`, `5,566 MiB`), `S04` (`40/16`, hit, `108.92s`, `5,939 MiB`).
+  - **Stage 3 Voice A/B/C (all 3 arms `arc_pass=True`, `breath=0`, `intel=100.0 3/3`)**: Winner **`qwen3_tts`** multi-anchor bank (`24 kHz`, `188.89s`, `f0_cv=0.159`, `f0_span=6.587 st`, `rms_span=3.31 dB`, `rate_span=1.281 sps`: `whisper_sly 227.51 Hz -> panicked_burst 330.29 Hz -> smug_tease 264.86 Hz`) vs `voxcpm2` (`48 kHz`, `143.49s`, `f0_cv=0.0469`, `f0_span=1.958 st`, `rms_span=6.78 dB`, `rate_span=1.779 sps`) vs `qwen3_vd` direct (`24 kHz`, `88.28s`, `f0_cv=0.2592`, `timbre_consistent=False`).
+  - **Kuchipaku + 4-Bed + Real-CUGAN 4K**: `audit_talking_lip_activity` **3/3 PASS** (`S01` `av_corr=0.68961`, `S03` `av_corr=0.71574`, `S04` `av_corr=0.77821`; ALL `silent_mouth_twitch_score=0.0`); 4-bed immutable, `Ma` `[6.5417, 6.9917]s` **`-114.98 dBFS`**, `post_aac_dbtp=-4.5 dBTP`; `3840x2160` `Real-CUGAN p1` (`51,895,522 B`, `1,027.42s`, `blend=0.15`, `Satsuei`, `max_frame_offset=0`, `mean_corr=0.998497`, `letterbox passed=true`).
+  - **Honest gate caveat**: `audit_cross_shot_style_and_freshness` emitted `cross_shot_style_or_sharpness_mismatch` (`max_palette_l1_jump=0.68287 > 0.38`) strictly due to the scripted dark midnight-blue fridge (`S01`/`S02`) -> bright warm-white ceiling light ON (`S03`/`S04`) reveal cut; threshold intentionally kept strict.
+
 ## [1.0.0rc1] - 2026-12-23 (Pre-Release Candidate — Wave J)
 
 > Pre-release candidate (`v1.0.0-rc1`) for community validation before `v1.0.0` GA. **Not uploaded to PyPI yet.**

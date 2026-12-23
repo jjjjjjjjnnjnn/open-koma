@@ -45,8 +45,14 @@ Status labels follow Claim-Evidence discipline: every completed entry cites veri
 - [x] OpenBMB/VoxCPM2 (`Apache-2.0`) pluggable 48 kHz Design-Then-Controllable-Lock voice backend + 9 Chinese dialects (`biometric_clones=0`, zero downloads, automatic `qwen3_tts` fallback).
 - [x] `N20D3` two-stage latent-SR planner + `CodecOPSD` reference token pruning planner, `PropTurnaroundSpec`, `<=0.12` monumental scale ratio, Interactive-Lens camera grammar, optical HUD overlay, WCAG-safe `2..4f` graphic flash accents, `1.65s` vacuum-blast transition, hidden letterbox pixel auditor, still-frame triage funnel, 3-second kill layer diagnostic router, and lossless `avcC` Frame-0 poster prepend (`321/321` tests PASS, `AWE=0.0`).
 
-## v1.0.0-rc1 (Current Pre-Release: Wave J)
+## v1.0.0-rc1 (Completed: Wave J)
 - [x] Packaged CLI (`koma_h3/cli.py`, `open-koma` / `koma-wish` console scripts, `--version`, offline `doctor [--json]`, clean wheel with zero `scripts/` entries) + Hardware Benchmark contribution guide & `good first issue` template.
 - [x] Four real-hardware Wave J fixes verified on RTX 5060 8 GB (`R22-001`, 15/15 gates): `_StepCacheTransformerProxy` + `_PinnedExecDevicePipe`, cross-device `step_cache.py` `_align_like()`, real `WanImageToVideoPipeline` I2V with CPU-parked VAE encode, atomic `.pt` prompt-pair cache (`404.87s -> 0.52s`), `upscale_4k.py` static-frame tie-breaker (`0`), `story_room.py` alias/silent-beat parser (`live_local_writer`), and `VoxCPM2` `_generate` seed inspection.
 - [x] Flagship `15.0s` 4K `Real-CUGAN` showreel (`3840x2160`, `360f`, `post_aac_dbtp=-2.4 dBTP`, `mean_corr=0.999306`, `letterbox passed=true`), `20`-step `StepCache` `2.004x` DiT speedup (`40/40` calls, `16` reuses), and `VoxCPM2` 48 kHz vs `Qwen3-TTS` 24 kHz A/B.
-- [ ] Community RC validation & optional PyPI publication for `v1.0.0` GA.
+- [x] Packaged CLI, real-hardware StepCache/I2V fixes, and `R22-001` baseline benchmark.
+
+## v1.0.0-rc2 (Current Pre-Release: Wave K)
+- [x] Atomic 2D anime Kuchipaku lip-sync (`anime_kuchipaku.py`), anti-monotony/anti-reuse/frozen-mouth critics (`lip_and_freshness_audit.py`, `acting_dynamics.py`), multi-shot I2V anchor discipline, and `NativeFilmEngine.evaluate_multishot_release_gates`.
+- [x] Emotion-disentangled voice acting (`VoxCPM2` per-line `(acting_ctrl)` + `K=3` retry vs `Qwen3-TTS` multi-register emotion anchor bank + leading breath trimmer).
+- [x] 100% net-new `R23-001` *Midnight Pudding Heist* (`383f`, `15.96s`, `3840x2160` 4K, `0` recycled frames, `0` raw T2V, `3/3` lip-sync PASS, `3/3` voice arms `arc_pass=True`).
+- [ ] User visual & audio sign-off and PyPI publication for `v1.0.0` GA.

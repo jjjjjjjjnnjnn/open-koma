@@ -441,6 +441,92 @@ class NativeFilmEngine:
         json.dumps(result, ensure_ascii=False, allow_nan=False)
         return result
 
+    @staticmethod
+    def evaluate_multishot_release_gates(
+        *,
+        blocks: Sequence[Any] = (),
+        init_image_paths: Sequence[Any] = (),
+        shot_frames_or_paths: Sequence[Any] = (),
+        forbidden_asset_sha256s: Sequence[str] | frozenset[str] = (),
+        line_wavs_with_sr: Sequence[tuple[Any, int]] = (),
+        line_texts: Sequence[str] = (),
+        expected_emotions: Sequence[str] = (),
+        lip_audit_items: Sequence[dict[str, Any]] = (),
+        allow_unanchored_t2v: bool = False,
+        require_arc_contrast: bool = True,
+    ) -> dict[str, Any]:
+        """Run all Wave K release gates cleanly by delegating to atomic critic modules.
+
+        Returns strict JSON-serializable report covering multi-shot I2V anchor discipline,
+        recycled-asset/style freshness, dramatic-arc vocal contrast, and speaking lip activity.
+        """
+        from koma_h3.audio_acting.acting_dynamics import audit_dramatic_arc_contrast
+        from koma_h3.critic.lip_and_freshness_audit import (
+            audit_cross_shot_style_and_freshness,
+            audit_talking_lip_activity,
+        )
+        from koma_h3.wish_brain.shot_director import validate_multishot_i2v_anchor_policy
+
+        anchor_rep = validate_multishot_i2v_anchor_policy(
+            blocks,
+            init_image_paths,
+            allow_unanchored_t2v=allow_unanchored_t2v,
+        )
+        freshness_rep = (
+            audit_cross_shot_style_and_freshness(
+                shot_frames_or_paths,
+                forbidden_asset_sha256s=forbidden_asset_sha256s,
+            )
+            if shot_frames_or_paths
+            else {"passed": True, "defect_codes": [], "skipped": True}
+        )
+        arc_rep = (
+            audit_dramatic_arc_contrast(
+                line_wavs_with_sr,
+                line_texts,
+                expected_emotions=expected_emotions,
+                require_arc_contrast=require_arc_contrast,
+            )
+            if line_wavs_with_sr
+            else {"passed": True, "defect_codes": [], "skipped": True}
+        )
+        lip_reps: list[dict[str, Any]] = []
+        for item in lip_audit_items:
+            lip_reps.append(
+                {
+                    "shot_id": str(item.get("shot_id") or ""),
+                    **audit_talking_lip_activity(
+                        item["frames"],
+                        item["audio_samples"],
+                        int(item["sr"]),
+                        mouth_roi=item["mouth_roi"],
+                        fps=float(item.get("fps", 24.0)),
+                        visible_speaking_face=bool(item.get("visible_speaking_face", True)),
+                    ),
+                }
+            )
+        lip_all_pass = all(bool(r.get("passed", False)) for r in lip_reps) if lip_reps else True
+        defect_codes: list[str] = []
+        for rep in (anchor_rep, freshness_rep, arc_rep, *lip_reps):
+            for code in rep.get("defect_codes") or ():
+                if code not in defect_codes:
+                    defect_codes.append(str(code))
+        out = {
+            "passed": bool(
+                anchor_rep.get("passed", False)
+                and freshness_rep.get("passed", False)
+                and arc_rep.get("passed", False)
+                and lip_all_pass
+            ),
+            "defect_codes": defect_codes,
+            "anchor_policy": anchor_rep,
+            "style_and_freshness": freshness_rep,
+            "dramatic_arc_contrast": arc_rep,
+            "lip_activity": lip_reps,
+        }
+        json.dumps(out, ensure_ascii=False, allow_nan=False)
+        return out
+
 
 __all__ = [
     "NativeFilmEngine",

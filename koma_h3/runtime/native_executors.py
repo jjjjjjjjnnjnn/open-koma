@@ -30,10 +30,18 @@ import tempfile
 import wave
 from typing import Any
 
+from koma_h3.audio_acting.acting_dynamics import (
+    audit_dramatic_arc_contrast,
+    classify_emotion_bucket,
+    compile_per_line_acting_directive,
+    emotion_bucket_arousal,
+    trim_leading_breath_artifact,
+)
 from koma_h3.audio_acting.acting_router import FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
 from koma_h3.audio_acting.prosody_audit import assert_audio_stream_present
 from koma_h3.audio_acting.voice_designer import (
     AutonomousAudioDesigner,
+    audit_speech_intelligibility,
     score_cross_line_naturalness,
     synthesize_scene_acoustic_preset,
 )
@@ -69,6 +77,96 @@ _EMOTION_INSTRUCT_ZH: dict[str, str] = {
     "burst_laugh": "明快松弛的年轻声线，尾音轻扬带自然笑意。",
 }
 
+_WORKER_TRIM_BREATH_SRC = (
+    "def _trim_leading_breath(wav_arr, sr, max_trim_ms=260.0, fade_in_ms=10.0):\n"
+    "    mono = np.asarray(wav_arr, dtype=np.float64)\n"
+    "    if mono.ndim == 2:\n"
+    "        mono = mono.mean(axis=1)\n"
+    "    mono = np.nan_to_num(mono, nan=0.0, posinf=1.0, neginf=-1.0).reshape(-1)\n"
+    "    win_len = max(32, int(round(sr * 0.016)))\n"
+    "    hop_len = max(16, int(round(sr * 0.005)))\n"
+    "    if mono.size < max(64, int(round(sr * 0.12))) or mono.size < win_len:\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    hop_ms = 1000.0 * hop_len / float(sr)\n"
+    "    starts = np.arange(0, mono.size - win_len + 1, hop_len, dtype=np.int64)\n"
+    "    rms = np.array([math.sqrt(float(np.mean(mono[s:s+win_len]**2))) for s in starts], dtype=np.float64)\n"
+    "    dbfs = 20.0 * np.log10(np.maximum(rms, 1e-6))\n"
+    "    p90 = float(np.percentile(dbfs, 90.0))\n"
+    "    if p90 < -55.0:\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    scan_n = min(int(starts.size), int(math.ceil((max_trim_ms + 240.0) * sr / 1000.0 / hop_len)) + 1)\n"
+    "    max_tr_f = max(1, int(math.floor(max_trim_ms * sr / 1000.0 / hop_len)))\n"
+    "    max_tr_s = min(mono.size, int(round(max_trim_ms * sr / 1000.0)))\n"
+    "    b_floor = max(-52.0, p90 - 36.0)\n"
+    "    b_start = next((i for i in range(min(scan_n, max_tr_f)) if dbfs[i] >= b_floor), -1)\n"
+    "    if b_start < 0:\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    b_end, dips = b_start, 0\n"
+    "    for i in range(b_start, scan_n):\n"
+    "        if dbfs[i] >= b_floor:\n"
+    "            b_end, dips = i, 0\n"
+    "        else:\n"
+    "            dips += 1\n"
+    "            if dips >= 2:\n"
+    "                break\n"
+    "    if (b_end + 1) * hop_ms > max_trim_ms:\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    b_pk = float(np.max(dbfs[b_start:b_end+1]))\n"
+    "    v_thr = max(-58.0, min(p90 - 20.0, b_pk - 6.0))\n"
+    "    v_start = b_end + 1\n"
+    "    v_end = v_start\n"
+    "    while v_end < scan_n and dbfs[v_end] < v_thr:\n"
+    "        v_end += 1\n"
+    "    if (v_end - v_start) * hop_ms < 30.0 or v_end >= scan_n:\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    min_lag, max_lag = max(2, int(math.floor(sr / 450.0))), min(win_len - 2, int(math.ceil(sr / 70.0)))\n"
+    "    hann = np.hanning(win_len)\n"
+    "    freqs = np.fft.rfftfreq(win_len, d=1.0 / float(sr))\n"
+    "    def _vp(seg):\n"
+    "        c = seg - np.mean(seg)\n"
+    "        if float(np.dot(c, c)) <= 1e-10:\n"
+    "            return 0.0\n"
+    "        nf = 1 << (2 * win_len - 1).bit_length()\n"
+    "        sp = np.fft.rfft(c * hann, n=nf)\n"
+    "        ac = np.fft.irfft(sp * np.conj(sp), n=nf)[:win_len]\n"
+    "        return float(np.max(ac[min_lag:max_lag+1] / ac[0])) if ac[0] > 1e-12 else 0.0\n"
+    "    b_v, b_z, b_hf = [], [], []\n"
+    "    for i in range(b_start, b_end + 1):\n"
+    "        seg = mono[int(starts[i]):int(starts[i])+win_len]\n"
+    "        c = seg - np.mean(seg)\n"
+    "        b_v.append(_vp(seg))\n"
+    "        sg = np.signbit(c)\n"
+    "        b_z.append(float(np.mean(sg[1:] != sg[:-1])) if c.size > 1 else 0.0)\n"
+    "        pw = np.abs(np.fft.rfft(c * hann)) ** 2\n"
+    "        tot = float(np.sum(pw[freqs > 20.0]))\n"
+    "        b_hf.append(float(np.sum(pw[freqs >= 2000.0])) / tot if tot > 1e-12 else 0.0)\n"
+    "    if not ((float(np.median(b_v)) < 0.45 and float(np.max(b_v)) < 0.62) or float(np.mean(b_z)) >= 0.22 or float(np.mean(b_hf)) >= 0.40):\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    on_floor = max(-48.0, p90 - 24.0)\n"
+    "    on_idx, vc = v_end, 0\n"
+    "    found = False\n"
+    "    for i in range(v_end, min(int(starts.size), v_end + max(6, int(math.ceil(180.0 / hop_ms))))):\n"
+    "        if dbfs[i] >= on_floor and _vp(mono[int(starts[i]):int(starts[i])+win_len]) >= 0.42:\n"
+    "            if not found:\n"
+    "                on_idx, found = i, True\n"
+    "            vc += 1\n"
+    "            if vc >= 3:\n"
+    "                break\n"
+    "    if vc < 2:\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    tr = min(max_tr_s, max(0, int(starts[on_idx]) - int(round(sr * 0.010))))\n"
+    "    be = min(mono.size, int(starts[b_end]) + win_len)\n"
+    "    if tr < be:\n"
+    "        tr = min(max_tr_s, be)\n"
+    "    if tr <= 0 or (mono.size - tr) < max(32, int(round(sr * 0.08))):\n"
+    "        return mono.astype(np.float32), {'trimmed': False, 'trimmed_ms': 0.0}\n"
+    "    out = mono[tr:].copy()\n"
+    "    fn = min(out.size, max(0, int(round(sr * fade_in_ms / 1000.0))))\n"
+    "    if fn >= 2:\n"
+    "        out[:fn] *= 0.5 * (1.0 - np.cos(np.linspace(0.0, math.pi, fn, dtype=np.float64)))\n"
+    "    return out.astype(np.float32), {'trimmed': True, 'trimmed_ms': round(1000.0 * tr / float(sr), 2)}\n"
+)
+
 _TTS_WORKER_CODE = (
     "import gc, hashlib, json, math, re, sys, time\n"
     "from pathlib import Path\n"
@@ -89,7 +187,8 @@ _TTS_WORKER_CODE = (
     "        return str(snapshot_download(ref, local_files_only=True)), True\n"
     "    except Exception:\n"
     "        return str(ref), False\n"
-    "def _score_candidate(wav_arr, sr, band):\n"
+    + _WORKER_TRIM_BREATH_SRC
+    + "def _score_candidate(wav_arr, sr, band):\n"
     "    mono = np.asarray(wav_arr, dtype=np.float64)\n"
     "    if mono.ndim == 2:\n"
     "        mono = mono.mean(axis=1)\n"
@@ -163,6 +262,7 @@ _TTS_WORKER_CODE = (
     "job = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))\n"
     "vd_ref, _ = _resolve_local(job['model_id'])\n"
     "design_then_lock = bool(job.get('design_then_lock', True))\n"
+    "emotion_anchor_bank = bool(job.get('emotion_anchor_bank', True))\n"
     "audition_takes = max(1, int(job.get('audition_takes', 3)))\n"
     "base_ref, base_cached = _resolve_local(job.get('base_model_id', '')) if design_then_lock else ('', False)\n"
     "device = 'cuda:0' if torch.cuda.is_available() else 'cpu'\n"
@@ -176,13 +276,22 @@ _TTS_WORKER_CODE = (
     "audition_dir = Path(job['audition_dir'])\n"
     "audition_dir.mkdir(parents=True, exist_ok=True)\n"
     "winners = {}\n"
+    "winners_by_speaker = {}\n"
     "audition_reports = []\n"
-    "for anc in job.get('anchors', []):\n"
+    "anchor_list = list(job.get('anchors', []))\n"
+    "spk_counts = {}\n"
+    "for anc in anchor_list:\n"
+    "    s_k = str(anc['speaker_id'])\n"
+    "    spk_counts[s_k] = spk_counts.get(s_k, 0) + 1\n"
+    "for anc in anchor_list:\n"
     "    sid = str(anc['speaker_id'])\n"
     "    slug = str(anc.get('speaker_slug') or _ascii_slug(sid))\n"
     "    if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', slug):\n"
     "        slug = _ascii_slug(sid)\n"
     "    reg_name = str(anc.get('register_name') or 'neutral_core')\n"
+    "    reg_slug = _ascii_slug(reg_name)\n"
+    "    anchor_key = str(anc.get('anchor_key') or f'{sid}::{reg_name}')\n"
+    "    prefix = f'{slug}_{reg_slug}' if spk_counts.get(sid, 1) > 1 else slug\n"
     "    cands = []\n"
     "    for k in range(audition_takes):\n"
     "        seed = 20261222 + k * 131\n"
@@ -190,26 +299,30 @@ _TTS_WORKER_CODE = (
     "        if device.startswith('cuda'):\n"
     "            torch.cuda.manual_seed_all(seed)\n"
     "        wavs, sr = vd_model.generate_voice_design(text=anc['anchor_text'], language=anc['language'], instruct=anc['anchor_design_prompt'])\n"
-    "        take_id = f'{slug}_take_{k+1:02d}'\n"
+    "        clean_w, tr_info = _trim_leading_breath(wavs[0], int(sr))\n"
+    "        take_id = f'{prefix}_take_{k+1:02d}'\n"
     "        cand_p = audition_dir / f'{take_id}.wav'\n"
-    "        sf.write(str(cand_p), wavs[0], int(sr))\n"
-    "        metrics = _score_candidate(wavs[0], int(sr), anc['expected_f0_band_hz'])\n"
-    "        cands.append({'take_id': take_id, 'speaker_id': sid, 'speaker_slug': slug, 'register_name': reg_name, 'wav_path': str(cand_p), 'sample_rate': int(sr), 'seed': seed, **metrics})\n"
+    "        sf.write(str(cand_p), clean_w, int(sr))\n"
+    "        metrics = _score_candidate(clean_w, int(sr), anc['expected_f0_band_hz'])\n"
+    "        cands.append({'take_id': take_id, 'speaker_id': sid, 'speaker_slug': slug, 'register_name': reg_name, 'anchor_key': anchor_key, 'wav_path': str(cand_p), 'sample_rate': int(sr), 'seed': seed, 'trim_info': tr_info, **metrics})\n"
     "    cands_sorted = sorted(cands, key=lambda c: c['score'], reverse=True)\n"
     "    win = cands_sorted[0]\n"
-    "    winners[sid] = {'wav_path': win['wav_path'], 'anchor_text': anc['anchor_text'], 'take_id': win['take_id'], 'score': win['score'], 'speaker_slug': slug, 'register_name': reg_name}\n"
-    "    audition_reports.append({'speaker_id': sid, 'speaker_slug': slug, 'register_name': reg_name, 'anchor_kind': 'self_designed_synthetic_qwen3_vd', 'biometric_clones': 0, 'winner_take_id': win['take_id'], 'winner_wav_path': win['wav_path'], 'winner_score': win['score'], 'takes': cands_sorted})\n"
-    "Path(job['audition_scores_path']).write_text(json.dumps({'auditions': audition_reports, 'biometric_clones': 0}, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8', newline='\\n')\n"
+    "    win_entry = {'wav_path': win['wav_path'], 'anchor_text': anc['anchor_text'], 'take_id': win['take_id'], 'score': win['score'], 'speaker_slug': slug, 'register_name': reg_name, 'anchor_key': anchor_key, 'speaker_id': sid}\n"
+    "    winners[anchor_key] = win_entry\n"
+    "    winners_by_speaker.setdefault(sid, win_entry)\n"
+    "    audition_reports.append({'speaker_id': sid, 'speaker_slug': slug, 'register_name': reg_name, 'anchor_key': anchor_key, 'anchor_kind': 'self_designed_synthetic_qwen3_vd', 'biometric_clones': 0, 'winner_take_id': win['take_id'], 'winner_wav_path': win['wav_path'], 'winner_score': win['score'], 'takes': cands_sorted})\n"
+    "Path(job['audition_scores_path']).write_text(json.dumps({'auditions': audition_reports, 'emotion_anchor_bank': emotion_anchor_bank, 'biometric_clones': 0}, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8', newline='\\n')\n"
     "items = []\n"
     "mode = 'single_stage_voice_design_fallback' if design_then_lock else 'single_stage_voice_design'\n"
     "if not (design_then_lock and base_cached):\n"
     "    for ln in job['lines']:\n"
     "        ts = time.monotonic()\n"
     "        wavs, sr = vd_model.generate_voice_design(text=ln['text'], language=ln['language'], instruct=ln['instruct'])\n"
+    "        clean_w, tr_info = _trim_leading_breath(wavs[0], int(sr))\n"
     "        out_p = Path(ln['wav_path'])\n"
     "        out_p.parent.mkdir(parents=True, exist_ok=True)\n"
-    "        sf.write(str(out_p), wavs[0], int(sr))\n"
-    "        items.append({'block_id': ln['block_id'], 'speaker_id': ln.get('speaker_id', ''), 'wav_path': str(out_p), 'sample_rate': int(sr), 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
+    "        sf.write(str(out_p), clean_w, int(sr))\n"
+    "        items.append({'block_id': ln['block_id'], 'speaker_id': ln.get('speaker_id', ''), 'emotion': ln.get('emotion', ''), 'emotion_bucket': ln.get('emotion_bucket', ''), 'anchor_key': ln.get('anchor_key', ''), 'wav_path': str(out_p), 'sample_rate': int(sr), 'trim_info': tr_info, 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
     "if device.startswith('cuda'):\n"
     "    peak_mib = max(peak_mib, round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2))\n"
     "del vd_model\n"
@@ -223,17 +336,22 @@ _TTS_WORKER_CODE = (
     "    base_model = Qwen3TTSModel.from_pretrained(base_ref, device_map=device, dtype=dtype)\n"
     "    load_s = round(load_s + (time.monotonic() - t1), 3)\n"
     "    prompt_cache = {}\n"
-    "    for sid, win in winners.items():\n"
-    "        prompt_cache[sid] = base_model.create_voice_clone_prompt(ref_audio=win['wav_path'], ref_text=win['anchor_text'], x_vector_only_mode=False)\n"
+    "    spk_prompt_cache = {}\n"
+    "    for ak, win in winners.items():\n"
+    "        p_obj = base_model.create_voice_clone_prompt(ref_audio=win['wav_path'], ref_text=win['anchor_text'], x_vector_only_mode=False)\n"
+    "        prompt_cache[ak] = p_obj\n"
+    "        spk_prompt_cache.setdefault(win['speaker_id'], p_obj)\n"
     "    for ln in job['lines']:\n"
     "        ts = time.monotonic()\n"
     "        sid = str(ln.get('speaker_id', ''))\n"
-    "        p_items = prompt_cache.get(sid) or next(iter(prompt_cache.values()))\n"
+    "        ak = str(ln.get('anchor_key', ''))\n"
+    "        p_items = prompt_cache.get(ak) or spk_prompt_cache.get(sid) or next(iter(prompt_cache.values()))\n"
     "        wavs, sr = base_model.generate_voice_clone(text=ln['text'], language=ln['language'], voice_clone_prompt=p_items)\n"
+    "        clean_w, tr_info = _trim_leading_breath(wavs[0], int(sr))\n"
     "        out_p = Path(ln['wav_path'])\n"
     "        out_p.parent.mkdir(parents=True, exist_ok=True)\n"
-    "        sf.write(str(out_p), wavs[0], int(sr))\n"
-    "        items.append({'block_id': ln['block_id'], 'speaker_id': sid, 'wav_path': str(out_p), 'sample_rate': int(sr), 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
+    "        sf.write(str(out_p), clean_w, int(sr))\n"
+    "        items.append({'block_id': ln['block_id'], 'speaker_id': sid, 'emotion': ln.get('emotion', ''), 'emotion_bucket': ln.get('emotion_bucket', ''), 'anchor_key': ak, 'wav_path': str(out_p), 'sample_rate': int(sr), 'trim_info': tr_info, 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
     "    if device.startswith('cuda'):\n"
     "        peak_mib = max(peak_mib, round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2))\n"
     "    del base_model\n"
@@ -243,7 +361,7 @@ _TTS_WORKER_CODE = (
     "    mode = 'two_stage_design_then_lock'\n"
     "first_win = audition_reports[0]['winner_take_id'] if audition_reports else ''\n"
     "speaker_slugs = {r['speaker_id']: r['speaker_slug'] for r in audition_reports}\n"
-    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': mode, 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'speaker_slugs': speaker_slugs, 'base_cache_hit': bool(base_cached), 'biometric_clones': 0, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
+    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': mode, 'emotion_anchor_bank': emotion_anchor_bank, 'anchor_count': len(winners), 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'speaker_slugs': speaker_slugs, 'base_cache_hit': bool(base_cached), 'biometric_clones': 0, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
 )
 
 _UPSCALE_WORKER_CODE = (
@@ -602,30 +720,113 @@ _VOXCPM2_WORKER_CODE = (
     "    return 'spk_' + hashlib.sha256(s.encode('utf-8')).hexdigest()[:8]\n"
     "def _clean_parens(txt):\n"
     "    return ' '.join(re.sub(r'[()（）]+', ' ', str(txt or '')).split())\n"
-    "def _score_candidate(wav_arr, sr, band):\n"
+    + _WORKER_TRIM_BREATH_SRC
+    + "def _count_units(txt):\n"
+    "    s = str(txt or '').strip()\n"
+    "    cjk = len(re.findall(r'[\\u3041-\\u3096\\u30a1-\\u30fa\\u3400-\\u4dbf\\u4e00-\\u9fff\\u30fc]', s))\n"
+    "    lat = 0\n"
+    "    for w in re.findall(r'[A-Za-z]+', s):\n"
+    "        cnt = len(re.findall(r'[aeiouy]+', w, flags=re.IGNORECASE))\n"
+    "        if len(w) > 3 and w.lower().endswith('e') and cnt > 1:\n"
+    "            cnt -= 1\n"
+    "        lat += max(1, cnt)\n"
+    "    return cjk + lat + len(re.findall(r'\\d', s))\n"
+    "def _score_candidate(wav_arr, sr, band, expected_text=''):\n"
     "    mono = np.asarray(wav_arr, dtype=np.float64)\n"
     "    if mono.ndim == 2:\n"
     "        mono = mono.mean(axis=1)\n"
     "    mono = np.nan_to_num(mono, nan=0.0, posinf=1.0, neginf=-1.0).reshape(-1)\n"
     "    if mono.size < max(64, int(sr * 0.15)):\n"
-    "        return {'score': 0.0, 'f0_median_hz': 0.0, 'clip_ratio': 0.0}\n"
+    "        return {'score': 0.0, 'f0_median_hz': 0.0, 'clip_ratio': 0.0, 'tail_truncated': True, 'swallowed_syllables': bool(expected_text), 'f0_outlier': False}\n"
     "    clip_r = float(np.mean(np.abs(mono) >= 0.999))\n"
-    "    p_win = max(16, int(round(sr * 0.020)))\n"
+    "    p_win = max(16, int(round(sr * 0.025)))\n"
     "    p_hop = max(8, int(round(sr * 0.010)))\n"
     "    rms_list = [math.sqrt(float(np.mean(mono[s:s+p_win]**2))) for s in range(0, mono.size - p_win + 1, p_hop)]\n"
     "    dbfs = 20.0 * np.log10(np.maximum(np.asarray(rms_list, dtype=np.float64), 1e-6))\n"
-    "    pk_db = float(np.max(dbfs)) if dbfs.size else -120.0\n"
+    "    env = np.convolve(dbfs, np.array([0.25, 0.50, 0.25]), mode='same') if dbfs.size >= 3 else dbfs\n"
+    "    pk_db = float(np.max(env)) if env.size else -120.0\n"
+    "    p15, p85, p95 = np.percentile(env, [15.0, 85.0, 95.0]) if env.size else (-120.0, -120.0, -120.0)\n"
     "    sil_db = max(-48.0, pk_db - 28.0)\n"
     "    pause_r = float(np.mean(dbfs < sil_db)) if dbfs.size else 1.0\n"
-    "    p10, p90 = np.percentile(dbfs, [10.0, 90.0])\n"
+    "    p10, p90 = np.percentile(dbfs, [10.0, 90.0]) if dbfs.size else (-120.0, -120.0)\n"
     "    dyn_db = float(max(0.0, p90 - p10))\n"
-    "    s_dyn = min(40.0, 40.0 * (dyn_db / 50.0))\n"
-    "    s_p = 40.0 if 0.08 <= pause_r <= 0.55 else max(0.0, 40.0 * (1.0 - min(abs(pause_r - 0.08), abs(pause_r - 0.55)) / 0.30))\n"
-    "    s_ok = 20.0 if clip_r == 0.0 else 0.0\n"
-    "    return {'score': round(max(0.0, min(100.0, s_dyn + s_p + s_ok)), 3), 'pause_ratio': round(pause_r, 4), 'dyn_p90_p10_db': round(dyn_db, 2), 'clip_ratio': round(clip_r, 6)}\n"
+    "    f_win = max(64, int(round(sr * 0.036)))\n"
+    "    min_lag, max_lag = max(2, int(math.floor(sr / 450.0))), min(f_win - 2, int(math.ceil(sr / 70.0)))\n"
+    "    win_fn = np.hanning(f_win)\n"
+    "    sil_lin = 10.0 ** (sil_db / 20.0)\n"
+    "    f0s = []\n"
+    "    for s in range(0, mono.size - f_win + 1, p_hop):\n"
+    "        seg = mono[s:s+f_win]\n"
+    "        if math.sqrt(float(np.mean(seg*seg))) < max(sil_lin, 1e-4):\n"
+    "            continue\n"
+    "        x = (seg - np.mean(seg)) * win_fn\n"
+    "        nf = 1 << (2 * f_win - 1).bit_length()\n"
+    "        sp = np.fft.rfft(x, n=nf)\n"
+    "        ac = np.fft.irfft(sp * np.conj(sp), n=nf)[:f_win]\n"
+    "        if ac[0] <= 1e-12:\n"
+    "            continue\n"
+    "        nac = ac / ac[0]\n"
+    "        sl = nac[min_lag:max_lag+1]\n"
+    "        if sl.size == 0:\n"
+    "            continue\n"
+    "        pk = int(np.argmax(sl))\n"
+    "        if float(sl[pk]) < 0.45:\n"
+    "            continue\n"
+    "        lag = min_lag + pk\n"
+    "        hz = float(sr) / float(lag)\n"
+    "        if 70.0 <= hz <= 450.0:\n"
+    "            f0s.append(hz)\n"
+    "    if len(f0s) >= 3:\n"
+    "        arr = np.asarray(f0s, dtype=np.float64)\n"
+    "        f0_med = float(np.median(arr))\n"
+    "        st = 12.0 * np.log2(arr / max(f0_med, 1e-6))\n"
+    "        q25, q75 = np.percentile(st, [25.0, 75.0])\n"
+    "        iqr_st = float(q75 - q25)\n"
+    "    else:\n"
+    "        f0_med = float(np.median(f0s)) if f0s else 0.0\n"
+    "        iqr_st = 0.0\n"
+    "    lo, hi = float(band[0]), float(band[1])\n"
+    "    oct_miss = (math.log2(lo / f0_med) if f0_med < lo else (math.log2(f0_med / hi) if f0_med > hi else 0.0)) if (len(f0s) >= 3 and f0_med > 0.0) else 0.0\n"
+    "    f0_outlier = bool(oct_miss > 0.55)\n"
+    "    t40 = max(1, min(mono.size, int(round(sr * 0.040))))\n"
+    "    t10 = max(1, min(mono.size, int(round(sr * 0.010))))\n"
+    "    t40_db = 20.0 * math.log10(max(math.sqrt(float(np.mean(mono[-t40:]**2))), 1e-6))\n"
+    "    t10_db = 20.0 * math.log10(max(math.sqrt(float(np.mean(mono[-t10:]**2))), 1e-6))\n"
+    "    tail_trunc = bool(p85 > -35.0 and t40_db > -32.0 and t10_db > -34.0 and (p85 - t40_db) < 10.0)\n"
+    "    swallowed = False\n"
+    "    units = _count_units(expected_text)\n"
+    "    if units >= 4 and env.size >= 3:\n"
+    "        line_db = 20.0 * math.log10(max(math.sqrt(float(np.mean(mono*mono))), 1e-6))\n"
+    "        act_thr = -50.0 if pk_db <= -52.0 else max(-54.0, min(max(min(line_db - 16.0, pk_db - 32.0, p95 - 30.0), p15 + 6.0 if (p15 > -55.0 and (p95 - p15) > 12.0) else -54.0), p85 - 10.0))\n"
+    "        act_mask = env >= act_thr\n"
+    "        hop_s = float(p_hop) / float(sr)\n"
+    "        act_s = float(np.sum(act_mask)) * hop_s\n"
+    "        gap = max(2, int(round(0.090 / hop_s)))\n"
+    "        onsets = []\n"
+    "        for i in range(1, env.size - 1):\n"
+    "            if not act_mask[i] or not (env[i] >= env[i-1] and env[i] >= env[i+1] and (env[i] > env[i-1] or env[i] > env[i+1])):\n"
+    "                continue\n"
+    "            dip = float(np.min(env[max(0, i - 8):i]))\n"
+    "            req = 1.8 if env[i] <= p85 - 8.0 else 2.8\n"
+    "            if (env[i] - dip) < req and onsets:\n"
+    "                continue\n"
+    "            if onsets and (i - onsets[-1]) < gap:\n"
+    "                if env[i] > env[onsets[-1]]:\n"
+    "                    onsets[-1] = i\n"
+    "                continue\n"
+    "            onsets.append(i)\n"
+    "        swallowed = bool((float(len(onsets)) / float(units)) < 0.45 or (units >= 6 and act_s < units * 0.085))\n"
+    "    s_iqr = min(30.0, 30.0 * (iqr_st / 3.0))\n"
+    "    s_dyn = min(30.0, 30.0 * (dyn_db / 50.0))\n"
+    "    s_p = 25.0 if 0.08 <= pause_r <= 0.55 else max(0.0, 25.0 * (1.0 - min(abs(pause_r - 0.08), abs(pause_r - 0.55)) / 0.30))\n"
+    "    s_ok = 15.0 if clip_r == 0.0 else 0.0\n"
+    "    pen = (45.0 if tail_trunc else 0.0) + (40.0 if swallowed else 0.0) + (35.0 if f0_outlier else 0.0) + (35.0 if clip_r > 0.005 else 0.0)\n"
+    "    sc = max(0.0, min(100.0, s_iqr + s_dyn + s_p + s_ok - pen))\n"
+    "    return {'score': round(sc, 3), 'f0_median_hz': round(f0_med, 2), 'f0_pitch_iqr_st': round(iqr_st, 4), 'pause_ratio': round(pause_r, 4), 'dyn_p90_p10_db': round(dyn_db, 2), 'clip_ratio': round(clip_r, 6), 'tail_truncated': tail_trunc, 'swallowed_syllables': swallowed, 'f0_outlier': f0_outlier, 'f0_octave_miss': round(oct_miss, 4)}\n"
     "job = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))\n"
     "local_ref = str(job['model_path'])\n"
     "audition_takes = max(1, int(job.get('audition_takes', 3)))\n"
+    "line_audition_takes = max(1, int(job.get('line_audition_takes', 3)))\n"
     "t0 = time.monotonic()\n"
     "if torch.cuda.is_available():\n"
     "    torch.cuda.reset_peak_memory_stats()\n"
@@ -633,6 +834,8 @@ _VOXCPM2_WORKER_CODE = (
     "sr = int(getattr(getattr(model, 'tts_model', None), 'sample_rate', 48000) or 48000)\n"
     "gen_sig = inspect.signature(getattr(model, '_generate', None) or model.generate)\n"
     "has_seed = 'seed' in gen_sig.parameters\n"
+    "has_norm = 'normalize' in gen_sig.parameters\n"
+    "has_denoise = 'denoise' in gen_sig.parameters\n"
     "load_s = round(time.monotonic() - t0, 3)\n"
     "audition_dir = Path(job['audition_dir'])\n"
     "audition_dir.mkdir(parents=True, exist_ok=True)\n"
@@ -650,16 +853,21 @@ _VOXCPM2_WORKER_CODE = (
     "        torch.manual_seed(seed)\n"
     "        if torch.cuda.is_available():\n"
     "            torch.cuda.manual_seed_all(seed)\n"
-    "        kw = {'text': f'({desc}){anc[\"anchor_text\"]}', 'cfg_value': 2.0, 'inference_timesteps': 10}\n"
+    "        kw = {'text': f'({desc}){anc[\"anchor_text\"]}', 'cfg_value': 2.0, 'inference_timesteps': 15, 'normalize': False, 'denoise': False}\n"
+    "        if not has_norm:\n"
+    "            kw.pop('normalize', None)\n"
+    "        if not has_denoise:\n"
+    "            kw.pop('denoise', None)\n"
     "        if has_seed:\n"
     "            kw['seed'] = seed\n"
     "        wav = model.generate(**kw)\n"
+    "        clean_w, tr_info = _trim_leading_breath(wav, sr)\n"
     "        take_id = f'{slug}_take_{k+1:02d}'\n"
     "        cand_p = audition_dir / f'{take_id}.wav'\n"
-    "        sf.write(str(cand_p), wav, sr)\n"
-    "        metrics = _score_candidate(wav, sr, anc['expected_f0_band_hz'])\n"
-    "        cands.append({'take_id': take_id, 'speaker_id': sid, 'speaker_slug': slug, 'wav_path': str(cand_p), 'sample_rate': sr, 'seed': seed, **metrics})\n"
-    "    cands.sort(key=lambda c: c['score'], reverse=True)\n"
+    "        sf.write(str(cand_p), clean_w, sr)\n"
+    "        metrics = _score_candidate(clean_w, sr, anc['expected_f0_band_hz'], anc['anchor_text'])\n"
+    "        cands.append({'take_id': take_id, 'speaker_id': sid, 'speaker_slug': slug, 'wav_path': str(cand_p), 'sample_rate': sr, 'seed': seed, 'trim_info': tr_info, **metrics})\n"
+    "    cands.sort(key=lambda c: (0 if (c['tail_truncated'] or c['swallowed_syllables'] or c['f0_outlier']) else 1, c['score']), reverse=True)\n"
     "    win = cands[0]\n"
     "    winners[sid] = win\n"
     "    audition_reports.append({'speaker_id': sid, 'speaker_slug': slug, 'anchor_kind': 'self_designed_synthetic_voxcpm2', 'biometric_clones': 0, 'winner_take_id': win['take_id'], 'winner_wav_path': win['wav_path'], 'winner_score': win['score'], 'takes': cands})\n"
@@ -669,19 +877,31 @@ _VOXCPM2_WORKER_CODE = (
     "    sid = str(ln.get('speaker_id', ''))\n"
     "    win = winners.get(sid) or next(iter(winners.values()))\n"
     "    ctrl = _clean_parens(ln.get('acting_ctrl') or ln.get('instruct') or '')\n"
-    "    line_seed = 20262000 + idx * 97\n"
-    "    torch.manual_seed(line_seed)\n"
-    "    if torch.cuda.is_available():\n"
-    "        torch.cuda.manual_seed_all(line_seed)\n"
-    "    kw = {'text': f'({ctrl}){ln[\"text\"]}', 'reference_wav_path': win['wav_path'], 'cfg_value': 2.0, 'inference_timesteps': 10}\n"
-    "    if has_seed:\n"
-    "        kw['seed'] = line_seed\n"
+    "    band = ln.get('expected_f0_band_hz') or [110.0, 220.0]\n"
     "    ts = time.monotonic()\n"
-    "    wav = model.generate(**kw)\n"
+    "    line_cands = []\n"
+    "    for k in range(line_audition_takes):\n"
+    "        line_seed = 20262000 + idx * 97 + k * 131\n"
+    "        torch.manual_seed(line_seed)\n"
+    "        if torch.cuda.is_available():\n"
+    "            torch.cuda.manual_seed_all(line_seed)\n"
+    "        kw = {'text': f'({ctrl}){ln[\"text\"]}', 'reference_wav_path': win['wav_path'], 'cfg_value': 2.0, 'inference_timesteps': 15, 'normalize': False, 'denoise': False}\n"
+    "        if not has_norm:\n"
+    "            kw.pop('normalize', None)\n"
+    "        if not has_denoise:\n"
+    "            kw.pop('denoise', None)\n"
+    "        if has_seed:\n"
+    "            kw['seed'] = line_seed\n"
+    "        wav = model.generate(**kw)\n"
+    "        clean_w, tr_info = _trim_leading_breath(wav, sr)\n"
+    "        mt = _score_candidate(clean_w, sr, band, ln['text'])\n"
+    "        line_cands.append((clean_w, tr_info, mt, line_seed, k + 1))\n"
+    "    line_cands.sort(key=lambda t: (0 if (t[2]['tail_truncated'] or t[2]['swallowed_syllables'] or t[2]['f0_outlier']) else 1, t[2]['score']), reverse=True)\n"
+    "    best_w, best_tr, best_m, best_seed, best_k = line_cands[0]\n"
     "    out_p = Path(ln['wav_path'])\n"
     "    out_p.parent.mkdir(parents=True, exist_ok=True)\n"
-    "    sf.write(str(out_p), wav, sr)\n"
-    "    items.append({'block_id': ln['block_id'], 'speaker_id': sid, 'wav_path': str(out_p), 'sample_rate': sr, 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
+    "    sf.write(str(out_p), best_w, sr)\n"
+    "    items.append({'block_id': ln['block_id'], 'speaker_id': sid, 'emotion': ln.get('emotion', ''), 'emotion_bucket': ln.get('emotion_bucket', ''), 'wav_path': str(out_p), 'sample_rate': sr, 'selected_take': best_k, 'takes_tried': len(line_cands), 'seed': best_seed, 'audition_metrics': best_m, 'trim_info': best_tr, 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
     "peak_mib = round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2) if torch.cuda.is_available() else 0.0\n"
     "del model\n"
     "gc.collect()\n"
@@ -689,13 +909,104 @@ _VOXCPM2_WORKER_CODE = (
     "    torch.cuda.empty_cache()\n"
     "first_win = audition_reports[0]['winner_take_id'] if audition_reports else ''\n"
     "speaker_slugs = {r['speaker_id']: r['speaker_slug'] for r in audition_reports}\n"
-    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': 'voxcpm2_design_then_controllable_lock', 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'speaker_slugs': speaker_slugs, 'base_cache_hit': True, 'biometric_clones': 0, 'sample_rate': sr, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
+    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': 'voxcpm2_design_then_controllable_lock', 'line_audition_takes': line_audition_takes, 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'speaker_slugs': speaker_slugs, 'base_cache_hit': True, 'biometric_clones': 0, 'sample_rate': sr, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
 )
 
 
 def _format_voxcpm2_text(description: str, spoken_text: str) -> str:
     clean_desc = " ".join(re.sub(r"[()（）]+", " ", str(description or "")).split())
     return f"({clean_desc}){str(spoken_text or '')}"
+
+
+def _extract_block_acting_fields(blk: Any, bible: Any, idx_for_spk: int) -> dict[str, Any]:
+    """Single source of truth for per-block emotion, bucket, arousal, pace, role, and language."""
+    text = str(getattr(blk, "dialogue_zh", "") or "").strip()
+    route = dict(getattr(blk, "acting_route", None) or {})
+    emo = str(getattr(blk, "emotion", "") or route.get("emotion") or "calm").strip() or "calm"
+    d_note = str(route.get("delivery_note") or route.get("delivery_hint") or "").strip()
+    line_dirs = getattr(bible, "line_directions", ()) or ()
+    if not d_note and idx_for_spk < len(line_dirs) and isinstance(line_dirs[idx_for_spk], Mapping):
+        d_note = str(line_dirs[idx_for_spk].get("delivery_note") or "").strip()
+    bucket = classify_emotion_bucket(emo, delivery_note=d_note)
+    raw_arousal = route.get("arousal", emotion_bucket_arousal(bucket))
+    try:
+        arousal = float(raw_arousal)
+        if not math.isfinite(arousal):
+            arousal = emotion_bucket_arousal(bucket)
+    except (TypeError, ValueError):
+        arousal = emotion_bucket_arousal(bucket)
+    lang_code = "zh" if any("\u4e00" <= ch <= "\u9fff" for ch in text) else "en"
+    return {
+        "text": text,
+        "emotion": emo,
+        "emotion_bucket": bucket,
+        "delivery_note": d_note,
+        "arousal": max(0.0, min(1.0, arousal)),
+        "pace_hint": str(route.get("pace_hint") or route.get("pace") or "").strip(),
+        "role": str(route.get("role_archetype") or route.get("character_role") or getattr(blk, "role", "") or "").strip(),
+        "lang_code": lang_code,
+        "language": "Chinese" if lang_code == "zh" else "English",
+    }
+
+
+def _select_emotion_anchor_buckets(
+    by_bucket: Mapping[str, Sequence[dict[str, Any]]],
+    *,
+    max_anchors: int = 3,
+) -> list[str]:
+    """Choose up to `max_anchors` contrast-spanning emotion buckets (low / mid / high arousal)."""
+    ordered = list(by_bucket.keys())
+    if len(ordered) <= max_anchors:
+        return ordered
+    sorted_ar = sorted(ordered, key=emotion_bucket_arousal)
+    low_b, high_b = sorted_ar[0], sorted_ar[-1]
+    mid_target = 0.5 * (emotion_bucket_arousal(low_b) + emotion_bucket_arousal(high_b))
+    mid_pool = [bk for bk in ordered if bk not in (low_b, high_b)]
+    mid_b = min(
+        mid_pool,
+        key=lambda bk: (abs(emotion_bucket_arousal(bk) - mid_target), -len(by_bucket[bk])),
+    )
+    return [bk for bk in ordered if bk in (low_b, mid_b, high_b)]
+
+
+def _score_voxcpm2_take(
+    wav_arr: Any,
+    rate: int,
+    band: tuple[float, float],
+    expected_text: str,
+) -> dict[str, Any]:
+    """Score one VoxCPM2 candidate take, heavily penalizing tail cut, swallowing, and >0.55-oct F0 outliers."""
+    nat = score_cross_line_naturalness([(wav_arr, rate)], expected_f0_band_hz=band)
+    intel = audit_speech_intelligibility(wav_arr, rate, expected_text)
+    f0_med = float(nat["per_line"][0]["f0_median_hz"]) if nat["per_line"] else 0.0
+    f_lo, f_hi = float(band[0]), float(band[1])
+    oct_miss = (
+        (math.log2(f_lo / f0_med) if f0_med < f_lo else (math.log2(f0_med / f_hi) if f0_med > f_hi else 0.0))
+        if f0_med > 0.0
+        else 0.0
+    )
+    f0_outlier = bool(oct_miss > 0.55)
+    tail_trunc = bool(intel["tail_truncated"])
+    swallowed = bool(intel["swallowed_syllables_suspected"])
+    clean = not (tail_trunc or swallowed or f0_outlier)
+    pen = (45.0 if tail_trunc else 0.0) + (40.0 if swallowed else 0.0) + (35.0 if f0_outlier else 0.0)
+    return {
+        "score": round(max(0.0, float(nat["naturalness_score"]) - pen), 3),
+        "clean": clean,
+        "tail_truncated": tail_trunc,
+        "swallowed_syllables": swallowed,
+        "f0_outlier": f0_outlier,
+        "f0_octave_miss": round(oct_miss, 4),
+        "f0_median_hz": f0_med,
+    }
+
+
+def _trim_and_write_wav(sf_mod: Any, out_path: Path | str, wav_arr: Any, sr: int) -> tuple[Any, dict[str, Any]]:
+    import numpy as np
+
+    clean_w, tr_info = trim_leading_breath_artifact(np.asarray(wav_arr, dtype=np.float32), int(sr))
+    sf_mod.write(str(out_path), clean_w, int(sr))
+    return clean_w, tr_info
 
 
 def discover_local_voxcpm2_model(
@@ -797,6 +1108,8 @@ class NativeVoiceSynthesisExecutor:
         register_name: str = "neutral_core",
         voice_backend: str = "auto",
         voxcpm2_model_path: Path | str | None = None,
+        emotion_anchor_bank: bool = True,
+        line_audition_takes: int = 3,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         vb = str(voice_backend or "auto").strip().lower()
@@ -824,9 +1137,16 @@ class NativeVoiceSynthesisExecutor:
         self.design_then_lock = bool(design_then_lock)
         self.audition_takes = max(1, int(audition_takes))
         self.register_name = str(register_name or "neutral_core").strip() or "neutral_core"
+        self.emotion_anchor_bank = bool(emotion_anchor_bank)
+        self.line_audition_takes = max(1, int(line_audition_takes))
         self._designer = AutonomousAudioDesigner()
 
-    def _design_audio_context(self, ir: Any) -> tuple[dict[str, Any], Any, Any, list[dict[str, Any]]]:
+    def _design_audio_context(
+        self,
+        ir: Any,
+        *,
+        selected_backend: str = "qwen3_tts",
+    ) -> tuple[dict[str, Any], Any, Any, list[dict[str, Any]], dict[tuple[str, str], str]]:
         story_script = dict(getattr(ir, "story_script", None) or {})
         color_list = list(getattr(ir, "color_script", None) or ())
         first_cs = dict(color_list[0].get("color_script") or {}) if color_list and isinstance(color_list[0], dict) else {}
@@ -898,17 +1218,67 @@ class NativeVoiceSynthesisExecutor:
         )
 
         anchors: list[dict[str, Any]] = []
+        anchor_route_map: dict[tuple[str, str], str] = {}
+        use_multi_anchor = bool(self.design_then_lock and self.emotion_anchor_bank and selected_backend != "voxcpm2")
         for sid, s_lines in spoken_by_speaker.items():
             if not s_lines:
                 continue
             bible = bibles[sid]
+            reg_info = _resolve_register_anchor(bible, self.register_name)
+            speaker_blocks = [
+                b for b in blocks
+                if str(getattr(b, "dialogue_zh", "") or "").strip()
+                and (str(getattr(b, "speaker_id", "") or "hero_synth").strip() or "hero_synth") == sid
+            ]
+            if use_multi_anchor and speaker_blocks:
+                by_bucket: dict[str, list[dict[str, Any]]] = {}
+                for b_idx, blk in enumerate(speaker_blocks):
+                    af = _extract_block_acting_fields(blk, bible, b_idx)
+                    by_bucket.setdefault(af["emotion_bucket"], []).append(af)
+                chosen_buckets = _select_emotion_anchor_buckets(by_bucket, max_anchors=3)
+                if len(chosen_buckets) >= 2:
+                    for bk in chosen_buckets:
+                        ref = max(by_bucket[bk], key=lambda item: len(item["text"]))
+                        bk_prompt = compile_per_line_acting_directive(
+                            bible,
+                            emotion=bk,
+                            delivery_note=ref["delivery_note"],
+                            role=ref["role"],
+                            arousal=ref["arousal"],
+                            pace_hint=ref["pace_hint"],
+                            language=ref["lang_code"],
+                        )
+                        ak = f"{sid}::{bk}"
+                        anchor_route_map[(sid, bk)] = ak
+                        anchors.append({
+                            "speaker_id": sid,
+                            "speaker_slug": sanitize_ascii_audition_slug(sid),
+                            "register_name": bk,
+                            "emotion_bucket": bk,
+                            "anchor_key": ak,
+                            "available_registers": list(chosen_buckets),
+                            "anchor_text": ref["text"],
+                            "language": ref["language"],
+                            "anchor_design_prompt": bk_prompt,
+                            "expected_f0_band_hz": [bible.expected_f0_band_hz[0], bible.expected_f0_band_hz[1]],
+                            "anchor_kind": bible.anchor_kind,
+                        })
+                    for bk in by_bucket:
+                        if bk not in chosen_buckets:
+                            bk_ar = emotion_bucket_arousal(bk)
+                            nearest = min(chosen_buckets, key=lambda c: abs(emotion_bucket_arousal(c) - bk_ar))
+                            anchor_route_map[(sid, bk)] = f"{sid}::{nearest}"
+                    continue
+
             anchor_text = s_lines[0]
             a_lang = "Chinese" if any("\u4e00" <= ch <= "\u9fff" for ch in anchor_text) else "English"
-            reg_info = _resolve_register_anchor(bible, self.register_name)
+            single_key = f"{sid}::{reg_info['register_name']}"
             anchor_entry: dict[str, Any] = {
                 "speaker_id": sid,
                 "speaker_slug": sanitize_ascii_audition_slug(sid),
                 "register_name": reg_info["register_name"],
+                "emotion_bucket": "neutral_core",
+                "anchor_key": single_key,
                 "available_registers": reg_info["available_registers"],
                 "anchor_text": anchor_text,
                 "language": a_lang,
@@ -919,8 +1289,66 @@ class NativeVoiceSynthesisExecutor:
             if reg_info["anchor_bank_available"]:
                 anchor_entry["anchor_bank_selected"] = reg_info["selected_register_meta"]
             anchors.append(anchor_entry)
+            anchor_route_map[(sid, "*")] = single_key
 
-        return bibles, primary_bible, blueprint, anchors
+        return bibles, primary_bible, blueprint, anchors, anchor_route_map
+
+    def _build_line_specs(
+        self,
+        ir: Any,
+        *,
+        bibles: dict[str, Any],
+        primary_bible: Any,
+        anchors: list[dict[str, Any]],
+        anchor_route_map: dict[tuple[str, str], str],
+        voice_dir: Path | None = None,
+    ) -> list[dict[str, Any]]:
+        lines: list[dict[str, Any]] = []
+        speaker_line_idx: dict[str, int] = {}
+        fallback_key_by_sid: dict[str, str] = {}
+        for anc in anchors:
+            fallback_key_by_sid.setdefault(str(anc["speaker_id"]), str(anc.get("anchor_key") or f"{anc['speaker_id']}::{anc.get('register_name', 'neutral_core')}"))
+        for blk in getattr(ir, "blocks", ()) or ():
+            text = str(getattr(blk, "dialogue_zh", "") or "").strip()
+            if not text:
+                continue
+            sid = str(getattr(blk, "speaker_id", "") or "hero_synth").strip() or "hero_synth"
+            idx_for_spk = speaker_line_idx.get(sid, 0)
+            speaker_line_idx[sid] = idx_for_spk + 1
+            bible = bibles.get(sid, primary_bible)
+            af = _extract_block_acting_fields(blk, bible, idx_for_spk)
+            acting_ctrl = compile_per_line_acting_directive(
+                bible,
+                emotion=af["emotion"],
+                delivery_note=af["delivery_note"],
+                role=af["role"],
+                arousal=af["arousal"],
+                pace_hint=af["pace_hint"],
+                language=af["lang_code"],
+            )
+            routed_key = (
+                anchor_route_map.get((sid, af["emotion_bucket"]))
+                or anchor_route_map.get((sid, "*"))
+                or fallback_key_by_sid.get(sid, f"{sid}::neutral_core")
+            )
+            block_id = str(getattr(blk, "block_id", f"blk_{len(lines) + 1:02d}"))
+            lines.append({
+                "block_id": block_id,
+                "speaker_id": sid,
+                "text": af["text"],
+                "language": af["language"],
+                "emotion": af["emotion"],
+                "emotion_bucket": af["emotion_bucket"],
+                "role": af["role"],
+                "arousal": round(af["arousal"], 3),
+                "pace_hint": af["pace_hint"],
+                "anchor_key": routed_key,
+                "instruct": acting_ctrl,
+                "acting_ctrl": acting_ctrl,
+                "expected_f0_band_hz": [float(bible.expected_f0_band_hz[0]), float(bible.expected_f0_band_hz[1])],
+                "wav_path": str(voice_dir / f"{block_id}.wav") if voice_dir is not None else "",
+            })
+        return lines
 
     def _resolve_voice_backend(self) -> tuple[str, dict[str, Any]]:
         vox_info = discover_local_voxcpm2_model(
@@ -954,6 +1382,8 @@ class NativeVoiceSynthesisExecutor:
             "selected_voice_backend": selected_backend,
             "voxcpm2_discovery": voxcpm2_discovery or {"ready": False, "local_files_only": True},
             "design_then_lock": self.design_then_lock,
+            "emotion_anchor_bank": self.emotion_anchor_bank,
+            "line_audition_takes": self.line_audition_takes,
             "voice_design_mode": mode,
             "base_model_id": self.base_model_id,
             "audition_takes": self.audition_takes,
@@ -1001,7 +1431,9 @@ class NativeVoiceSynthesisExecutor:
             _validate_no_biometric_clones(ir)
 
         selected_backend, vox_info = self._resolve_voice_backend()
-        bibles, primary_bible, blueprint, anchors = self._design_audio_context(ir)
+        bibles, primary_bible, blueprint, anchors, anchor_route_map = self._design_audio_context(
+            ir, selected_backend=selected_backend
+        )
         voice_plan = self._build_voice_plan(
             ir,
             bibles=bibles,
@@ -1011,6 +1443,25 @@ class NativeVoiceSynthesisExecutor:
             selected_backend=selected_backend,
             voxcpm2_discovery=vox_info,
         )
+        planned_lines = self._build_line_specs(
+            ir,
+            bibles=bibles,
+            primary_bible=primary_bible,
+            anchors=anchors,
+            anchor_route_map=anchor_route_map,
+            voice_dir=None,
+        )
+        voice_plan["line_directives"] = [
+            {
+                "block_id": ln["block_id"],
+                "speaker_id": ln["speaker_id"],
+                "emotion": ln["emotion"],
+                "emotion_bucket": ln["emotion_bucket"],
+                "anchor_key": ln["anchor_key"],
+                "instruct": ln["instruct"],
+            }
+            for ln in planned_lines
+        ]
         bible_summary = {
             "speaker_id": primary_bible.speaker_id,
             "role_archetype": primary_bible.role_archetype,
@@ -1047,26 +1498,18 @@ class NativeVoiceSynthesisExecutor:
                 error="",
             )
 
-        lines: list[dict[str, str]] = []
         work_root = Path(out_dir) if out_dir is not None else Path(tempfile.mkdtemp(prefix="koma_voice_"))
         voice_dir = work_root / "voice"
         audition_dir = voice_dir / "auditions"
         voice_dir.mkdir(parents=True, exist_ok=True)
-        for blk in ir.blocks:
-            text = str(blk.dialogue_zh or "").strip()
-            if not text:
-                continue
-            sid = str(getattr(blk, "speaker_id", "") or "hero_synth").strip() or "hero_synth"
-            bible = bibles.get(sid, primary_bible)
-            lang = "Chinese" if any("\u4e00" <= ch <= "\u9fff" for ch in text) else "English"
-            lines.append({
-                "block_id": blk.block_id,
-                "speaker_id": sid,
-                "text": text,
-                "language": lang,
-                "instruct": bible.anchor_design_prompt,
-                "wav_path": str(voice_dir / f"{blk.block_id}.wav"),
-            })
+        lines = self._build_line_specs(
+            ir,
+            bibles=bibles,
+            primary_bible=primary_bible,
+            anchors=anchors,
+            anchor_route_map=anchor_route_map,
+            voice_dir=voice_dir,
+        )
 
         if not lines:
             return StageExecutionReport(
@@ -1126,6 +1569,8 @@ class NativeVoiceSynthesisExecutor:
                     # parameter in voxcpm 2.0.3; inspect the real target, not the **kwargs facade.
                     gen_sig = _inspect.signature(getattr(model, "_generate", None) or model.generate)
                     has_seed = "seed" in gen_sig.parameters
+                    has_norm = "normalize" in gen_sig.parameters
+                    has_denoise = "denoise" in gen_sig.parameters
                     audition_dir.mkdir(parents=True, exist_ok=True)
                     winners: dict[str, dict[str, Any]] = {}
                     audition_reports: list[dict[str, Any]] = []
@@ -1134,6 +1579,7 @@ class NativeVoiceSynthesisExecutor:
                         for anc in anchors:
                             sid = str(anc["speaker_id"])
                             slug = sanitize_ascii_audition_slug(str(anc.get("speaker_slug") or sid))
+                            band_t = (float(anc["expected_f0_band_hz"][0]), float(anc["expected_f0_band_hz"][1]))
                             cands: list[dict[str, Any]] = []
                             for k in range(self.audition_takes):
                                 seed = 20261223 + k * 131
@@ -1143,21 +1589,21 @@ class NativeVoiceSynthesisExecutor:
                                 kw: dict[str, Any] = {
                                     "text": _format_voxcpm2_text(anc["anchor_design_prompt"], anc["anchor_text"]),
                                     "cfg_value": 2.0,
-                                    "inference_timesteps": 10,
+                                    "inference_timesteps": 15,
+                                    "normalize": False,
+                                    "denoise": False,
                                 }
+                                if not has_norm:
+                                    kw.pop("normalize", None)
+                                if not has_denoise:
+                                    kw.pop("denoise", None)
                                 if has_seed:
                                     kw["seed"] = seed
                                 wav = model.generate(**kw)
                                 take_id = f"{slug}_take_{k + 1:02d}"
                                 cand_p = audition_dir / f"{take_id}.wav"
-                                sf.write(str(cand_p), wav, sr)
-                                nat = score_cross_line_naturalness(
-                                    [(np.asarray(wav, dtype=np.float32), sr)],
-                                    expected_f0_band_hz=(
-                                        float(anc["expected_f0_band_hz"][0]),
-                                        float(anc["expected_f0_band_hz"][1]),
-                                    ),
-                                )
+                                clean_w, tr_info = _trim_and_write_wav(sf, cand_p, wav, sr)
+                                mt = _score_voxcpm2_take(clean_w, sr, band_t, anc["anchor_text"])
                                 cands.append({
                                     "take_id": take_id,
                                     "speaker_id": sid,
@@ -1165,9 +1611,10 @@ class NativeVoiceSynthesisExecutor:
                                     "wav_path": str(cand_p),
                                     "sample_rate": sr,
                                     "seed": seed,
-                                    "score": float(nat["naturalness_score"]),
+                                    "trim_info": tr_info,
+                                    **mt,
                                 })
-                            cands.sort(key=lambda c: c["score"], reverse=True)
+                            cands.sort(key=lambda c: (1 if c["clean"] else 0, c["score"]), reverse=True)
                             win = cands[0]
                             winners[sid] = win
                             audition_reports.append({
@@ -1188,25 +1635,46 @@ class NativeVoiceSynthesisExecutor:
                         for idx, ln in enumerate(lines):
                             sid = ln["speaker_id"]
                             win = winners.get(sid) or next(iter(winners.values()))
-                            line_seed = 20262000 + idx * 97
-                            torch.manual_seed(line_seed)
-                            if torch.cuda.is_available():
-                                torch.cuda.manual_seed_all(line_seed)
-                            kw = {
-                                "text": _format_voxcpm2_text(ln["instruct"], ln["text"]),
-                                "reference_wav_path": win["wav_path"],
-                                "cfg_value": 2.0,
-                                "inference_timesteps": 10,
-                            }
-                            if has_seed:
-                                kw["seed"] = line_seed
-                            wav = model.generate(**kw)
-                            sf.write(ln["wav_path"], wav, sr)
+                            band_l = (float(ln["expected_f0_band_hz"][0]), float(ln["expected_f0_band_hz"][1]))
+                            line_cands: list[tuple[Any, dict[str, Any], dict[str, Any], int, int]] = []
+                            for k in range(self.line_audition_takes):
+                                line_seed = 20262000 + idx * 97 + k * 131
+                                torch.manual_seed(line_seed)
+                                if torch.cuda.is_available():
+                                    torch.cuda.manual_seed_all(line_seed)
+                                kw = {
+                                    "text": _format_voxcpm2_text(ln["acting_ctrl"], ln["text"]),
+                                    "reference_wav_path": win["wav_path"],
+                                    "cfg_value": 2.0,
+                                    "inference_timesteps": 15,
+                                    "normalize": False,
+                                    "denoise": False,
+                                }
+                                if not has_norm:
+                                    kw.pop("normalize", None)
+                                if not has_denoise:
+                                    kw.pop("denoise", None)
+                                if has_seed:
+                                    kw["seed"] = line_seed
+                                wav = model.generate(**kw)
+                                clean_w, tr_info = trim_leading_breath_artifact(np.asarray(wav, dtype=np.float32), sr)
+                                mt = _score_voxcpm2_take(clean_w, sr, band_l, ln["text"])
+                                line_cands.append((clean_w, tr_info, mt, line_seed, k + 1))
+                            line_cands.sort(key=lambda t: (1 if t[2]["clean"] else 0, t[2]["score"]), reverse=True)
+                            best_w, best_tr, best_m, best_seed, best_k = line_cands[0]
+                            sf.write(ln["wav_path"], best_w, sr)
                             items.append({
                                 "block_id": ln["block_id"],
                                 "speaker_id": sid,
+                                "emotion": ln["emotion"],
+                                "emotion_bucket": ln["emotion_bucket"],
                                 "wav_path": ln["wav_path"],
                                 "sample_rate": sr,
+                                "selected_take": best_k,
+                                "takes_tried": len(line_cands),
+                                "seed": best_seed,
+                                "audition_metrics": best_m,
+                                "trim_info": best_tr,
                             })
                         peak_mib = (
                             round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2)
@@ -1221,6 +1689,7 @@ class NativeVoiceSynthesisExecutor:
                     worker_result = {
                         "torch_peak_alloc_mib": peak_mib,
                         "voice_design_mode": "voxcpm2_design_then_controllable_lock",
+                        "line_audition_takes": self.line_audition_takes,
                         "audition_winner_id": audition_reports[0]["winner_take_id"] if audition_reports else "",
                         "audition_scores_path": str(audition_scores_path),
                         "speaker_slugs": {r["speaker_id"]: r["speaker_slug"] for r in audition_reports},
@@ -1241,6 +1710,7 @@ class NativeVoiceSynthesisExecutor:
                 job_payload = {
                     "model_path": str(vox_model_ref),
                     "audition_takes": self.audition_takes,
+                    "line_audition_takes": self.line_audition_takes,
                     "audition_dir": str(audition_dir),
                     "audition_scores_path": str(audition_scores_path),
                     "anchors": anchors,
@@ -1331,6 +1801,7 @@ class NativeVoiceSynthesisExecutor:
                 vd_model = Qwen3TTSModel.from_pretrained(vd_ref, device_map=device, dtype=dtype)
                 audition_dir.mkdir(parents=True, exist_ok=True)
                 winners: dict[str, dict[str, Any]] = {}
+                winners_by_speaker: dict[str, dict[str, Any]] = {}
                 audition_reports: list[dict[str, Any]] = []
                 items: list[dict[str, Any]] = []
                 resolved_mode = (
@@ -1338,11 +1809,18 @@ class NativeVoiceSynthesisExecutor:
                     if self.design_then_lock
                     else "single_stage_voice_design"
                 )
+                spk_anchor_counts: dict[str, int] = {}
+                for anc in anchors:
+                    sk = str(anc["speaker_id"])
+                    spk_anchor_counts[sk] = spk_anchor_counts.get(sk, 0) + 1
                 try:
                     for anc in anchors:
                         sid = str(anc["speaker_id"])
                         slug = sanitize_ascii_audition_slug(str(anc.get("speaker_slug") or sid))
                         reg_name = str(anc.get("register_name") or self.register_name)
+                        reg_slug = sanitize_ascii_audition_slug(reg_name)
+                        anchor_key = str(anc.get("anchor_key") or f"{sid}::{reg_name}")
+                        prefix = f"{slug}_{reg_slug}" if spk_anchor_counts.get(sid, 1) > 1 else slug
                         cands: list[dict[str, Any]] = []
                         for k in range(self.audition_takes):
                             seed = 20261222 + k * 131
@@ -1354,11 +1832,11 @@ class NativeVoiceSynthesisExecutor:
                                 language=anc["language"],
                                 instruct=anc["anchor_design_prompt"],
                             )
-                            take_id = f"{slug}_take_{k + 1:02d}"
+                            take_id = f"{prefix}_take_{k + 1:02d}"
                             cand_p = audition_dir / f"{take_id}.wav"
-                            sf.write(str(cand_p), wavs[0], int(sr))
+                            clean_w, tr_info = _trim_and_write_wav(sf, cand_p, wavs[0], int(sr))
                             nat = score_cross_line_naturalness(
-                                [(np.asarray(wavs[0], dtype=np.float32), int(sr))],
+                                [(clean_w, int(sr))],
                                 expected_f0_band_hz=(
                                     float(anc["expected_f0_band_hz"][0]),
                                     float(anc["expected_f0_band_hz"][1]),
@@ -1369,26 +1847,33 @@ class NativeVoiceSynthesisExecutor:
                                 "speaker_id": sid,
                                 "speaker_slug": slug,
                                 "register_name": reg_name,
+                                "anchor_key": anchor_key,
                                 "wav_path": str(cand_p),
                                 "sample_rate": int(sr),
                                 "seed": seed,
+                                "trim_info": tr_info,
                                 "score": float(nat["naturalness_score"]),
                                 "metrics": nat["per_line"][0] if nat["per_line"] else {},
                             })
                         cands.sort(key=lambda c: c["score"], reverse=True)
                         win = cands[0]
-                        winners[sid] = {
+                        win_entry = {
                             "wav_path": win["wav_path"],
                             "anchor_text": anc["anchor_text"],
                             "take_id": win["take_id"],
                             "score": win["score"],
+                            "speaker_id": sid,
                             "speaker_slug": slug,
                             "register_name": reg_name,
+                            "anchor_key": anchor_key,
                         }
+                        winners[anchor_key] = win_entry
+                        winners_by_speaker.setdefault(sid, win_entry)
                         audition_reports.append({
                             "speaker_id": sid,
                             "speaker_slug": slug,
                             "register_name": reg_name,
+                            "anchor_key": anchor_key,
                             "anchor_kind": "self_designed_synthetic_qwen3_vd",
                             "biometric_clones": 0,
                             "winner_take_id": win["take_id"],
@@ -1397,7 +1882,7 @@ class NativeVoiceSynthesisExecutor:
                             "takes": cands,
                         })
                     audition_scores_path.write_text(
-                        json.dumps({"auditions": audition_reports, "biometric_clones": 0}, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                        json.dumps({"auditions": audition_reports, "emotion_anchor_bank": self.emotion_anchor_bank, "biometric_clones": 0}, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
                         encoding="utf-8",
                         newline="\n",
                     )
@@ -1408,12 +1893,16 @@ class NativeVoiceSynthesisExecutor:
                                 language=ln["language"],
                                 instruct=ln["instruct"],
                             )
-                            sf.write(ln["wav_path"], wavs[0], int(sr))
+                            _, tr_info = _trim_and_write_wav(sf, ln["wav_path"], wavs[0], int(sr))
                             items.append({
                                 "block_id": ln["block_id"],
                                 "speaker_id": ln["speaker_id"],
+                                "emotion": ln["emotion"],
+                                "emotion_bucket": ln["emotion_bucket"],
+                                "anchor_key": ln["anchor_key"],
                                 "wav_path": ln["wav_path"],
                                 "sample_rate": int(sr),
+                                "trim_info": tr_info,
                             })
                     if device.startswith("cuda"):
                         peak_mib = max(peak_mib, round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2))
@@ -1427,27 +1916,34 @@ class NativeVoiceSynthesisExecutor:
                         torch.cuda.reset_peak_memory_stats()
                     base_model = Qwen3TTSModel.from_pretrained(base_ref, device_map=device, dtype=dtype)
                     try:
-                        prompt_cache = {
-                            sid: base_model.create_voice_clone_prompt(
+                        prompt_cache: dict[str, Any] = {}
+                        spk_prompt_cache: dict[str, Any] = {}
+                        for ak, win in winners.items():
+                            p_obj = base_model.create_voice_clone_prompt(
                                 ref_audio=win["wav_path"],
                                 ref_text=win["anchor_text"],
                                 x_vector_only_mode=False,
                             )
-                            for sid, win in winners.items()
-                        }
+                            prompt_cache[ak] = p_obj
+                            spk_prompt_cache.setdefault(win["speaker_id"], p_obj)
                         for ln in lines:
-                            p_items = prompt_cache.get(ln["speaker_id"]) or next(iter(prompt_cache.values()))
+                            ak = ln["anchor_key"]
+                            p_items = prompt_cache.get(ak) or spk_prompt_cache.get(ln["speaker_id"]) or next(iter(prompt_cache.values()))
                             wavs, sr = base_model.generate_voice_clone(
                                 text=ln["text"],
                                 language=ln["language"],
                                 voice_clone_prompt=p_items,
                             )
-                            sf.write(ln["wav_path"], wavs[0], int(sr))
+                            _, tr_info = _trim_and_write_wav(sf, ln["wav_path"], wavs[0], int(sr))
                             items.append({
                                 "block_id": ln["block_id"],
                                 "speaker_id": ln["speaker_id"],
+                                "emotion": ln["emotion"],
+                                "emotion_bucket": ln["emotion_bucket"],
+                                "anchor_key": ak,
                                 "wav_path": ln["wav_path"],
                                 "sample_rate": int(sr),
+                                "trim_info": tr_info,
                             })
                         if device.startswith("cuda"):
                             peak_mib = max(peak_mib, round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2))
@@ -1462,6 +1958,8 @@ class NativeVoiceSynthesisExecutor:
                 worker_result = {
                     "torch_peak_alloc_mib": peak_mib,
                     "voice_design_mode": resolved_mode,
+                    "emotion_anchor_bank": self.emotion_anchor_bank,
+                    "anchor_count": len(winners),
                     "audition_winner_id": first_win,
                     "audition_scores_path": str(audition_scores_path),
                     "speaker_slugs": speaker_slugs,
@@ -1483,6 +1981,7 @@ class NativeVoiceSynthesisExecutor:
                 "model_id": self.model_id,
                 "base_model_id": self.base_model_id,
                 "design_then_lock": self.design_then_lock,
+                "emotion_anchor_bank": self.emotion_anchor_bank,
                 "audition_takes": self.audition_takes,
                 "audition_dir": str(audition_dir),
                 "audition_scores_path": str(audition_scores_path),
@@ -1555,26 +2054,46 @@ class NativeVoiceSynthesisExecutor:
             verify_frozen_stem_immutability,
         )
 
+        line_meta_by_block = {ln["block_id"]: ln for ln in lines}
         wav_arrays: list[Any] = []
         wav_with_sr: list[tuple[Any, int]] = []
+        line_texts: list[str] = []
+        line_emotions: list[str] = []
         sample_rate = 24000
         line_artifacts: list[dict[str, Any]] = []
         for item in worker_result.get("items") or []:
             wp = Path(str(item["wav_path"]))
             arr, sr = _read_wav_mono_f32(wp)
+            arr_clean, trim_info = trim_leading_breath_artifact(arr, sr)
+            if trim_info["trimmed"]:
+                arr = arr_clean.astype(np.float32)
+                _write_wav_pcm16(wp, arr, sr)
             sample_rate = sr
+            bid = str(item["block_id"])
+            lmeta = line_meta_by_block.get(bid, {})
             wav_arrays.append(arr)
             wav_with_sr.append((arr, sr))
+            line_texts.append(str(lmeta.get("text") or ""))
+            line_emotions.append(str(item.get("emotion") or lmeta.get("emotion") or ""))
             line_artifacts.append({
-                "block_id": str(item["block_id"]),
+                "block_id": bid,
+                "emotion": str(item.get("emotion") or lmeta.get("emotion") or ""),
+                "emotion_bucket": str(item.get("emotion_bucket") or lmeta.get("emotion_bucket") or ""),
+                "anchor_key": str(item.get("anchor_key") or lmeta.get("anchor_key") or ""),
                 "wav_path": str(wp),
                 "sha256": _sha256_file(wp),
                 "duration_s": round(float(arr.shape[0]) / float(sr), 4),
+                "leading_breath_trimmed": bool(trim_info["trimmed"]),
             })
 
         nat_report = score_cross_line_naturalness(
             wav_with_sr,
             expected_f0_band_hz=primary_bible.expected_f0_band_hz,
+        )
+        arc_audit = audit_dramatic_arc_contrast(
+            wav_with_sr,
+            line_texts,
+            expected_emotions=line_emotions,
         )
 
         matched, rms_stats = match_block_audio_rms(
@@ -1695,6 +2214,7 @@ class NativeVoiceSynthesisExecutor:
                 "audition_scores_path": str(worker_result.get("audition_scores_path") or ""),
                 "line_artifacts": line_artifacts,
                 "naturalness_report": nat_report,
+                "dramatic_arc_audit": arc_audit,
                 "four_bed": four_bed_info,
             },
             metrics={
@@ -1708,10 +2228,17 @@ class NativeVoiceSynthesisExecutor:
                 "max_adjacent_delta_after_db": rms_stats.get("max_adjacent_delta_after_db"),
                 "torch_peak_alloc_mib": float(worker_result.get("torch_peak_alloc_mib", 0.0)),
                 "voice_design_mode": str(worker_result.get("voice_design_mode") or voice_plan["voice_design_mode"]),
+                "emotion_anchor_bank": bool(self.emotion_anchor_bank),
                 "audition_winner_id": str(worker_result.get("audition_winner_id") or ""),
                 "naturalness_score": float(nat_report["naturalness_score"]),
                 "speaker_f0_cv": float(nat_report["speaker_f0_cv"]),
                 "timbre_consistent": bool(nat_report["timbre_consistent"]),
+                "dramatic_arc_passed": bool(arc_audit["passed"]),
+                "dramatic_arc_defect_codes": list(arc_audit["defect_codes"]),
+                "speech_rate_span_sps": float(arc_audit["speech_rate_span_sps"]),
+                "active_rms_span_db": float(arc_audit["active_rms_span_db"]),
+                "f0_shift_span_st": float(arc_audit["f0_shift_span_st"]),
+                "leading_breath_spike_count": int(arc_audit["leading_breath_spike_count"]),
                 "voice_bible_summary": bible_summary,
                 "scene_blueprint_summary": blueprint_summary,
                 "biometric_clones": 0,

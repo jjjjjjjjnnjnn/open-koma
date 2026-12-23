@@ -24,7 +24,20 @@ from typing import Any
 import wave
 
 import numpy as np
-from scipy import signal
+
+
+class _LazyScipySignal:
+    def __getattr__(self, name: str) -> Any:
+        try:
+            from scipy import signal as _sig  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise ImportError(
+                "scipy is required for audio DSP; install with: pip install 'open-koma[audio]'"
+            ) from exc
+        return getattr(_sig, name)
+
+
+signal: Any = _LazyScipySignal()
 
 from koma_h3._compat.io_utils import find_ffmpeg
 from koma_h3.contracts import SceneAudioBlueprint

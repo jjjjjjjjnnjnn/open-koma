@@ -1939,6 +1939,7 @@ from koma_h3.runtime.h3_graph import (
     plan_latent_upscale_refine_schedule,
     plan_reference_token_pruning,
 )
+from koma_h3.wish_brain.shot_director import validate_multishot_i2v_anchor_policy
 
 
 def _bilinear_resize_np_spatial(arr: Any, new_h: int, new_w: int, *, mode: str = "bilinear") -> Any:
@@ -2027,5 +2028,6 @@ __all__ = [
     "plan_latent_upscale_refine_schedule",
     "plan_reference_token_pruning",
     "upsample_video_latent_numpy_or_torch",
+    "validate_multishot_i2v_anchor_policy",
     "verify_wan22_ti2v_5b_channel_contract",
 ]

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import gc
+import hashlib
 import importlib.util
+import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -523,6 +526,189 @@ class NativeDiffusersKeyframeExecutor:
         )
 
 
+_MEDIA_EXTENSIONS: frozenset[str] = frozenset({
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".bmp",
+    ".mp4",
+    ".mov",
+    ".webm",
+    ".mkv",
+    ".avi",
+})
+
+_SKIP_HASH_DIRS: frozenset[str] = frozenset({
+    ".git",
+    "__pycache__",
+    "node_modules",
+    ".venv",
+    "venv",
+})
+
+
+def _sha256_file_stream(path: Path, chunk_size: int = 65536) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_recycled_asset_hashes(
+    repo_or_assets_dir: Path | str,
+    *,
+    extensions: Sequence[str] | None = None,
+) -> dict[str, str]:
+    """Return sorted `{sha256_hex: rel_posix_path}` for image/video files under `repo_or_assets_dir`."""
+    root = Path(repo_or_assets_dir)
+    if not root.exists():
+        raise FileNotFoundError(f"Asset directory does not exist: {root}")
+    ext_set = (
+        frozenset(str(e).lower() if str(e).startswith(".") else f".{str(e).lower()}" for e in extensions)
+        if extensions is not None
+        else _MEDIA_EXTENSIONS
+    )
+    if root.is_file():
+        if root.suffix.lower() not in ext_set:
+            return {}
+        return {_sha256_file_stream(root): root.name}
+
+    pairs: list[tuple[str, str]] = []
+    for item in sorted(root.rglob("*"), key=lambda p: p.as_posix().lower()):
+        if not item.is_file():
+            continue
+        if any(part in _SKIP_HASH_DIRS for part in item.relative_to(root).parts):
+            continue
+        if item.suffix.lower() not in ext_set:
+            continue
+        digest = _sha256_file_stream(item)
+        pairs.append((digest, item.relative_to(root).as_posix()))
+
+    out: dict[str, str] = {}
+    for digest, rel_path in sorted(pairs, key=lambda pair: (pair[0], pair[1])):
+        out.setdefault(digest, rel_path)
+    json.dumps(out, ensure_ascii=False, allow_nan=False)
+    return out
+
+
+def build_netayume_comfy_keyframe_workflow(
+    *,
+    positive_prompt: str,
+    negative_prompt: str = _DEFAULT_NEGATIVE_PROMPT,
+    seed: int = 20266101,
+    width: int = 1344,
+    height: int = 768,
+    steps: int = 28,
+    cfg: float = 4.5,
+    shift: float = 6.0,
+    sampler_name: str = "res_multistep",
+    scheduler: str = "linear_quadratic",
+    system_prompt: str = "superior",
+    unet_name: str = "NetaYumev4_unet-Q8_0.gguf",
+    clip_name: str = "gemma_2_2b_fp16.safetensors",
+    vae_name: str = "FLUX_Anime_VAE_B2.safetensors",
+    filename_prefix: str = "koma_stage1/netayume_v4",
+) -> dict[str, dict[str, Any]]:
+    """Build pure-stdlib ComfyUI API graph for Stage 1 NetaYume-Lumina-Image-2.0 v4 keyframes.
+
+    Node names and inputs match verified ComfyUI NetaYume-Lumina-Image-2.0 v4 workflow conventions.
+    """
+    pos_str = str(positive_prompt or "").strip()
+    if not pos_str:
+        raise ValueError("positive_prompt must be non-empty.")
+    w_i, h_i = int(width), int(height)
+    if w_i <= 0 or h_i <= 0 or w_i % 16 != 0 or h_i % 16 != 0:
+        raise ValueError(f"Lumina2 dimensions must be positive multiples of 16, got {width}x{height}.")
+    if system_prompt not in ("superior", "alignment"):
+        raise ValueError(
+            f"CLIPTextEncodeLumina2 system_prompt must be 'superior' or 'alignment', got {system_prompt!r}."
+        )
+    steps_i = int(steps)
+    if steps_i < 1:
+        raise ValueError(f"steps must be >= 1, got {steps!r}")
+    cfg_f = float(cfg)
+    shift_f = float(shift)
+    if not (math.isfinite(cfg_f) and cfg_f >= 0.0 and math.isfinite(shift_f) and shift_f > 0.0):
+        raise ValueError("cfg must be finite >= 0 and shift must be finite > 0.")
+
+    if str(unet_name).lower().endswith(".gguf"):
+        unet_node: dict[str, Any] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": str(unet_name)}}
+    else:
+        unet_node = {
+            "class_type": "UNETLoader",
+            "inputs": {"unet_name": str(unet_name), "weight_dtype": "default"},
+        }
+
+    wf: dict[str, dict[str, Any]] = {
+        "1": unet_node,
+        "2": {
+            "class_type": "ModelSamplingAuraFlow",
+            "inputs": {"model": ["1", 0], "shift": shift_f},
+        },
+        "3": {
+            "class_type": "RenormCFG",
+            "inputs": {"model": ["2", 0], "cfg_trunc": 100.0, "renorm_cfg": 1.0},
+        },
+        "4": {
+            "class_type": "CLIPLoader",
+            "inputs": {"clip_name": str(clip_name), "type": "lumina2", "device": "default"},
+        },
+        "5": {
+            "class_type": "CLIPTextEncodeLumina2",
+            "inputs": {"system_prompt": system_prompt, "user_prompt": pos_str, "clip": ["4", 0]},
+        },
+        "6": {
+            "class_type": "CLIPTextEncodeLumina2",
+            "inputs": {
+                "system_prompt": system_prompt,
+                "user_prompt": str(negative_prompt),
+                "clip": ["4", 0],
+            },
+        },
+        "7": {
+            "class_type": "EmptySD3LatentImage",
+            "inputs": {"width": w_i, "height": h_i, "batch_size": 1},
+        },
+        "8": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["3", 0],
+                "positive": ["5", 0],
+                "negative": ["6", 0],
+                "latent_image": ["7", 0],
+                "seed": int(seed),
+                "steps": steps_i,
+                "cfg": cfg_f,
+                "sampler_name": str(sampler_name),
+                "scheduler": str(scheduler),
+                "denoise": 1.0,
+            },
+        },
+        "9": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": str(vae_name)},
+        },
+        "10": {
+            "class_type": "VAEDecode",
+            "inputs": {"samples": ["8", 0], "vae": ["9", 0]},
+        },
+        "11": {
+            "class_type": "SaveImage",
+            "inputs": {"images": ["10", 0], "filename_prefix": str(filename_prefix)},
+        },
+    }
+    json.dumps(wf, ensure_ascii=False, allow_nan=False)
+    return wf
+
+
 __all__ = [
     "NativeDiffusersKeyframeExecutor",
+    "build_netayume_comfy_keyframe_workflow",
+    "compute_recycled_asset_hashes",
 ]

@@ -2006,14 +2006,21 @@ def compute_still_triage_funnel_stats(
     return out
 
 
+from koma_h3.critic.lip_and_freshness_audit import (
+    audit_cross_shot_style_and_freshness,
+    audit_talking_lip_activity,
+)
+
 __all__ = [
     "GATE_NAMES",
     "AP_HARD_GATES",
     "AN_SOFT_METRICS",
     "DEFAULT_GATE_THRESHOLDS",
     "audit_camera_optics_parallax",
+    "audit_cross_shot_style_and_freshness",
     "audit_hidden_letterbox_bars",
     "audit_step_cache_lipsync_drift",
+    "audit_talking_lip_activity",
     "audit_upscale_frame_alignment",
     "compute_still_triage_funnel_stats",
     "estimate_eff_dps_from_frames",

@@ -2467,12 +2467,23 @@ def build_voxcpm2_design_then_lock_plan(
     return plan
 
 
+from koma_h3.audio_acting.acting_dynamics import (  # noqa: E402
+    classify_emotion_bucket,
+    compile_per_line_acting_directive,
+    emotion_bucket_arousal,
+    trim_leading_breath_artifact,
+)
+
+
 __all__ = [
     "AutonomousAudioDesigner",
     "SUPPORTED_CHINESE_DIALECTS",
     "audit_speech_intelligibility",
     "build_prosody_regression_matrix",
     "build_voxcpm2_design_then_lock_plan",
+    "classify_emotion_bucket",
+    "compile_per_line_acting_directive",
+    "emotion_bucket_arousal",
     "extract_dialect_hint_from_wish",
     "format_voxcpm2_controllable_lock_text",
     "format_voxcpm2_voice_design_text",
@@ -2484,4 +2495,5 @@ __all__ = [
     "score_ssr_audition_take",
     "smooth_emotion_arc",
     "synthesize_scene_acoustic_preset",
+    "trim_leading_breath_artifact",
 ]
