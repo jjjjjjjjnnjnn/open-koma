@@ -479,6 +479,79 @@ def _create_default_registry() -> BackendRegistry:
     )
     reg.register(
         VideoBackendSpec(
+            backend_id="ltx_2_5",
+            display_name="LTX-2.5 (Distilled INT8 Joint-AV, Explicit Opt-In)",
+            weight_license=LTX_WEIGHT_LICENSE,
+            is_apache_only=False,
+            frame_rule="8n+1",
+            default_fps=24,
+            min_vram_gb=8.0,
+            recommended_vram_gb=16.0,
+            supported_upscalers=(),
+            supports_native_audio=True,
+            default_steps=8,
+            auto_eligible=False,
+            auto_priority=60,
+            runtime_metadata={
+                "engine": "ltx_2_5_distilled",
+                "quantization": "INT8",
+                "joint_av_native": True,
+                "distilled": True,
+                "separate_connector_vocoder_budget": True,
+                "opt_in_required": True,
+            },
+        )
+    )
+    reg.register(
+        VideoBackendSpec(
+            backend_id="h3_ncnn_vulkan",
+            display_name="H3-ncnn-Vulkan (C++ Vulkan 6 GB Cross-Vendor, Opt-In)",
+            weight_license="MiniMax-H3 Community License",
+            is_apache_only=False,
+            frame_rule="17k+5",
+            default_fps=H3_FPS,
+            min_vram_gb=6.0,
+            recommended_vram_gb=8.0,
+            supported_upscalers=("real_cugan",),
+            supports_native_audio=True,
+            default_steps=8,
+            auto_eligible=False,
+            auto_priority=70,
+            runtime_metadata={
+                "engine": "ncnn_vulkan_cpp",
+                "wrapper_license": "Apache-2.0",
+                "cross_vendor_gpu": True,
+                "zero_python_runtime": True,
+                "opt_in_required": True,
+            },
+        )
+    )
+    reg.register(
+        VideoBackendSpec(
+            backend_id="tela_cpp",
+            display_name="Tela.cpp (C++ NVFP4/INT4 Low-VRAM Engine, Opt-In)",
+            weight_license="Model-Dependent (Opt-In)",
+            is_apache_only=False,
+            frame_rule="4n+1",
+            default_fps=WAN_FPS,
+            min_vram_gb=4.0,
+            recommended_vram_gb=8.0,
+            supported_upscalers=(),
+            supports_native_audio=False,
+            default_steps=8,
+            auto_eligible=False,
+            auto_priority=80,
+            runtime_metadata={
+                "engine": "tela_cpp",
+                "quantization": ["NVFP4", "INT4"],
+                "low_vram_tier": True,
+                "zero_python_runtime": True,
+                "opt_in_required": True,
+            },
+        )
+    )
+    reg.register(
+        VideoBackendSpec(
             backend_id="code_render_spec",
             display_name="Code Render Spec (Apache-2.0, Closed-Form f(t) Isolated)",
             weight_license="Apache-2.0",

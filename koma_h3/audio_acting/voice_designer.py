@@ -1802,15 +1802,27 @@ def audit_speech_intelligibility(
     p15 = float(np.percentile(env_db, 15.0))
     p85 = float(np.percentile(env_db, 85.0))
     p95 = float(np.percentile(env_db, 95.0))
-    active_thresh_db = max(-45.0, min(p95 - 24.0, p15 + 10.0))
-    if p95 <= -48.0:
-        active_thresh_db = -48.0
+    peak_db = float(np.max(env_db))
+    line_rms = math.sqrt(float(np.mean(mono * mono)))
+    line_rms_db = 20.0 * math.log10(max(line_rms, 1e-6))
+    # Adaptive floor calibrated for soft/breathy Chinese/English openings (R20-001 b01 fix):
+    # follow line peak & overall RMS downward rather than cutting gentle opening syllables off.
+    if peak_db <= -52.0:
+        active_thresh_db = -50.0
+    else:
+        rel_floor = min(line_rms_db - 16.0, peak_db - 32.0, p95 - 30.0)
+        noise_guard = p15 + 6.0 if (p15 > -55.0 and (p95 - p15) > 12.0) else -54.0
+        active_thresh_db = max(-54.0, min(max(rel_floor, noise_guard), p85 - 10.0))
     active_mask = env_db >= active_thresh_db
     hop_s = float(f_hop) / float(sr)
     active_speech_s = float(np.sum(active_mask)) * hop_s
 
     # Onset / syllable peak detection: energy rise + local maxima separated by >= 90 ms.
+    # Use a gentler prominence requirement in soft/breathy regions below p85 - 8 dB.
     min_gap_frames = max(2, int(round(0.090 / hop_s)))
+    soft_region_ceiling = p85 - 8.0
+    soft_prominence_db = 1.8
+    loud_prominence_db = 2.8
     onset_indices: list[int] = []
     if env_db.size >= 3:
         for i in range(1, env_db.size - 1):
@@ -1821,10 +1833,11 @@ def audit_speech_intelligibility(
             )
             if not is_peak:
                 continue
-            # Require meaningful prominence over preceding valley (within 60 ms).
-            win_back = max(0, i - 6)
+            # Require prominence over preceding valley (within 80 ms) scaled to local level.
+            win_back = max(0, i - 8)
             dip = float(np.min(env_db[win_back:i]))
-            if (env_db[i] - dip) < 3.0 and len(onset_indices) > 0:
+            req_prom = soft_prominence_db if env_db[i] <= soft_region_ceiling else loud_prominence_db
+            if (env_db[i] - dip) < req_prom and len(onset_indices) > 0:
                 continue
             if onset_indices and (i - onset_indices[-1]) < min_gap_frames:
                 if env_db[i] > env_db[onset_indices[-1]]:
@@ -1905,6 +1918,7 @@ def audit_speech_intelligibility(
         "asr_checked": asr_checked,
         "asr_transcript": asr_transcript,
         "asr_cer": None if asr_cer is None else round(_finite_float(asr_cer, 1.0), 4),
+        "adaptive_onset_floor_db": round(_finite_float(active_thresh_db, -50.0), 2),
         "defects": defects,
         "score_0_100": round(_finite_float(score, 0.0), 2),
     }

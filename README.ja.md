@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 カット夕景アニメ実測プレビュー（1280x720 @ 12fps on-2s、Real-CUGAN 4K 由来）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-a65d37?style=flat-square" alt="Release v0.5.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-a65d37?style=flat-square" alt="Release v0.6.0"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-281%2F281%20PASS-567846?style=flat-square" alt="CPU tests: 281/281 PASS"/></a>
+  <a href="#5-分クイックスタート"><img src="https://img.shields.io/badge/CPU%20tests-306%2F306%20PASS-567846?style=flat-square" alt="CPU tests: 306/306 PASS"/></a>
   <a href="#実測ベンチマークrtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -198,13 +198,14 @@ open-koma_run/
 | 8GB 環境の `Spark-Attn` 高速化（`R11-001b`） | `80.53 -> 82.79` だが `0.947x` PCIe 律速 | 8GB では既定オフ |
 | `CosyVoice3` と `sm_120` / Py3.13 | `torch==2.3.1+cu121` 固定 | `BLOCKED_RUNTIME_DEP`、ダウングレードなし |
 | `R15-001` 動作密度 | `eff_dps=5.51`（目標 `[10.9, 13.4]` 未満） | 正直に公開 |
-| `native` モード実動画 DiT（`v0.5.0`） | `NativeDiffusersAVExecutor` を実装済み。ローカルに Wan2.2/LTX 重みがないため正直に `blocked_dependency`（DL `0`） | ローカル `Wan2.2-TI2V-5B` GGUF を配置するか `external_legacy`（ComfyUI）を使用 |
+| `native` モード実動画 DiT（`v0.6.0`） | RTX 5060 8GB で `Wan2.2-TI2V-5B-Q4_K_M.gguf` を `executed_in_process` 実証（ドライバピーク `6,724.77–7,108.77 MiB`、CPU UMT5 `~286–372s`、`host_rss=20.6–21.4 GiB`）；5 ステップ試作は暖色気味 | 本番は 30–50 ステップまたは Turbo、`stream=True` は `2.13x` 高速 |
 | Python 環境の分割 | `spandrel`/`comfy_kitchen` は `comfy_python`、`soundfile`/CUDA `torch` は `.venv_tts`、システムは `torch 2.12.0+cpu`・PATH に `ffmpeg` なし | 正直に `device_used_peak_mib=null` / `post_aac=null` と記録 |
 
 ---
 
 ## 更新履歴
 
+- **2026-12-23（`v0.6.0`）**：**Wave I** と RTX 5060 8GB 初のプロセス内 **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** E2E 実証（**`R21-001`**、DL `0`、クローン `0`）を公開。`512x288 x 17f` `stream=False`（`6,929.56 MiB`, `8.49 s/step`）対 `stream=True`（`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` 高速、MP4 バイト一致）および `832x480 x 17f`（`6,724.77 MiB`, `8.34 s/step`）。`listener_id="迷路的黑猫"`、`_ensure_loaded()` 修正、`manju` 4 演算子、`Act2Cut` 3 層分離、`VIDEO.md` 出力、ドライバ VRAM ガード、`LowRankModulationCache`、リップシンク遅延検出、不一致スライス、CI 下限ゲートを実装。Stage 3 SSR **`98.05/100`**、自然度 **`93.99/100`**、明瞭度 **`4/4`**、`ffmpeg` AAC **`-23.9 dBTP`**、4K `Real-CUGAN`（`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`；`306/306` テスト、`AWE=0.0`、ローカル wheel 検証済み）。
 - **2026-12-23（`v0.5.0`）**：**Wave H** を公開。テキスト層発話リライト（`rewrite_line_for_spoken_delivery`）、`smooth_emotion_arc`、3 レジスタ合成アンカー（`dna_hash`）、`10/10` 韻律回帰マトリクス、`audit_speech_intelligibility`、ASCII 試聴ファイル名、話者整合（`修表匠`）、`offline_story=False` シーン音響（フォーリー `4`・*間* `3`）を追加。さらに **`NativeDiffusersAVExecutor`**（3 段階 8GB ステージング、`z_dim==48`、`low_cpu_mem_usage=True`、CPU 退避タイル VAE、任意 `LTX-2`）、`FixedScheduleStepCache` MoE リセットと CFG 分離、`VRAMStageGuard` 拡張計測、Lanczos ブレンド、`BoundedRepairExecutor`、音楽エネルギー/無音・アップスケール整合検査、`studio_clean`、`RationalCutFramePlan`、kappa 95% CI / PASS 抽出 / 相関ジャッジ統合を実装（`281/281` テスト、`AWE=0.0`、`R20-001` オフライン実証、Stage 2 は `blocked_dependency`）。
 - **2026-12-22（`v0.4.4`）**：自律型 **Design-Then-Lock 合成音声・シーン音響デザイナー**（`CharacterVoiceBible`、`SceneAudioBlueprint`、`voice_designer.py`、適応 4 ベッド、`Qwen3-TTS-VoiceDesign` K=3 選別 → `Base` ロック、生体クローン `0`；`R19-001` でローカル `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**、`speaker_f0_cv=0.0566`、`4,162.92 MiB`、通信 `0`）を追加。さらに `NativeDiffusersKeyframeExecutor`、解像度相対ズーム閾値（`1600px -> 3.2 px`）、`ROADMAP.md` 更新（`233/233` テスト）。
 - **2026-12-22（`v0.4.3`）**：`discuss.huggingface.co t/194294` の `@John6666` 指摘 5 点をすべて反映（`wan_graph.py` 5B 48ch / A14B 16ch プリセット分離、`Fraction` `plan_cuts`、CPU テスト可能な `ltx_graph.py` `8n+1` アダプタ、ブランク/限定色パレット分離、ピーク操作・RAM テレメトリと `intermediate_canvas`）。さらに `step_cache.py`（`@bennylabs` 参考）、ゼロデーモン `native_depth_parallax.py`、`CameraOpticsSpec` Dolly/Zoom 検査、`BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`、`compile_reference_sheet_guard`、`compile_op_blueprint_timeline` を追加（`212/212` テスト、`R18-001` 通信 0、`12.0 eff_dps`）。
@@ -225,7 +226,7 @@ open-koma_run/
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.5.0},
+  version = {0.6.0},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

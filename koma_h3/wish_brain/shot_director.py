@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import json
+import math
 import re
 from typing import Any
 
@@ -1100,9 +1102,269 @@ def export_planned_hold_windows(
     return sorted(windows, key=lambda pair: pair[0])
 
 
+_WEAK_PACING_TOKENS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bmoves?\s+slowly\b", re.IGNORECASE), "delivers heavy kinetic force"),
+    (re.compile(r"\bmoving\s+slowly\b", re.IGNORECASE), "driving forward with weighted momentum"),
+    (re.compile(r"\bslowly\s+moves?\b", re.IGNORECASE), "lunges with grounded inertia"),
+    (re.compile(r"动得慢", re.IGNORECASE), "蓄力重压带出地面碎裂反馈"),
+    (re.compile(r"动作慢", re.IGNORECASE), "重击落地引发尘土与裂纹"),
+    (re.compile(r"慢慢移动", re.IGNORECASE), "沉重踏步震裂地表"),
+)
+
+_IMPACT_RE = re.compile(
+    r"\b(?:impact|strike|hit|clash|punch|kick|slam|collide|collision|slash|smash|crash)\b|击中|重击|撞击|劈中|打中|格挡|震开",
+    re.IGNORECASE,
+)
+_KNOCKBACK_RE = re.compile(
+    r"\b(?:knockback|knock(?:ed)?\s+back|recoil|skid|thrown\s+back|stagger|blast(?:ed)?\s+back)\b|击退|倒飞|后退|震退|滑退|弹开",
+    re.IGNORECASE,
+)
+_SLOW_MO_MA_RE = re.compile(
+    r"\b(?:slow[- ]?mo(?:tion)?|bullet[- ]?time|ma\s+vacuum|time\s+freeze|vacuum\s+hold)\b|慢动作|子弹时间|真空停顿|静止一拍",
+    re.IGNORECASE,
+)
+
+
+def compile_kinetic_action_beats(
+    action_beats: Sequence[str | Mapping[str, Any]],
+    *,
+    total_duration_s: float = 6.0,
+    beat_duration_s: float = 1.25,
+    surface_material: str = "cracked stone",
+) -> dict[str, Any]:
+    """Compile kinetic action choreography beats with strict anime fight-physics guardrails.
+
+    Enforces:
+      - 1.0-1.5s beat slicing (clamped to valid band when total_duration_s >= 1.0)
+      - same-beat impact + knockback pairing (never deferring knockback to the next beat)
+      - weight-via-destruction rewriting stripping weak tokens ('moves slowly' / '动得慢')
+      - max 1 slow-mo + Ma vacuum beat per sequence
+      - explicit open mid-exchange freedom window preserving kinetic spontaneity
+    """
+    dur = max(0.5, float(total_duration_s))
+    if not math.isfinite(dur):
+        raise ValueError("total_duration_s must be finite")
+    step = max(1.0, min(1.5, float(beat_duration_s)))
+    if dur < 1.0:
+        n_slices = 1
+        durations = [round(dur, 3)]
+    else:
+        n_slices = max(1, int(round(dur / step)))
+        while dur / n_slices > 1.5 and n_slices < 120:
+            n_slices += 1
+        while n_slices > 1 and dur / n_slices < 1.0:
+            n_slices -= 1
+        base = round(dur / n_slices, 3)
+        durations = [base] * n_slices
+        # Adjust final slice within [1.0, 1.5] when feasible so sum matches total_duration_s.
+        diff = round(dur - sum(durations), 3)
+        if 1.0 <= durations[-1] + diff <= 1.5:
+            durations[-1] = round(durations[-1] + diff, 3)
+
+    src_list = list(action_beats) if action_beats else [{"action": "quick exchange across close range"}]
+    raw_items: list[dict[str, Any]] = []
+    for idx in range(len(durations)):
+        entry = src_list[idx % len(src_list)]
+        if isinstance(entry, Mapping):
+            raw_items.append(dict(entry))
+        else:
+            raw_items.append({"action": str(entry or "")})
+
+    # Identify slow-mo + Ma vacuum candidates; retain at most 1 (prefer explicit climax/middle beat).
+    slow_candidates: list[int] = []
+    for idx, item in enumerate(raw_items):
+        txt = str(item.get("action") or item.get("description") or "")
+        wants_slow = bool(item.get("slow_mo", False) or item.get("ma_vacuum", False) or _SLOW_MO_MA_RE.search(txt))
+        if wants_slow:
+            slow_candidates.append(idx)
+    kept_slow_idx: int | None = None
+    if slow_candidates:
+        kept_slow_idx = next(
+            (i for i in slow_candidates if bool(raw_items[i].get("is_climax", False))),
+            slow_candidates[len(slow_candidates) // 2],
+        )
+
+    stripped_tokens: list[str] = []
+    destruction_replacements: list[dict[str, Any]] = []
+    compiled: list[dict[str, Any]] = []
+    cursor = 0.0
+    surface = str(surface_material or "ground").strip()
+
+    for idx, b_dur in enumerate(durations):
+        item = raw_items[idx]
+        orig_text = str(item.get("action") or item.get("description") or "").strip()
+        text = orig_text
+        beat_stripped: list[str] = []
+        for pat, repl in _WEAK_PACING_TOKENS:
+            for m in pat.finditer(text):
+                beat_stripped.append(m.group(0))
+            if pat.search(text):
+                weight_cue = f"{repl} (weight via destruction: shards and dust burst from {surface})"
+                text = pat.sub(weight_cue, text)
+                destruction_replacements.append({
+                    "beat_index": idx,
+                    "surface": surface,
+                    "destruction_cue": weight_cue,
+                })
+        stripped_tokens.extend(beat_stripped)
+
+        is_impact = bool(item.get("has_impact", False) or _IMPACT_RE.search(text))
+        has_knockback = bool(item.get("has_knockback", False) or _KNOCKBACK_RE.search(text))
+        if is_impact and not has_knockback:
+            text = f"{text}; same-beat knockback skid cracks {surface} instantly"
+            has_knockback = True
+
+        slow_allowed = (kept_slow_idx is not None and idx == kept_slow_idx)
+        raw_slow = bool(idx in slow_candidates)
+        if raw_slow and not slow_allowed:
+            text = _SLOW_MO_MA_RE.sub("full-speed on-1s snap", text)
+
+        start_s = round(cursor, 3)
+        end_s = round(cursor + b_dur, 3)
+        cursor = end_s
+        compiled.append({
+            "beat_index": idx,
+            "start_s": start_s,
+            "end_s": end_s,
+            "duration_s": round(b_dur, 3),
+            "action_prompt": " ".join(text.split()),
+            "has_impact": is_impact,
+            "has_knockback": has_knockback,
+            "same_beat_impact_knockback": (not is_impact) or has_knockback,
+            "slow_mo_ma_vacuum": slow_allowed,
+            "slow_mo_downgraded": bool(raw_slow and not slow_allowed),
+            "stripped_weak_tokens": beat_stripped,
+            "in_freedom_window": False,
+        })
+
+    # Open mid-exchange freedom window spanning central beat(s) without micromanaging micro-moves.
+    if len(compiled) >= 3:
+        w_start_i = max(1, len(compiled) // 3)
+        w_end_i = min(len(compiled) - 2, max(w_start_i, (2 * len(compiled)) // 3 - 1))
+    else:
+        w_start_i = 0
+        w_end_i = len(compiled) - 1
+    for i in range(w_start_i, w_end_i + 1):
+        compiled[i]["in_freedom_window"] = True
+
+    freedom_window = {
+        "start_beat_index": w_start_i,
+        "end_beat_index": w_end_i,
+        "start_s": compiled[w_start_i]["start_s"],
+        "end_s": compiled[w_end_i]["end_s"],
+        "beat_indices": list(range(w_start_i, w_end_i + 1)),
+        "directive": "open_choreography_unconstrained: preserve footwork rhythm and impact clarity while letting mid-exchange transitions breathe",
+    }
+
+    payload = {
+        "beat_count": len(compiled),
+        "total_duration_s": round(sum(durations), 3),
+        "surface_material": surface,
+        "beats": compiled,
+        "slow_mo_ma_beat_count": sum(1 for b in compiled if b["slow_mo_ma_vacuum"]),
+        "max_slow_mo_ma_beats": 1,
+        "stripped_weak_tokens": stripped_tokens,
+        "weight_destruction_replacements": destruction_replacements,
+        "mid_exchange_freedom_window": freedom_window,
+    }
+    json.dumps(payload, ensure_ascii=False, allow_nan=False)
+    return payload
+
+
+@dataclass(frozen=True)
+class EnvironmentPanoramaSpec:
+    """Architecture-agnostic 360-degree equirectangular environment anchor contract.
+
+    Enables consistent multi-angle background crops across shots without binding to any
+    non-commercial model weights or proprietary runtime.
+    """
+
+    panorama_id: str
+    resolution_px: tuple[int, int] = (2048, 1024)
+    projection: str = "equirectangular_360"
+    fov_range_deg: tuple[float, float] = (35.0, 90.0)
+    horizon_pitch_deg: float = 0.0
+    anchor_lighting_kelvin: int = 5200
+    yaw_anchors_deg: tuple[float, ...] = (0.0, 90.0, 180.0, 270.0)
+    scene_description: str = ""
+    license_policy: str = "architecture_agnostic_zero_nc_weights"
+    architecture_agnostic: bool = True
+
+    def __post_init__(self) -> None:
+        if not str(self.panorama_id or "").strip():
+            raise ValueError("panorama_id must be non-empty.")
+        w, h = int(self.resolution_px[0]), int(self.resolution_px[1])
+        if w <= 0 or h <= 0 or w != 2 * h:
+            raise ValueError(f"Equirectangular panorama requires 2:1 aspect (width == 2 * height), got {self.resolution_px!r}.")
+        f_min, f_max = float(self.fov_range_deg[0]), float(self.fov_range_deg[1])
+        if not (math.isfinite(f_min) and math.isfinite(f_max) and 10.0 <= f_min <= f_max <= 150.0):
+            raise ValueError(f"Invalid fov_range_deg: {self.fov_range_deg!r}")
+        if not math.isfinite(float(self.horizon_pitch_deg)) or not (-89.0 <= float(self.horizon_pitch_deg) <= 89.0):
+            raise ValueError(f"Invalid horizon_pitch_deg: {self.horizon_pitch_deg!r}")
+        if not (1500 <= int(self.anchor_lighting_kelvin) <= 15000):
+            raise ValueError(f"Invalid anchor_lighting_kelvin: {self.anchor_lighting_kelvin!r}")
+        if not self.architecture_agnostic:
+            raise ValueError("EnvironmentPanoramaSpec must remain architecture_agnostic=True.")
+        if "non-commercial" in self.license_policy.lower() or "cc-by-nc" in self.license_policy.lower():
+            raise ValueError("NC license policy rejected for EnvironmentPanoramaSpec.")
+
+    def crop_for_camera(
+        self,
+        yaw_deg: float,
+        pitch_deg: float = 0.0,
+        fov_deg: float = 55.0,
+    ) -> dict[str, Any]:
+        """Compute normalized equirectangular crop window for a target camera angle."""
+        yaw = float(yaw_deg) % 360.0
+        pitch = max(-85.0, min(85.0, float(pitch_deg) - float(self.horizon_pitch_deg)))
+        f_min, f_max = float(self.fov_range_deg[0]), float(self.fov_range_deg[1])
+        fov = max(f_min, min(f_max, float(fov_deg)))
+        u_center = yaw / 360.0
+        v_center = 0.5 - (pitch / 180.0)
+        w_frac = fov / 360.0
+        h_frac = min(1.0, (fov * (9.0 / 16.0)) / 180.0)
+        res = {
+            "panorama_id": self.panorama_id,
+            "yaw_deg": round(yaw, 2),
+            "pitch_deg": round(pitch, 2),
+            "fov_deg": round(fov, 2),
+            "u_center": round(u_center, 4),
+            "v_center": round(max(0.0, min(1.0, v_center)), 4),
+            "width_frac": round(w_frac, 4),
+            "height_frac": round(h_frac, 4),
+            "pixel_box": [
+                int(round(max(0.0, u_center - w_frac * 0.5) * self.resolution_px[0])),
+                int(round(max(0.0, v_center - h_frac * 0.5) * self.resolution_px[1])),
+                int(round(min(1.0, u_center + w_frac * 0.5) * self.resolution_px[0])),
+                int(round(min(1.0, v_center + h_frac * 0.5) * self.resolution_px[1])),
+            ],
+        }
+        json.dumps(res, ensure_ascii=False, allow_nan=False)
+        return res
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "panorama_id": self.panorama_id,
+            "equirectangular_aspect": "2:1",
+            "resolution_px": [int(self.resolution_px[0]), int(self.resolution_px[1])],
+            "projection": self.projection,
+            "fov_range_deg": [round(float(self.fov_range_deg[0]), 2), round(float(self.fov_range_deg[1]), 2)],
+            "horizon_pitch_deg": round(float(self.horizon_pitch_deg), 2),
+            "anchor_lighting_kelvin": int(self.anchor_lighting_kelvin),
+            "yaw_anchors_deg": [round(float(y) % 360.0, 2) for y in self.yaw_anchors_deg],
+            "scene_description": self.scene_description,
+            "license_policy": self.license_policy,
+            "architecture_agnostic": self.architecture_agnostic,
+            "crop_slots": [self.crop_for_camera(y) for y in self.yaw_anchors_deg],
+        }
+        json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        return payload
+
+
 __all__ = [
     "ActorBlockingBox",
     "ColorScriptCue",
+    "EnvironmentPanoramaSpec",
     "FLAT_2D_UNSAFE_MOVES",
     "RHYTHM_TEMPLATES",
     "STUDIO_CLEAN_MAX_REFERENCES",
@@ -1110,6 +1372,7 @@ __all__ = [
     "StagingPlanes",
     "VALID_SHOT_MODES",
     "VALID_SHOT_SCALES",
+    "compile_kinetic_action_beats",
     "compile_optics_prompt_clause",
     "compile_reference_sheet_guard",
     "export_planned_hold_windows",

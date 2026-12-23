@@ -339,6 +339,62 @@ class MultiShotNarrativeRoPE:
             "shots": shots,
         }
 
+    @staticmethod
+    def build_act2cut_shot_causal_mask(
+        frame_counts: Sequence[int],
+        overlap_carry: int = 1,
+    ) -> dict[str, Any]:
+        """Build Act2Cut shot-causal attention mask with trailing-frame momentum carry.
+
+        Each shot attends freely within its own `[start, end)` span plus the last
+        `min(overlap_carry, prev_len)` frames of the immediately preceding shot so
+        physical momentum crosses the cut without leaking future shots or older context.
+        """
+        counts: list[int] = []
+        for idx, raw in enumerate(frame_counts):
+            if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+                raise ValueError(f"frame_counts[{idx}] must be an int >= 1, got {raw!r}")
+            counts.append(raw)
+        if not counts:
+            raise ValueError("frame_counts must be non-empty")
+        if isinstance(overlap_carry, bool) or not isinstance(overlap_carry, int) or overlap_carry < 0:
+            raise ValueError(f"overlap_carry must be an int >= 0, got {overlap_carry!r}")
+
+        shot_spans: list[tuple[int, int]] = []
+        cursor = 0
+        for c in counts:
+            shot_spans.append((cursor, cursor + c))
+            cursor += c
+        total_frames = cursor
+
+        mask: list[list[int]] = [[0] * total_frames for _ in range(total_frames)]
+        carry_edges: list[dict[str, Any]] = []
+        for s_idx, (start, end) in enumerate(shot_spans):
+            carried: list[int] = []
+            if s_idx > 0 and overlap_carry > 0:
+                prev_start, prev_end = shot_spans[s_idx - 1]
+                eff_carry = min(overlap_carry, prev_end - prev_start)
+                carried = list(range(prev_end - eff_carry, prev_end))
+                carry_edges.append({
+                    "from_shot": s_idx - 1,
+                    "to_shot": s_idx,
+                    "carried_frames": carried,
+                })
+            for q in range(start, end):
+                for k in range(start, end):
+                    mask[q][k] = 1
+                for k in carried:
+                    mask[q][k] = 1
+
+        return {
+            "shot_count": len(shot_spans),
+            "total_frames": total_frames,
+            "overlap_carry": overlap_carry,
+            "shot_spans": [{"shot_index": i, "start": a, "end": b} for i, (a, b) in enumerate(shot_spans)],
+            "carry_edges": carry_edges,
+            "mask": mask,
+        }
+
 
 class WindowPromptSpanPlanner:
     """Contiguous temporal prompt-window planner mapping per-shot prompts onto frame spans."""

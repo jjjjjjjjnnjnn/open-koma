@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import json
 from typing import Any
 
 
@@ -182,6 +183,10 @@ class FixedScheduleStepCache:
         have = getattr(hidden_states, "shape", None)
         return want is None or have is None or tuple(want) == tuple(have)
 
+    def release_tensors(self) -> None:
+        """Drop cached residual tensors to free VRAM without counting as an algorithmic MoE reset."""
+        self._residuals.clear()
+
     def reset(self, *, clear_stats: bool = False) -> None:
         """Drop all cached CFG branch residuals (new clip, or Wan 2.2 MoE boundary)."""
         self._residuals.clear()
@@ -227,4 +232,147 @@ class FixedScheduleStepCache:
         }
 
 
-__all__ = ["FixedScheduleStepCache", "StepCacheConfig"]
+class LowRankModulationCache:
+    """Clean-room LiteCa-inspired rank-r temporal cache for AdaLN modulation gates.
+
+    Projects a `[T, D]` modulation trajectory across denoising steps onto a
+    deterministic rank-r basis via subspace power iteration + compact SVD
+    (lazy pure NumPy, zero top-level torch import).
+    """
+
+    def __init__(self, *, rank: int = 4, power_iters: int = 4, seed: int = 42) -> None:
+        if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
+            raise ValueError(f"LowRankModulationCache.rank must be an int >= 1, got {rank!r}")
+        if isinstance(power_iters, bool) or not isinstance(power_iters, int) or power_iters < 1:
+            raise ValueError(
+                f"LowRankModulationCache.power_iters must be an int >= 1, got {power_iters!r}"
+            )
+        self.rank = rank
+        self.power_iters = power_iters
+        self.seed = int(seed)
+        self._entries: dict[str, dict[str, Any]] = {}
+
+    def fit_and_compress(self, key: str, mod_trajectory: Any) -> dict[str, Any]:
+        """Factorize a `[T, ...]` AdaLN modulation trajectory into rank-r `(coords, basis)`."""
+        import numpy as np
+
+        slot = str(key or "").strip()
+        if not slot:
+            raise ValueError("key must be non-empty")
+        raw_arr = np.asarray(mod_trajectory)
+        if raw_arr.ndim < 2 or raw_arr.shape[0] < 1:
+            raise ValueError(
+                f"mod_trajectory must have shape [T>=1, D...], got {tuple(raw_arr.shape)}"
+            )
+        orig_dtype = raw_arr.dtype
+        work_dtype = np.float32 if orig_dtype in (np.float16, np.float32) else np.float64
+        x64 = raw_arr.astype(np.float64, copy=False)
+        if not np.all(np.isfinite(x64)):
+            raise ValueError(f"mod_trajectory for {slot!r} contains non-finite values")
+        t_len = int(x64.shape[0])
+        trailing_shape = tuple(int(d) for d in x64.shape[1:])
+        mat = x64.reshape(t_len, -1)
+        d_dim = int(mat.shape[1])
+        if d_dim < 1:
+            raise ValueError(f"mod_trajectory feature dimension must be >= 1, got {d_dim}")
+
+        eff_rank = min(self.rank, t_len, d_dim)
+        x_norm = float(np.linalg.norm(mat))
+        if x_norm <= 1e-12:
+            coords = np.zeros((t_len, eff_rank), dtype=work_dtype)
+            basis = np.zeros((eff_rank, d_dim), dtype=work_dtype)
+            rel_err = 0.0
+        else:
+            rng = np.random.default_rng(self.seed)
+            q_right = rng.standard_normal((d_dim, eff_rank))
+            q_right, _ = np.linalg.qr(q_right, mode="reduced")
+            q_left = np.zeros((t_len, eff_rank), dtype=np.float64)
+            for _ in range(self.power_iters):
+                z_mat = mat @ q_right
+                q_left, _ = np.linalg.qr(z_mat, mode="reduced")
+                w_mat = mat.T @ q_left
+                q_right, _ = np.linalg.qr(w_mat, mode="reduced")
+            q_left, _ = np.linalg.qr(mat @ q_right, mode="reduced")
+            proj = q_left.T @ mat
+            u_small, s_vals, vt_small = np.linalg.svd(proj, full_matrices=False)
+            coords_64 = (q_left @ u_small) * s_vals[None, :]
+            basis_64 = vt_small
+            recon_64 = coords_64 @ basis_64
+            rel_err = float(np.linalg.norm(mat - recon_64) / x_norm)
+            coords = coords_64.astype(work_dtype, copy=False)
+            basis = basis_64.astype(work_dtype, copy=False)
+
+        raw_bytes = int(raw_arr.nbytes)
+        comp_bytes = int(coords.nbytes + basis.nbytes)
+        comp_ratio = (float(raw_bytes) / float(comp_bytes)) if comp_bytes > 0 else 1.0
+        reduction_pct = (1.0 - (float(comp_bytes) / float(raw_bytes))) * 100.0 if raw_bytes > 0 else 0.0
+
+        meta = {
+            "key": slot,
+            "shape": [t_len, *trailing_shape],
+            "effective_rank": eff_rank,
+            "raw_bytes": raw_bytes,
+            "compressed_bytes": comp_bytes,
+            "compression_ratio": round(comp_ratio, 4),
+            "cache_memory_reduction_pct": round(reduction_pct, 4),
+            "relative_frobenius_error": round(rel_err, 6),
+        }
+        self._entries[slot] = {
+            "coords": coords,
+            "basis": basis,
+            "trailing_shape": trailing_shape,
+            "orig_dtype": orig_dtype,
+            "meta": meta,
+        }
+        json.dumps(meta, allow_nan=False)
+        return dict(meta)
+
+    def reconstruct(self, key: str, step_idx: int | None = None) -> Any:
+        """Reconstruct full trajectory `[T, ...]` or a single denoising step slice."""
+        slot = str(key or "").strip()
+        if slot not in self._entries:
+            raise KeyError(f"Unknown modulation cache key: {slot!r}")
+        entry = self._entries[slot]
+        coords = entry["coords"]
+        basis = entry["basis"]
+        trailing = entry["trailing_shape"]
+        out_dtype = entry["orig_dtype"]
+        if step_idx is None:
+            recon = (coords @ basis).reshape((coords.shape[0], *trailing))
+        else:
+            idx = int(step_idx)
+            recon = (coords[idx] @ basis).reshape(trailing)
+        return recon.astype(out_dtype, copy=False)
+
+    def reset(self) -> None:
+        """Clear all stored low-rank modulation entries."""
+        self._entries.clear()
+
+    def telemetry(self) -> dict[str, Any]:
+        """Return strict JSON-safe compression and reconstruction error telemetry."""
+        raw_total = sum(int(e["meta"]["raw_bytes"]) for e in self._entries.values())
+        comp_total = sum(int(e["meta"]["compressed_bytes"]) for e in self._entries.values())
+        ratio = (float(raw_total) / float(comp_total)) if comp_total > 0 else 1.0
+        red_pct = (1.0 - (float(comp_total) / float(raw_total))) * 100.0 if raw_total > 0 else 0.0
+        mean_err = (
+            sum(float(e["meta"]["relative_frobenius_error"]) for e in self._entries.values())
+            / float(len(self._entries))
+            if self._entries
+            else 0.0
+        )
+        out = {
+            "rank": self.rank,
+            "power_iters": self.power_iters,
+            "cached_keys": sorted(self._entries.keys()),
+            "raw_bytes": raw_total,
+            "compressed_bytes": comp_total,
+            "compression_ratio": round(ratio, 4),
+            "cache_memory_reduction_pct": round(red_pct, 4),
+            "mean_relative_error": round(mean_err, 6),
+            "per_key": {k: dict(self._entries[k]["meta"]) for k in sorted(self._entries)},
+        }
+        json.dumps(out, allow_nan=False)
+        return out
+
+
+__all__ = ["FixedScheduleStepCache", "LowRankModulationCache", "StepCacheConfig"]

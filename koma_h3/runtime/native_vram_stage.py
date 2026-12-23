@@ -136,6 +136,7 @@ class StageLifecycleRecord:
     host_rss_after_unload_mib: float | None = None
     device_used_peak_mib: float | None = None
     host_private_bytes_mib: float | None = None
+    guard_counter_source: str = "cpu_fallback"
 
     def to_dict(self) -> dict[str, Any]:
         def _r(val: float | None) -> float | None:
@@ -158,6 +159,7 @@ class StageLifecycleRecord:
             "host_rss_after_unload_mib": _r(self.host_rss_after_unload_mib),
             "device_used_peak_mib": _r(self.device_used_peak_mib),
             "host_private_bytes_mib": _r(self.host_private_bytes_mib),
+            "guard_counter_source": str(self.guard_counter_source or "cpu_fallback"),
         }
         json.dumps(payload, allow_nan=False)
         return payload
@@ -408,6 +410,7 @@ class VRAMStageGuard:
         self._stage_rss_peak_mib: float | None = None
         self._stage_device_used_peak_mib: float | None = None
         self._stage_private_peak_mib: float | None = None
+        self._guard_counter_source: str = "cpu_fallback"
 
     @property
     def active_stage(self) -> str | None:
@@ -501,7 +504,9 @@ class VRAMStageGuard:
         self._active_op = str(op_name or "")
         if self._active_stage is None:
             return
-        sample = self._probe_vram_mib()
+        sample, src = self._probe_vram_with_source()
+        if src != "cpu_fallback":
+            self._guard_counter_source = src
         if sample is not None and (self._op_peak_mib is None or sample >= self._op_peak_mib):
             self._op_peak_mib = sample
             self._peak_op = self._active_op
@@ -509,11 +514,25 @@ class VRAMStageGuard:
         self._update_stage_rss_peak(rss_cur, rss_peak)
         self._update_stage_memory_peaks()
 
-    def _probe_vram_mib(self) -> float | None:
+    def _probe_vram_with_source(self) -> tuple[float | None, str]:
+        """Probe VRAM favoring driver-reported whole-device `device_used_mib` over torch allocator.
+
+        Returns `(mib, source)` where `source` is one of:
+        `"custom_probe"`, `"driver_device_used"`, `"torch_allocated"`, `"cpu_fallback"`.
+        """
         if self._vram_probe_fn is not None:
             val = self._vram_probe_fn()
-            return None if val is None else float(val)
-        return _lazy_cuda_allocated_mib()
+            return (None if val is None else float(val)), "custom_probe"
+        dev_used = self._probe_device_used_mib()
+        if dev_used is not None:
+            return dev_used, "driver_device_used"
+        alloc = _lazy_cuda_allocated_mib()
+        if alloc is not None:
+            return alloc, "torch_allocated"
+        return None, "cpu_fallback"
+
+    def _probe_vram_mib(self) -> float | None:
+        return self._probe_vram_with_source()[0]
 
     @contextmanager
     def stage(
@@ -538,9 +557,12 @@ class VRAMStageGuard:
         self._stage_rss_peak_mib = None
         self._stage_device_used_peak_mib = None
         self._stage_private_peak_mib = None
+        self._guard_counter_source = "cpu_fallback"
         _lazy_torch_reset_peak_stats()
         entered = time.time()
-        v_before = self._probe_vram_mib()
+        v_before, src_before = self._probe_vram_with_source()
+        if src_before != "cpu_fallback":
+            self._guard_counter_source = src_before
         v_peak = v_before
         rss_before, rss_os_peak = self._probe_rss_mib()
         self._update_stage_rss_peak(rss_before, rss_os_peak)
@@ -548,7 +570,9 @@ class VRAMStageGuard:
         unload_ok = True
         try:
             yield
-            v_mid = self._probe_vram_mib()
+            v_mid, src_mid = self._probe_vram_with_source()
+            if src_mid != "cpu_fallback":
+                self._guard_counter_source = src_mid
             if v_mid is not None:
                 v_peak = v_mid if v_peak is None else max(v_peak, v_mid)
             if self._op_peak_mib is not None:
@@ -569,7 +593,9 @@ class VRAMStageGuard:
                 unload_ok = False
             gc.collect()
             _lazy_cuda_empty_cache()
-            v_after = self._probe_vram_mib()
+            v_after, src_after = self._probe_vram_with_source()
+            if src_after != "cpu_fallback":
+                self._guard_counter_source = src_after
             rss_after, _ = self._probe_rss_mib()
             if (
                 unload_ok
@@ -598,6 +624,7 @@ class VRAMStageGuard:
                     host_rss_after_unload_mib=rss_after,
                     device_used_peak_mib=self._stage_device_used_peak_mib,
                     host_private_bytes_mib=self._stage_private_peak_mib,
+                    guard_counter_source=self._guard_counter_source,
                 )
             )
             self._active_stage = None
@@ -605,6 +632,7 @@ class VRAMStageGuard:
             self._stage_rss_peak_mib = None
             self._stage_device_used_peak_mib = None
             self._stage_private_peak_mib = None
+            self._guard_counter_source = "cpu_fallback"
 
     def run_stage(
         self,

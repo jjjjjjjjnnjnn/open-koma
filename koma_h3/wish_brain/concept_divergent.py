@@ -22,6 +22,80 @@ _RAIN_WISH_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Clean-room MIT-inspired anti-collision operators (manju-first-principles).
+FIRST_PRINCIPLES_OPERATORS: dict[str, dict[str, str]] = {
+    "single_axis_extremum": {
+        "operator_id": "single_axis_extremum",
+        "label": "Single-Axis Extremum",
+        "principle": "Push one narrative or optical axis to an austere extreme while keeping all other rules grounded.",
+        "anti_collision_axis": "scale_or_stillness_extremum",
+    },
+    "cross_axis_orthogonal_collision": {
+        "operator_id": "cross_axis_orthogonal_collision",
+        "label": "Cross-Axis Orthogonal Collision",
+        "principle": "Collide two orthogonal staging axes so successive concepts occupy distinct structural quadrants.",
+        "anti_collision_axis": "orthogonal_cue_collision",
+    },
+    "cross_media_physics_hybrid": {
+        "operator_id": "cross_media_physics_hybrid",
+        "label": "Cross-Media Physics Hybrid",
+        "principle": "Borrow one physical rule from an adjacent craft medium and graft it onto flat 2D cel staging.",
+        "anti_collision_axis": "adjacent_medium_physics",
+    },
+    "controlled_rule_break_dual_anchor": {
+        "operator_id": "controlled_rule_break_dual_anchor",
+        "label": "Controlled Rule Break (Dual Anchor)",
+        "principle": "Break exactly one expected convention while locking two continuity anchors for readability.",
+        "anti_collision_axis": "single_break_dual_anchor",
+    },
+}
+
+_FIRST_PRINCIPLES_ORDER: tuple[str, ...] = tuple(FIRST_PRINCIPLES_OPERATORS.keys())
+
+
+def apply_first_principles_operator(
+    treatment: Mapping[str, Any],
+    operator_name: str,
+    *,
+    seed_key: str = "",
+) -> dict[str, Any]:
+    """Attach a clean-room anti-collision first-principles operator spec to a treatment dict."""
+    op_key = str(operator_name or "").strip()
+    if op_key not in FIRST_PRINCIPLES_OPERATORS:
+        valid = ", ".join(_FIRST_PRINCIPLES_ORDER)
+        raise ValueError(f"Unknown first-principles operator {op_key!r}; expected one of: {valid}")
+    meta_tpl = FIRST_PRINCIPLES_OPERATORS[op_key]
+    out = dict(treatment)
+    sig_payload = json.dumps(
+        {
+            "operator": op_key,
+            "archetype": str(out.get("archetype") or ""),
+            "physical_concept": str(out.get("physical_concept") or ""),
+            "seed": str(seed_key or ""),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        allow_nan=False,
+    )
+    collision_key = hashlib.sha256(sig_payload.encode("utf-8")).hexdigest()[:10]
+    if op_key == "single_axis_extremum":
+        constraint_note = "push one focal/tempo axis to its clean extreme; hold remaining parameters steady"
+    elif op_key == "cross_axis_orthogonal_collision":
+        constraint_note = "pair two orthogonal sensory/narrative cues to avoid converging on prior templates"
+    elif op_key == "cross_media_physics_hybrid":
+        constraint_note = "graft one tactile physical rule from print/optical/stage craft onto 2D cel motion"
+    else:
+        constraint_note = "break exactly one convention while locking prop geometry and lighting continuity anchors"
+
+    out["first_principles_operator"] = op_key
+    out["first_principles_meta"] = {
+        **meta_tpl,
+        "collision_key": collision_key,
+        "constraint_note": constraint_note,
+        "license_origin": "clean_room_mit_manju_first_principles",
+    }
+    return out
+
 
 @dataclass(frozen=True)
 class ConceptTreatment:
@@ -46,6 +120,8 @@ class ConceptTreatment:
     rejected_reason: str = ""
     is_winner: bool = False
     blackboard_node_id: str = ""
+    first_principles_operator: str = ""
+    first_principles_meta: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -68,6 +144,8 @@ class ConceptTreatment:
             "rejected_reason": self.rejected_reason,
             "is_winner": self.is_winner,
             "blackboard_node_id": self.blackboard_node_id,
+            "first_principles_operator": self.first_principles_operator,
+            "first_principles_meta": dict(self.first_principles_meta),
         }
 
 
@@ -80,6 +158,7 @@ class DivergentSelectionResult:
     rejected_runner_ups: tuple[ConceptTreatment, ...]
     blackboard_nodes: tuple[dict[str, Any], ...] = ()
     blackboard_backend: str = "inline_dag"
+    first_principles_operators_applied: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +167,7 @@ class DivergentSelectionResult:
             "rejected_runner_ups": [t.to_dict() for t in self.rejected_runner_ups],
             "blackboard_nodes": list(self.blackboard_nodes),
             "blackboard_backend": self.blackboard_backend,
+            "first_principles_operators_applied": list(self.first_principles_operators_applied),
         }
 
 
@@ -589,7 +669,17 @@ def generate_divergent_concepts(
     selected_raw = raw_pool[:target_k]
 
     scored_entries: list[tuple[float, ConceptTreatment]] = []
-    for idx, raw in enumerate(selected_raw):
+    operators_applied: list[str] = []
+    for idx, raw_in in enumerate(selected_raw):
+        chosen_op = str(raw_in.get("first_principles_operator") or "").strip()
+        if chosen_op not in FIRST_PRINCIPLES_OPERATORS:
+            chosen_op = _FIRST_PRINCIPLES_ORDER[idx % len(_FIRST_PRINCIPLES_ORDER)]
+        raw = apply_first_principles_operator(
+            raw_in,
+            chosen_op,
+            seed_key=_seed_hash(spec, f"op_{idx}_{raw_in.get('archetype', 'alt')}"),
+        )
+        operators_applied.append(chosen_op)
         tid = str(raw.get("treatment_id") or f"t{idx + 1}_{raw.get('archetype', 'alt')}")
         breakdown, hits = _score_treatment(raw, spec)
         dialogue_lines = tuple(
@@ -618,6 +708,8 @@ def generate_divergent_concepts(
             score_breakdown=breakdown,
             cliche_hits=hits,
             blackboard_node_id=f"bb_{_seed_hash(spec, tid)}",
+            first_principles_operator=str(raw.get("first_principles_operator") or ""),
+            first_principles_meta=dict(raw.get("first_principles_meta") or {}),
         )
         scored_entries.append((breakdown["total"], tr))
 
@@ -648,4 +740,5 @@ def generate_divergent_concepts(
         rejected_runner_ups=tuple(rejected),
         blackboard_nodes=tuple(bb_nodes),
         blackboard_backend=bb_backend,
+        first_principles_operators_applied=tuple(dict.fromkeys(operators_applied)),
     )

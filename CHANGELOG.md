@@ -2,6 +2,32 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.6.0] - 2026-12-23
+
+### Added
+- **Wave I Director-Craft, Anti-Collision & `VIDEO.md` Blueprints (`koma_h3/wish_brain/concept_divergent.py`, `intent_parser.py`, `story_room.py`, `director_ir.py`, `shot_director.py`, `audio_acting/voice_designer.py`, `reverse/video_probe.py`)**:
+  - Clean-room `manju-first-principles` (MIT) 4 anti-collision innovation operators (`single_axis_extremum`, `cross_axis_orthogonal_collision`, `cross_media_physics_hybrid`, `controlled_rule_break_dual_anchor`) wired backward-compatibly into `generate_divergent_concepts`.
+  - Fixed `R20-001` `listener_id` 1-char boundary slice (`"迷路的黑猫轻"` -> `"迷路的黑猫"`), plus `prune_plastic_prompt_tokens()` and `build_character_trait_lock()` (MIT `muse-video-character-consistency` pattern).
+  - Hardened `request_live_scene_craft_payload()` for local 9B GGUF (`<think>` stripping, conservative trailing-comma/delimiter smart-quote repair, `lines`/`foley`/`ma` aliases) and fixed cold-start `_ensure_loaded()` in `story_room.py`/`director_ir.py`.
+  - Added `Act2Cut`-inspired 3-layer prompt isolation (`build_act2cut_three_layer_spec`) + per-block match-on-action `momentum_carryover` chaining, `compile_kinetic_action_beats()`, architecture-agnostic `EnvironmentPanoramaSpec` (zero NC weights), adaptive breathy-opening onset calibration in `audit_speech_intelligibility()`, and Apache-2.0 `rea-video`-interoperable `export_video_md_blueprint()`.
+- **Wave I Engine Hardening, Real `Wan2.2-TI2V-5B` GGUF Execution & Community Audit Fixes (`koma_h3/runtime/native_vram_stage.py`, `step_cache.py`, `native_av_diffusion.py`, `native_executors.py`, `backend_registry.py`, `native_av_ops.py`, `pi_h3_graph.py`, `critic/critic_gates.py`, `critic/eval_flywheel.py`, `harness/conformal_calibrator.py`)**:
+  - Driver-first `VRAMStageGuard` (`device_used_mib` via `cudaMemGetInfo` with `guard_counter_source`, per `@bennylabs` HF `t/194350 #5`).
+  - Clean-room `LowRankModulationCache` (`LiteCa`-inspired AdaLN rank-`r` temporal projection in `step_cache.py`) and `FixedScheduleStepCache.release_tensors()`.
+  - Real offline `Wan2.2-TI2V-5B-Q4_K_M.gguf` + `Wan-AI/Wan2.2-TI2V-5B-Diffusers` loader (`from_single_file(..., config=base_dir, subfolder="transformer")`, `_cached_forward` tuple/`Transformer2DModelOutput` unwrap/rewrap, group-offloaded DiT hook removal + `clear_attr=True`, `torch.inference_mode()` around tiled FP32 VAE decode, `_unwrap_video_frames` for 5D `(B,T,H,W,C)` `postprocess_video`, `BrokenPipeError` stderr surfacing).
+  - Added `resolve_ffmpeg_executable()` (PATH + Playwright + lazy `imageio_ffmpeg`), opt-in `auto_eligible=False` descriptors (`ltx_2_5`, `h3_ncnn_vulkan`, `tela_cpp`), `MultiShotNarrativeRoPE.build_act2cut_shot_causal_mask()`, `pi_h3_graph` `use_dwd_decode` FL2VA check, cross-correlation lip-sync lag offset (`ref_lag_frames`/`cached_lag_frames`/`lag_shift_frames`, `@bennylabs` `t/192801 #8`), `select_disagreement_audit_slice()`, and CI-lower-bound auto-reject gating (`use_ci_lower_bound=True` default, `@bennylabs` `t/194351 #6`).
+- **Tests (`tests/test_wave_i_director_craft.py`, `tests/test_wave_i_engine_audit.py`)**: offline CPU suite expanded to **`306/306` PASS** (`AWE = 0.0`, `torch_loaded = false`, `curated_binary_mib = 14.352`).
+
+### Verified
+- **`R21-001` real RTX 5060 Laptop 8 GB E2E proof (`local_files_only=True`, `LISTEN_8188=0`, `urlopen=0`, `socket=0`, `bytes_downloaded=0`, `biometric_clones=0`, `ascii_filenames_only=true`, `C: 140.34 GiB`)**:
+  - **Stage 2 real in-process `Wan2.2-TI2V-5B-Q4_K_M.gguf` (`torch 2.12.0+cu130`, `diffusers 0.38.0`, `z_dim==48`, CPU-parked FP32 tiled VAE `256x320`/`192x256`, `low_cpu_mem_usage=True`, `record_stream=False`)**:
+    - `512x288 x 17f` (5 steps, `use_stream=False`): **`executed_in_process`**, driver peak **`6,929.56 MiB`** (`torch_alloc=4,531.96`, `torch_res=5,718.0`, DiT `2,041.56 MiB`), **`8.4873 s/step`** (`443.727s` total incl. CPU UMT5), `host_rss_peak=20,580.24 MiB`, `private=40,174.80 MiB`.
+    - `512x288 x 17f` (5 steps, `use_stream=True`): **`executed_in_process`**, driver peak **`7,108.77 MiB`** (`torch_alloc=4,531.96`, `torch_res=5,718.0`, DiT `2,195.56 MiB`), **`3.9831 s/step`** (**`2.13x` faster**, byte-identical `201,446 B` MP4), `365.418s` total, `host_rss_peak=21,061.39 MiB`, `private=39,082.98 MiB`.
+    - `832x480 x 17f` (5 steps, `use_stream=False`): **`executed_in_process`**, driver peak **`6,724.77 MiB`** (`torch_alloc=4,617.55`, `torch_res=5,346.0`, DiT `2,319.56 MiB`), **`8.3360 s/step`**, `363.926s` total, `host_rss_peak=21,426.80 MiB`, `private=39,911.95 MiB` (readable backlit watchmaker-at-desk composition, warm cast from 5-step under-denoising on a 40-50 step model).
+    - Honest telemetry note: `stream=True` logged `step_cache total_calls=1` vs `10` on `stream=False` (group-offload wrapper bypass artifact); both produced identical `201,446 B` MP4s.
+  - **Stage 0 (`Qwen3.5-9B-Q4_K_M.gguf`, `offline_story=False`, `497.233s`)**: aligned `speaker_id="修表匠"`, `listener_id="迷路的黑猫"`, all `Act2Cut` blocks isolated, `winner_operator="single_axis_extremum"`, `10/10` prosody regression, `VIDEO.md` `2,482 B`. After `_ensure_loaded()` fix, live retry reached `native_llama_cpp` (`178.052s`, clean JSON, strict validator caught `dialogue_lines[1].text_empty`).
+  - **Stage 3 (`Qwen3-TTS` Multi-Register SSR + 4-bed + `ffmpeg` AAC + 4K `Real-CUGAN`)**: winner `spk_1e450418_take_03` (`bright_expressive`, **`98.05/100`**, `passed=True`, `6,984.77 MiB` driver / `4,175.21 MiB` alloc), **`naturalness_score=93.99/100`** (`speaker_f0_cv=0.0771`), calibrated intelligibility **`4/4` PASS**, immutable 4-bed, `post_aac_dbtp=-23.9 dBTP` (`upscaled=-25.7 dBTP`), real 2-pass 4K `Real-CUGAN` (`spandrel_UpCunet2x_x2_p2`, `3840x2160`, `lanczos_detail_blend=0.15`, `1,956.67 MiB`), `audit_upscale_frame_alignment` **`passed=True` / `frame_delta=0` / `shifted_indices=[]` / `mean_corr=0.946614`** (internal tie-breaker `max_frame_offset_detected=2` on near-static 5-step frames).
+- Local wheel smoke check (`pip wheel --no-deps --no-build-isolation`): `open_koma-0.6.0-py3-none-any.whl` built cleanly and temp dir removed (no PyPI upload).
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

@@ -1770,13 +1770,22 @@ def audit_step_cache_lipsync_drift(
     fps: float = 24.0,
     *,
     max_lag_ms: float = 40.0,
+    max_allowed_lag_frames: int = 2,
     min_ref_corr: float = 0.80,
     max_audio_corr_drop: float = 0.15,
 ) -> dict[str, Any]:
-    """Detect mouth-timing drift introduced by step caching even when TTS audio is untouched."""
+    """Detect mouth-timing drift introduced by step caching even when energy amplitude is unchanged."""
     fps_f = float(fps)
     if not (math.isfinite(fps_f) and fps_f > 0.0):
         raise ValueError(f"fps must be finite and > 0, got {fps!r}")
+    if (
+        isinstance(max_allowed_lag_frames, bool)
+        or not isinstance(max_allowed_lag_frames, int)
+        or max_allowed_lag_frames < 0
+    ):
+        raise ValueError(
+            f"max_allowed_lag_frames must be an int >= 0, got {max_allowed_lag_frames!r}"
+        )
     ref = np.asarray(ref_mouth_energy, dtype=np.float64)
     cached = np.asarray(cached_mouth_energy, dtype=np.float64)
     audio = np.asarray(audio_envelope, dtype=np.float64)
@@ -1804,6 +1813,10 @@ def audit_step_cache_lipsync_drift(
             "fps": fps_f,
             "cache_vs_ref_lag_frames": 0,
             "cache_vs_ref_lag_ms": 0.0,
+            "ref_lag_frames": 0,
+            "cached_lag_frames": 0,
+            "lag_shift_frames": 0,
+            "max_allowed_lag_frames": max_allowed_lag_frames,
             "ref_vs_audio_lag_ms": 0.0,
             "cached_vs_audio_lag_ms": 0.0,
             "relative_drift_ms": 0.0,
@@ -1820,6 +1833,7 @@ def audit_step_cache_lipsync_drift(
     lag_ra, _best_ra, corr_ra_0 = _best_lag_corr(ref, audio, max_lag_frames) if audio_std >= 1e-9 else (0, 0.0, 0.0)
     lag_ca, _best_ca, corr_ca_0 = _best_lag_corr(cached, audio, max_lag_frames) if audio_std >= 1e-9 else (0, 0.0, 0.0)
 
+    lag_shift_frames = int(lag_ca - lag_ra)
     cache_vs_ref_ms = lag_cr * frame_ms
     ref_vs_audio_ms = lag_ra * frame_ms
     cached_vs_audio_ms = lag_ca * frame_ms
@@ -1831,6 +1845,8 @@ def audit_step_cache_lipsync_drift(
         reasons.append("step_cache_collapsed_mouth_motion")
     if abs(cache_vs_ref_ms) > float(max_lag_ms) + 1e-9:
         reasons.append(f"cache_vs_ref_lag:{cache_vs_ref_ms:.2f}ms")
+    if audio_std >= 1e-9 and abs(lag_shift_frames) > max_allowed_lag_frames:
+        reasons.append(f"lag_shift_frames:{lag_shift_frames}")
     if audio_std >= 1e-9 and abs(relative_drift_ms) > float(max_lag_ms) + 1e-9:
         reasons.append(f"relative_audio_drift:{relative_drift_ms:.2f}ms")
     if corr_cr_0 < float(min_ref_corr):
@@ -1846,6 +1862,10 @@ def audit_step_cache_lipsync_drift(
         "fps": fps_f,
         "cache_vs_ref_lag_frames": int(lag_cr),
         "cache_vs_ref_lag_ms": round(float(cache_vs_ref_ms), 4),
+        "ref_lag_frames": int(lag_ra),
+        "cached_lag_frames": int(lag_ca),
+        "lag_shift_frames": lag_shift_frames,
+        "max_allowed_lag_frames": max_allowed_lag_frames,
         "ref_vs_audio_lag_ms": round(float(ref_vs_audio_ms), 4),
         "cached_vs_audio_lag_ms": round(float(cached_vs_audio_ms), 4),
         "relative_drift_ms": round(float(relative_drift_ms), 4),

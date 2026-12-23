@@ -105,6 +105,8 @@ class NarrativeBlock:
     sub_shots: tuple[AtomicSubShot, ...] = ()
     consistency_locks: dict[str, str] = field(default_factory=dict)
     silence_stinger: dict[str, Any] = field(default_factory=dict)
+    act2cut_layers: dict[str, Any] = field(default_factory=dict)
+    momentum_carryover: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -131,6 +133,8 @@ class NarrativeBlock:
             "sub_shots": [ss.to_dict() for ss in self.sub_shots],
             "consistency_locks": dict(self.consistency_locks),
             "silence_stinger": dict(self.silence_stinger),
+            "act2cut_layers": dict(self.act2cut_layers),
+            "momentum_carryover": dict(self.momentum_carryover),
         }
 
 
@@ -468,7 +472,10 @@ def compile_director_ir(
     if (
         (not offline_story)
         and writer is not None
-        and writer_kind_str not in ("", "native_deterministic_fallback", "deterministic_offline_creative")
+        and (
+            writer_kind_str not in ("", "native_deterministic_fallback", "deterministic_offline_creative")
+            or callable(getattr(writer, "_ensure_loaded", None))
+        )
     ):
         aligned_head = resolve_speaker_role_alignment(
             spec.cast_ids[0] if spec.cast_ids else "",
@@ -608,6 +615,47 @@ def compile_director_ir(
             shot_design=shot_design,
             speaker_label=speaker_label,
         )
+        prev_momentum = blocks[-1].momentum_carryover if blocks else None
+        move_slug = shot_design.camera_move_slug if shot_design is not None else "locked-off-shot"
+        shot_scale = shot_design.shot_scale if shot_design is not None else "MS"
+        cut_mode = shot_design.audio_cut_mode if shot_design is not None else "hard_cut"
+        prelap_s = float(shot_design.prelap_s) if shot_design is not None else 0.0
+        anchor_prop = story_script.active_props[0] if story_script.active_props else winner.physical_concept
+        momentum_meta = _build_match_on_action_momentum(
+            idx=idx,
+            total_blocks=n_blocks,
+            role=role,
+            move_slug=move_slug,
+            transition_out=trans_out,
+            anchor_prop=anchor_prop,
+            prev_momentum=prev_momentum,
+        )
+        act2cut_spec = build_act2cut_three_layer_spec(
+            global_story={
+                "physical_concept": winner.physical_concept,
+                "title": winner.title,
+                "speaker_id": speaker_id,
+                "listener_id": listener_id,
+                "role": role,
+                "lighting_lock": lock_dirs.get("lighting_lock", ""),
+                "trait_lock": lock_dirs.get("trait_lock", ""),
+                "cadence": cadence,
+            },
+            camera_language={
+                "shot_scale": shot_scale,
+                "focal_length_mm": focal_mm,
+                "framing": framing_cycle[idx % len(framing_cycle)],
+                "camera_move_slug": move_slug,
+                "camera_motivation": shot_design.camera_motivation if shot_design is not None else f"{role}_framing",
+            },
+            transition={
+                "transition_out": trans_out,
+                "audio_cut_mode": cut_mode,
+                "prelap_s": prelap_s,
+                "ma_hold_s": float(shot_design.planned_hold_s) if shot_design is not None else 0.0,
+                "momentum_carryover": momentum_meta,
+            },
+        )
         blocks.append(
             NarrativeBlock(
                 block_id=block_id,
@@ -633,6 +681,8 @@ def compile_director_ir(
                 sub_shots=sub_shots,
                 consistency_locks=lock_dirs,
                 silence_stinger=stinger_dict,
+                act2cut_layers=act2cut_spec,
+                momentum_carryover=momentum_meta,
             )
         )
         if seed_world_transitions and world_ledger is not None:
@@ -1025,3 +1075,167 @@ def group_generation_units(
             "packaging_excluded": True,
         })
     return units
+
+
+_CAMERA_LEAK_RE = re.compile(
+    r"\b(?:dolly[- ]in|dolly[- ]out|whip[- ]pan|rack[- ]focus|crash[- ]zoom|extreme[- ]close[- ]up|focal_length_mm|mm\s+lens)\b",
+    re.IGNORECASE,
+)
+_TRANSITION_LEAK_RE = re.compile(
+    r"\b(?:match[- ]cut|smash[- ]cut|j[- ]cut|l[- ]cut|wipe[- ]cut|cross[- ]dissolve|loop[- ]seam)\b",
+    re.IGNORECASE,
+)
+
+
+def _infer_momentum_direction(move_slug: str, role: str) -> str:
+    low = str(move_slug or "").lower()
+    if "left" in low:
+        return "right_to_left"
+    if "right" in low or "track" in low or "follow" in low:
+        return "left_to_right"
+    if "crane-up" in low or "tilt-up" in low:
+        return "upward"
+    if "tilt-down" in low:
+        return "downward"
+    if "dolly-in" in low:
+        return "forward_push"
+    if "pull" in low:
+        return "backward_pull"
+    if role == "escalation_twist":
+        return "pivot_reframe"
+    return "settled_axis"
+
+
+def _build_match_on_action_momentum(
+    *,
+    idx: int,
+    total_blocks: int,
+    role: str,
+    move_slug: str,
+    transition_out: str,
+    anchor_prop: str,
+    prev_momentum: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    exit_dir = _infer_momentum_direction(move_slug, role)
+    speed_band = "fast" if any(t in move_slug.lower() for t in ("whip", "speed", "tracking", "follow")) else (
+        "held" if ("locked" in move_slug.lower() or "freeze" in move_slug.lower()) else "measured"
+    )
+    if prev_momentum is None:
+        incoming_dir = "frame_0_rest"
+        incoming_speed = "measured"
+        continuity_mode = "opening_impulse"
+    else:
+        incoming_dir = str(prev_momentum.get("exit_direction") or "settled_axis")
+        incoming_speed = str(prev_momentum.get("exit_speed_band") or "measured")
+        continuity_mode = "match_on_action" if "match_cut" in transition_out.lower() or "wipe" in transition_out.lower() else "momentum_carry"
+
+    if idx == total_blocks - 1:
+        cut_trigger = "loop_seam_match_to_block_01"
+    elif "wipe" in transition_out.lower():
+        cut_trigger = "foreground_wipe_exit"
+    else:
+        cut_trigger = "action_apex_carryover"
+
+    return {
+        "block_index": idx,
+        "continuity_mode": continuity_mode,
+        "incoming_direction": incoming_dir,
+        "incoming_speed_band": incoming_speed,
+        "exit_direction": exit_dir,
+        "exit_speed_band": speed_band,
+        "anchor_prop": str(anchor_prop or ""),
+        "cut_trigger": cut_trigger,
+    }
+
+
+def build_act2cut_three_layer_spec(
+    *,
+    global_story: Mapping[str, Any],
+    camera_language: Mapping[str, Any],
+    transition: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Build Act2Cut-inspired 3-layer prompt isolation spec (story / camera / transition).
+
+    Keeps invariant story & identity anchors cleanly isolated from camera optics and
+    cut/momentum transition directives so edits in one layer never contaminate another.
+    """
+    story_parts: list[str] = []
+    for k in ("title", "physical_concept", "speaker_id", "listener_id", "role", "lighting_lock", "trait_lock", "cadence"):
+        val = _strip_packaging_terms(str(global_story.get(k) or ""))
+        val = _CAMERA_LEAK_RE.sub("", val)
+        val = _TRANSITION_LEAK_RE.sub("", val)
+        val = " ".join(val.split()).strip(" ,;")
+        if val:
+            story_parts.append(f"{k}={val}")
+
+    cam_scale = _strip_packaging_terms(str(camera_language.get("shot_scale") or "MS"))
+    cam_focal = int(camera_language.get("focal_length_mm") or 40)
+    cam_framing = _strip_packaging_terms(str(camera_language.get("framing") or "asymmetric rule-of-thirds"))
+    cam_move = _strip_packaging_terms(str(camera_language.get("camera_move_slug") or "locked-off-shot"))
+    cam_mot = _strip_packaging_terms(str(camera_language.get("camera_motivation") or "story_driven"))
+    cam_prompt = f"{cam_scale} {cam_focal}mm {cam_framing}, move={cam_move} ({cam_mot})"
+
+    trans_out = _strip_packaging_terms(str(transition.get("transition_out") or "match_cut"))
+    cut_mode = _strip_packaging_terms(str(transition.get("audio_cut_mode") or "hard_cut"))
+    prelap_s = round(max(0.0, float(transition.get("prelap_s") or 0.0)), 3)
+    ma_hold_s = round(max(0.0, float(transition.get("ma_hold_s") or 0.0)), 3)
+    momentum = dict(transition.get("momentum_carryover") or {})
+    trans_prompt = (
+        f"cut={cut_mode}, prelap={prelap_s:.2f}s, ma_hold={ma_hold_s:.2f}s, "
+        f"transition_out={trans_out}"
+        + (
+            f", momentum={momentum.get('incoming_direction', 'rest')}->{momentum.get('exit_direction', 'rest')}"
+            if momentum
+            else ""
+        )
+    )
+
+    story_prompt = "; ".join(story_parts)
+    global_layer = {
+        "layer_name": "global_story_layer",
+        "fields": {
+            k: _strip_packaging_terms(str(global_story.get(k) or ""))
+            for k in sorted(global_story.keys())
+            if str(global_story.get(k) or "").strip()
+        },
+        "prompt": story_prompt,
+        "camera_terms_excluded": not bool(_CAMERA_LEAK_RE.search(story_prompt)),
+        "transition_terms_excluded": not bool(_TRANSITION_LEAK_RE.search(story_prompt)),
+    }
+    camera_layer = {
+        "layer_name": "camera_language_layer",
+        "fields": {
+            "shot_scale": cam_scale,
+            "focal_length_mm": cam_focal,
+            "framing": cam_framing,
+            "camera_move_slug": cam_move,
+            "camera_motivation": cam_mot,
+        },
+        "prompt": cam_prompt,
+        "transition_terms_excluded": not bool(_TRANSITION_LEAK_RE.search(cam_prompt)),
+    }
+    transition_layer = {
+        "layer_name": "transition_layer",
+        "fields": {
+            "transition_out": trans_out,
+            "audio_cut_mode": cut_mode,
+            "prelap_s": prelap_s,
+            "ma_hold_s": ma_hold_s,
+            "momentum_carryover": momentum,
+        },
+        "prompt": trans_prompt,
+    }
+    isolation_valid = (
+        global_layer["camera_terms_excluded"]
+        and global_layer["transition_terms_excluded"]
+        and camera_layer["transition_terms_excluded"]
+    )
+    spec_out = {
+        "schema": "act2cut_three_layer_v1",
+        "global_story_layer": global_layer,
+        "camera_language_layer": camera_layer,
+        "transition_layer": transition_layer,
+        "isolation_valid": isolation_valid,
+    }
+    json.dumps(spec_out, ensure_ascii=False, allow_nan=False)
+    return spec_out

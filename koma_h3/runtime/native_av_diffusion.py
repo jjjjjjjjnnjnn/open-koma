@@ -12,15 +12,19 @@ Offline-only discovery: every HF cache probe and diffusers load uses
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 import gc
 import hashlib
 import importlib.util
 import inspect
 import json
+import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 from typing import Any
+import zlib
 
 from koma_h3.contracts import StageExecutionReport
 from koma_h3.runtime.native_av_ops import (
@@ -190,13 +194,89 @@ def _offload_module(owner: Any, attr_name: str, *, clear_attr: bool = True) -> b
     return True
 
 
-def _write_video_frames_mp4(frames: Any, out_mp4: Path, *, fps: float = 24.0) -> int:
-    """Encode decoded RGB frames to MP4 lazily via cv2 + ffmpeg (zero top-level imports)."""
+def _hf_cache_hub_dirs() -> list[Path]:
+    """Return existing offline HF hub cache directories without triggering network access."""
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    candidates: list[Path] = []
+    hub_env = os.environ.get("HF_HUB_CACHE", "").strip()
+    if hub_env:
+        candidates.append(Path(hub_env))
+    hf_home = os.environ.get("HF_HOME", "").strip()
+    if hf_home:
+        candidates.append(Path(hf_home) / "hub")
+    candidates.append(Path.home() / ".cache" / "huggingface" / "hub")
+    for cand in candidates:
+        key = str(cand)
+        if key in seen:
+            continue
+        seen.add(key)
+        if cand.is_dir():
+            dirs.append(cand)
+    return dirs
+
+
+def _unwrap_video_frames(frames: Any) -> Any:
+    """Unwrap batch dim for 5D `(B, T, H, W, C)` arrays or nested lists of frames."""
+    if frames is None:
+        return None
+    if getattr(frames, "ndim", 0) == 5 and len(frames) > 0:
+        return frames[0]
+    if isinstance(frames, list) and frames and (isinstance(frames[0], list) or getattr(frames[0], "ndim", 0) == 4):
+        return frames[0]
+    return frames
+
+
+def _write_video_frames_png_strip(frames: Any, out_png: Path) -> int:
+    """Pure-stdlib horizontal RGB PNG strip fallback (zero PIL/cv2/ffmpeg imports)."""
     import numpy as np
-    from koma_h3._compat.io_utils import find_ffmpeg
+
+    unwrapped = _unwrap_video_frames(frames)
+    seq = list(unwrapped) if unwrapped is not None else []
+    if not seq:
+        return 0
+    norm: list[np.ndarray] = []
+    for f in seq:
+        arr = np.asarray(f)
+        if arr.dtype != np.uint8:
+            mx = float(np.max(arr)) if arr.size else 0.0
+            scaled = arr * 255.0 if mx <= 1.5 else arr
+            arr = np.clip(np.round(scaled), 0, 255).astype(np.uint8)
+        if arr.ndim == 2:
+            arr = np.repeat(arr[..., None], 3, axis=2)
+        if arr.shape[-1] == 4:
+            arr = arr[..., :3]
+        norm.append(np.ascontiguousarray(arr, dtype=np.uint8))
+    h, w = int(norm[0].shape[0]), int(norm[0].shape[1])
+    strip = np.concatenate(norm, axis=1)
+    total_w = int(strip.shape[1])
+    raw_rows = b"".join(b"\x00" + strip[y].tobytes() for y in range(h))
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", total_w, h, 8, 2, 0, 0, 0)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw_rows, level=6))
+        + _chunk(b"IEND", b"")
+    )
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    out_png.write_bytes(png_bytes)
+    _ = w
+    return len(norm)
+
+
+def _write_video_frames_mp4(frames: Any, out_mp4: Path, *, fps: float = 24.0) -> int:
+    """Encode decoded RGB frames to MP4 lazily via ffmpeg (zero top-level imports)."""
+    import numpy as np
+    from koma_h3.runtime.native_executors import resolve_ffmpeg_executable
     import subprocess
 
-    seq = list(frames)
+    unwrapped = _unwrap_video_frames(frames)
+    seq = list(unwrapped) if unwrapped is not None else []
     if not seq:
         return 0
     arr_list: list[np.ndarray] = []
@@ -208,7 +288,7 @@ def _write_video_frames_mp4(frames: Any, out_mp4: Path, *, fps: float = 24.0) ->
             arr = np.clip(np.round(scaled), 0, 255).astype(np.uint8)
         arr_list.append(arr)
     h, w = int(arr_list[0].shape[0]), int(arr_list[0].shape[1])
-    ffmpeg = find_ffmpeg()
+    ffmpeg = resolve_ffmpeg_executable()
     if ffmpeg is None:
         raise RuntimeError("ffmpeg not found for MP4 encoding")
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +325,8 @@ def _write_video_frames_mp4(frames: Any, out_mp4: Path, *, fps: float = 24.0) ->
         try:
             for frame in arr_list:
                 proc.stdin.write(np.ascontiguousarray(frame, dtype=np.uint8).tobytes())
+        except BrokenPipeError:
+            pass
         finally:
             try:
                 proc.stdin.close()
@@ -277,6 +359,7 @@ class NativeDiffusersAVExecutor:
         *,
         policy: NativeExecutionPolicy | None = None,
         model_path: Path | str | None = None,
+        diffusers_base_path: Path | str | None = None,
         search_dirs: Sequence[Path | str] | None = None,
         enable_ltx2: bool = False,
         use_stream: bool = False,
@@ -300,6 +383,11 @@ class NativeDiffusersAVExecutor:
             self._model_path: Path | None = Path(model_path)
         else:
             self._model_path = None
+        if diffusers_base_path is not None:
+            self.policy.assert_no_external_url(str(diffusers_base_path))
+            self._diffusers_base_path: Path | None = Path(diffusers_base_path)
+        else:
+            self._diffusers_base_path = None
         self._search_dirs: tuple[Path, ...] = tuple(Path(d) for d in (search_dirs or ()))
         self.enable_ltx2 = bool(enable_ltx2)
         # Safe group-offload defaults (John6666 HF t/194350 #3).
@@ -330,12 +418,14 @@ class NativeDiffusersAVExecutor:
         if self.enable_ltx2:
             repos.extend(_HF_LTX2_REPOS)
 
+        hf_api_queried = False
         if _module_available("huggingface_hub"):
             try:
                 import huggingface_hub  # type: ignore[import-not-found]
 
                 snap_fn = getattr(huggingface_hub, "snapshot_download", None)
                 if callable(snap_fn):
+                    hf_api_queried = True
                     for repo_id, family in repos:
                         try:
                             cached = snap_fn(repo_id, local_files_only=True)
@@ -356,8 +446,92 @@ class NativeDiffusersAVExecutor:
                             "format": "diffusers_dir",
                             "local_files_only": True,
                         })
+                        if p.is_dir():
+                            try:
+                                snap_files = sorted(p.rglob("*"), key=lambda item: str(item).lower())
+                            except OSError:
+                                snap_files = []
+                            for item in snap_files:
+                                if not item.is_file() or item.name.lower().endswith(".incomplete"):
+                                    continue
+                                suffix = item.suffix.lower()
+                                if suffix not in (".gguf", ".safetensors"):
+                                    continue
+                                try:
+                                    if item.stat().st_size <= 0:
+                                        continue
+                                except OSError:
+                                    continue
+                                fkey = str(item.resolve())
+                                if fkey in seen:
+                                    continue
+                                seen.add(fkey)
+                                found.append({
+                                    "path": str(item),
+                                    "family": family,
+                                    "repo_id": repo_id,
+                                    "source": "hf_cache",
+                                    "format": suffix.lstrip("."),
+                                    "local_files_only": True,
+                                })
             except Exception:
                 pass
+
+        # Direct offline HF hub cache scan when huggingface_hub is unavailable/unusable.
+        if not hf_api_queried:
+            for hub_dir in _hf_cache_hub_dirs():
+                for repo_id, family in repos:
+                    cache_folder = hub_dir / f"models--{repo_id.replace('/', '--')}" / "snapshots"
+                    if not cache_folder.is_dir():
+                        continue
+                    try:
+                        snap_dirs = sorted(
+                            (d for d in cache_folder.iterdir() if d.is_dir()),
+                            key=lambda item: item.name,
+                        )
+                    except OSError:
+                        continue
+                    for snap in snap_dirs:
+                        model_idx = snap / "model_index.json"
+                        if model_idx.is_file():
+                            key = str(snap.resolve())
+                            if key not in seen:
+                                seen.add(key)
+                                found.append({
+                                    "path": str(snap),
+                                    "family": family,
+                                    "repo_id": repo_id,
+                                    "source": "hf_cache_dir",
+                                    "format": "diffusers_dir",
+                                    "local_files_only": True,
+                                })
+                        try:
+                            snap_files = sorted(snap.rglob("*"), key=lambda item: str(item).lower())
+                        except OSError:
+                            continue
+                        for item in snap_files:
+                            if not item.is_file() or item.name.lower().endswith(".incomplete"):
+                                continue
+                            suffix = item.suffix.lower()
+                            if suffix not in (".gguf", ".safetensors"):
+                                continue
+                            try:
+                                if item.stat().st_size <= 0:
+                                    continue
+                            except OSError:
+                                continue
+                            key = str(item.resolve())
+                            if key in seen:
+                                continue
+                            seen.add(key)
+                            found.append({
+                                "path": str(item),
+                                "family": family,
+                                "repo_id": repo_id,
+                                "source": "hf_cache_dir",
+                                "format": suffix.lstrip("."),
+                                "local_files_only": True,
+                            })
 
         dirs_to_scan: list[Path] = list(self._search_dirs)
         if search_dirs is not None:
@@ -370,7 +544,7 @@ class NativeDiffusersAVExecutor:
             except OSError:
                 continue
             for item in entries:
-                if not item.is_file():
+                if not item.is_file() or item.name.lower().endswith(".incomplete"):
                     continue
                 suffix = item.suffix.lower()
                 if suffix not in (".gguf", ".safetensors"):
@@ -479,6 +653,90 @@ class NativeDiffusersAVExecutor:
             "sub_stage_plan": ["text_encode", "dit_denoise", "vae_decode"],
         }
 
+    def _resolve_wan_diffusers_base_dir(self) -> Path | None:
+        if self._diffusers_base_path is not None and (self._diffusers_base_path / "model_index.json").is_file():
+            return self._diffusers_base_path
+        for item in self.discover_local_video_models():
+            if item.get("family") == "wan22_ti2v_5b" and item.get("format") == "diffusers_dir":
+                cand = Path(str(item["path"]))
+                if (cand / "model_index.json").is_file():
+                    return cand
+        return None
+
+    def _load_wan22_gguf_recipe(
+        self,
+        gguf_path: Path,
+        base_dir: Path,
+        torch_mod: Any,
+        diffusers_mod: Any,
+    ) -> tuple[Any, str]:
+        """John6666 HF t/194350 #3 exact offline recipe for Wan2.2-TI2V-5B-Q4_K_M.gguf."""
+        qcfg_cls = getattr(diffusers_mod, "GGUFQuantizationConfig", None)
+        tr_cls = getattr(diffusers_mod, "WanTransformer3DModel", None)
+        vae_cls = getattr(diffusers_mod, "AutoencoderKLWan", None)
+        sched_cls = getattr(diffusers_mod, "UniPCMultistepScheduler", None)
+        pipe_cls = getattr(diffusers_mod, "WanPipeline", None)
+        if None in (qcfg_cls, tr_cls, vae_cls, sched_cls, pipe_cls):
+            return None, "missing_wan22_gguf_recipe_classes"
+
+        import transformers  # type: ignore[import-not-found]
+
+        tok_cls = getattr(transformers, "AutoTokenizer", None)
+        umt5_cls = getattr(transformers, "UMT5EncoderModel", None)
+        if tok_cls is None or umt5_cls is None:
+            return None, "missing_transformers_umt5_classes"
+
+        cuda_ok = bool(getattr(torch_mod, "cuda", None) and torch_mod.cuda.is_available())
+        bf16 = getattr(torch_mod, "bfloat16", getattr(torch_mod, "float32", None))
+        fp32 = getattr(torch_mod, "float32", bf16)
+        compute_dtype = bf16 if cuda_ok else fp32
+
+        tokenizer = tok_cls.from_pretrained(str(base_dir), subfolder="tokenizer", local_files_only=True)
+        text_encoder = umt5_cls.from_pretrained(
+            str(base_dir),
+            subfolder="text_encoder",
+            torch_dtype=compute_dtype,
+            local_files_only=True,
+        )
+        vae = vae_cls.from_pretrained(
+            str(base_dir),
+            subfolder="vae",
+            torch_dtype=fp32,
+            local_files_only=True,
+        )
+        scheduler = sched_cls.from_pretrained(str(base_dir), subfolder="scheduler", local_files_only=True)
+        qcfg = qcfg_cls(compute_dtype=compute_dtype)
+        try:
+            transformer = tr_cls.from_single_file(
+                str(gguf_path),
+                config=str(base_dir),
+                subfolder="transformer",
+                quantization_config=qcfg,
+                torch_dtype=compute_dtype,
+                device="cpu",
+                local_files_only=True,
+            )
+        except TypeError as exc:
+            if "device" not in str(exc):
+                raise
+            transformer = tr_cls.from_single_file(
+                str(gguf_path),
+                config=str(base_dir),
+                subfolder="transformer",
+                quantization_config=qcfg,
+                torch_dtype=compute_dtype,
+                local_files_only=True,
+            )
+        pipe = pipe_cls(
+            tokenizer=tokenizer,
+            text_encoder=text_encoder,
+            vae=vae,
+            scheduler=scheduler,
+            transformer=transformer,
+            expand_timesteps=True,
+        )
+        return pipe, ""
+
     def _load_diffusers_pipeline(
         self,
         resolved_path: Path,
@@ -486,6 +744,23 @@ class NativeDiffusersAVExecutor:
         torch_mod: Any,
     ) -> tuple[Any, str]:
         import diffusers  # type: ignore[import-not-found]
+
+        if family == "wan22_ti2v_5b" and resolved_path.suffix.lower() == ".gguf":
+            has_recipe = all(
+                getattr(diffusers, name, None) is not None
+                for name in (
+                    "WanPipeline",
+                    "WanTransformer3DModel",
+                    "AutoencoderKLWan",
+                    "UniPCMultistepScheduler",
+                    "GGUFQuantizationConfig",
+                )
+            )
+            if has_recipe:
+                base_dir = self._resolve_wan_diffusers_base_dir()
+                if base_dir is None:
+                    return None, "missing_companion_diffusers_dir: Wan-AI/Wan2.2-TI2V-5B-Diffusers"
+                return self._load_wan22_gguf_recipe(resolved_path, base_dir, torch_mod, diffusers)
 
         if family == "ltx2":
             if not self.enable_ltx2:
@@ -847,9 +1122,40 @@ class NativeDiffusersAVExecutor:
             layer_plan = plans["layer_stream_plan"]
 
             def _unload_dit() -> None:
-                _offload_module(pipe, "transformer", clear_attr=False)
-                if getattr(pipe, "model", None) is not None:
-                    _offload_module(pipe, "model", clear_attr=False)
+                step_cache.release_tensors()
+                encoded_state["prompt_embeds"] = None
+                encoded_state["negative_prompt_embeds"] = None
+                group_offloaded = denoise_state.get("group_offload_kwargs") is not None
+                remove_hook = None
+                if group_offloaded and _module_available("accelerate"):
+                    try:
+                        from accelerate.hooks import remove_hook_from_module  # type: ignore[import-not-found]
+
+                        remove_hook = remove_hook_from_module
+                    except Exception:
+                        remove_hook = None
+                for attr_name in ("transformer", "model"):
+                    mod = getattr(pipe, attr_name, None)
+                    if mod is None:
+                        continue
+                    hooks_removed = False
+                    if callable(remove_hook):
+                        try:
+                            remove_hook(mod, recurse=True)
+                            hooks_removed = True
+                        except Exception:
+                            hooks_removed = False
+                    if (not group_offloaded) or hooks_removed:
+                        to_fn = getattr(mod, "to", None)
+                        if callable(to_fn):
+                            try:
+                                to_fn("cpu")
+                            except Exception:
+                                pass
+                    try:
+                        setattr(pipe, attr_name, None)
+                    except Exception:
+                        pass
 
             with sub_guard.stage(
                 "stage_2b_dit_denoise",
@@ -914,17 +1220,51 @@ class NativeDiffusersAVExecutor:
                     transformer = getattr(pipe, "transformer", None)
                     orig_forward = getattr(transformer, "forward", None) if transformer is not None else None
                     step_counter = {"idx": 0}
+                    wrapper_meta: dict[str, tuple[str, Any, Any]] = {}
                     if callable(orig_forward):
                         def _cached_forward(hidden_states: Any, *args: Any, **kwargs: Any) -> Any:
                             cur_idx = step_counter["idx"]
                             step_counter["idx"] += 1
                             br = str(kwargs.pop("cfg_branch", "cond"))
-                            return step_cache.step(
+                            ret_dict = kwargs.get("return_dict", None)
+
+                            def _unwrap_compute(h: Any) -> Any:
+                                raw = orig_forward(h, *args, **kwargs)
+                                if isinstance(raw, tuple) and raw:
+                                    sample = raw[0]
+                                    wrapper_meta[br] = ("tuple", raw[1:], getattr(sample, "dtype", None))
+                                    return sample
+                                if hasattr(raw, "sample"):
+                                    sample = raw.sample
+                                    wrapper_meta[br] = ("sample", type(raw), getattr(sample, "dtype", None))
+                                    return sample
+                                wrapper_meta[br] = ("raw", None, getattr(raw, "dtype", None))
+                                return raw
+
+                            out = step_cache.step(
                                 cur_idx,
-                                lambda h: orig_forward(h, *args, **kwargs),
+                                _unwrap_compute,
                                 hidden_states,
                                 branch=br,
                             )
+                            kind, extra, out_dtype = wrapper_meta.get(br, ("raw", None, None))
+                            if out_dtype is not None and getattr(out, "dtype", None) != out_dtype:
+                                to_fn = getattr(out, "to", None)
+                                if callable(to_fn):
+                                    try:
+                                        out = to_fn(dtype=out_dtype)
+                                    except TypeError:
+                                        pass
+                            if kind == "tuple":
+                                return (out, *extra)
+                            if ret_dict is False:
+                                return (out,)
+                            if kind == "sample":
+                                try:
+                                    return extra(sample=out)
+                                except Exception:
+                                    return (out,)
+                            return out
 
                         setattr(transformer, "forward", _cached_forward)
                     try:
@@ -949,15 +1289,22 @@ class NativeDiffusersAVExecutor:
                         if hasattr(pipe_out, "latents"):
                             denoise_state["latents"] = pipe_out.latents
                         elif frames_maybe is not None:
-                            denoise_state["frames"] = frames_maybe[0] if (isinstance(frames_maybe, list) and frames_maybe and isinstance(frames_maybe[0], list)) else frames_maybe
+                            if call_kwargs.get("output_type") == "latent":
+                                denoise_state["latents"] = frames_maybe
+                            else:
+                                denoise_state["frames"] = frames_maybe[0] if (isinstance(frames_maybe, list) and frames_maybe and isinstance(frames_maybe[0], list)) else frames_maybe
                         else:
                             denoise_state["latents"] = pipe_out
                     finally:
                         if callable(orig_forward) and transformer is not None:
                             setattr(transformer, "forward", orig_forward)
 
-            # Sub-stage (c): Move VAE to CUDA ONLY here with explicit spatial tiling.
-            with sub_guard.stage("stage_2c_vae_decode", f"{family}_vae"):
+            # Sub-stage (c): Move VAE to CUDA ONLY here with explicit spatial tiling under inference_mode.
+            def _unload_vae() -> None:
+                denoise_state["latents"] = None
+                _offload_module(pipe, "vae", clear_attr=False)
+
+            with sub_guard.stage("stage_2c_vae_decode", f"{family}_vae", unload_fn=_unload_vae):
                 sub_guard.note_op("vae_decode")
                 vae = getattr(pipe, "vae", None)
                 if vae is not None:
@@ -990,8 +1337,46 @@ class NativeDiffusersAVExecutor:
                     actual_call_lengths=(eff_frames,),
                 )
                 if denoise_state["latents"] is not None and vae is not None and callable(getattr(vae, "decode", None)):
-                    dec_out = vae.decode(denoise_state["latents"])
-                    decode_state["frames"] = getattr(dec_out, "sample", dec_out)
+                    eff_torch = torch_mod if torch_mod is not None else sys.modules.get("torch")
+                    infer_ctx_fn = getattr(eff_torch, "inference_mode", None) if eff_torch is not None else None
+                    infer_ctx = infer_ctx_fn() if callable(infer_ctx_fn) else nullcontext()
+                    latents_dec = denoise_state["latents"]
+                    raw_video: Any = None
+                    with infer_ctx:
+                        v_cfg = getattr(vae, "config", None)
+                        if (
+                            torch_mod is not None
+                            and v_cfg is not None
+                            and getattr(v_cfg, "latents_mean", None) is not None
+                            and getattr(v_cfg, "latents_std", None) is not None
+                            and hasattr(latents_dec, "to")
+                        ):
+                            vae_dtype = getattr(vae, "dtype", getattr(latents_dec, "dtype", None))
+                            if vae_dtype is not None:
+                                latents_dec = latents_dec.to(vae_dtype)
+                            z_dim = int(getattr(v_cfg, "z_dim", _WAN22_TI2V_5B_LATENT_CHANNELS))
+                            l_mean = torch_mod.tensor(v_cfg.latents_mean).view(1, z_dim, 1, 1, 1).to(
+                                latents_dec.device, latents_dec.dtype
+                            )
+                            l_std = (1.0 / torch_mod.tensor(v_cfg.latents_std)).view(1, z_dim, 1, 1, 1).to(
+                                latents_dec.device, latents_dec.dtype
+                            )
+                            latents_dec = latents_dec / l_std + l_mean
+                        if _supports_kwarg(vae.decode, "return_dict"):
+                            dec_out = vae.decode(latents_dec, return_dict=False)
+                            raw_video = dec_out[0] if isinstance(dec_out, tuple) else getattr(dec_out, "sample", dec_out)
+                        else:
+                            dec_out = vae.decode(latents_dec)
+                            raw_video = getattr(dec_out, "sample", dec_out)
+                        latents_dec = None
+                        vp = getattr(pipe, "video_processor", None)
+                        post_fn = getattr(vp, "postprocess_video", None) if vp is not None else None
+                        if callable(post_fn):
+                            processed = post_fn(raw_video, output_type="np")
+                            decode_state["frames"] = _unwrap_video_frames(processed)
+                        else:
+                            decode_state["frames"] = _unwrap_video_frames(raw_video)
+                    raw_video = None
                     decode_state["decode_mode"] = "tiled_vae_decode"
                 elif denoise_state["frames"] is not None:
                     decode_state["frames"] = denoise_state["frames"]
@@ -1016,6 +1401,10 @@ class NativeDiffusersAVExecutor:
             (r["host_rss_after_unload_mib"] for r in sub_telemetry if r["stage_name"] == "stage_2a_text_encode"),
             None,
         )
+
+        def _max_metric(field: str) -> float | None:
+            vals = [float(r[field]) for r in sub_telemetry if r.get(field) is not None]
+            return round(max(vals), 2) if vals else None
 
         artifacts: dict[str, Any] = {
             **base_artifacts,
@@ -1044,6 +1433,15 @@ class NativeDiffusersAVExecutor:
             "local_files_only": True,
             "zero_http_daemons": True,
             "vae_decode_peak_mib": decode_peak_mib,
+            "device_used_peak_mib": _max_metric("device_used_peak_mib"),
+            "torch_allocated_peak_mib": _max_metric("torch_allocated_peak_mib"),
+            "torch_reserved_peak_mib": _max_metric("torch_reserved_peak_mib"),
+            "host_rss_peak_mib": _max_metric("host_rss_peak_mib"),
+            "host_private_bytes_mib": _max_metric("host_private_bytes_mib"),
+            "guard_counter_sources": {
+                r["stage_name"]: r.get("guard_counter_source", "cpu_fallback")
+                for r in sub_telemetry
+            },
             "text_encode_handoff_rss_mib": handoff_rss_mib,
             "step_cache_events": step_tel["cache_events"],
             "pixels_rendered": 0,
@@ -1061,11 +1459,19 @@ class NativeDiffusersAVExecutor:
                 error="no_video_frames_decoded",
             )
 
+        out_strip = out_root / "stage2_av_strip.png"
+        export_format = "mp4"
         try:
             if self._video_writer_fn is not None:
                 n_written = int(self._video_writer_fn(frames_out, out_mp4, fps=eff_fps))
             else:
-                n_written = _write_video_frames_mp4(frames_out, out_mp4, fps=eff_fps)
+                from koma_h3.runtime.native_executors import resolve_ffmpeg_executable
+
+                if resolve_ffmpeg_executable() is not None:
+                    n_written = _write_video_frames_mp4(frames_out, out_mp4, fps=eff_fps)
+                else:
+                    export_format = "png_strip"
+                    n_written = _write_video_frames_png_strip(frames_out, out_strip)
         except Exception as exc:
             return StageExecutionReport(
                 stage_id="stage_2_av_diffusion",
@@ -1076,7 +1482,8 @@ class NativeDiffusersAVExecutor:
                 error=f"video_encode_unavailable: {type(exc).__name__}: {exc}",
             )
 
-        if n_written <= 0 or not out_mp4.is_file():
+        out_file = out_mp4 if export_format == "mp4" else out_strip
+        if n_written <= 0 or not out_file.is_file():
             return StageExecutionReport(
                 stage_id="stage_2_av_diffusion",
                 status="blocked_dependency",
@@ -1086,7 +1493,11 @@ class NativeDiffusersAVExecutor:
                 error="no_video_frames_written",
             )
 
-        artifacts["output_mp4"] = str(out_mp4)
+        artifacts["export_format"] = export_format
+        if export_format == "mp4":
+            artifacts["output_mp4"] = str(out_mp4)
+        else:
+            artifacts["output_png_strip"] = str(out_strip)
         metrics["frames_written"] = n_written
         metrics["pixels_rendered"] = int(eff_w * eff_h * n_written)
         json.dumps({"artifacts": artifacts, "metrics": metrics}, ensure_ascii=False, allow_nan=False)

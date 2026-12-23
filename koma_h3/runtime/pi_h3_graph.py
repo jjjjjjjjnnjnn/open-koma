@@ -59,6 +59,11 @@ def pi_h3_runtime_metadata() -> dict[str, Any]:
         "default_final_step_size_scale": 0.5,
         "direct_pixel_head": "DWD",
         "skips_3d_video_vae_decode": True,
+        "fl2va_dwd_compatible": False,
+        "fl2va_compatibility_note": (
+            "DWD direct pixel decode targets Ref2VA/I2V conditioning; FL2VA requires full "
+            "video VAE decode (set use_dwd_decode=False)."
+        ),
         "node_classes": {
             "model_sampling": PI_H3_MODEL_SAMPLING_NODE,
             "scheduler": PI_H3_SCHEDULER_NODE,
@@ -86,6 +91,8 @@ def build_pi_h3_workflow(
     spark_keep_percent: float = 20.0,
     spark_min_tokens: int = 12288,
     use_dwd_head: bool = True,
+    use_dwd_decode: bool = False,
+    mode: str = "ref2va",
     shift_video: float = 12.0,
     shift_audio: float = 3.0,
     ref_images: list[str] | None = None,
@@ -117,6 +124,15 @@ def build_pi_h3_workflow(
         raise ValueError(
             f"Spark-Attn requires ComfyUI >= {PI_H3_SPARK_ATTN_MIN_VERSION} (got {comfyui_version})"
         )
+
+    mode_key = str(mode or "ref2va").strip().lower()
+    is_fl2va = mode_key in ("fl2va", "first_last_frame")
+    if is_fl2va and bool(use_dwd_decode):
+        raise ValueError(
+            "DWD direct pixel decode (use_dwd_decode=True) is incompatible with FL2VA mode; "
+            "FL2VA requires full video VAE decode (set use_dwd_decode=False)."
+        )
+    effective_dwd = False if is_fl2va else bool(use_dwd_head or use_dwd_decode)
 
     w, h = align_h3_canvas(width, height)
     frames = align_h3_frames(length)
@@ -240,18 +256,23 @@ def build_pi_h3_workflow(
         title="SamplerCustomAdvanced (pi-H3 1.5)",
     )
 
-    if use_dwd_head:
-        # DWD Decode bypasses full 3D video VAE decode.
+    if effective_dwd:
+        # DWD Decode bypasses full 3D video VAE decode on the final step.
         video_out_id = gb.add(
             PI_H3_DWD_DECODE_NODE,
             {"samples": [sample_id, 0]},
             title="DWD Decode (Direct Pixel Head)",
         )
     else:
+        fallback_title = (
+            "FL2VA Compatibility Fallback Video VAE Decode"
+            if is_fl2va
+            else "Fallback Video VAE Decode"
+        )
         video_out_id = gb.add(
             "VAEDecode",
             {"samples": [sample_id, 0], "vae": [vvae_id, 0]},
-            title="Fallback Video VAE Decode",
+            title=fallback_title,
         )
 
     adec_id = gb.add(

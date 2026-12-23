@@ -30,16 +30,17 @@ Status labels follow Claim-Evidence discipline: every completed entry cites veri
 - [x] Autonomous Design-Then-Lock synthetic voice and scene audio designer (`koma_h3/audio_acting/`).
 - [x] Resolution-relative optical zoom threshold in `audit_camera_optics_parallax` (`max(1.2, round(0.002 * max(H, W), 4))`), clearing the `R18-001` `factor=9` sub-pixel rounding false positive (`1.3301 px` at `1600 px`) while preserving `1.2 px` at `<= 600 px` and reporting `effective_max_zoom_differential_px`.
 
-## v0.5.0 (Current: Wave H)
+## v0.5.0 (Completed: Wave H)
 - [x] Stage 2 in-process `diffusers` video DiT executor (`NativeDiffusersAVExecutor`, `Wan2.2-TI2V-5B` GGUF 48ch `z_dim` contract + opt-in `LTX-2` profile split, CPU-parked tiled VAE, `low_cpu_mem_usage=True`, `FixedScheduleStepCache` CFG branch isolation & MoE `expert_switch_step` reset, `VRAMStageGuard` planner/RSS/private-bytes/`cudaMemGetInfo` telemetry). Verified offline discovery (`blocked_dependency: no_local_video_model_found`, `0` downloads) in `R20-001`.
 - [x] Voice-craft & Stage 0 fixes: text-layer spoken delivery rewriter, emotion arc smoother, 3-register synthetic anchor bank (`dna_hash`), 10-condition prosody regression matrix (`10/10`), `audit_speech_intelligibility`, ASCII audition WAV slugs (`spk_1e450418_take_01..03.wav`), speaker-role alignment (`"修表匠"`), and `offline_story=False` live scene-craft hook (`foley_count=4`, `ma_pocket_count=3`).
 - [x] Community audits (`t/194294 #4`, `t/194350 #2/#3`, `t/192801 #5/#6`, `t/194351 #2/#3`), clean-room music energy/silence & upscale alignment checks, `studio_clean` shot mode, Lanczos anti-plastic blend, and `BoundedRepairExecutor` (`max_attempts_per_defect=2`, `max_total_repairs=4`).
 - [x] Local zero-daemon offline verification (`R20-001`, `LISTEN_8188=0`, `urlopen=0`, `socket=0`, `biometric_clones=0`, `281/281` tests PASS, `AWE=0.0`).
 
-## v0.5.1 (Planned Follow-Up)
-- [ ] Run Stage 2 `NativeDiffusersAVExecutor` on a cached local `Wan2.2-TI2V-5B` Q4_K_M GGUF checkpoint under a CUDA Python env (`device_used_peak_mib` + `ffmpeg` post-AAC measurement).
-- [ ] Tighten `StoryRoom` structured JSON adherence for `offline_story=False` IR-level `foley_cues`/`ma_pockets`, trim `listener_id` trailing boundary slice, and scope `audit_music_continuity_silences()` to the isolated `mx` bed.
+## v0.6.0 (Current: Wave I)
+- [x] First real RTX 5060 8 GB in-process `Wan2.2-TI2V-5B-Q4_K_M.gguf` E2E proof (`R21-001`, `local_files_only=True`, `0` downloads): `512x288 x 17f` `stream=False` (`6,929.56 MiB`, `8.49 s/step`) vs `stream=True` (`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` faster, byte-identical MP4), plus `832x480 x 17f` (`6,724.77 MiB`, `8.34 s/step`).
+- [x] Director-craft & community audit upgrades: `manju-first-principles` 4 operators, `listener_id` boundary fix (`"迷路的黑猫"`), `Act2Cut` 3-layer prompt isolation + shot causal mask, kinetic action beats, `VIDEO.md` blueprint export, `LowRankModulationCache`, driver-first `VRAMStageGuard`, lip-sync cross-correlation lag offset, disagreement audit slice, and CI-lower-bound auto-reject gating.
+- [x] Stage 3 Multi-Register SSR winner **`98.05/100`**, `naturalness=93.99/100`, calibrated intelligibility `4/4` PASS, real `ffmpeg` AAC mux (`post_aac_dbtp=-23.9 dBTP`), real 2-pass 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`), and local wheel packaging smoke check (no PyPI upload).
 
-## v0.6.0 (Planned: Wave I)
-- [ ] Flagship 15–20s showreel rendered locally with verified critic gate telemetry.
-- [ ] PyPI packaging, release verification, and broader community launch.
+## v0.6.1+ (Planned)
+- [ ] Full 30–50 step `Wan2.2-TI2V-5B` / distilled Turbo showcase render + tighten live 9B JSON empty-line schema prompt.
+- [ ] Optional PyPI publication and broader community launch.

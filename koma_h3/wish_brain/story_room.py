@@ -1708,38 +1708,118 @@ _FORBIDDEN_CONTACT_FOLEY_KINDS: frozenset[str] = frozenset({
     "text_card",
 })
 _SCENE_CRAFT_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+_THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*?</think>", re.DOTALL | re.IGNORECASE)
+_UNCLOSED_THINK_PREFIX_RE = re.compile(r"^.*?<think\b[^>]*>.*?(?=\{)", re.DOTALL | re.IGNORECASE)
+_TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
+_SMART_QUOTES_TRANS = str.maketrans({
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2018": "'",
+    "\u2019": "'",
+})
 
 
 def _reject_nonfinite_json(token: str) -> Any:
     raise ValueError(f"Non-finite JSON constant rejected: {token}")
 
 
+def _strip_think_reasoning_blocks(raw: str) -> tuple[str, bool]:
+    """Strip Qwen/reasoning `<think>...</think>` blocks prior to JSON extraction."""
+    txt = str(raw or "")
+    stripped = _THINK_BLOCK_RE.sub("", txt)
+    changed = stripped != txt
+    if "</think>" in stripped.lower():
+        idx = stripped.lower().rfind("</think>")
+        stripped = stripped[idx + len("</think>") :]
+        changed = True
+    elif "<think" in stripped.lower():
+        m_unclosed = _UNCLOSED_THINK_PREFIX_RE.match(stripped)
+        if m_unclosed:
+            stripped = stripped[m_unclosed.end() :]
+            changed = True
+        else:
+            # Unclosed reasoning with no JSON body remaining.
+            stripped = re.sub(r"<think\b[^>]*>.*$", "", stripped, flags=re.DOTALL | re.IGNORECASE)
+            changed = True
+    return stripped.strip(), changed
+
+
+def _repair_minor_json_text(cand: str) -> list[tuple[str, tuple[str, ...]]]:
+    """Generate ordered conservative repairs for common local 9B GGUF JSON glitches."""
+    variants: list[tuple[str, tuple[str, ...]]] = [(cand, ())]
+    seen: set[str] = {cand}
+
+    def _add(text: str, flags: tuple[str, ...]) -> None:
+        if text not in seen:
+            seen.add(text)
+            variants.append((text, flags))
+
+    no_trail = _TRAILING_COMMA_RE.sub(r"\1", cand)
+    if no_trail != cand:
+        _add(no_trail, ("trailing_comma",))
+
+    smart_fixed = cand.translate(_SMART_QUOTES_TRANS)
+    if smart_fixed != cand:
+        _add(smart_fixed, ("smart_quotes",))
+
+    both = _TRAILING_COMMA_RE.sub(r"\1", smart_fixed)
+    if both != cand:
+        flags_b: list[str] = []
+        if both != smart_fixed:
+            flags_b.append("trailing_comma")
+        if smart_fixed != cand:
+            flags_b.append("smart_quotes")
+        _add(both, tuple(flags_b))
+
+    return variants
+
+
 def _extract_strict_json_dict(raw: str) -> dict[str, Any] | None:
-    txt = str(raw or "").strip()
-    if not txt:
-        return None
-    candidates: list[str] = [m.group(1) for m in _SCENE_CRAFT_JSON_FENCE_RE.finditer(txt)]
-    if txt.startswith("{") and txt.endswith("}"):
-        candidates.append(txt)
-    start = txt.find("{")
-    if start >= 0:
+    obj, _ = _extract_strict_json_dict_with_meta(raw)
+    return obj
+
+
+def _extract_strict_json_dict_with_meta(raw: str) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    cleaned, think_stripped = _strip_think_reasoning_blocks(raw)
+    meta: dict[str, Any] = {"think_stripped": think_stripped, "repaired_flags": []}
+    if not cleaned:
+        return None, meta
+    candidates: list[str] = [m.group(1) for m in _SCENE_CRAFT_JSON_FENCE_RE.finditer(cleaned)]
+    if cleaned.startswith("{") and cleaned.endswith("}"):
+        candidates.append(cleaned)
+    # Extract balanced top-level JSON objects (prefer last valid if preamble contains braces).
+    scan_pos = 0
+    while scan_pos < len(cleaned):
+        start = cleaned.find("{", scan_pos)
+        if start < 0:
+            break
         depth = 0
-        for idx in range(start, len(txt)):
-            if txt[idx] == "{":
+        end_idx = -1
+        for idx in range(start, len(cleaned)):
+            ch = cleaned[idx]
+            if ch == "{":
                 depth += 1
-            elif txt[idx] == "}":
+            elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    candidates.append(txt[start : idx + 1])
+                    end_idx = idx
                     break
+        if end_idx >= start:
+            candidates.append(cleaned[start : end_idx + 1])
+            scan_pos = end_idx + 1
+        else:
+            break
+
     for cand in candidates:
-        try:
-            obj = json.loads(cand, parse_constant=_reject_nonfinite_json)
-        except (ValueError, json.JSONDecodeError):
-            continue
-        if isinstance(obj, dict):
-            return obj
-    return None
+        for variant, flags in _repair_minor_json_text(cand):
+            try:
+                obj = json.loads(variant, parse_constant=_reject_nonfinite_json)
+            except (ValueError, json.JSONDecodeError):
+                continue
+            if isinstance(obj, dict):
+                meta["repaired_flags"] = list(flags)
+                return obj, meta
+    return None, meta
 
 
 def _invoke_scene_craft_writer(writer: Any, prompt: str, *, archetype_hint: str = "") -> str | None:
@@ -1781,6 +1861,25 @@ def request_live_scene_craft_payload(
     Zero HTTP/daemon calls — only invokes the supplied `writer` object in-process.
     """
     kind = str(getattr(writer, "writer_kind", "") or "").strip().lower()
+    if writer is not None and kind in _NON_LIVE_WRITER_KINDS:
+        ensure = getattr(writer, "_ensure_loaded", None)
+        if callable(ensure):
+            try:
+                ensure()
+            except Exception as exc:
+                return {
+                    "source": "deterministic_fallback",
+                    "writer_kind": kind or "none",
+                    "schema_valid": False,
+                    "anti_ai_valid": True,
+                    "dialogue_lines": [],
+                    "foley_cues": [],
+                    "ma_pockets": [],
+                    "errors": [f"writer_ensure_loaded_failed:{exc}"],
+                    "think_stripped": False,
+                    "repaired_flags": [],
+                }
+            kind = str(getattr(writer, "writer_kind", "") or "").strip().lower()
     if writer is None or kind in _NON_LIVE_WRITER_KINDS:
         return {
             "source": "deterministic_fallback",
@@ -1791,20 +1890,22 @@ def request_live_scene_craft_payload(
             "foley_cues": [],
             "ma_pockets": [],
             "errors": ["offline_or_fallback_writer"],
+            "think_stripped": False,
+            "repaired_flags": [],
         }
 
     dur = max(0.5, float(total_duration_s))
     n_blocks = max(1, int(block_count))
+    props_json = json.dumps(list(props), ensure_ascii=False, allow_nan=False)
     prompt = (
-        "Return strict RFC-8259 JSON (zero NaN/Infinity, zero markdown commentary) with keys:\n"
-        "- dialogue_lines: list of objects {block_index, speaker, emotion, text, subtext} "
-        f"(at least 1 and at most {n_blocks} concise spoken lines grounded in the wish, zero AI-cliche phrasing)\n"
-        "- foley_cues: list of contact-only sound objects {time_s, kind, gain_db, contact_surface, contact_frame} "
-        f"(0 <= time_s <= {dur:.2f}, -40 <= gain_db <= -3, contact_surface required; forbid air_swing/subtitle_popup/text_card)\n"
-        "- ma_pockets: list of dramatic silence pocket objects {start_s, end_s, reason} "
-        f"(0 <= start_s < end_s <= {dur:.2f}, duration between 0.05 and 3.0 seconds)\n"
-        f"Language: {language}\nWish: {wish_text}\nSpeaker: {speaker_id}\n"
-        f"Setting: {setting}\nProps: {json.dumps(list(props), ensure_ascii=False, allow_nan=False)}"
+        "Reply with ONE JSON object only (no <think>, no markdown):\n"
+        "{\"dialogue_lines\":[{\"block_index\":0,\"speaker\":\"...\",\"emotion\":\"calm\",\"text\":\"...\",\"subtext\":\"...\"}],"
+        "\"foley_cues\":[{\"time_s\":1.0,\"kind\":\"footstep_soft\",\"gain_db\":-16,\"contact_surface\":\"floor\"}],"
+        "\"ma_pockets\":[{\"start_s\":2.0,\"end_s\":2.5,\"reason\":\"pause\"}]}\n"
+        f"1..{n_blocks} concise lines (no AI cliches); "
+        f"contact foley 0<=t<={dur:.1f}s -45<=gain_db<=0 surface required (ban air_swing/subtitle_popup/text_card); "
+        f"ma 0<=start<end<={dur:.1f}s span 0.05..3s.\n"
+        f"lang={language} speaker={speaker_id} setting={setting} props={props_json} wish={wish_text}"
     )
     try:
         raw = _invoke_scene_craft_writer(writer, prompt, archetype_hint=setting)
@@ -1818,9 +1919,11 @@ def request_live_scene_craft_payload(
             "foley_cues": [],
             "ma_pockets": [],
             "errors": [f"writer_exception:{exc}"],
+            "think_stripped": False,
+            "repaired_flags": [],
         }
 
-    parsed = _extract_strict_json_dict(raw or "")
+    parsed, parse_meta = _extract_strict_json_dict_with_meta(raw or "")
     if parsed is None:
         return {
             "source": "deterministic_fallback",
@@ -1831,11 +1934,23 @@ def request_live_scene_craft_payload(
             "foley_cues": [],
             "ma_pockets": [],
             "errors": ["invalid_or_missing_json_object"],
+            "think_stripped": bool(parse_meta.get("think_stripped", False)),
+            "repaired_flags": list(parse_meta.get("repaired_flags") or ()),
         }
 
     errors: list[str] = []
-    # 1. Validate dialogue_lines schema
-    raw_lines = parsed.get("dialogue_lines")
+    aliases_used: list[str] = []
+    # 1. Validate dialogue_lines schema (accept tolerant aliases: lines / dialogue)
+    if "dialogue_lines" in parsed:
+        raw_lines = parsed.get("dialogue_lines")
+    elif "dialogue" in parsed:
+        raw_lines = parsed.get("dialogue")
+        aliases_used.append("dialogue->dialogue_lines")
+    elif "lines" in parsed:
+        raw_lines = parsed.get("lines")
+        aliases_used.append("lines->dialogue_lines")
+    else:
+        raw_lines = None
     clean_lines: list[dict[str, Any]] = []
     if not isinstance(raw_lines, list) or len(raw_lines) == 0:
         errors.append("dialogue_lines_must_be_non_empty_list")
@@ -1854,7 +1969,7 @@ def request_live_scene_craft_payload(
                     "subtext": "",
                 })
             elif isinstance(item, Mapping):
-                text_val = str(item.get("text") or "").strip()
+                text_val = str(item.get("text") or item.get("line") or "").strip()
                 if not text_val:
                     errors.append(f"dialogue_lines[{idx}].text_empty")
                     continue
@@ -1875,8 +1990,14 @@ def request_live_scene_craft_payload(
             else:
                 errors.append(f"dialogue_lines[{idx}].invalid_entry_type")
 
-    # 2. Validate contact-only foley_cues schema
-    raw_foley = parsed.get("foley_cues", [])
+    # 2. Validate contact-only foley_cues schema (accept tolerant alias: foley)
+    if "foley_cues" in parsed:
+        raw_foley = parsed.get("foley_cues")
+    elif "foley" in parsed:
+        raw_foley = parsed.get("foley")
+        aliases_used.append("foley->foley_cues")
+    else:
+        raw_foley = []
     clean_foley: list[dict[str, Any]] = []
     if not isinstance(raw_foley, list):
         errors.append("foley_cues_must_be_list")
@@ -1926,8 +2047,14 @@ def request_live_scene_craft_payload(
                 entry["contact_frame"] = int(cf)
             clean_foley.append(entry)
 
-    # 3. Validate ma_pockets schema
-    raw_pockets = parsed.get("ma_pockets", [])
+    # 3. Validate ma_pockets schema (accept tolerant alias: ma)
+    if "ma_pockets" in parsed:
+        raw_pockets = parsed.get("ma_pockets")
+    elif "ma" in parsed:
+        raw_pockets = parsed.get("ma")
+        aliases_used.append("ma->ma_pockets")
+    else:
+        raw_pockets = []
     clean_pockets: list[dict[str, Any]] = []
     if not isinstance(raw_pockets, list):
         errors.append("ma_pockets_must_be_list")
@@ -1981,6 +2108,9 @@ def request_live_scene_craft_payload(
             "ma_pockets": [],
             "errors": errors,
             "anti_ai_hits": anti_ai_hits,
+            "think_stripped": bool(parse_meta.get("think_stripped", False)),
+            "repaired_flags": list(parse_meta.get("repaired_flags") or ()),
+            "aliases_used": aliases_used,
         }
 
     result = {
@@ -1992,6 +2122,9 @@ def request_live_scene_craft_payload(
         "foley_cues": clean_foley,
         "ma_pockets": clean_pockets,
         "errors": [],
+        "think_stripped": bool(parse_meta.get("think_stripped", False)),
+        "repaired_flags": list(parse_meta.get("repaired_flags") or ()),
+        "aliases_used": aliases_used,
     }
     json.dumps(result, ensure_ascii=False, allow_nan=False)
     return result
@@ -2294,7 +2427,12 @@ def run_story_room(
     live_foley_cues: tuple[dict[str, Any], ...] = ()
     live_ma_pockets: tuple[dict[str, Any], ...] = ()
     scene_details_source = "deterministic_offline"
-    if (not offline_story) and writer is not None and writer_kind not in _NON_LIVE_WRITER_KINDS:
+    eff_writer_kind = str(getattr(active_writer, "writer_kind", "") or "").strip().lower()
+    if (
+        (not offline_story)
+        and writer is not None
+        and (eff_writer_kind not in _NON_LIVE_WRITER_KINDS or callable(getattr(active_writer, "_ensure_loaded", None)))
+    ):
         craft_payload = request_live_scene_craft_payload(
             writer,
             wish_text,

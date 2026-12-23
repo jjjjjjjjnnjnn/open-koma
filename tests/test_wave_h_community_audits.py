@@ -491,14 +491,14 @@ class TestEvalFlywheelAndJudgePanel(unittest.TestCase):
 
     def test_gate_judge_by_defect_type(self) -> None:
         records: list[dict] = []
-        # Type A: enough failures (20), high kappa, low FRR -> enforcing.
-        for _ in range(18):
+        # Type A: enough failures (40), high kappa (0.8333), ci95_low > 0.70, low FRR -> enforcing.
+        for _ in range(36):
             records.append({"defect_type": "lip_drift", "human_pass": False, "judge_pass": False})
-        for _ in range(2):
+        for _ in range(4):
             records.append({"defect_type": "lip_drift", "human_pass": False, "judge_pass": True})
-        for _ in range(28):
+        for _ in range(56):
             records.append({"defect_type": "lip_drift", "human_pass": True, "judge_pass": True})
-        for _ in range(2):
+        for _ in range(4):
             records.append({"defect_type": "lip_drift", "human_pass": True, "judge_pass": False})
 
         # Type B: only 5 labeled failures (< 15) -> blocked.
@@ -517,9 +517,25 @@ class TestEvalFlywheelAndJudgePanel(unittest.TestCase):
 
         res = gate_judge_by_defect_type(records, min_kappa=0.70, min_labeled_failures=15, max_frr=0.15)
         self.assertEqual(res["enforcing_types"], ["lip_drift"])
+        self.assertGreaterEqual(res["defect_types"]["lip_drift"]["ci95_low"], 0.70)
         self.assertEqual(res["blocked_types"], ["over_strict", "rare_morph"])
         self.assertTrue(any("insufficient_labeled_failures" in r for r in res["defect_types"]["rare_morph"]["block_reasons"]))
         self.assertTrue(any("frr_above_max" in r for r in res["defect_types"]["over_strict"]["block_reasons"]))
+
+        # Same confusion-matrix rates at n=50 fail the 95% CI lower-bound gate (ci95_low ~ 0.6768 < 0.70).
+        small_lip = (
+            [{"defect_type": "lip_drift_small", "human_pass": False, "judge_pass": False}] * 18
+            + [{"defect_type": "lip_drift_small", "human_pass": False, "judge_pass": True}] * 2
+            + [{"defect_type": "lip_drift_small", "human_pass": True, "judge_pass": True}] * 28
+            + [{"defect_type": "lip_drift_small", "human_pass": True, "judge_pass": False}] * 2
+        )
+        small_res = gate_judge_by_defect_type(small_lip, min_kappa=0.70, min_labeled_failures=15, max_frr=0.15)
+        self.assertEqual(small_res["enforcing_types"], [])
+        self.assertEqual(small_res["blocked_types"], ["lip_drift_small"])
+        self.assertLess(small_res["defect_types"]["lip_drift_small"]["ci95_low"], 0.70)
+        self.assertTrue(
+            any("kappa_ci95_low_below_min" in r for r in small_res["defect_types"]["lip_drift_small"]["block_reasons"])
+        )
         json.dumps(res, allow_nan=False)
 
     def test_deduplicate_correlated_judges(self) -> None:

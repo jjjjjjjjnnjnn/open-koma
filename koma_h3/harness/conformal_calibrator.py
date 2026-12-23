@@ -17,6 +17,7 @@ from koma_h3.critic.eval_flywheel import (
     cohens_kappa_with_ci95,
     deduplicate_correlated_judges,
     gate_judge_by_defect_type,
+    select_disagreement_audit_slice,
     select_pass_audit_sample,
 )
 from koma_h3.harness.conformal_seed_pruner import (
@@ -232,6 +233,7 @@ __all__ = [
     "deduplicate_correlated_judges",
     "gate_judge_by_defect_type",
     "main",
+    "select_disagreement_audit_slice",
     "select_pass_audit_sample",
 ]
 

@@ -146,6 +146,43 @@ def compute_autorater_agreement(
 _Z_95 = 1.959964
 
 
+def select_disagreement_audit_slice(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    max_items: int | None = None,
+) -> list[dict[str, Any]]:
+    """Return rule-vs-judge disagreements first (rule-PASS/judge-FAIL before rule-FAIL/judge-PASS)."""
+    if max_items is not None:
+        if isinstance(max_items, bool) or not isinstance(max_items, int) or max_items < 0:
+            raise ValueError(f"max_items must be an int >= 0 or None, got {max_items!r}")
+
+    pass_fail: list[tuple[str, dict[str, Any]]] = []
+    fail_pass: list[tuple[str, dict[str, Any]]] = []
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, Mapping):
+            raise ValueError(f"records[{idx}] must be a mapping")
+        r_raw = rec.get("rule_pass", rec.get("passed"))
+        j_raw = rec.get("judge_pass", rec.get("critic_pass"))
+        if not isinstance(r_raw, bool) or not isinstance(j_raw, bool):
+            raise ValueError(f"records[{idx}] requires boolean rule_pass and judge_pass")
+        sort_key = str(rec.get("clip_id") or rec.get("id") or f"{idx:08d}")
+        if r_raw and not j_raw:
+            item = dict(rec)
+            item["disagreement_kind"] = "rule_pass_judge_fail"
+            pass_fail.append((sort_key, item))
+        elif (not r_raw) and j_raw:
+            item = dict(rec)
+            item["disagreement_kind"] = "rule_fail_judge_pass"
+            fail_pass.append((sort_key, item))
+
+    pass_fail.sort(key=lambda pair: pair[0])
+    fail_pass.sort(key=lambda pair: pair[0])
+    ordered = [item for _, item in pass_fail] + [item for _, item in fail_pass]
+    if max_items is not None:
+        return ordered[:max_items]
+    return ordered
+
+
 def select_pass_audit_sample(
     passed_clip_ids: Sequence[str],
     *,
@@ -226,6 +263,7 @@ def gate_judge_by_defect_type(
     min_kappa: float = 0.70,
     min_labeled_failures: int = 15,
     max_frr: float = 0.15,
+    use_ci_lower_bound: bool = True,
 ) -> dict[str, Any]:
     """Per-defect-type judge gate blocking rejection without kappa/failure-count/FRR calibration."""
     grouped: dict[str, tuple[list[bool], list[bool]]] = {}
@@ -252,8 +290,11 @@ def gate_judge_by_defect_type(
         reasons: list[str] = []
         if labeled_failures < int(min_labeled_failures):
             reasons.append(f"insufficient_labeled_failures:{labeled_failures}<{int(min_labeled_failures)}")
-        if float(kinfo["kappa"]) < float(min_kappa):
-            reasons.append(f"kappa_below_min:{kinfo['kappa']}<{float(min_kappa)}")
+        gate_metric = "ci95_low" if use_ci_lower_bound else "kappa"
+        gate_val = float(kinfo[gate_metric])
+        if gate_val < float(min_kappa):
+            label = "kappa_ci95_low_below_min" if use_ci_lower_bound else "kappa_below_min"
+            reasons.append(f"{label}:{kinfo[gate_metric]}<{float(min_kappa)}")
         if float(kinfo["false_reject_rate"]) > float(max_frr):
             reasons.append(f"frr_above_max:{kinfo['false_reject_rate']}>{float(max_frr)}")
         can_reject = len(reasons) == 0
@@ -265,6 +306,8 @@ def gate_judge_by_defect_type(
             "ci95_low": kinfo["ci95_low"],
             "ci95_high": kinfo["ci95_high"],
             "ci95_half_width": kinfo["ci95_half_width"],
+            "kappa_gate_metric": gate_metric,
+            "kappa_gate_value": kinfo[gate_metric],
             "false_reject_rate": kinfo["false_reject_rate"],
             "false_accept_rate": kinfo["false_accept_rate"],
             "can_reject": can_reject,
@@ -278,6 +321,7 @@ def gate_judge_by_defect_type(
             "min_kappa": float(min_kappa),
             "min_labeled_failures": int(min_labeled_failures),
             "max_frr": float(max_frr),
+            "use_ci_lower_bound": bool(use_ci_lower_bound),
         },
         "defect_types": per_type,
         "enforcing_types": sorted(dt for dt, info in per_type.items() if info["can_reject"]),
@@ -382,5 +426,6 @@ __all__ = [
     "compute_autorater_agreement",
     "deduplicate_correlated_judges",
     "gate_judge_by_defect_type",
+    "select_disagreement_audit_slice",
     "select_pass_audit_sample",
 ]

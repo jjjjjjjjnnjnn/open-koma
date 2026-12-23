@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 镜头黄金夕阳日漫实测预览（1280x720 @ 12fps on-2s，下采样自 Real-CUGAN 4K）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-a65d37?style=flat-square" alt="Release v0.5.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-a65d37?style=flat-square" alt="Release v0.6.0"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-281%2F281%20PASS-567846?style=flat-square" alt="CPU tests: 281/281 PASS"/></a>
+  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-306%2F306%20PASS-567846?style=flat-square" alt="CPU tests: 306/306 PASS"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -220,13 +220,14 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 | 8GB 卡开 `Spark-Attn` 提速（`R11-001b`） | 综合分 `80.53 -> 82.79`，但受 PCIe 限制仅 `0.947x` | 8GB 默认不开启 |
 | `CosyVoice3` 在 `sm_120` / Py3.13 运行（`R14-001`） | 依赖钉死 `torch==2.3.1+cu121` | 标记 `BLOCKED_RUNTIME_DEP`，不降级 torch |
 | `R15-001` 木版静止构图动作密度 | 实测 `eff_dps=5.51`（低于 `[10.9, 13.4]` 目标带） | 诚实记录；两枚动作 LoRA 未赢原版 `8step_v1.1` |
-| `native` 模式实时视频 DiT（`v0.5.0`） | 已实现 `NativeDiffusersAVExecutor` 三段式 8GB 调度与离线发现；本机无缓存视频权重，诚实返回 `blocked_dependency`（`no_local_video_model_found`） | 缓存本地 `Wan2.2-TI2V-5B` GGUF，或走 `--execution-mode external_legacy`（ComfyUI） |
+| `native` 模式实时视频 DiT（`v0.6.0`） | 已在 RTX 5060 8GB 上完成 `Wan2.2-TI2V-5B-Q4_K_M.gguf` `executed_in_process` 实测（驱动峰值 `6,724.77–7,108.77 MiB`，CPU UMT5 `~286–372s`，`host_rss=20.6–21.4 GiB`，`PrivateUsage=39.1–40.2 GiB`）；5 步冒烟偏暖黄欠去噪 | 出片请用 30–50 步或蒸馏 Turbo；`stream=True` 可提速 `2.13x` |
 | Python 环境依赖拆分 | `spandrel`/`comfy_kitchen` 在 `comfy_python`；`soundfile`/`qwen_tts` 与 CUDA `torch` 在 `.venv_tts`；系统 Python 为 `torch 2.12.0+cpu` 且 PATH 无 `ffmpeg` | 文档明示；`R20-001` 如实记录 `device_used_peak_mib=null` 与 `post_aac=null` |
 
 ---
 
 ## 更新记录
 
+- **2026-12-23（`v0.6.0`）**：上线 **Wave I** 并完成首轮 RTX 5060 8GB 进程内 **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** 全流程实测（**`R21-001`**，`0` 下载、`0` 真人克隆）：`512x288 x 17f` `stream=False`（`6,929.56 MiB`, `8.49 s/step`）对比 `stream=True`（`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` 提速、字节一致 `201,446 B` MP4）及 `832x480 x 17f`（`6,724.77 MiB`, `8.34 s/step`）；修复 `listener_id="迷路的黑猫"` 与冷启动 `_ensure_loaded()`；新增 `manju` 4 算子、`Act2Cut` 三层隔离、动能动作切片、`VIDEO.md` 导出、驱动显存守卫、`LowRankModulationCache`、口型互相关偏移检测、分歧抽检切片及 CI 下界门控；Stage 3 SSR **`98.05/100`**、自然度 **`93.99/100`**、可懂度 **`4/4`**、`ffmpeg` AAC **`-23.9 dBTP`**、4K `Real-CUGAN`（`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`；`306/306` 单测，`AWE=0.0`，本地 wheel 构建通过）。
 - **2026-12-23（`v0.5.0`）**：上线 **Wave H**：台词层口语改写（`rewrite_line_for_spoken_delivery`）、`smooth_emotion_arc`、3 音区合成锚点池（`dna_hash`）、`10/10` 韵律回归矩阵、`audit_speech_intelligibility`、纯 ASCII 试音文件名、主角 `speaker_id` 对齐（`修表匠`）与 `offline_story=False` 实时场景音频设计（`foley_count=4`, `ma_pocket_count=3`）；新增 **`NativeDiffusersAVExecutor`**（三段式 8GB 分阶段卸载、`z_dim==48`、`low_cpu_mem_usage=True`、CPU 驻留分块 VAE、可选 `LTX-2`）、`FixedScheduleStepCache` MoE `expert_switch_step` 重置与 CFG 分支隔离、`VRAMStageGuard` `record_planner_decision`/RSS/`PrivateUsage`/`cudaMemGetInfo`、Lanczos 防塑料感混合、`BoundedRepairExecutor`、clean-room 音乐能量/静音与超分帧对齐检查、`studio_clean` 模式、`RationalCutFramePlan`（`Fraction`）以及 `eval_flywheel` kappa 95% CI / PASS 抽检 / 相关评委去重（`281/281` 单测，`AWE=0.0`；`R20-001` 离线实证 `0` 下载、`0` 克隆，Stage 2 诚实报 `blocked_dependency: no_local_video_model_found`）。
 - **2026-12-22（`v0.4.4`）**：上线自主 **Design-Then-Lock 合成音色与场景音频设计器**（`CharacterVoiceBible`、`SceneAudioBlueprint`、`voice_designer.py`、BPM/调性自适应 4 轨底床、两阶段 `Qwen3-TTS-VoiceDesign` K=3 选角 → `Base` 锁定跨句音色，`0` 真人克隆；`R19-001` 实测本地进程内 `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**、`speaker_f0_cv=0.0566`、`stiff=[]`、`4,162.92 MiB`、零网络）；新增 `NativeDiffusersKeyframeExecutor`（Stage 1 进程内 `diffusers` 可选执行器）、分辨率相对光学缩放阈值（`1600px -> 3.2 px`）并同步 `ROADMAP.md`（`233/233` 单测）。
 - **2026-12-22（`v0.4.3`）**：完成 `discuss.huggingface.co t/194294` `@John6666` 全部 5 项审计修复（`wan_graph.py` 5B 48ch 与 A14B 16ch 预设隔离、`Fraction` `plan_cuts`、纯 CPU 可测 `ltx_graph.py` `8n+1` 适配器、`style_lora_recipe.py` 空白帧与有限色板提醒拆分、`native_vram_stage.py` 峰值算子/清理前内存遥测与 `intermediate_canvas`）；新增整栈单残差 `step_cache.py`（致敬 `@bennylabs`）、零守护 `native_depth_parallax.py`（本地 `Depth-Anything-V2-Small` + `BiRefNet-Lite`）、`CameraOpticsSpec` Dolly vs Zoom 视差判据、`BeatGridSpec`/`plan_bpm_cuts`/`estimate_wav_bpm_pure_numpy`、`compile_reference_sheet_guard` 与 `compile_op_blueprint_timeline`（`212/212` 单测，`R18-001` 零网络实证 `12.0 eff_dps` 并检出 `DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE`）。
@@ -247,7 +248,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.5.0},
+  version = {0.6.0},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

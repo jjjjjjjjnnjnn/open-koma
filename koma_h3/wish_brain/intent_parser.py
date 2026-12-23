@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -840,11 +841,12 @@ def parse_wish(
 
 
 _ZH_SPEECH_VERB_PAIR_RE = re.compile(
-    r"(?P<spk>[\u4e00-\u9fff]{1,8}?)\s*(?:轻轻|低声|小声|悄悄|轻声|慢慢|认真地?)?\s*"
+    r"(?P<spk>[\u4e00-\u9fff]{1,8}?)\s*(?:轻轻|低声|小声|悄悄|轻声|慢慢|突然|忽然|猛地|认真地?)?\s*"
     r"(?:对着|对|向着|向|朝|冲|跟|同|与|给)\s*"
     r"(?:一只|这只|那只|一个|这个|那个|一条|这条|一位|那位)?\s*"
     r"(?P<dst>[\u4e00-\u9fff]{1,8}?)\s*"
-    r"(?:低语|耳语|开口|轻声说|小声说|说道|说|问|答|喃喃|念叨|叮嘱|交代|吐槽|解释|诉说|撒娇)",
+    r"(?:轻轻|低声|小声|悄悄|轻声|慢慢|突然|忽然|猛地|认真地?|轻)?\s*"
+    r"(?:低语|耳语|开口|轻声说|小声说|说道|看着|盯着|望着|微笑|说|问|答|喃喃|念叨|叮嘱|交代|吐槽|解释|诉说|撒娇|看|盯|笑|叹)",
 )
 _EN_SPEECH_VERB_PAIR_RE = re.compile(
     r"\b(?:an?|the|one)?\s*(?P<spk>(?:[A-Za-z][A-Za-z'-]*\s+){0,2}[A-Za-z][A-Za-z'-]{2,})\s+"
@@ -899,8 +901,22 @@ _NON_HUMAN_RECIPIENT_TOKENS: tuple[str, ...] = (
     "schwarze katze", "katze", "hund", "uhr", "spiegel", "tasse", "brief",
 )
 
+_ZH_TRAILING_BOUNDARY_TOKENS: tuple[str, ...] = (
+    "认真地", "轻轻", "轻声", "低声", "小声", "悄悄", "慢慢", "突然", "忽然", "猛地",
+    "说道", "看着", "盯着", "望着", "微笑", "开口", "低语", "耳语", "喃喃", "念叨",
+    "叮嘱", "交代", "吐槽", "解释", "诉说", "撒娇", "轻说", "轻声说", "小声说",
+    "轻", "说", "问", "答", "看", "盯", "望", "笑", "叹", "地",
+)
+
+_ZH_RECIPIENT_STOP_RE = (
+    r"(?:认真地|轻轻|轻声说|小声说|轻声|低声|小声|悄悄|慢慢|突然|忽然|猛地|"
+    r"说道|看着|盯着|望着|微笑|开口|低语|耳语|喃喃|念叨|叮嘱|交代|吐槽|解释|诉说|撒娇|"
+    r"轻|说|看|盯|望|笑|叹)"
+)
+
 _ZH_RECIPIENT_RE = re.compile(
-    r"(?:对着|对|向着|向|朝|冲|跟|给)\s*(?:一只|这只|那只|一个|这个|那个|一条|这条)?\s*([\u4e00-\u9fff]{1,6})"
+    r"(?:对着|对|向着|向|朝|冲|跟|给)\s*(?:一只|这只|那只|一个|这个|那个|一条|这条)?\s*"
+    rf"([\u4e00-\u9fff]{{1,8}}?)(?={_ZH_RECIPIENT_STOP_RE}|$|[^\u4e00-\u9fff])"
 )
 _EN_RECIPIENT_RE = re.compile(
     r"\b(?:to|at|toward|towards|with)\s+(?:an?|the|his|her|their)?\s*((?:black|white|old|stray|small|little)?\s*[A-Za-z][A-Za-z'-]{2,})",
@@ -908,6 +924,23 @@ _EN_RECIPIENT_RE = re.compile(
 )
 
 _WORLD_ANCHOR_SUFFIXES = ("_station", "_demo_scene", "rain_station_demo", "corridor", "room", "hall")
+
+
+def _strip_trailing_zh_verb_adverb(token: str) -> str:
+    """Trim trailing verb/adverb boundary tokens from Chinese recipient nouns (R20-001 fix)."""
+    cur = str(token or "").strip()
+    if not cur:
+        return ""
+    sorted_tokens = sorted(_ZH_TRAILING_BOUNDARY_TOKENS, key=len, reverse=True)
+    changed = True
+    while changed and len(cur) > 1:
+        changed = False
+        for tok in sorted_tokens:
+            if cur.endswith(tok) and len(cur) > len(tok):
+                cur = cur[: -len(tok)].strip()
+                changed = True
+                break
+    return cur
 
 
 def _clean_en_role_phrase(raw: str) -> str:
@@ -927,11 +960,15 @@ def _extract_recipient_nouns(wish_text: str) -> list[str]:
     raw = str(wish_text or "")
     out: list[str] = []
     for m in _ZH_RECIPIENT_RE.finditer(raw):
-        out.append(m.group(1).strip())
+        cleaned = _strip_trailing_zh_verb_adverb(m.group(1))
+        if cleaned:
+            out.append(cleaned)
     for m in _EN_RECIPIENT_RE.finditer(raw):
         out.append(_clean_en_role_phrase(m.group(1)))
     for m in _ZH_SPEECH_VERB_PAIR_RE.finditer(raw):
-        out.append(m.group("dst").strip())
+        cleaned = _strip_trailing_zh_verb_adverb(m.group("dst"))
+        if cleaned:
+            out.append(cleaned)
     for m in _EN_SPEECH_VERB_PAIR_RE.finditer(raw):
         out.append(_clean_en_role_phrase(m.group("dst")))
     for m in _DE_SPEECH_VERB_PAIR_RE.finditer(raw):
@@ -1059,7 +1096,8 @@ def resolve_speaker_role_alignment(
         or (sid_is_recipient and sid_low != prot_low)
         or (sid_is_nonhuman and prot_is_human and sid_low != prot_low)
     ):
-        listener = raw_sid if (raw_sid and not is_generic and sid_low != prot_low) else (recipients[0] if recipients else "")
+        raw_listener = raw_sid if (raw_sid and not is_generic and sid_low != prot_low) else (recipients[0] if recipients else "")
+        listener = _strip_trailing_zh_verb_adverb(raw_listener) if re.search(r"[\u4e00-\u9fff]", raw_listener) else raw_listener
         reason = "recipient_realigned_to_speaker" if sid_is_recipient else (
             "nonhuman_realigned_to_human_role" if (sid_is_nonhuman and prot_is_human) else "filled_from_protagonist"
         )
@@ -1070,10 +1108,202 @@ def resolve_speaker_role_alignment(
             "alignment_reason": reason,
         }
 
-    listener = next((r for r in recipients if r.lower() != sid_low), "")
+    raw_listener = next((r for r in recipients if r.lower() != sid_low), "")
+    listener = _strip_trailing_zh_verb_adverb(raw_listener) if re.search(r"[\u4e00-\u9fff]", raw_listener) else raw_listener
     return {
         "speaker_id": raw_sid or protagonist or "protagonist",
         "role_hint": raw_sid or protagonist or "",
         "listener_id": listener,
         "alignment_reason": "preserved_candidate",
     }
+
+
+_EXTRA_PLASTIC_BUZZWORDS: tuple[str, ...] = (
+    "glossy plastic skin",
+    "smooth porcelain skin",
+    "cinematic bokeh overload",
+    "volumetric god rays spam",
+    "volumetric god rays",
+    "generic lens flare",
+    "award winning render",
+    "trending on artstation",
+    "8k clean render",
+    "8k masterpiece",
+    "photorealistic cinema",
+    "hyperrealistic",
+    "photorealistic",
+    "ultra-detailed",
+    "ultra detailed",
+    "studio perfection",
+    "unreal engine",
+    "octane render",
+    "glossy 3d render",
+    "plastic skin",
+    "airbrushed",
+    "waxy skin",
+    "porcelain skin",
+    "lens flare",
+    "masterpiece",
+    "best quality",
+    "hdr glow",
+    "8k",
+    "4k",
+    "塑料感皮肤",
+    "油光皮肤",
+    "光斑满天飞",
+    "炫光特效",
+)
+
+
+def prune_plastic_prompt_tokens(
+    prompt: str,
+    *,
+    extra_banned: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Prune synthetic AI-plastic buzzwords while preserving concrete scene instructions.
+
+    Inspired by community anti-plastic prompt pruning (@TanyaLopezmila). Idempotent.
+    """
+    raw = str(prompt or "")
+    ban_pool = sorted(
+        _dedupe_lower_preserving([
+            *_EXTRA_PLASTIC_BUZZWORDS,
+            *BUILTIN_TASTE_CLICHE_RULES["forbidden_ai_plastic_terms"],
+            *(str(x) for x in extra_banned),
+        ]),
+        key=len,
+        reverse=True,
+    )
+    cleaned = raw
+    removed: list[str] = []
+    for term in ban_pool:
+        if not term:
+            continue
+        if term.isascii():
+            pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])", re.IGNORECASE)
+        else:
+            pat = re.compile(re.escape(term), re.IGNORECASE)
+        if pat.search(cleaned):
+            removed.append(term)
+            cleaned = pat.sub(" ", cleaned)
+
+    # Collapse punctuation/whitespace gaps left behind after pruning.
+    cleaned = re.sub(r"\s*,\s*(?:,\s*)+", ", ", cleaned)
+    cleaned = re.sub(r"\s*，\s*(?:，\s*)+", "，", cleaned)
+    cleaned = re.sub(r"\s+([,.;:!?，。；：！？])", r"\1", cleaned)
+    cleaned = re.sub(r"([,，;；])\s*([.。!！?？])", r"\2", cleaned)
+    cleaned = re.sub(r"^[,\s，;；]+|[,\s，;；]+$", "", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+    result = {
+        "cleaned_prompt": cleaned,
+        "removed_tokens": removed,
+        "removed_count": len(removed),
+        "changed": cleaned != raw.strip(),
+        "inspired_by": "TanyaLopezmila_anti_plastic_pruning",
+    }
+    json.dumps(result, ensure_ascii=False, allow_nan=False)
+    return result
+
+
+_TRAIT_LOCK_KEYS: tuple[str, ...] = (
+    "age_range",
+    "face_shape",
+    "skin_tone",
+    "hair",
+    "hair_color",
+    "hairstyle",
+    "hairclip_side",
+    "eyes",
+    "eye_color",
+    "eye_hex",
+    "tear_mole",
+    "signature_mark",
+    "outfit",
+    "clothing",
+    "accessories",
+    "palette",
+    "proportions",
+)
+
+
+def build_character_trait_lock(character_spec: Mapping[str, Any]) -> dict[str, Any]:
+    """Compile a deterministic identity-lock contract from a character spec mapping.
+
+    Clean-room helper inspired by MIT `muse-video-character-consistency`.
+    """
+    if not isinstance(character_spec, Mapping):
+        raise TypeError("character_spec must be a mapping.")
+    char_id = str(
+        character_spec.get("character_id")
+        or character_spec.get("anchor_id")
+        or character_spec.get("id")
+        or "character_lock"
+    ).strip()
+    display_name = str(
+        character_spec.get("display_name")
+        or character_spec.get("display_name_zh")
+        or character_spec.get("name")
+        or char_id
+    ).strip()
+
+    raw_traits: dict[str, Any] = {}
+    nested = character_spec.get("immutable_traits")
+    if isinstance(nested, Mapping):
+        raw_traits.update(nested)
+    for k in _TRAIT_LOCK_KEYS:
+        if k in character_spec and k not in raw_traits:
+            raw_traits[k] = character_spec[k]
+
+    locked_traits: dict[str, str] = {}
+    for k in sorted(raw_traits.keys()):
+        v = raw_traits[k]
+        if v is None:
+            continue
+        if isinstance(v, (list, tuple)):
+            sv = ", ".join(str(x).strip() for x in v if str(x).strip())
+        else:
+            sv = str(v).strip()
+        if sv:
+            locked_traits[str(k).strip()] = prune_plastic_prompt_tokens(sv)["cleaned_prompt"] or sv
+
+    forbidden_drift: list[str] = []
+    if any(k in locked_traits for k in ("hairclip_side", "tear_mole", "signature_mark")):
+        forbidden_drift.append("mirror_flip_asymmetric_mark")
+    if any(k in locked_traits for k in ("eye_color", "eye_hex", "eyes")):
+        forbidden_drift.append("eye_color_drift")
+    if any(k in locked_traits for k in ("hair", "hair_color", "hairstyle")):
+        forbidden_drift.append("hairstyle_or_color_drift")
+    if any(k in locked_traits for k in ("outfit", "clothing", "palette")):
+        forbidden_drift.append("outfit_or_palette_swap")
+    if "accessories" in locked_traits:
+        forbidden_drift.append("missing_or_duplicated_accessory")
+    if not forbidden_drift:
+        forbidden_drift.append("identity_silhouette_drift")
+
+    canon_str = json.dumps(
+        {"character_id": char_id, "locked_traits": locked_traits},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    lock_hash = hashlib.sha256(canon_str.encode("utf-8")).hexdigest()[:16]
+    traits_inline = "; ".join(f"{k}={v}" for k, v in locked_traits.items())
+    prompt_clause = (
+        f"Character identity lock [{char_id}/{display_name} #{lock_hash[:8]}]: {traits_inline}."
+        if traits_inline
+        else f"Character identity lock [{char_id}/{display_name} #{lock_hash[:8]}]: keep face, silhouette, and proportions consistent."
+    )
+    neg_clause = ", ".join(forbidden_drift)
+    out = {
+        "character_id": char_id,
+        "display_name": display_name,
+        "trait_lock_hash": lock_hash,
+        "locked_traits": locked_traits,
+        "forbidden_drift": forbidden_drift,
+        "prompt_clause": prompt_clause,
+        "negative_drift_clause": neg_clause,
+        "license_origin": "clean_room_mit_muse_video_character_consistency",
+    }
+    json.dumps(out, ensure_ascii=False, allow_nan=False)
+    return out

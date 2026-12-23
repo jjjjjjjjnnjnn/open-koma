@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import gc
+import glob
 import hashlib
 import importlib.util
 import json
@@ -22,6 +23,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -267,6 +269,56 @@ _UPSCALE_WORKER_CODE = (
 
 
 _ASCII_SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def resolve_ffmpeg_executable() -> Path | None:
+    """Locate ffmpeg via PATH, lazy `imageio_ffmpeg`, and common Windows install paths.
+
+    Ensures `post_aac_dbtp` and MP4 export succeed even when ffmpeg is absent from global PATH.
+    """
+    on_path = shutil.which("ffmpeg")
+    if on_path:
+        p = Path(on_path)
+        if p.is_file():
+            return p
+    try:
+        from koma_h3._compat.io_utils import find_ffmpeg
+
+        found = find_ffmpeg()
+        if found is not None and found.is_file():
+            return found
+    except Exception:
+        pass
+    try:
+        import imageio_ffmpeg  # type: ignore[import-not-found]
+
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe:
+            p = Path(str(exe))
+            if p.is_file():
+                return p
+    except Exception:
+        pass
+
+    candidate_patterns: list[str] = []
+    comfy_root = os.environ.get("COMFYUI_ROOT", "").strip()
+    if comfy_root:
+        candidate_patterns.append(
+            str(Path(comfy_root) / "python_embeded" / "Lib" / "site-packages" / "imageio_ffmpeg" / "binaries" / "ffmpeg*.exe")
+        )
+    candidate_patterns.extend([
+        str(Path.home() / "Desktop" / "ComfyUI_windows_portable" / "python_embeded" / "Lib" / "site-packages" / "imageio_ffmpeg" / "binaries" / "ffmpeg*.exe"),
+        r"C:\ffmpeg\bin\ffmpeg.exe",
+        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+        r"C:\ProgramData\chocolatey\bin\ffmpeg.exe",
+    ])
+    for pattern in candidate_patterns:
+        matches = sorted(glob.glob(pattern)) if any(ch in pattern for ch in "*?[") else [pattern]
+        for raw in reversed(matches):
+            p = Path(raw)
+            if p.is_file():
+                return p
+    return None
 
 
 def sanitize_ascii_audition_slug(speaker_id: str) -> str:
@@ -1460,5 +1512,6 @@ __all__ = [
     "NativeVoiceSynthesisExecutor",
     "PlanOnlyAVDiffusionExecutor",
     "PlanOnlyKeyframeExecutor",
+    "resolve_ffmpeg_executable",
     "sanitize_ascii_audition_slug",
 ]

@@ -1,4 +1,4 @@
-# open-koma Architecture (`KOMA v3-Atomic`, `v0.5.0`)
+# open-koma Architecture (`KOMA v3-Atomic`, `v0.6.0`)
 
 `open-koma` is an `Apache-2.0`, offline-testable Wish-to-Video director harness built for 8 GB VRAM GPUs. Core planning, world-state continuity tracking, workflow compilation, audio RMS leveling, and critic gates run on pure CPU with zero top-level `import torch`.
 
@@ -61,12 +61,12 @@
 
 Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside the 4-stage `VRAMStageGuard` with **zero external daemons** (`external_daemons_called=0`) and emits granular per-stage `stage_reports` (`plan_only`, `partial_executed`, or `rendered_full`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in (`--execution-mode external_legacy`, `allow_external_daemon=True`).
 
-| Stage | Module(s) | Execution Maturity (`v0.5.0`) | Notes |
+| Stage | Module(s) | Execution Maturity (`v0.6.0`) | Notes |
 | --- | --- | --- | --- |
-| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real Local GGUF (`R19-001` / `R20-001`) + Template Fallback** | Verified in-process `Qwen3.5-9B-Q4_K_M.gguf` (`offline_story=False`, `修表匠` alignment, text-layer rewrites, `10/10` prosody matrix, `SceneAudioBlueprint` `4` foley / `3` *Ma* pockets; `StoryRoom` JSON still fell back cleanly to deterministic lines). |
+| **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real Local GGUF (`R19-001`–`R21-001`) + Template Fallback** | Verified in-process `Qwen3.5-9B-Q4_K_M.gguf` (`offline_story=False`, `修表匠`/`迷路的黑猫`, `Act2Cut` 3-layer isolation, `manju` 4 operators, `VIDEO.md` export, `10/10` prosody matrix; cold-start `_ensure_loaded()` fixed -> live JSON caught strictly on `dialogue_lines[1].text_empty`). |
 | **Stage 1: Keyframe** | `native_keyframe.py` (`NativeDiffusersKeyframeExecutor`) / `native_executors.py` | **Protocol Ready (opt-in `native` / ComfyUI-legacy)** | `dry_run=True` stays `plan_only`; `dry_run=False` runs local `diffusers` (`local_files_only=True`) or reports `blocked_dependency`. |
-| **Stage 2: AV Stream / 2.5D Parallax** | `native_av_diffusion.py`, `native_executors.py`, `native_depth_parallax.py`, `step_cache.py`, `native_av_ops.py` | **Zero-Daemon 2.5D ONNX (`R18-001`) + In-Process DiT Executor (`R20-001` `blocked_dependency`)** | `NativeDiffusersAVExecutor` implements 3-phase 8 GB sequential staging (`use_stream=False`, `low_cpu_mem_usage=True`, `z_dim==48`, CPU-parked tiled VAE, CFG branch step-cache isolation, `record_planner_decision`). Honest `blocked_dependency: no_local_video_model_found` when no local Wan2.2/LTX checkpoint is cached (`0` downloads). |
-| **Stage 3: Voice / Mix / 4K / QA** | `native_executors.py`, `voice_designer.py`, `compositor_fx.py`, `critic/eval_flywheel.py`, `harness/surgical_repair.py` | **Real Zero-Daemon Protocol Execution (`R17-001` / `R20-001`)** | Verified `executed_local_subprocess` (`Qwen3-TTS-1.7B` 3-register SSR Design-Then-Lock, ASCII slugs `spk_1e450418_take_01..03.wav`, winner `94.78`, naturalness `87.71/100`, `4,202.19 MiB`; `spandrel` 4K `2.446x` + optional Lanczos blend). `CosyVoice3` remains `BLOCKED_RUNTIME_DEP`. |
+| **Stage 2: AV Stream / 2.5D Parallax** | `native_av_diffusion.py`, `native_executors.py`, `native_depth_parallax.py`, `step_cache.py`, `native_av_ops.py` | **Real RTX 5060 8 GB `Wan2.2-TI2V-5B` GGUF (`R21-001`) + 2.5D ONNX (`R18-001`)** | Verified `executed_in_process` (`local_files_only=True`, `0` downloads): `512x288 x 17f` `stream=False` (`6,929.56 MiB`, `8.49 s/step`) vs `stream=True` (`7,108.77 MiB`, `3.98 s/step`, `2.13x`, byte-identical MP4), `832x480 x 17f` (`6,724.77 MiB`, `8.34 s/step`). Driver-first `VRAMStageGuard` (`device_used_mib`), `LowRankModulationCache`, `torch.inference_mode()` tiled FP32 VAE. |
+| **Stage 3: Voice / Mix / 4K / QA** | `native_executors.py`, `voice_designer.py`, `compositor_fx.py`, `critic/eval_flywheel.py`, `harness/surgical_repair.py` | **Real Zero-Daemon E2E Execution (`R17-001`–`R21-001`)** | Verified `executed_local_subprocess` (`Qwen3-TTS` 3-register SSR winner `98.05/100`, naturalness `93.99/100`, intelligibility `4/4`, real `ffmpeg` AAC `-23.9 dBTP`, 2-pass 4K `Real-CUGAN` `lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`). `CosyVoice3` remains `BLOCKED_RUNTIME_DEP`. |
 
 ## Complete `scripts/wish.py` CLI Reference (26 Flags)
 
