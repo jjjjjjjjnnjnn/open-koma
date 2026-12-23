@@ -40,6 +40,7 @@ DOCTOR_OPTIONAL_DEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 DOCTOR_LOCAL_MODEL_TARGETS: tuple[str, ...] = (
+    "MiniMax-H3",
     "Wan2.2-TI2V-5B",
     "VoxCPM2",
     "Qwen3-TTS",

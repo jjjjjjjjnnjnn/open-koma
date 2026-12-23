@@ -211,14 +211,20 @@ class TestTalkingActingAdapters(unittest.TestCase):
         self.assertEqual(kuchi.license_id, APACHE_2_LICENSE_ID)
 
     def test_select_talking_acting_backend_and_apache_guard(self) -> None:
-        # auto NEVER picks MiniMax-H3 even when h3_available=True and apache_only=False.
+        # Default auto selects MiniMax-H3 when apache_only=False and H3 is available.
+        sel_auto_h3 = select_talking_acting_backend(
+            "auto", apache_only=False, h3_available=True, ditto_available=True, h3_manifest=_sample_manifest()
+        )
+        self.assertIsInstance(sel_auto_h3, MiniMaxH3Ref2VAAdapter)
+
+        # Fallback to Ditto / Kuchipaku when H3 is unavailable.
         sel_auto_ditto = select_talking_acting_backend(
-            "auto", apache_only=False, h3_available=True, ditto_available=True
+            "auto", apache_only=False, h3_available=False, ditto_available=True
         )
         self.assertIsInstance(sel_auto_ditto, DittoTalkingHeadAdapter)
 
         sel_auto_kuchi = select_talking_acting_backend(
-            "auto", apache_only=False, h3_available=True, ditto_available=False
+            "auto", apache_only=False, h3_available=False, ditto_available=False
         )
         self.assertIsInstance(sel_auto_kuchi, KuchipakuFallbackAdapter)
 

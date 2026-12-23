@@ -5,8 +5,9 @@ Refactored in v2.0 Phase 0 into:
 - `koma_h3.runtime.talking.infinitetalk_adapter` (Apache-2.0, 2-speaker mask)
 - `koma_h3.runtime.talking.kuchipaku_draft` (Apache-2.0, CPU draft fallback)
 
-`MiniMaxH3Ref2VAAdapter` is opt-in only under MiniMax-H3 Community License
-(excluded territories: EU, UK, KR, US) and is never chosen by `"auto"`.
+`MiniMaxH3Ref2VAAdapter` is the default when `apache_only=False` and available
+(MiniMax-H3 Community License excludes EU, UK, KR, US); `apache_only=True`
+strictly enforces Apache-2.0 Ditto/InfiniteTalk/Kuchipaku adapters.
 Zero top-level heavy imports.
 """
 
@@ -172,10 +173,13 @@ def select_talking_acting_backend(
     def _ditto_ready() -> bool:
         return bool(ditto_available) if ditto_available is not None else bool(discover_local_ditto_models(search_dirs=search_dirs)["core_ready"])
 
+    def _h3_ready() -> bool:
+        return bool(h3_available) if h3_available is not None else (h3_manifest is not None)
+
     if req in _H3_ALIASES:
         if apache_only:
             raise ValueError("MiniMax-H3 Ref2VA requires MiniMax-H3 Community License and cannot be selected when apache_only=True")
-        if bool(h3_available) if h3_available is not None else (h3_manifest is not None):
+        if _h3_ready():
             return MiniMaxH3Ref2VAAdapter(manifest=h3_manifest, extra_loras=extra_loras, fast_disk=fast_disk)
         return DittoTalkingHeadAdapter(search_dirs=search_dirs) if _ditto_ready() else KuchipakuFallbackAdapter()
     if req in _INFINITETALK_ALIASES:
@@ -184,6 +188,8 @@ def select_talking_acting_backend(
         return DittoTalkingHeadAdapter(search_dirs=search_dirs) if _ditto_ready() else KuchipakuFallbackAdapter()
     if req in _KUCHIPAKU_ALIASES:
         return KuchipakuFallbackAdapter()
+    if (not apache_only) and _h3_ready():
+        return MiniMaxH3Ref2VAAdapter(manifest=h3_manifest, extra_loras=extra_loras, fast_disk=fast_disk)
     return DittoTalkingHeadAdapter(search_dirs=search_dirs) if _ditto_ready() else KuchipakuFallbackAdapter()
 
 
