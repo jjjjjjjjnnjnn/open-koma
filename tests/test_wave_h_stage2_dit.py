@@ -42,11 +42,10 @@ from koma_h3.runtime import (
     host_process_rss_mib,
     sanitize_ascii_audition_slug,
 )
-from koma_h3.runtime.native_executors import (
-    NativeVoiceSynthesisExecutor,
-    _TTS_WORKER_CODE,
-    _resolve_register_anchor,
+from koma_h3.runtime.executors.voice_helpers import (
+    resolve_register_anchor as _resolve_register_anchor,
 )
+from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor
 from koma_h3.runtime.native_av_diffusion import (
     compute_prompt_pair_cache_key,
     verify_wan22_ti2v_5b_channel_contract,
@@ -741,16 +740,14 @@ class TestASCIIAuditionFilenamesAndRegisters(unittest.TestCase):
         self.assertTrue(mixed.startswith("spk_"))
 
     def test_tts_worker_code_compiles_and_writes_ascii_audition_filename(self) -> None:
-        tree = ast.parse(_TTS_WORKER_CODE, filename="tts_worker.py")
-        # Extract and execute the worker's inline _ascii_slug helper verbatim.
-        fn_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_ascii_slug")
-        ns: dict[str, object] = {"hashlib": hashlib, "re": __import__("re")}
-        exec(compile(ast.Module(body=[fn_node], type_ignores=[]), "tts_worker.py", "exec"), ns)
-        worker_slug = ns["_ascii_slug"]
-        self.assertEqual(worker_slug("老钟表匠"), sanitize_ascii_audition_slug("老钟表匠"))  # type: ignore[operator]
-        self.assertIn("speaker_slug", _TTS_WORKER_CODE)
-        self.assertIn("f'{take_id}.wav'", _TTS_WORKER_CODE)
-        self.assertNotIn("f'{sid}_take_{k+1:02d}.wav'", _TTS_WORKER_CODE)
+        from koma_h3._workers.tts_worker import _safe_slug
+
+        worker_src = (REPO_ROOT / "koma_h3" / "_workers" / "tts_worker.py").read_text(encoding="utf-8")
+        ast.parse(worker_src, filename="koma_h3/_workers/tts_worker.py")
+        self.assertEqual(_safe_slug("", "老钟表匠"), sanitize_ascii_audition_slug("老钟表匠"))
+        self.assertIn("speaker_slug", worker_src)
+        self.assertIn('f"{take_id}.wav"', worker_src)
+        self.assertNotIn("f'{sid}_take_{k+1:02d}.wav'", worker_src)
 
     def test_multi_register_anchor_resolution_and_executor_dry_run(self) -> None:
         plain = {"anchor_design_prompt": "warm baritone"}

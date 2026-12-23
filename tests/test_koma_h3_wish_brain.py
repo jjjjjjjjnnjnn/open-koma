@@ -458,8 +458,16 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
         def _fake_renderer(block, attempt, seed, route, repair_action):
             calls.append((block.block_id, attempt, repair_action))
             if block.index == 0 and attempt == 0:
-                return {"draft_score": 0.72, "border_luma_max": 250.0, "frozen_ratio": 0.1, "f0_pitch_iqr_st": 2.2, "abs_lip_lag_ms": 10.0}
-            return {"draft_score": 0.90, "border_luma_max": 180.0, "frozen_ratio": 0.1, "f0_pitch_iqr_st": 2.2, "abs_lip_lag_ms": 10.0}
+                return {
+                    "draft_score": 0.72, "border_luma_max": 250.0, "frozen_ratio": 0.1,
+                    "f0_pitch_iqr_st": 2.2, "abs_lip_lag_ms": 10.0, "clip_ratio": 0.0,
+                    "mirrored_clip": False, "seam_luma_delta_255": 5.0, "intent_score": 90.0,
+                }
+            return {
+                "draft_score": 0.90, "border_luma_max": 180.0, "frozen_ratio": 0.1,
+                "f0_pitch_iqr_st": 2.2, "abs_lip_lag_ms": 10.0, "clip_ratio": 0.0,
+                "mirrored_clip": False, "seam_luma_delta_255": 5.0, "intent_score": 90.0,
+            }
 
         director = AnytimeDirector(studio_root=STUDIO_ROOT)
         res = director.direct(

@@ -41,7 +41,6 @@ from koma_h3.runtime.h3_graph import (
 from koma_h3.runtime.native_av_diffusion import upsample_video_latent_numpy_or_torch
 from koma_h3.runtime.native_executors import (
     NativeVoiceSynthesisExecutor,
-    _VOXCPM2_WORKER_CODE,
     discover_local_voxcpm2_model,
 )
 from koma_h3.runtime.upscale_4k import build_lossless_poster_prepend_plan
@@ -94,16 +93,17 @@ def _stub_voice_ir() -> types.SimpleNamespace:
 
 class TestVoxCPM2PluggableBackend(unittest.TestCase):
     def test_worker_code_compiles_and_auto_fallback(self) -> None:
-        tree = ast.parse(_VOXCPM2_WORKER_CODE, filename="voxcpm2_worker.py")
-        self.assertTrue(any(isinstance(n, ast.Assign) for n in tree.body))
-        self.assertIn("load_denoiser=False", _VOXCPM2_WORKER_CODE)
-        self.assertIn("reference_wav_path", _VOXCPM2_WORKER_CODE)
-        self.assertIn("48000", _VOXCPM2_WORKER_CODE)
-        self.assertIn("biometric_clones", _VOXCPM2_WORKER_CODE)
+        worker_src = (REPO_ROOT / "koma_h3" / "_workers" / "voxcpm2_worker.py").read_text(encoding="utf-8")
+        tree = ast.parse(worker_src, filename="koma_h3/_workers/voxcpm2_worker.py")
+        self.assertTrue(any(isinstance(n, ast.FunctionDef) and n.name == "run_voxcpm2_job" for n in tree.body))
+        self.assertIn("load_denoiser=False", worker_src)
+        self.assertIn("reference_wav_path", worker_src)
+        self.assertIn("MASTER_SAMPLE_RATE_HZ", worker_src)
+        self.assertIn("biometric_clones", worker_src)
 
         # In auto mode with no local VoxCPM2 weights/package, falls back cleanly to qwen3_tts.
         with mock.patch(
-            "koma_h3.runtime.native_executors.discover_local_voxcpm2_model",
+            "koma_h3.runtime.executors.voice_executor.discover_local_voxcpm2_model",
             return_value={"repo_id": "openbmb/VoxCPM2", "model_path": None, "weights_found": False, "package_available": False, "ready": False, "local_files_only": True, "source": ""},
         ):
             ex = NativeVoiceSynthesisExecutor(voice_backend="auto")
@@ -112,7 +112,7 @@ class TestVoxCPM2PluggableBackend(unittest.TestCase):
 
         # Explicit voxcpm2 with missing weights returns honest blocked_dependency.
         with mock.patch(
-            "koma_h3.runtime.native_executors.discover_local_voxcpm2_model",
+            "koma_h3.runtime.executors.voice_executor.discover_local_voxcpm2_model",
             return_value={"repo_id": "openbmb/VoxCPM2", "model_path": None, "weights_found": False, "package_available": False, "ready": False, "local_files_only": True, "source": ""},
         ):
             ex_vox = NativeVoiceSynthesisExecutor(voice_backend="voxcpm2")

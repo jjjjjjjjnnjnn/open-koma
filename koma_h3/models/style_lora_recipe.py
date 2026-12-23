@@ -14,7 +14,6 @@ import re
 from typing import Any
 
 import numpy as np
-from PIL import Image
 
 SUPPORTED_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 SUPPORTED_CAPTION_EXTS = (".txt", ".caption")
@@ -150,7 +149,9 @@ def _validate_trigger_token(trigger_token: str) -> tuple[bool, list[str]]:
     return (len(errors) == 0), errors
 
 
-def _compute_dhash64(img: Image.Image) -> int:
+def _compute_dhash64(img: Any) -> int:
+    from PIL import Image
+
     gray = img.convert("L").resize((9, 8), resample=Image.Resampling.BILINEAR)
     arr = np.asarray(gray, dtype=np.int16)
     diff = arr[:, 1:] > arr[:, :-1]
@@ -336,6 +337,8 @@ def audit_style_dataset(
     for img_path in image_paths:
         rel_name = img_path.relative_to(root).as_posix()
         try:
+            from PIL import Image
+
             with Image.open(img_path) as im:
                 rgb_im = im.convert("RGB")
                 width, height = rgb_im.size

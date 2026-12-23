@@ -32,6 +32,20 @@ _CANON_CONSTS = ("MASTER_SAMPLE_RATE_HZ", "min_f0_pitch_iqr_st", "max_clip_ratio
 _CANON_ALIASES = {"min_f0_iqr_st": "min_f0_pitch_iqr_st"}
 _PHASE2_MODS = ("animatic_gate.py", "repair_dag.py", "nle_exporter.py", "world_ledger.py")
 _PHASE3_MODS = ("residency_guard.py", "attn_policy.py", "fsc_step_cache.py", "pill_camera_proxy.py")
+_PHASE1_SPINE_PREFIXES = (
+    "koma_h3/_workers/", "koma_h3/runtime/executors/", "koma_h3/audio_acting/",
+    "koma_h3/ir/", "koma_h3/timing/", "koma_h3/contracts_types/",
+    "koma_h3/wish_brain/", "koma_h3/critic/", "koma_h3/_compat/",
+)
+_PHASE1_SPINE_FILES = frozenset({
+    "koma_h3/runtime/native_executors.py",
+    "koma_h3/runtime/chain_bridge.py",
+    "koma_h3/contracts.py",
+})
+
+
+def _is_phase1_spine(rel: str) -> bool:
+    return rel in _PHASE1_SPINE_FILES or rel.startswith(_PHASE1_SPINE_PREFIXES)
 
 _HOME_PATH_RE = re.compile(
     r"(?:[A-Za-z]:\\+" + "Users" + r"\\+[A-Za-z0-9_.\-]|"
@@ -362,6 +376,7 @@ def run_audit(*, root: Path = REPO_ROOT, mode: str = "baseline", phase: int = 0,
     if not ((koma_root / "satsuei").is_dir() and any(p.name != "__init__.py" for p in (koma_root / "satsuei").glob("*.py"))):
         findings["missing_phase3_modules"].append("satsuei/")
     koma_over = [x for x in findings["files_over_550_loc"] if x["file"].startswith("koma_h3/")]
+    phase1_over = [x for x in koma_over if _is_phase1_spine(x["file"])]
     pv: dict[str, list[str]] = {f"phase_{i}": [] for i in range(4)}
     for k in ("encoding_issues", "syntax_errors", "json_config_issues", "json_allow_nan_true", "internal_repo_leaks", "local_user_paths", "api_token_leaks", "banned_tokens", "sageattn3_defaults", "ref_audios_overflow"):
         if findings[k]:
@@ -369,13 +384,15 @@ def run_audit(*, root: Path = REPO_ROOT, mode: str = "baseline", phase: int = 0,
     for lbl, seq in (("backend_missing_builder", reg["missing_builder"]), ("backend_fake_alias", reg["fake_alias"]), ("optics_mapping_issues", optics)):
         if seq:
             pv["phase_0"].append(f"{lbl}:{len(seq)}")
-    for lbl, seq in (("inline_workers", findings["inline_workers"]), ("critic_silent_except_pass", findings["critic_silent_except_pass"]), ("duplicate_constants", dup_consts), ("koma_files_over_550_loc", koma_over)):
+    for lbl, seq in (("inline_workers", findings["inline_workers"]), ("critic_silent_except_pass", findings["critic_silent_except_pass"]), ("duplicate_constants", dup_consts), ("koma_phase1_files_over_550_loc", phase1_over)):
         if seq:
             pv["phase_1"].append(f"{lbl}:{len(seq)}")
     if findings["missing_phase2_modules"]:
         pv["phase_2"].append(f"missing_phase2_modules:{len(findings['missing_phase2_modules'])}")
     if findings["missing_phase3_modules"]:
         pv["phase_3"].append(f"missing_phase3_modules:{len(findings['missing_phase3_modules'])}")
+    if koma_over:
+        pv["phase_3"].append(f"koma_files_over_550_loc:{len(koma_over)}")
     if not subproc["ok"]:
         pv["phase_3"].append("subprocess_heavy_import_leak")
     if findings["top_level_heavy_imports"]:

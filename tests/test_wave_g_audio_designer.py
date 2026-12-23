@@ -29,7 +29,7 @@ from koma_h3.contracts import (
     FORBIDDEN_BIOMETRIC_ANCHOR_TAGS,
     SceneAudioBlueprint,
 )
-from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor, _TTS_WORKER_CODE
+from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor
 from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
 from koma_h3.wish_brain.director_ir import compile_director_ir
 from koma_h3.wish_brain.intent_parser import parse_wish
@@ -360,8 +360,9 @@ class TestWaveGAudioDesigner(unittest.TestCase):
         self.assertEqual(rep.metrics["biometric_clones"], 0)
         json.dumps(rep.to_dict(), ensure_ascii=False, allow_nan=False)
 
-        # Verify embedded TTS worker parses cleanly and uses exact Qwen3-TTS Design-Then-Lock API.
-        ast.parse(_TTS_WORKER_CODE, filename="_TTS_WORKER_CODE")
+        # Verify real importable TTS worker module parses cleanly and uses exact Qwen3-TTS Design-Then-Lock API.
+        worker_src = (REPO_ROOT / "koma_h3" / "_workers" / "tts_worker.py").read_text(encoding="utf-8")
+        ast.parse(worker_src, filename="koma_h3/_workers/tts_worker.py")
         for token in (
             "local_files_only=True",
             "generate_voice_design",
@@ -373,7 +374,7 @@ class TestWaveGAudioDesigner(unittest.TestCase):
             "allow_nan=False",
             "empty_cache()",
         ):
-            self.assertIn(token, _TTS_WORKER_CODE)
+            self.assertIn(token, worker_src)
 
     def test_zero_top_level_heavy_imports_and_allow_nan_false(self) -> None:
         banned = {"torch", "diffusers", "qwen_tts", "soundfile", "onnxruntime", "cv2"}

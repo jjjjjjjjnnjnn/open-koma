@@ -3,27 +3,17 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import glob
 import json
 from pathlib import Path
-import shutil
 import tempfile
 from typing import Any, Iterator
 
+from koma_h3.core.paths import find_ffmpeg as _core_find_ffmpeg
+
 
 def find_ffmpeg() -> Path | None:
-    """Locate ffmpeg executable from PATH or Playwright local cache."""
-    on_path = shutil.which("ffmpeg")
-    if on_path:
-        return Path(on_path)
-    candidates = sorted(
-        glob.glob(str(Path.home() / "AppData" / "Local" / "ms-playwright" / "ffmpeg*" / "ffmpeg-win64.exe"))
-    )
-    for raw in reversed(candidates):
-        p = Path(raw)
-        if p.is_file():
-            return p
-    return None
+    """Locate ffmpeg executable via the canonical `koma_h3.core.paths.find_ffmpeg()`."""
+    return _core_find_ffmpeg()
 
 
 @contextmanager

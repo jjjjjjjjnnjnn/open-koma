@@ -28,8 +28,9 @@ from koma_h3.audio_acting.scene_acoustic_mixer import (
     mix_anime_adr_stems,
     remux_video_with_adr_stems,
 )
+from koma_h3.audio_acting import voice_caster
 from koma_h3.audio_acting.voice_caster import (
-    WATANARE_VOCAL_GT_REF,
+    SPEAKER_COSINE_ADVISORY_ONLY,
     build_casting_variants,
     build_human_scratch_vc_plan,
     pad_vocal_to_shot_timeline,
@@ -102,7 +103,7 @@ class TestVoiceCasterAndADR(unittest.TestCase):
         self.assertEqual(len(vars_), 5)
         self.assertEqual(len({v.seed for v in vars_}), 5)
         for v in vars_:
-            self.assertIn("男声", v.instruct_zh)
+            self.assertNotIn("高中男生", v.instruct_zh)
             self.assertIsNone(re.search(r"\d+\s*Hz", v.instruct_zh, re.IGNORECASE))
             self.assertNotIn("高频", v.instruct_zh)
             self.assertNotIn("绝不", v.instruct_zh)
@@ -113,7 +114,8 @@ class TestVoiceCasterAndADR(unittest.TestCase):
         plan = build_human_scratch_vc_plan("你好", "akira_demo")
         self.assertFalse(plan["ready"])
         self.assertIn("zero GPL", plan["license_note"])
-        self.assertEqual(WATANARE_VOCAL_GT_REF["license_guard"], "ideas_only_do_not_copy")
+        self.assertFalse(hasattr(voice_caster, "WATANARE_VOCAL_GT_REF"))
+        self.assertTrue(SPEAKER_COSINE_ADVISORY_ONLY)
 
     def test_gt_scoring_rejects_baritone_and_ranks_f0_distance(self) -> None:
         cast = VoiceCastSpec(name="akira_demo", age_years=17, expected_f0_band_hz=(110.0, 185.0))
@@ -189,7 +191,7 @@ class TestVoiceCasterAndADR(unittest.TestCase):
             const_bed_w = _write_wav(Path(tmp) / "const_bed.wav", 0.08 * np.ones((n, 2)) * np.sin(2.0 * math.pi * 80.0 * np.arange(n)[:, None] / sr), sr)
 
             out_adr_w = Path(tmp) / "adr_master.wav"
-            mix_rep = mix_anime_adr_stems(voc_w, const_bed_w, out_adr_w, preset="rain_platform_umbrella", pan=-0.16, sidechain_duck_db=-4.5, limit_dbfs=-1.0)
+            mix_rep = mix_anime_adr_stems(voc_w, const_bed_w, out_adr_w, preset="neutral_room", pan=-0.16, sidechain_duck_db=-4.5, limit_dbfs=-1.0)
             self.assertTrue(mix_rep["passes_true_peak"])
             self.assertLessEqual(mix_rep["output_stats"]["peak_dbfs"], -0.5)
             self.assertEqual(mix_rep["output_stats"]["clip_ratio"], 0.0)

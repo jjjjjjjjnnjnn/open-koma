@@ -574,8 +574,9 @@ class TestResolveFfmpegExecutable(unittest.TestCase):
             fake_exe.write_bytes(b"MZ")
             fake_mod = types.SimpleNamespace(get_ffmpeg_exe=lambda: str(fake_exe))
             with (
-                mock.patch("koma_h3.runtime.native_executors.shutil.which", return_value=None),
-                mock.patch("koma_h3._compat.io_utils.find_ffmpeg", return_value=None),
+                mock.patch.dict(os.environ, {"OPEN_KOMA_FFMPEG": "", "FFMPEG_BIN": ""}, clear=False),
+                mock.patch("koma_h3.core.paths.shutil.which", return_value=None),
+                mock.patch("koma_h3.core.paths.importlib.util.find_spec", return_value=object()),
                 mock.patch.dict(sys.modules, {"imageio_ffmpeg": fake_mod}),
             ):
                 found = resolve_ffmpeg_executable()

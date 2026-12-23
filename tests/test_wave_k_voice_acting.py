@@ -30,11 +30,7 @@ from koma_h3.audio_acting import (
     compile_per_line_acting_directive,
     trim_leading_breath_artifact,
 )
-from koma_h3.runtime.native_executors import (
-    NativeVoiceSynthesisExecutor,
-    _TTS_WORKER_CODE,
-    _VOXCPM2_WORKER_CODE,
-)
+from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor
 
 _BANNED_TOP_LEVEL = frozenset({
     "torch",
@@ -327,7 +323,7 @@ class TestWaveKVoiceActing(unittest.TestCase):
             "local_files_only": True,
             "source": "",
         }
-        with mock.patch("koma_h3.runtime.native_executors.discover_local_voxcpm2_model", return_value=no_vox):
+        with mock.patch("koma_h3.runtime.executors.voice_executor.discover_local_voxcpm2_model", return_value=no_vox):
             ex_bank = NativeVoiceSynthesisExecutor(
                 voice_backend="qwen3_tts",
                 design_then_lock=True,
@@ -384,10 +380,12 @@ class TestWaveKVoiceActing(unittest.TestCase):
         )
 
     def test_worker_codes_ast_compile_and_wave_k_keywords(self) -> None:
-        vox_tree = ast.parse(_VOXCPM2_WORKER_CODE, filename="voxcpm2_worker.py")
-        tts_tree = ast.parse(_TTS_WORKER_CODE, filename="qwen3_tts_worker.py")
+        vox_src = (REPO_ROOT / "koma_h3" / "_workers" / "voxcpm2_worker.py").read_text(encoding="utf-8")
+        tts_src = (REPO_ROOT / "koma_h3" / "_workers" / "tts_worker.py").read_text(encoding="utf-8")
+        vox_tree = ast.parse(vox_src, filename="koma_h3/_workers/voxcpm2_worker.py")
+        tts_tree = ast.parse(tts_src, filename="koma_h3/_workers/tts_worker.py")
         for name, tree in (("voxcpm2", vox_tree), ("qwen3_tts", tts_tree)):
-            self.assertTrue(any(isinstance(n, ast.Assign) for n in tree.body), name)
+            self.assertTrue(any(isinstance(n, ast.FunctionDef) for n in tree.body), name)
             for node in ast.walk(tree):
                 if (
                     isinstance(node, ast.Call)
@@ -405,19 +403,19 @@ class TestWaveKVoiceActing(unittest.TestCase):
         for tok in (
             "load_denoiser=False",
             "reference_wav_path",
-            "'cfg_value': 2.0",
-            "'inference_timesteps': 15",
-            "'normalize': False",
-            "'denoise': False",
-            "getattr(model, '_generate', None)",
+            '"cfg_value": 2.0',
+            '"inference_timesteps": 15',
+            '"normalize": False',
+            '"denoise": False',
+            'getattr(model, "_generate", None)',
             "line_audition_takes",
             "tail_truncated",
             "swallowed_syllables",
             "0.55",
-            "_trim_leading_breath",
+            "trim_leading_breath_artifact",
             "biometric_clones",
         ):
-            self.assertIn(tok, _VOXCPM2_WORKER_CODE)
+            self.assertIn(tok, vox_src)
 
         for tok in (
             "emotion_anchor_bank",
@@ -425,10 +423,10 @@ class TestWaveKVoiceActing(unittest.TestCase):
             "prompt_cache",
             "create_voice_clone_prompt",
             "generate_voice_clone",
-            "_trim_leading_breath",
+            "trim_leading_breath_artifact",
             "biometric_clones",
         ):
-            self.assertIn(tok, _TTS_WORKER_CODE)
+            self.assertIn(tok, tts_src)
 
     def test_wave_k_ast_hygiene_and_clean_subprocess_import(self) -> None:
         for rel in _WAVE_K_FILES:

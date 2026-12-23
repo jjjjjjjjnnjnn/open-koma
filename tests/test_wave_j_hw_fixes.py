@@ -251,10 +251,10 @@ class TestVoxCPM2SeedDetection(unittest.TestCase):
     def test_worker_inspects_real_generate_target_not_kwargs_facade(self) -> None:
         import inspect
 
-        from koma_h3.runtime import native_executors as ne
+        from koma_h3._workers import voxcpm2_worker
 
-        code = ne._VOXCPM2_WORKER_CODE
-        self.assertIn("getattr(model, '_generate', None) or model.generate", code)
+        code = inspect.getsource(voxcpm2_worker)
+        self.assertIn('getattr(model, "_generate", None) or model.generate', code)
         self.assertNotIn("VAR_KEYWORD", code)
 
         class _FakeVoxCPM:
@@ -267,8 +267,7 @@ class TestVoxCPM2SeedDetection(unittest.TestCase):
         model = _FakeVoxCPM()
         sig = inspect.signature(getattr(model, "_generate", None) or model.generate)
         self.assertNotIn("seed", sig.parameters)
-        src = inspect.getsource(ne)
-        self.assertIn('_inspect.signature(getattr(model, "_generate", None) or model.generate)', src)
+        self.assertIn('inspect.signature(getattr(model, "_generate", None) or model.generate)', code)
 
 
 if __name__ == "__main__":

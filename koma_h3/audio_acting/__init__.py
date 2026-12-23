@@ -12,6 +12,20 @@ from koma_h3.audio_acting.acting_router import (
     VoiceCastSpec,
     route_acting_audio,
 )
+from koma_h3.audio_acting.audio_common import (
+    H3_BOUNDARY_SAMPLE_RATE_HZ,
+    MASTER_SAMPLE_RATE_HZ,
+    resample_to_h3_boundary,
+    resample_to_master_rate,
+)
+from koma_h3.audio_acting.emotion_taxonomy import (
+    ACTING_BUCKET_PROFILES,
+    ActingBucket,
+    classify_emotion_bucket,
+    emotion_bucket_arousal,
+    emotion_to_prosody_targets,
+    resolve_emotion_spec,
+)
 from koma_h3.audio_acting.prosody_audit import (
     ProsodyAuditResult,
     assert_audio_stream_present,
@@ -25,6 +39,7 @@ from koma_h3.audio_acting.prosody_audit import (
 )
 from koma_h3.audio_acting.scene_acoustic_mixer import (
     ACOUSTIC_PRESETS,
+    DEFAULT_ACOUSTIC_PRESET,
     FROZEN_BACKGROUND_BEDS,
     FourBedStemManifest,
     apply_acoustic_preset_to_array,
@@ -42,9 +57,9 @@ from koma_h3.audio_acting.scene_acoustic_mixer import (
     verify_frozen_stem_immutability,
 )
 from koma_h3.audio_acting.voice_caster import (
-    WATANARE_VOCAL_GT_REF,
     AuditionScore,
     CastAuditionReport,
+    SPEAKER_COSINE_ADVISORY_ONLY,
     VoiceTakeVariant,
     build_casting_variants,
     build_human_scratch_vc_plan,
@@ -72,17 +87,22 @@ from koma_h3.audio_acting.voice_designer import (
 
 __all__ = [
     "ACOUSTIC_PRESETS",
+    "ACTING_BUCKET_PROFILES",
+    "ActingBucket",
     "ActingRouteDecision",
     "AuditionScore",
     "AutonomousAudioDesigner",
     "CastAuditionReport",
+    "DEFAULT_ACOUSTIC_PRESET",
     "FROZEN_BACKGROUND_BEDS",
     "FourBedStemManifest",
+    "H3_BOUNDARY_SAMPLE_RATE_HZ",
+    "MASTER_SAMPLE_RATE_HZ",
     "ProsodyAuditResult",
+    "SPEAKER_COSINE_ADVISORY_ONLY",
     "SUPPORTED_CHINESE_DIALECTS",
     "VoiceCastSpec",
     "VoiceTakeVariant",
-    "WATANARE_VOCAL_GT_REF",
     "apply_acoustic_preset_to_array",
     "apply_ma_silence_pockets",
     "apply_vacuum_blast_transition",
@@ -99,8 +119,11 @@ __all__ = [
     "build_voxcpm2_design_then_lock_plan",
     "check_ending_form_parity",
     "check_spoken_syllable_budget",
+    "classify_emotion_bucket",
     "compile_per_line_acting_directive",
     "compute_adaptive_silence_threshold",
+    "emotion_bucket_arousal",
+    "emotion_to_prosody_targets",
     "extract_clean_ambience_bed",
     "extract_dialect_hint_from_wish",
     "format_voxcpm2_controllable_lock_text",
@@ -112,6 +135,9 @@ __all__ = [
     "rank_ssr_audition_pool",
     "remux_video_with_adr_stems",
     "remux_video_with_scene_audio",
+    "resample_to_h3_boundary",
+    "resample_to_master_rate",
+    "resolve_emotion_spec",
     "rewrite_line_for_spoken_delivery",
     "route_acting_audio",
     "run_prosody_regression_matrix",

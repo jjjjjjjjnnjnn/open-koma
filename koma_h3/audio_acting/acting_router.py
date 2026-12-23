@@ -14,30 +14,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-HIGH_COMPLEXITY_EMOTIONS = frozenset({
-    "grief",
-    "sobbing",
-    "crying",
-    "burst_laugh",
-    "manic",
-    "angry_shout",
-    "breakdown",
-    "overlapping_interrupt",
-    "extreme_whisper_tremble",
-})
-
-NUANCED_EMOTIONS = frozenset({
-    "restrained_tension",
-    "whisper",
-    "sarcastic",
-    "cold_irony",
-    "vulnerable",
-    "hesitant",
-    "urgent",
-    "trembling",
-    "soft_plea",
-    "suppressed_anger",
-})
+from koma_h3.audio_acting.audio_common import (
+    H3_BOUNDARY_SAMPLE_RATE_HZ,
+    MASTER_SAMPLE_RATE_HZ,
+)
+from koma_h3.audio_acting.emotion_taxonomy import (
+    HIGH_COMPLEXITY_EMOTIONS,
+    NUANCED_EMOTIONS,
+    emotion_to_prosody_targets,
+)
 
 REPAIR_TO_MODE3_CODES = frozenset({
     "audio_flat_or_lip_drift",
@@ -56,18 +41,6 @@ FORBIDDEN_BIOMETRIC_ANCHOR_TAGS = frozenset({
     "private_voice",
     "unauthorized",
 })
-
-_EMOTION_PROSODY_TARGETS: dict[str, dict[str, float]] = {
-    "neutral": {"min_f0_pitch_iqr_st": 1.6, "min_pause_ratio": 0.08, "max_pause_ratio": 0.42, "target_rms_dbfs": -18.0},
-    "calm": {"min_f0_pitch_iqr_st": 1.4, "min_pause_ratio": 0.12, "max_pause_ratio": 0.48, "target_rms_dbfs": -19.0},
-    "restrained_tension": {"min_f0_pitch_iqr_st": 1.8, "min_pause_ratio": 0.16, "max_pause_ratio": 0.52, "target_rms_dbfs": -20.0},
-    "whisper": {"min_f0_pitch_iqr_st": 1.2, "min_pause_ratio": 0.18, "max_pause_ratio": 0.55, "target_rms_dbfs": -24.0},
-    "sarcastic": {"min_f0_pitch_iqr_st": 2.4, "min_pause_ratio": 0.12, "max_pause_ratio": 0.45, "target_rms_dbfs": -18.0},
-    "urgent": {"min_f0_pitch_iqr_st": 2.8, "min_pause_ratio": 0.06, "max_pause_ratio": 0.30, "target_rms_dbfs": -15.5},
-    "grief": {"min_f0_pitch_iqr_st": 2.6, "min_pause_ratio": 0.20, "max_pause_ratio": 0.58, "target_rms_dbfs": -20.5},
-    "angry_shout": {"min_f0_pitch_iqr_st": 3.5, "min_pause_ratio": 0.05, "max_pause_ratio": 0.28, "target_rms_dbfs": -13.0},
-    "burst_laugh": {"min_f0_pitch_iqr_st": 3.2, "min_pause_ratio": 0.08, "max_pause_ratio": 0.35, "target_rms_dbfs": -15.0},
-}
 
 
 @dataclass(frozen=True)
@@ -373,13 +346,12 @@ def route_acting_audio(
         "mode2_chatterbox_addguide",
         "mode3_seedvc_prosody_addguide",
     )
-    prosody_targets = dict(_EMOTION_PROSODY_TARGETS.get(emo, _EMOTION_PROSODY_TARGETS["neutral"]))
-    prosody_targets["max_clip_ratio"] = 0.005
-    prosody_targets["max_lip_lag_ms"] = 40.0
+    prosody_targets = emotion_to_prosody_targets(emo)
 
     guide_directives: dict[str, Any] = {
         "node_name": "MiniMaxH3AddGuide" if add_guide else "MiniMaxH3ReferenceToVideo",
-        "target_sample_rate_hz": 32000,
+        "master_sample_rate_hz": MASTER_SAMPLE_RATE_HZ,
+        "target_sample_rate_hz": H3_BOUNDARY_SAMPLE_RATE_HZ,
         "voice_ref_wav": eff_ref_wav,
         "use_audio_ref": eff_use_audio_ref,
         "require_synthetic_or_cc0_anchor": bool(require_synthetic_or_cc0_anchor),
