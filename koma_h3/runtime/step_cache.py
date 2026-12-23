@@ -390,4 +390,40 @@ class LowRankModulationCache:
         return out
 
 
-__all__ = ["FixedScheduleStepCache", "LowRankModulationCache", "StepCacheConfig"]
+from koma_h3.runtime.fsc_step_cache import (
+    FSCCacheConfig,
+    FrequencyStepCache,
+    compute_frequency_energy_profile,
+)
+
+
+def create_step_cache(
+    config: StepCacheConfig | None = None,
+    *,
+    fsc_config: FSCCacheConfig | None = None,
+    expert_switch_step: int | None = None,
+    post_switch_warmup_steps: int = 2,
+) -> FixedScheduleStepCache | FrequencyStepCache:
+    """Instantiate either fixed-schedule step cache or Frequency-Step Cache (FSC)."""
+    if fsc_config is not None:
+        return FrequencyStepCache(
+            fsc_config,
+            expert_switch_step=expert_switch_step,
+            post_switch_warmup_steps=post_switch_warmup_steps,
+        )
+    return FixedScheduleStepCache(
+        config,
+        expert_switch_step=expert_switch_step,
+        post_switch_warmup_steps=post_switch_warmup_steps,
+    )
+
+
+__all__ = [
+    "FSCCacheConfig",
+    "FixedScheduleStepCache",
+    "FrequencyStepCache",
+    "LowRankModulationCache",
+    "StepCacheConfig",
+    "compute_frequency_energy_profile",
+    "create_step_cache",
+]

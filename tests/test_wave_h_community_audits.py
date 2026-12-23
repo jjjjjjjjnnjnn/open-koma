@@ -79,10 +79,10 @@ def _find_node_id(wf: dict, class_type: str) -> str:
 
 
 def _assert_ltx_save_chain(wf: dict, *, keep: int, planned: int) -> None:
-    """Verify @John6666 SaveVideo -> CreateVideo -> [ImageFromBatch ->] VAEDecode graph."""
+    """Verify @John6666 SaveVideo -> CreateVideo -> [ImageFromBatch ->] VAEDecodeTiled graph."""
     save_id = _find_node_id(wf, "SaveVideo")
     create_id = _find_node_id(wf, "CreateVideo")
-    decode_id = _find_node_id(wf, "VAEDecode")
+    decode_id = _find_node_id(wf, "VAEDecodeTiled")
     latent_id = _find_node_id(wf, "EmptyLTXVLatentVideo")
 
     assert wf[latent_id]["inputs"]["length"] == planned, (
@@ -96,7 +96,7 @@ def _assert_ltx_save_chain(wf: dict, *, keep: int, planned: int) -> None:
             "CreateVideo must read ImageFromBatch[0] when keep < planned (bypassed trim!)"
         )
         trim_inputs = wf[trim_id]["inputs"]
-        assert trim_inputs["image"] == [decode_id, 0], "ImageFromBatch must read VAEDecode[0]"
+        assert trim_inputs["image"] == [decode_id, 0], "ImageFromBatch must read VAEDecodeTiled[0]"
         assert trim_inputs["batch_index"] == 0, f"batch_index must be 0, got {trim_inputs['batch_index']}"
         assert trim_inputs["length"] == keep, f"trim length must be {keep}, got {trim_inputs['length']}"
     else:
@@ -104,7 +104,7 @@ def _assert_ltx_save_chain(wf: dict, *, keep: int, planned: int) -> None:
             "ImageFromBatch should be omitted when keep == planned"
         )
         assert wf[create_id]["inputs"]["images"] == [decode_id, 0], (
-            "CreateVideo must read VAEDecode[0] directly when keep == planned"
+            "CreateVideo must read VAEDecodeTiled[0] directly when keep == planned"
         )
 
 
@@ -189,10 +189,10 @@ class TestJohn6666LtxAndCutPlanning(unittest.TestCase):
             self.assertEqual(validate_workflow_json(wf_planned), [])
             _assert_ltx_save_chain(wf_planned, keep=planned, planned=planned)
 
-            # Mutation 1: bypass ImageFromBatch so CreateVideo reads VAEDecode directly.
+            # Mutation 1: bypass ImageFromBatch so CreateVideo reads VAEDecodeTiled directly.
             bypassed = json.loads(json.dumps(wf_keep, allow_nan=False))
             create_id = _find_node_id(bypassed, "CreateVideo")
-            decode_id = _find_node_id(bypassed, "VAEDecode")
+            decode_id = _find_node_id(bypassed, "VAEDecodeTiled")
             bypassed[create_id]["inputs"]["images"] = [decode_id, 0]
             with self.assertRaisesRegex(AssertionError, "bypassed trim"):
                 _assert_ltx_save_chain(bypassed, keep=keep, planned=planned)

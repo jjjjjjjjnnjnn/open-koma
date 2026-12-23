@@ -305,7 +305,7 @@ class TestNativeDiffusersKeyframeExecutor(unittest.TestCase):
         ex = NativeDiffusersKeyframeExecutor()
         with (
             mock.patch.object(ex, "discover_local_keyframe_models", return_value=[]),
-            mock.patch("koma_h3.runtime.native_keyframe._module_available", return_value=False),
+            mock.patch("koma_h3.runtime._keyframe_executor._module_available", return_value=False),
         ):
             dep_rep = ex.execute_keyframe(ir, dry_run=False)
         self.assertEqual(dep_rep.status, "blocked_dependency")
@@ -313,7 +313,7 @@ class TestNativeDiffusersKeyframeExecutor(unittest.TestCase):
 
         with (
             mock.patch.object(ex, "discover_local_keyframe_models", return_value=[]),
-            mock.patch("koma_h3.runtime.native_keyframe._module_available", return_value=True),
+            mock.patch("koma_h3.runtime._keyframe_executor._module_available", return_value=True),
         ):
             mod_rep = ex.execute_keyframe(ir, dry_run=False)
         self.assertEqual(mod_rep.status, "blocked_dependency")

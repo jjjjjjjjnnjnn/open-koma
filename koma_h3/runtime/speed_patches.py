@@ -9,7 +9,13 @@ Pure stdlib (zero top-level torch import). Reflects ComfyUI v0.37.0 realities:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import json
 from typing import Any
+
+from koma_h3.runtime.sparse_exempt import (
+    build_dense_exempt_plan,
+    enforce_cache_spec_exemption,
+)
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,38 @@ class AudioProtectedCacheSpec:
             return False
         return float(rel_l1) <= self.rel_l1_thresh
 
+    def allow_reuse_segment(
+        self,
+        segment_kind: str,
+        step_idx: int,
+        total_steps: int,
+        *,
+        consecutive_skips: int,
+        rel_l1: float,
+    ) -> bool:
+        """Enforce 100% dense exemption on audio/text/ref segments via `sparse_exempt`."""
+        return enforce_cache_spec_exemption(
+            self,
+            segment_kind,
+            step_idx=step_idx,
+            total_steps=total_steps,
+            consecutive_skips=consecutive_skips,
+            rel_l1=rel_l1,
+        )
+
+    def build_exempt_plan(
+        self,
+        segments: list[tuple[int, int, str]],
+        *,
+        include_target_audio: bool = True,
+    ) -> dict[str, Any]:
+        """Return Spark-H3 exemption audit dictionary honoring this cache policy."""
+        return build_dense_exempt_plan(
+            segments,
+            include_target_audio=include_target_audio,
+            cache_spec=self,
+        ).to_dict()
+
 
 @dataclass(frozen=True)
 class TaehvDraftSpec:
@@ -108,43 +146,36 @@ def compute_packed_prefix_exempt_bounds(
     *,
     exempt_kinds: tuple[str, ...] = ("text", "cond", "cond_audio", "ref_img", "ref_audio"),
     include_target_audio: bool = True,
+    cache_spec: AudioProtectedCacheSpec | None = None,
 ) -> dict[str, Any]:
     """Compute dense-exempt row ranges for H3 PackedLayout `[text | ref | audio | video]`.
 
-    Ensures sparse attention patches never sparsify `[text | ref_img | ref_audio]`
-    (or `cond` / `cond_audio` / target `audio` when enabled).
+    Delegates to `sparse_exempt.build_dense_exempt_plan` so audio/text/ref tokens
+    stay 100% dense-exempt across both sparse attention and feature caching.
     """
-    exempt_set = set(exempt_kinds)
-    if include_target_audio:
-        exempt_set.add("audio")
+    plan = build_dense_exempt_plan(
+        segments,
+        exempt_kinds=exempt_kinds,
+        include_target_audio=include_target_audio,
+        cache_spec=cache_spec,
+    )
+    return plan.to_bounds_dict()
 
-    prefix_end = 0
-    exempt_ranges: list[tuple[int, int, str]] = []
-    sparse_ranges: list[tuple[int, int, str]] = []
-    saw_sparse = False
 
-    for start, stop, kind in segments:
-        a, b = int(start), int(stop)
-        if b <= a:
-            continue
-        if kind in exempt_set:
-            exempt_ranges.append((a, b, kind))
-            if not saw_sparse:
-                prefix_end = b
-        else:
-            saw_sparse = True
-            sparse_ranges.append((a, b, kind))
-
-    total_rows = max((int(stop) for _, stop, _ in segments), default=0)
-    exempt_rows = sum(b - a for a, b, _ in exempt_ranges)
-    return {
-        "total_rows": total_rows,
-        "prefix_exempt_end": prefix_end,
-        "exempt_rows": exempt_rows,
-        "sparse_rows": max(0, total_rows - exempt_rows),
-        "exempt_ranges": exempt_ranges,
-        "sparse_ranges": sparse_ranges,
-    }
+def validate_sparse_exemption_bundle(
+    bundle: H3SpeedPatchBundle,
+    segments: list[tuple[int, int, str]],
+) -> dict[str, Any]:
+    """Validate audio/text/ref dense-exemption coverage for a speed-patch bundle."""
+    plan = build_dense_exempt_plan(
+        segments,
+        exempt_kinds=bundle.vsa.dense_exempt_kinds,
+        include_target_audio=bundle.vsa.preserve_audio_target_dense,
+        cache_spec=bundle.feature_cache,
+    )
+    out = {"profile_name": bundle.profile_name, **plan.to_dict()}
+    json.dumps(out, allow_nan=False)
+    return out
 
 
 def build_speed_patch_bundle(

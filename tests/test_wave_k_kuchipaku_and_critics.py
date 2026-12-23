@@ -298,11 +298,21 @@ class TestKuchipakuROIDetectAndComposite(unittest.TestCase):
 
 class TestComfyWorkflowBuildersAndHashes(unittest.TestCase):
     def test_kuchipaku_mouth_edit_workflow_structure(self) -> None:
+        wf_default = build_kuchipaku_mouth_edit_workflow(
+            ref_image_filename="hero_closed.png",
+            edit_prompt="change only mouth to open talking anime expression, preserve hair and lighting",
+        )
+        _assert_valid_comfy_links(self, wf_default)
+        self.assertNotIn("2", wf_default)
+        self.assertFalse(any(n["class_type"] == "LoraLoaderModelOnly" for n in wf_default.values()))
+        self.assertEqual(wf_default["3"]["inputs"]["model"], ["1", 0])
+
         wf = build_kuchipaku_mouth_edit_workflow(
             ref_image_filename="hero_closed.png",
             edit_prompt="change only mouth to open talking anime expression, preserve hair and lighting",
+            lora_name="opt_in_helper.safetensors",
             angles_lora_name="angles_helper.safetensors",
-            anime_lora_name="Qwen-Image-Edit-2511-Anime-2000.safetensors",
+            anime_lora_name="opt_in_anime_style.safetensors",
         )
         _assert_valid_comfy_links(self, wf)
         self.assertEqual(wf["1"]["class_type"], "UnetLoaderGGUF")
@@ -327,6 +337,7 @@ class TestComfyWorkflowBuildersAndHashes(unittest.TestCase):
             ref_image_filename="hero_closed.png",
             edit_prompt="half open mouth",
             use_vae_encode=True,
+            lora_name="opt_in_helper.safetensors",
             anime_lora_name=None,
         )
         _assert_valid_comfy_links(self, wf_enc)
