@@ -759,3 +759,157 @@ def build_4k_crop_ab_sheet(
         "crops": [b[0] for b in boxes],
         "frame_index": int(frame_index),
     }
+
+
+def _escape_concat_path(path: Path) -> str:
+    return str(path).replace("\\", "/").replace("'", "'\\''")
+
+
+def build_lossless_poster_prepend_plan(
+    poster_image: str | Path,
+    main_video_mp4: str | Path,
+    output_mp4: str | Path,
+    *,
+    duration_s: float = 0.5,
+    width: int = 1920,
+    height: int = 1080,
+    fps: float = 24.0,
+    pix_fmt: str = "yuv420p",
+    video_profile: str = "high",
+    video_level: str = "4.1",
+    crf: int = 18,
+    timescale: int = 24000,
+    x264_params: str = "",
+    ffmpeg_exe: str | Path = "ffmpeg",
+    audio_sample_rate: int = 32000,
+    audio_channels: int = 2,
+    work_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build lossless frame-0 poster prepend ffmpeg argv plans with matching avcC parameters.
+
+    Re-encodes only the short poster clip with `setsar=1` and matching profile/level/pix_fmt/fps/
+    timescale, then joins via `-f concat -c copy` so the main film is NEVER re-encoded.
+    """
+    import json
+
+    dur = float(duration_s)
+    fps_f = float(fps)
+    w, h = int(width), int(height)
+    if not (math.isfinite(dur) and dur > 0.0):
+        raise ValueError(f"duration_s must be finite and > 0, got {duration_s!r}")
+    if not (math.isfinite(fps_f) and fps_f > 0.0):
+        raise ValueError(f"fps must be finite and > 0, got {fps!r}")
+    if w < 2 or h < 2 or (w % 2) != 0 or (h % 2) != 0:
+        raise ValueError(f"width and height must be positive even integers, got {(w, h)}")
+    if isinstance(crf, bool) or not isinstance(crf, int) or crf < 0 or crf > 51:
+        raise ValueError(f"crf must be an int in [0, 51], got {crf!r}")
+    if isinstance(timescale, bool) or not isinstance(timescale, int) or timescale < 1:
+        raise ValueError(f"timescale must be an int >= 1, got {timescale!r}")
+
+    poster_p = Path(poster_image)
+    main_p = Path(main_video_mp4)
+    out_p = Path(output_mp4)
+    work_p = Path(work_dir) if work_dir is not None else out_p.parent
+    poster_clip = work_p / "poster_frame0_aligned.mp4"
+    concat_list = work_p / "poster_prepend_concat.txt"
+    poster_frames = max(1, int(round(dur * fps_f)))
+    ch_layout = "mono" if int(audio_channels) == 1 else "stereo"
+
+    vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,format={pix_fmt}"
+    poster_cmd = [
+        str(ffmpeg_exe),
+        "-y",
+        "-loop",
+        "1",
+        "-framerate",
+        f"{fps_f:.6f}",
+        "-i",
+        str(poster_p),
+        "-f",
+        "lavfi",
+        "-i",
+        f"anullsrc=channel_layout={ch_layout}:sample_rate={int(audio_sample_rate)}",
+        "-vf",
+        vf,
+        "-frames:v",
+        str(poster_frames),
+        "-c:v",
+        "libx264",
+        "-profile:v",
+        str(video_profile),
+        "-level:v",
+        str(video_level),
+        "-pix_fmt",
+        str(pix_fmt),
+        "-crf",
+        str(crf),
+        "-r",
+        f"{fps_f:.6f}",
+        "-video_track_timescale",
+        str(timescale),
+    ]
+    if x264_params.strip():
+        poster_cmd.extend(["-x264-params", x264_params.strip()])
+    poster_cmd.extend([
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        str(int(audio_sample_rate)),
+        "-ac",
+        str(int(audio_channels)),
+        "-shortest",
+        "-movflags",
+        "+faststart",
+        str(poster_clip),
+    ])
+
+    concat_list_content = (
+        f"file '{_escape_concat_path(poster_clip)}'\n"
+        f"file '{_escape_concat_path(main_p)}'\n"
+    )
+    concat_cmd = [
+        str(ffmpeg_exe),
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(concat_list),
+        "-c:v",
+        "copy",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        str(out_p),
+    ]
+
+    plan = {
+        "schema_version": "1.0",
+        "main_film_reencoded": False,
+        "poster_frames": poster_frames,
+        "poster_duration_s": round(poster_frames / fps_f, 6),
+        "poster_clip_path": str(poster_clip),
+        "concat_list_path": str(concat_list),
+        "concat_list_content": concat_list_content,
+        "output_mp4": str(out_p),
+        "avcc_alignment": {
+            "width": w,
+            "height": h,
+            "fps": round(fps_f, 6),
+            "sar": "1:1",
+            "pix_fmt": str(pix_fmt),
+            "profile": str(video_profile),
+            "level": str(video_level),
+            "timescale": int(timescale),
+            "audio_sample_rate": int(audio_sample_rate),
+            "audio_channels": int(audio_channels),
+        },
+        "poster_encode_cmd": poster_cmd,
+        "concat_cmd": concat_cmd,
+    }
+    json.dumps(plan, allow_nan=False)
+    return plan

@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-a65d37?style=flat-square" alt="Release v0.6.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/release-v0.6.1-a65d37?style=flat-square" alt="Release v0.6.1"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-306%2F306%20PASS-567846?style=flat-square" alt="CPU tests: 306/306 PASS"/></a>
+  <a href="#5-minute-quickstart"><img src="https://img.shields.io/badge/CPU%20tests-321%2F321%20PASS-567846?style=flat-square" alt="CPU tests: 321/321 PASS"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -186,7 +186,7 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 
 | Run / Benchmark | Verified Result | Notes |
 | :--- | :--- | :--- |
-| Standalone `open-koma` CPU tests | **`306/306` PASS** (`CUDA_VISIBLE_DEVICES=-1`, `0` top-level `torch`) | Curated binaries `14.352 MiB` (< `18.0 MiB`) |
+| Standalone `open-koma` CPU tests | **`321/321` PASS** (`CUDA_VISIBLE_DEVICES=-1`, `55.476s`, `0` top-level `torch`) | Curated binaries `14.352 MiB` (< `18.0 MiB`) |
 | Critic adversarial fuzzer | **`AWE = 0.0`**, `0` false rejects (`25/25` G1-G5 + `9/9` Wave D) | `koma_h3.critic.run_critic_fuzz_gate()` |
 | **`R21-001` real RTX 5060 8 GB `Wan2.2-TI2V-5B` E2E** | **`executed_in_process`** (`local_files_only=True`, `0` downloads): `512x288 x 17f` `stream=False` **`6,929.56 MiB`** driver (`4,531.96` alloc, **`8.49 s/step`**) vs `stream=True` **`7,108.77 MiB`** (**`3.98 s/step`**, **`2.13x` faster**, byte-identical `201,446 B` MP4); `832x480 x 17f` **`6,724.77 MiB`** (`8.34 s/step`). Stage 3 SSR **`98.05/100`**, naturalness **`93.99/100`**, intelligibility **`4/4` PASS**, `ffmpeg` AAC **`-23.9 dBTP`**, 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`) | Stage 0 `修表匠`/`迷路的黑猫`, `Act2Cut` isolated, `VIDEO.md` `2,482 B`; live retry clean JSON (`dialogue_lines[1].text_empty`); `C: 140.34 GiB`; `stream=True` hook logged `total_calls=1` |
 | **`R20-001` Wave H offline proof** | `0` HTTP/socket calls, `0` downloads, `0` biometric clones, ASCII slugs only (`spk_1e450418_take_01..03.wav`), `C: 154.29 GiB`: Stage 0 `Qwen3.5-9B` (`offline_story=False`, `538.866s`, `修表匠`, `10/10` prosody matrix, `4` foley / `3` *Ma* pockets) + Stage 3 winner **`94.78`**, naturalness **`87.71/100`** (`speaker_f0_cv=0.076`, `4,202.19 MiB`) + Stage 2 `blocked_dependency` (`no_local_video_model_found`, RSS `8,312.41 -> 300.75 MiB`) | `b01` breathy onset flagged (`2/5=0.40`), `post_aac=null` (no `ffmpeg` on PATH), `device_used_peak_mib=null` (`torch 2.12.0+cpu`) |
@@ -228,6 +228,7 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
 
 ## Updates
 
+- **2026-12-23 (`v0.6.1`)**: Shipped **Wave I.5**: pluggable Apache-2.0 **`OpenBMB/VoxCPM2`** 48 kHz Design-Then-Controllable-Lock voice backend + 9 Chinese dialects (`biometric_clones=0`, zero downloads, auto-fallback to `qwen3_tts`); `N20D3` two-stage latent-SR planner (`1.42x–1.5x`, zero intermediate VAE round-trip) + `CodecOPSD` static-ref token pruning planner (`70%–80%`); `PropTurnaroundSpec`, `validate_one_shot_one_intent`, `<=0.12` monumental scale ratio, Interactive-Lens camera grammar, post-compositor `OpticalHudOverlaySpec`, WCAG-safe `2..4f` `GraphicFlashSpec` (`<=3.0`/s), `1.65s` vacuum-blast transition (`-14.0 LUFS / -1.5 dBTP`), `audit_hidden_letterbox_bars`, `compute_still_triage_funnel_stats`, `diagnose_three_second_kill_layer`, and `build_lossless_poster_prepend_plan` (`321/321` tests PASS, `AWE=0.0`).
 - **2026-12-23 (`v0.6.0`)**: Shipped **Wave I** + first real RTX 5060 8 GB in-process **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** E2E proof (**`R21-001`**, `0` downloads, `0` biometric clones): `512x288 x 17f` `stream=False` (`6,929.56 MiB`, `8.49 s/step`) vs `stream=True` (`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` faster, byte-identical MP4) + `832x480 x 17f` (`6,724.77 MiB`, `8.34 s/step`); Stage 0 fixes (`listener_id="迷路的黑猫"`, cold-start `_ensure_loaded()`, `manju` 4 anti-collision operators, `Act2Cut` 3-layer isolation, kinetic action beats, `VIDEO.md` export); Stage 3 SSR winner **`98.05/100`**, naturalness **`93.99/100`**, calibrated intelligibility **`4/4`**, `ffmpeg` AAC **`-23.9 dBTP`**, 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`); driver-first `VRAMStageGuard`, `LowRankModulationCache`, lip-sync cross-correlation lag offset, disagreement audit slice, and CI-lower-bound auto-reject gating (`306/306` tests, `AWE=0.0`, local wheel check clean).
 - **2026-12-23 (`v0.5.0`)**: Shipped **Wave H**: text-layer spoken delivery rewriter (`rewrite_line_for_spoken_delivery`), `smooth_emotion_arc`, 3-register synthetic anchor bank (`dna_hash`), `10/10` prosody regression matrix, `audit_speech_intelligibility`, ASCII audition slugs, speaker-role alignment (`"修表匠"`), and `offline_story=False` live Stage 0 scene-craft hook (`foley_count=4`, `ma_pocket_count=3`); added **`NativeDiffusersAVExecutor`** (3-phase 8 GB staging, `z_dim==48`, `low_cpu_mem_usage=True`, CPU-parked tiled VAE, opt-in `LTX-2` profile split), `FixedScheduleStepCache` MoE `expert_switch_step` reset + CFG branch isolation, `VRAMStageGuard` `record_planner_decision` / host RSS / `PrivateUsage` / `cudaMemGetInfo`, Lanczos anti-plastic blend, `BoundedRepairExecutor`, clean-room music energy/silence & upscale alignment checks, `studio_clean` mode, `RationalCutFramePlan` (`Fraction`), and `eval_flywheel` kappa 95% CI / PASS sampling / correlated-judge dedup (`281/281` tests, `AWE=0.0`; `R20-001` verified offline with `0` downloads & `0` biometric clones; Stage 2 `blocked_dependency: no_local_video_model_found`).
 - **2026-12-22 (`v0.4.4`)**: Added autonomous **Design-Then-Lock Synthetic Voice & Scene Audio Designer** (`CharacterVoiceBible`, `SceneAudioBlueprint`, `voice_designer.py`, adaptive BPM/key 4-bed synthesis, two-stage `Qwen3-TTS-VoiceDesign` K=3 audition -> `Base` locked synthesis, `0` biometric clones; `R19-001` verified live in-process `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**, `speaker_f0_cv=0.0566`, `stiff=[]`, `4,162.92 MiB`, `0` network calls); added `NativeDiffusersKeyframeExecutor` (Stage 1 opt-in in-process `diffusers`), resolution-relative optical zoom threshold (`3.2 px` @ `1600px`), and synced `ROADMAP.md` (`233/233` tests).
@@ -249,7 +250,7 @@ Measured locally on **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fa
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.6.0},
+  version = {0.6.1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

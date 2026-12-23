@@ -24,16 +24,16 @@ pipeline_tag: text-to-video
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1">
     <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-a65d37?style=flat-square" alt="Release v0.6.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/release-v0.6.1-a65d37?style=flat-square" alt="Release v0.6.1"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/CPU%20tests-306%2F306%20PASS-567846?style=flat-square" alt="CPU tests: 306/306 PASS"/></a>
+  <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/CPU%20tests-321%2F321%20PASS-567846?style=flat-square" alt="CPU tests: 321/321 PASS"/></a>
   <a href="#verified-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -100,7 +100,7 @@ The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour ro
 
 ## What Works Out-of-the-Box Today
 
-| Capability | Status (`v0.6.0`) | Without ComfyUI Server? | Notes |
+| Capability | Status (`v0.6.1`) | Without ComfyUI Server? | Notes |
 | :--- | :--- | :--- | :--- |
 | Wish -> `StoryRoom` -> `ShotDirector` -> `DirectorIR` -> `G6` | Real local GGUF (`R19-001`–`R21-001`) + template default | Yes (`0` HTTP/socket calls) | `Qwen3.5-9B-Q4_K_M.gguf` aligns `修表匠`/`迷路的黑猫`, `manju` 4 operators, `Act2Cut` isolation, `VIDEO.md` export, `10/10` prosody matrix |
 | `G1-G6`, Wave D/H/I audits, `BoundedRepairExecutor`, `19` routes | Real CPU (NumPy/stdlib) | Yes | Zero top-level `torch`, `AWE = 0.0`, CI-lower-bound kappa gate, disagreement slice, lip-sync lag offset |
@@ -108,12 +108,13 @@ The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour ro
 | `Real-CUGAN 4K` (`spandrel` + Lanczos blend) & `comfy_kitchen` | Real RTX 5060 GPU | Yes | 2-pass 4K (`lanczos_detail_blend=0.15`, `1,956.67 MiB`, `frame_delta=0`, `mean_corr=0.9466`) |
 | `NativeDiffusersAVExecutor` (`Wan2.2-TI2V-5B` / opt-in `LTX-2`) | **Real RTX 5060 8 GB (`R21-001`)** | Yes (`local_files_only=True`) | `512x288 x 17f` `stream=False` (`6,929.56 MiB`, `8.49 s/step`) vs `stream=True` (`7,108.77 MiB`, `3.98 s/step`, `2.13x`), `832x480 x 17f` (`6,724.77 MiB`, `8.34 s/step`) |
 | `CosyVoice3` TTS | Blocked dep | Yes (separate script) | Pinned to `torch==2.3.1+cu121` (`BLOCKED_RUNTIME_DEP`) |
+| `OpenBMB/VoxCPM2` (`Apache-2.0`) 48 kHz + Wave I.5 primitives | Dual-backend & CPU planners (`v0.6.1`) | Yes (`0` downloads) | 9 dialects, `biometric_clones=0`, auto-fallback to `qwen3_tts`; `N20D3` latent-SR + `CodecOPSD`, `PropTurnaroundSpec`, Interactive-Lens, optical HUD, WCAG `2..4f` flash, vacuum-blast, letterbox, 3s kill router, `avcC` poster |
 
 ## Verified Benchmarks (RTX 5060 Laptop 8 GB)
 
 | Check | Verified Result |
 | :--- | :--- |
-| Standalone `open-koma` CPU tests (`CUDA_VISIBLE_DEVICES=-1`) | **`306/306` PASS** (curated binaries `14.352 MiB` < `18.0 MiB`) |
+| Standalone `open-koma` CPU tests (`CUDA_VISIBLE_DEVICES=-1`) | **`321/321` PASS** (`55.476s`, curated binaries `14.352 MiB` < `18.0 MiB`) |
 | Critic adversarial fuzzer | **`AWE = 0.0`**, `0` false rejects (`25/25` G1-G5 + `9/9` Wave D) |
 | `R21-001` real RTX 5060 8 GB `Wan2.2-TI2V-5B` E2E | `0` HTTP/socket calls, `0` downloads, `0` biometric clones, `C: 140.34 GiB`: `512x288 x 17f` `stream=False` **`6,929.56 MiB`** driver (`4,531.96` alloc, `8.49 s/step`) vs `stream=True` **`7,108.77 MiB`** (**`3.98 s/step`**, **`2.13x` faster**, byte-identical `201,446 B` MP4); `832x480 x 17f` **`6,724.77 MiB`** (`8.34 s/step`); Stage 3 SSR **`98.05/100`**, naturalness **`93.99/100`**, intelligibility **`4/4`**, `ffmpeg` AAC **`-23.9 dBTP`**, 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`); Stage 0 `修表匠`/`迷路的黑猫`, `VIDEO.md` `2,482 B` |
 | `R20-001` Wave H offline proof | `0` HTTP/socket calls, `0` downloads, `0` biometric clones, ASCII slugs (`spk_1e450418_take_01..03.wav`), `C: 154.29 GiB`: Stage 0 `Qwen3.5-9B` (`offline_story=False`, `538.866s`, `10/10` prosody, `4` foley / `3` *Ma*), Stage 3 winner **`94.78`**, naturalness **`87.71/100`** (`4,202.19 MiB`), Stage 2 `blocked_dependency` (`no_local_video_model_found`, RSS `8,312.41 -> 300.75 MiB`; `b01` breathy onset flagged `2/5=0.40`, `post_aac=null`, `device_used_peak_mib=null`) |
@@ -153,7 +154,7 @@ The 4-cut, `7.75s` showcase above comes from one non-rain wish: `"Golden-hour ro
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.6.0},
+  version = {0.6.1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

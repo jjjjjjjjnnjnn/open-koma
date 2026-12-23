@@ -1333,3 +1333,150 @@ def validate_workflow_json(workflow: dict[str, Any]) -> list[str]:
                 elif value[0] not in workflow:
                     errors.append(f"Node {nid}.{key} references missing node {value[0]!r}")
     return errors
+
+
+from dataclasses import dataclass as _dataclass
+
+
+@_dataclass(frozen=True)
+class LatentUpscaleRefineSpec:
+    """Clean-room two-stage latent-space upscale + partial-noise refine spec (no VAE round-trip)."""
+
+    base_width: int = 832
+    base_height: int = 480
+    scale_factor: float = 1.5
+    base_steps: int = 8
+    refine_steps: int = 4
+    refine_sigma: float = 0.35
+    alignment_multiple: int = 16
+    use_step_cache: bool = True
+    use_low_rank_mod_cache: bool = True
+    intermediate_vae_roundtrip: bool = False
+
+    def __post_init__(self) -> None:
+        for name in ("base_width", "base_height", "base_steps", "refine_steps", "alignment_multiple"):
+            val = getattr(self, name)
+            if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+                raise ValueError(f"{name} must be an int >= 1, got {val!r}")
+        if not (math.isfinite(float(self.scale_factor)) and 1.0 < float(self.scale_factor) <= 2.5):
+            raise ValueError(f"scale_factor must lie in (1.0, 2.5], got {self.scale_factor!r}")
+        if not (math.isfinite(float(self.refine_sigma)) and 0.0 < float(self.refine_sigma) < 1.0):
+            raise ValueError(f"refine_sigma must lie in (0.0, 1.0), got {self.refine_sigma!r}")
+        if self.intermediate_vae_roundtrip:
+            raise ValueError("intermediate_vae_roundtrip must be False for pure latent-space upscale")
+
+    @property
+    def target_width(self) -> int:
+        m = self.alignment_multiple
+        return max(m, int(round((self.base_width * self.scale_factor) / m)) * m)
+
+    @property
+    def target_height(self) -> int:
+        m = self.alignment_multiple
+        return max(m, int(round((self.base_height * self.scale_factor) / m)) * m)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "base_width": self.base_width,
+            "base_height": self.base_height,
+            "target_width": self.target_width,
+            "target_height": self.target_height,
+            "scale_factor": round(float(self.scale_factor), 4),
+            "base_steps": self.base_steps,
+            "refine_steps": self.refine_steps,
+            "refine_sigma": round(float(self.refine_sigma), 4),
+            "alignment_multiple": self.alignment_multiple,
+            "use_step_cache": bool(self.use_step_cache),
+            "use_low_rank_mod_cache": bool(self.use_low_rank_mod_cache),
+            "intermediate_vae_roundtrip": False,
+        }
+        json.dumps(payload, allow_nan=False)
+        return payload
+
+
+def plan_latent_upscale_refine_schedule(spec: LatentUpscaleRefineSpec) -> dict[str, Any]:
+    """Build Stage A base denoise -> latent spatial upsample -> partial re-noise Stage B refine plan."""
+    if not isinstance(spec, LatentUpscaleRefineSpec):
+        raise TypeError("spec must be a LatentUpscaleRefineSpec")
+    n_ref = spec.refine_steps
+    sigma_start = float(spec.refine_sigma)
+    refine_sigmas = [round(sigma_start * (1.0 - float(i) / float(n_ref)), 6) for i in range(n_ref)] + [0.0]
+    base_sigmas = [round(1.0 - float(i) / float(spec.base_steps), 6) for i in range(spec.base_steps)] + [0.0]
+    base_pixels = spec.base_width * spec.base_height
+    target_pixels = spec.target_width * spec.target_height
+    naive_cost = float(target_pixels) * float(spec.base_steps + n_ref)
+    staged_cost = float(base_pixels) * float(spec.base_steps) + float(target_pixels) * float(n_ref)
+    plan = {
+        "schema_version": "1.0",
+        "spec": spec.to_dict(),
+        "stage_a_base": {
+            "resolution": [spec.base_width, spec.base_height],
+            "steps": spec.base_steps,
+            "sigmas": base_sigmas,
+            "step_cache_enabled": bool(spec.use_step_cache),
+            "low_rank_mod_cache_enabled": bool(spec.use_low_rank_mod_cache),
+        },
+        "latent_bridge": {
+            "mode": "latent_spatial_interpolate",
+            "scale_factor": round(float(spec.scale_factor), 4),
+            "intermediate_vae_roundtrip": False,
+            "memory_saved_vs_vae_roundtrip": True,
+        },
+        "stage_b_refine": {
+            "resolution": [spec.target_width, spec.target_height],
+            "partial_renoise_sigma": round(sigma_start, 4),
+            "steps": n_ref,
+            "sigmas": refine_sigmas,
+        },
+        "estimated_compute_ratio_vs_full_target": round(staged_cost / naive_cost, 4) if naive_cost > 0 else 1.0,
+    }
+    json.dumps(plan, allow_nan=False)
+    return plan
+
+
+def plan_reference_token_pruning(
+    ref_token_count: int,
+    *,
+    prune_ratio: float = 0.75,
+    base_video_tokens: int = 4096,
+    attention_heads: int = 24,
+) -> dict[str, Any]:
+    """CodecOPSD-inspired static-reference token pruning budget preserving reference resolution."""
+    if isinstance(ref_token_count, bool) or not isinstance(ref_token_count, int) or ref_token_count < 0:
+        raise ValueError(f"ref_token_count must be an int >= 0, got {ref_token_count!r}")
+    if isinstance(base_video_tokens, bool) or not isinstance(base_video_tokens, int) or base_video_tokens < 1:
+        raise ValueError(f"base_video_tokens must be an int >= 1, got {base_video_tokens!r}")
+    if isinstance(attention_heads, bool) or not isinstance(attention_heads, int) or attention_heads < 1:
+        raise ValueError(f"attention_heads must be an int >= 1, got {attention_heads!r}")
+    pr = float(prune_ratio)
+    if not (math.isfinite(pr) and 0.0 <= pr <= 0.90):
+        raise ValueError(f"prune_ratio must lie in [0.0, 0.90], got {prune_ratio!r}")
+
+    pruned_ref = int(round(ref_token_count * pr))
+    kept_ref = max(0, ref_token_count - pruned_ref)
+    baseline_kv = base_video_tokens + ref_token_count
+    pruned_kv = base_video_tokens + kept_ref
+    # Video-query cross/self attention FLOPs scale linearly with KV length; full seq^2 also reported.
+    base_attn_ops = float(base_video_tokens * baseline_kv)
+    pruned_attn_ops = float(base_video_tokens * pruned_kv)
+    full_base_ops = float(baseline_kv * baseline_kv)
+    full_pruned_ops = float(pruned_kv * pruned_kv)
+    plan = {
+        "schema_version": "1.0",
+        "ref_token_count": ref_token_count,
+        "prune_ratio": round(pr, 4),
+        "in_recommended_band": 0.70 <= pr <= 0.80,
+        "reference_resolution_preserved": True,
+        "kept_ref_tokens": kept_ref,
+        "pruned_ref_tokens": pruned_ref,
+        "base_video_tokens": base_video_tokens,
+        "attention_heads": attention_heads,
+        "baseline_kv_tokens": baseline_kv,
+        "pruned_kv_tokens": pruned_kv,
+        "estimated_video_attn_flops_ratio": round(pruned_attn_ops / base_attn_ops, 4),
+        "estimated_video_attn_speedup": round(base_attn_ops / pruned_attn_ops, 4),
+        "estimated_full_self_attn_flops_ratio": round(full_pruned_ops / full_base_ops, 4),
+        "estimated_full_self_attn_speedup": round(full_base_ops / full_pruned_ops, 4),
+    }
+    json.dumps(plan, allow_nan=False)
+    return plan

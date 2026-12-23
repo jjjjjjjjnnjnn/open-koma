@@ -36,11 +36,15 @@ Status labels follow Claim-Evidence discipline: every completed entry cites veri
 - [x] Community audits (`t/194294 #4`, `t/194350 #2/#3`, `t/192801 #5/#6`, `t/194351 #2/#3`), clean-room music energy/silence & upscale alignment checks, `studio_clean` shot mode, Lanczos anti-plastic blend, and `BoundedRepairExecutor` (`max_attempts_per_defect=2`, `max_total_repairs=4`).
 - [x] Local zero-daemon offline verification (`R20-001`, `LISTEN_8188=0`, `urlopen=0`, `socket=0`, `biometric_clones=0`, `281/281` tests PASS, `AWE=0.0`).
 
-## v0.6.0 (Current: Wave I)
+## v0.6.0 (Completed: Wave I)
 - [x] First real RTX 5060 8 GB in-process `Wan2.2-TI2V-5B-Q4_K_M.gguf` E2E proof (`R21-001`, `local_files_only=True`, `0` downloads): `512x288 x 17f` `stream=False` (`6,929.56 MiB`, `8.49 s/step`) vs `stream=True` (`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` faster, byte-identical MP4), plus `832x480 x 17f` (`6,724.77 MiB`, `8.34 s/step`).
 - [x] Director-craft & community audit upgrades: `manju-first-principles` 4 operators, `listener_id` boundary fix (`"迷路的黑猫"`), `Act2Cut` 3-layer prompt isolation + shot causal mask, kinetic action beats, `VIDEO.md` blueprint export, `LowRankModulationCache`, driver-first `VRAMStageGuard`, lip-sync cross-correlation lag offset, disagreement audit slice, and CI-lower-bound auto-reject gating.
 - [x] Stage 3 Multi-Register SSR winner **`98.05/100`**, `naturalness=93.99/100`, calibrated intelligibility `4/4` PASS, real `ffmpeg` AAC mux (`post_aac_dbtp=-23.9 dBTP`), real 2-pass 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`), and local wheel packaging smoke check (no PyPI upload).
 
-## v0.6.1+ (Planned)
-- [ ] Full 30–50 step `Wan2.2-TI2V-5B` / distilled Turbo showcase render + tighten live 9B JSON empty-line schema prompt.
+## v0.6.1 (Current: Wave I.5)
+- [x] OpenBMB/VoxCPM2 (`Apache-2.0`) pluggable 48 kHz Design-Then-Controllable-Lock voice backend + 9 Chinese dialects (`biometric_clones=0`, zero downloads, automatic `qwen3_tts` fallback).
+- [x] `N20D3` two-stage latent-SR planner + `CodecOPSD` reference token pruning planner, `PropTurnaroundSpec`, `<=0.12` monumental scale ratio, Interactive-Lens camera grammar, optical HUD overlay, WCAG-safe `2..4f` graphic flash accents, `1.65s` vacuum-blast transition, hidden letterbox pixel auditor, still-frame triage funnel, 3-second kill layer diagnostic router, and lossless `avcC` Frame-0 poster prepend (`321/321` tests PASS, `AWE=0.0`).
+
+## v0.7.0 / Wave J (Planned)
+- [ ] Full 20–40 step `Wan2.2-TI2V-5B` / distilled Turbo quality render (clearing `R21-001` 5-step warm under-denoising & `512x288` ghosting) + live 9B JSON empty-line handling.
 - [ ] Optional PyPI publication and broader community launch.

@@ -1406,6 +1406,99 @@ def synthesize_adaptive_scene_beds(
     }
 
 
+def apply_vacuum_blast_transition(
+    stereo: Any,
+    sample_rate: int,
+    impact_time_s: float,
+    *,
+    vacuum_duration_s: float = 1.65,
+    vacuum_floor_db: float = -72.0,
+    fade_ms: float = 18.0,
+    blast_duration_s: float = 0.85,
+    harshness_cut_hz: float = 3200.0,
+    harshness_cut_db: float = -4.5,
+    target_lufs: float = -14.0,
+    true_peak_dbtp: float = -1.5,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Apply pre-impact vacuum drop (-72 dB) + warm-blast 3.2 kHz harshness cut & EBU R 128 meta."""
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    imp_s = float(impact_time_s)
+    vac_dur = float(vacuum_duration_s)
+    fl_db = float(vacuum_floor_db)
+    b_dur = max(0.05, float(blast_duration_s))
+    if not (math.isfinite(imp_s) and imp_s >= 0.0 and math.isfinite(vac_dur) and vac_dur > 0.0):
+        raise ValueError("impact_time_s and vacuum_duration_s must be finite non-negative/positive values.")
+    if not (math.isfinite(fl_db) and fl_db <= 0.0):
+        raise ValueError(f"vacuum_floor_db must be <= 0.0, got {vacuum_floor_db!r}")
+
+    arr = np.asarray(stereo, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = np.repeat(arr[:, None], 2, axis=1)
+    elif arr.ndim != 2 or arr.shape[1] != 2:
+        raise ValueError(f"Expected 1D or [N, 2] stereo array, got shape {arr.shape}")
+    arr = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0).copy()
+    n = int(arr.shape[0])
+    dur_s = n / float(sr) if n > 0 else 0.0
+
+    vac_start_s = max(0.0, min(dur_s, imp_s - vac_dur))
+    vac_end_s = max(vac_start_s, min(dur_s, imp_s))
+    pocketed, pocket_report = apply_ma_silence_pockets(
+        arr,
+        sr,
+        [(vac_start_s, vac_end_s)] if vac_end_s > vac_start_s else (),
+        fade_ms=fade_ms,
+        floor_db=fl_db,
+    )
+
+    blast_start_s = max(0.0, min(dur_s, imp_s))
+    blast_end_s = max(blast_start_s, min(dur_s, imp_s + b_dur))
+    bs_idx = int(round(blast_start_s * sr))
+    be_idx = int(round(blast_end_s * sr))
+    out = pocketed.copy()
+    eq_applied = False
+    if be_idx > bs_idx + 8:
+        sos = _peaking_eq_sos(float(harshness_cut_hz), float(harshness_cut_db), 1.2, sr)
+        if sos is not None:
+            seg = out[bs_idx:be_idx]
+            filt = np.empty_like(seg)
+            filt[:, 0] = signal.sosfilt(sos, seg[:, 0])
+            filt[:, 1] = signal.sosfilt(sos, seg[:, 1])
+            cf = min(seg.shape[0] // 2, max(1, int(round(sr * (fade_ms / 1000.0)))))
+            env = np.ones(seg.shape[0], dtype=np.float64)
+            if cf > 1:
+                env[:cf] = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, cf))
+                env[-cf:] = env[:cf][::-1]
+            out[bs_idx:be_idx] = seg * (1.0 - env[:, None]) + filt * env[:, None]
+            eq_applied = True
+
+    out = _apply_true_peak_ceiling(out, limit_dbfs=float(true_peak_dbtp))
+    stats = _measure_stereo_stats(out)
+    report: dict[str, Any] = {
+        "sample_rate_hz": sr,
+        "duration_s": round(dur_s, 4),
+        "impact_time_s": round(imp_s, 4),
+        "vacuum_window_s": [round(vac_start_s, 4), round(vac_end_s, 4)],
+        "vacuum_duration_s": round(vac_end_s - vac_start_s, 4),
+        "vacuum_floor_db": round(fl_db, 2),
+        "blast_window_s": [round(blast_start_s, 4), round(blast_end_s, 4)],
+        "harshness_cut_hz": round(float(harshness_cut_hz), 1),
+        "harshness_cut_db": round(float(harshness_cut_db), 2),
+        "harshness_filter_applied": eq_applied,
+        "pocket_report": pocket_report,
+        "ebu_r128": {
+            "standard": "EBU R 128",
+            "target_lufs": round(float(target_lufs), 2),
+            "true_peak_dbtp": round(float(true_peak_dbtp), 2),
+            "ffmpeg_loudnorm_filter": f"loudnorm=I={float(target_lufs):.1f}:TP={float(true_peak_dbtp):.1f}:LRA=11",
+        },
+        "output_stats": stats,
+    }
+    json.dumps(report, ensure_ascii=False, allow_nan=False)
+    return out, report
+
+
 __all__ = [
     "ACOUSTIC_PRESETS",
     "AcousticPreset",
@@ -1414,6 +1507,7 @@ __all__ = [
     "FourBedStemManifest",
     "apply_acoustic_preset_to_array",
     "apply_ma_silence_pockets",
+    "apply_vacuum_blast_transition",
     "build_four_bed_manifest",
     "extract_clean_ambience_bed",
     "mix_anime_adr_stems",

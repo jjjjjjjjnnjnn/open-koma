@@ -1361,24 +1361,287 @@ class EnvironmentPanoramaSpec:
         return payload
 
 
+def _hex_to_rgb_sat(hex_color: str) -> tuple[float, float]:
+    """Return (luma_0_255, hsv_saturation_0_1) for a #RRGGBB color string."""
+    raw = str(hex_color or "").strip().lstrip("#")
+    if len(raw) == 3:
+        raw = "".join(c * 2 for c in raw)
+    if len(raw) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in raw):
+        raise ValueError(f"Invalid hex color: {hex_color!r}")
+    r, g, b = int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
+    luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    mx = max(r, g, b)
+    mn = min(r, g, b)
+    sat = 0.0 if mx == 0 else (mx - mn) / float(mx)
+    return luma, sat
+
+
+_REQUIRED_TURNAROUND_VIEWS: tuple[str, ...] = ("front", "side", "three_quarter")
+
+
+@dataclass(frozen=True)
+class PropTurnaroundSpec:
+    """Neutral-grey 3-view turnaround contract for hero props, helmets, and uniforms."""
+
+    prop_id: str
+    display_name: str
+    views: tuple[str, ...] = _REQUIRED_TURNAROUND_VIEWS
+    background_hex: str = "#808080"
+    bind_to_keyframe_and_video: bool = True
+    material_notes: str = ""
+    scale_ref_cm: float = 20.0
+    allow_text_labels: bool = False
+
+    def __post_init__(self) -> None:
+        if not str(self.prop_id or "").strip():
+            raise ValueError("prop_id must be non-empty.")
+        norm_views = tuple(str(v).strip().lower() for v in self.views if str(v).strip())
+        missing = [v for v in _REQUIRED_TURNAROUND_VIEWS if v not in norm_views]
+        if missing:
+            raise ValueError(f"PropTurnaroundSpec requires views {_REQUIRED_TURNAROUND_VIEWS}; missing {missing}")
+        luma, sat = _hex_to_rgb_sat(self.background_hex)
+        if sat > 0.08 or not (90.0 <= luma <= 170.0):
+            raise ValueError(
+                f"background_hex must be neutral mid-grey (sat<=0.08, luma 90..170), got {self.background_hex!r} "
+                f"(sat={sat:.3f}, luma={luma:.1f})"
+            )
+        if not (math.isfinite(float(self.scale_ref_cm)) and float(self.scale_ref_cm) > 0.0):
+            raise ValueError(f"scale_ref_cm must be finite and > 0, got {self.scale_ref_cm!r}")
+        if self.allow_text_labels:
+            raise ValueError("PropTurnaroundSpec forbids overlaid text labels on reference sheets.")
+
+    def to_prompt_clause(self) -> str:
+        raw = (
+            f"Prop turnaround sheet for {self.display_name} ({self.prop_id}): "
+            f"three orthographic views ({', '.join(self.views)}) on flat neutral grey {self.background_hex} backdrop, "
+            f"scale reference {float(self.scale_ref_cm):g} cm"
+            + (f", material: {self.material_notes.strip()}" if self.material_notes.strip() else "")
+        )
+        return sanitize_negative_space_prompt(raw)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "prop_id": self.prop_id,
+            "display_name": self.display_name,
+            "views": list(self.views),
+            "background_hex": self.background_hex,
+            "bind_to_keyframe_and_video": bool(self.bind_to_keyframe_and_video),
+            "material_notes": self.material_notes,
+            "scale_ref_cm": round(float(self.scale_ref_cm), 2),
+            "allow_text_labels": False,
+            "prompt_clause": self.to_prompt_clause(),
+        }
+        json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        return payload
+
+
+_TELEPORT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:teleports?|cuts?\s+to|flash\s+cut\s+to|suddenly\s+appears?\s+in|then\s+switches?\s+location)\b", re.IGNORECASE),
+    re.compile(r"瞬间转移|突然出现在|画面切到|场景切换到|镜头切换到|转眼来到"),
+)
+
+_EMPTY_SCALE_ADJECTIVES_RE = re.compile(
+    r"\b(?:huge|giant|massive|colossal|enormous|gigantic|humongous)\b|巨大|庞大|巨型|超级大",
+    re.IGNORECASE,
+)
+
+
+def validate_one_shot_one_intent(
+    shot_spec: Mapping[str, Any] | ShotDesign,
+    *,
+    max_recommended_duration_s: float = 5.5,
+) -> dict[str, Any]:
+    """Ensure one ~5s shot carries a single continuous physical trajectory without teleport cuts."""
+    if isinstance(shot_spec, ShotDesign):
+        intents = [shot_spec.camera_motivation] if shot_spec.camera_motivation.strip() else []
+        locations: list[str] = []
+        action_text = " ".join([shot_spec.staging.midground_action, shot_spec.camera_motivation])
+        dur_s = 5.0
+    elif isinstance(shot_spec, Mapping):
+        raw_intents = shot_spec.get("intents")
+        if isinstance(raw_intents, Sequence) and not isinstance(raw_intents, (str, bytes)):
+            intents = [str(x).strip() for x in raw_intents if str(x).strip()]
+        elif shot_spec.get("intent"):
+            intents = [str(shot_spec.get("intent")).strip()]
+        else:
+            intents = []
+        raw_locs = shot_spec.get("locations")
+        if isinstance(raw_locs, Sequence) and not isinstance(raw_locs, (str, bytes)):
+            locations = [str(x).strip() for x in raw_locs if str(x).strip()]
+        else:
+            loc = str(shot_spec.get("location") or "").strip()
+            locations = [loc] if loc else []
+        action_text = " ".join(
+            str(shot_spec.get(k) or "") for k in ("action", "description", "trajectory", "intent", "prompt")
+        )
+        dur_s = float(shot_spec.get("duration_s", 5.0) or 5.0)
+    else:
+        raise TypeError("shot_spec must be a Mapping or ShotDesign.")
+
+    issues: list[str] = []
+    teleport_hits: list[str] = []
+    for pat in _TELEPORT_PATTERNS:
+        for m in pat.finditer(action_text):
+            teleport_hits.append(m.group(0))
+    if len(intents) > 1:
+        issues.append(f"multiple_intents:{len(intents)}>1")
+    if len(locations) > 1:
+        issues.append(f"multiple_locations:{len(locations)}>1")
+    if teleport_hits:
+        issues.append(f"teleport_or_cut_token:{','.join(dict.fromkeys(teleport_hits))}")
+    if dur_s > float(max_recommended_duration_s) and len(intents) > 1:
+        issues.append("duration_exceeds_single_intent_budget")
+
+    valid = len(issues) == 0
+    result = {
+        "valid": valid,
+        "passed": valid,
+        "intent_count": max(1, len(intents)) if action_text.strip() else len(intents),
+        "location_count": len(locations),
+        "duration_s": round(dur_s, 3),
+        "max_recommended_duration_s": round(float(max_recommended_duration_s), 3),
+        "teleport_risks": list(dict.fromkeys(teleport_hits)),
+        "issues": issues,
+        "directive": "single_continuous_physical_trajectory" if valid else "split_into_separate_shots",
+    }
+    json.dumps(result, ensure_ascii=False, allow_nan=False)
+    return result
+
+
+def enforce_monumental_scale_ratio(
+    description: str = "",
+    *,
+    foreground_height_ratio: float = 0.12,
+    palette: Sequence[str] = ("#3E454C", "#8A8174", "#C9B89D"),
+    max_foreground_ratio: float = 0.12,
+    max_saturation: float = 0.40,
+) -> dict[str, Any]:
+    """Replace empty scale adjectives with <=0.12 foreground ratio + 3-color desaturated palette."""
+    raw_ratio = float(foreground_height_ratio)
+    cap_ratio = float(max_foreground_ratio)
+    if not (math.isfinite(raw_ratio) and raw_ratio > 0.0 and math.isfinite(cap_ratio) and 0.01 <= cap_ratio <= 0.5):
+        raise ValueError("Invalid scale ratio bounds.")
+    enforced_ratio = min(raw_ratio, cap_ratio)
+    ratio_clamped = raw_ratio > cap_ratio
+
+    pal = [str(c).strip().upper() for c in palette if str(c).strip()]
+    pal_issues: list[str] = []
+    saturations: list[float] = []
+    if len(pal) != 3:
+        pal_issues.append(f"palette_requires_3_colors:got_{len(pal)}")
+    for hx in pal:
+        _, sat = _hex_to_rgb_sat(hx)
+        saturations.append(round(sat, 4))
+        if sat > float(max_saturation):
+            pal_issues.append(f"palette_oversaturated:{hx}:{sat:.2f}>{max_saturation:.2f}")
+
+    stripped_adjs = list(dict.fromkeys(m.group(0) for m in _EMPTY_SCALE_ADJECTIVES_RE.finditer(str(description or ""))))
+    cleaned = _EMPTY_SCALE_ADJECTIVES_RE.sub("", str(description or ""))
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,.;")
+    scale_clause = (
+        f"foreground figure occupies {enforced_ratio:.0%} of frame height against distant architecture; "
+        f"disciplined 3-color desaturated palette ({', '.join(pal[:3])})"
+    )
+    compiled = f"{cleaned}. {scale_clause}." if cleaned else f"{scale_clause}."
+    result = {
+        "input_ratio": round(raw_ratio, 4),
+        "enforced_ratio": round(enforced_ratio, 4),
+        "max_foreground_ratio": round(cap_ratio, 4),
+        "ratio_clamped": ratio_clamped,
+        "palette": pal,
+        "palette_saturations": saturations,
+        "palette_compliant": len(pal_issues) == 0,
+        "palette_issues": pal_issues,
+        "stripped_adjectives": stripped_adjs,
+        "prompt_clause": compiled,
+    }
+    json.dumps(result, ensure_ascii=False, allow_nan=False)
+    return result
+
+
+INTERACTIVE_LENS_MOVES: dict[str, dict[str, str]] = {
+    "lens_tap_recoil": {
+        "move_id": "lens_tap_recoil",
+        "motion_clause": "fingertip taps the front glass edge triggering a crisp brief backward optical recoil before settling level",
+        "recommended_post_cut": "impact_micro_shake",
+    },
+    "foot_over_lens_hard_cut": {
+        "move_id": "foot_over_lens_hard_cut",
+        "motion_clause": "sole swings smoothly across the foreground lens plane creating a full-frame dark wipe",
+        "recommended_post_cut": "hard_cut_on_occlusion",
+    },
+    "palm_cover_blackout": {
+        "move_id": "palm_cover_blackout",
+        "motion_clause": "open palm closes smoothly toward the lens axis until frame turns matte dark",
+        "recommended_post_cut": "blackout_match_cut",
+    },
+    "fisheye_peek_in": {
+        "move_id": "fisheye_peek_in",
+        "motion_clause": "subject leans closely into a wide 16mm-feel barrel curvature peering inquisitively toward the center axis",
+        "recommended_post_cut": "snap_cut_to_normal_focal",
+    },
+    "finger_frame_gesture": {
+        "move_id": "finger_frame_gesture",
+        "motion_clause": "both hands form an open rectangular gesture close to the lens framing the distant subject cleanly",
+        "recommended_post_cut": "aperture_match_cut",
+    },
+}
+
+
+def compile_interactive_lens_beat(
+    move_name: str,
+    *,
+    subject: str = "character",
+    duration_s: float = 1.5,
+    motivation: str = "",
+) -> dict[str, Any]:
+    """Compile one interactive-lens camera beat (positive phrasing, zero HUD/subtitle leaks)."""
+    key = str(move_name or "").strip().lower()
+    if key not in INTERACTIVE_LENS_MOVES:
+        raise ValueError(f"Unknown interactive lens move {move_name!r}; expected one of {tuple(INTERACTIVE_LENS_MOVES)}")
+    dur = max(0.4, min(5.0, float(duration_s)))
+    if not math.isfinite(dur):
+        raise ValueError("duration_s must be finite.")
+    meta = INTERACTIVE_LENS_MOVES[key]
+    subj = str(subject or "character").strip()
+    raw_prompt = f"{subj}: {meta['motion_clause']}" + (f"; motivation: {motivation.strip()}" if motivation.strip() else "")
+    clean_prompt = sanitize_negative_space_prompt(raw_prompt)
+    payload = {
+        "move_id": key,
+        "subject": subj,
+        "duration_s": round(dur, 3),
+        "recommended_post_cut": meta["recommended_post_cut"],
+        "ai_prompt": clean_prompt,
+        "ai_prompt_hud_excluded": True,
+        "positive_phrasing_only": True,
+    }
+    json.dumps(payload, ensure_ascii=False, allow_nan=False)
+    return payload
+
+
 __all__ = [
     "ActorBlockingBox",
     "ColorScriptCue",
     "EnvironmentPanoramaSpec",
     "FLAT_2D_UNSAFE_MOVES",
+    "INTERACTIVE_LENS_MOVES",
+    "PropTurnaroundSpec",
     "RHYTHM_TEMPLATES",
     "STUDIO_CLEAN_MAX_REFERENCES",
     "ShotDesign",
     "StagingPlanes",
     "VALID_SHOT_MODES",
     "VALID_SHOT_SCALES",
+    "compile_interactive_lens_beat",
     "compile_kinetic_action_beats",
     "compile_optics_prompt_clause",
     "compile_reference_sheet_guard",
+    "enforce_monumental_scale_ratio",
     "export_planned_hold_windows",
     "plan_depth_parallax_spec",
     "plan_directorial_shots",
     "resolve_studio_clean_profile",
     "sanitize_negative_space_prompt",
     "validate_axis_180_continuity",
+    "validate_one_shot_one_intent",
 ]

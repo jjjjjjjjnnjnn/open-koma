@@ -2,6 +2,20 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.6.1] - 2026-12-23
+
+### Added
+- **Wave I.5 OpenBMB/VoxCPM2 (`Apache-2.0`) Dual-Backend 48 kHz Voice Engine (`koma_h3/audio_acting/voice_designer.py`, `audio_acting/__init__.py`, `runtime/native_executors.py`)**:
+  - Added `SUPPORTED_CHINESE_DIALECTS` (9 dialects), `extract_dialect_hint_from_wish()`, `format_voxcpm2_voice_design_text()`, `format_voxcpm2_controllable_lock_text()`, and `build_voxcpm2_design_then_lock_plan()` (`sample_rate=48000`, `single_model_design_and_controllable_lock=True`, nested-paren stripping, strict `biometric_clones=0` tag guard).
+  - Added pluggable `voice_backend="auto"|"voxcpm2"|"qwen3_tts"` + offline `discover_local_voxcpm2_model()` (`local_files_only=True`, zero downloads) and `_VOXCPM2_WORKER_CODE` on `NativeVoiceSynthesisExecutor`; `"auto"` falls back cleanly to `qwen3_tts` when weights or `voxcpm` are uncached.
+- **Wave I.5 Filmmaking, Optical HUD, Acoustic Transition & Latent-SR Primitives (`wish_brain/shot_director.py`, `runtime/compositor_fx.py`, `audio_acting/scene_acoustic_mixer.py`, `runtime/h3_graph.py`, `runtime/native_av_diffusion.py`, `runtime/upscale_4k.py`, `critic/critic_gates.py`, `harness/surgical_repair.py`)**:
+  - `PropTurnaroundSpec` (neutral mid-grey 3-view `front`/`side`/`three_quarter`), `validate_one_shot_one_intent()`, `enforce_monumental_scale_ratio()` (`<= 0.12` foreground ratio + 3-color desaturated palette discipline), and `INTERACTIVE_LENS_MOVES` / `compile_interactive_lens_beat()` (`lens_tap_recoil`, `foot_over_lens_hard_cut`, `palm_cover_blackout`, `fisheye_peek_in`, `finger_frame_gesture`).
+  - `OpticalHudOverlaySpec` / `render_optical_hud_overlay()` (post-compositor `+0.22..+0.35em` tracking, `1px` `28%` hairline rules, `<= 5`-word radio callout lint) and WCAG-safe `GraphicFlashSpec` / `apply_graphic_flash_accent()` (`2..4` frames, `<= 3.0` flashes/s).
+  - `apply_vacuum_blast_transition()` (`1.65s` `-72.0 dB` pre-impact vacuum drop + `3.2 kHz` warm-blast attenuation + `-14.0 LUFS / -1.5 dBTP` EBU R 128 metadata).
+  - Clean-room `N20D3` two-stage latent-space SR planner (`LatentUpscaleRefineSpec`, `plan_latent_upscale_refine_schedule()`, `upsample_video_latent_numpy_or_torch()`, zero intermediate VAE round-trip) + `CodecOPSD`-inspired `plan_reference_token_pruning()` (`70%–80%` static-ref token budget).
+  - `audit_hidden_letterbox_bars()`, `compute_still_triage_funnel_stats()`, `diagnose_three_second_kill_layer()` (preserving `19` `DEFECT_TO_REPAIR_ACTION` keys), and `build_lossless_poster_prepend_plan()` (`setsar=1` + `avcC` `-c:v copy` concat).
+- **Tests (`tests/test_wave_i5_filmmaking_primitives.py`, `tests/test_wave_i5_latent_sr_and_gates.py`)**: offline CPU suite expanded to **`321/321` PASS** (`55.476s`, `AWE = 0.0`, `torch_loaded = false`, `curated_binary_mib = 14.352`, zero downloads).
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

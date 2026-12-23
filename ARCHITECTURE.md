@@ -1,4 +1,4 @@
-# open-koma Architecture (`KOMA v3-Atomic`, `v0.6.0`)
+# open-koma Architecture (`KOMA v3-Atomic`, `v0.6.1`)
 
 `open-koma` is an `Apache-2.0`, offline-testable Wish-to-Video director harness built for 8 GB VRAM GPUs. Core planning, world-state continuity tracking, workflow compilation, audio RMS leveling, and critic gates run on pure CPU with zero top-level `import torch`.
 
@@ -61,7 +61,7 @@
 
 Default execution (`--execution-mode native`, `execution_mode="native_in_process"`) runs strictly in-process inside the 4-stage `VRAMStageGuard` with **zero external daemons** (`external_daemons_called=0`) and emits granular per-stage `stage_reports` (`plan_only`, `partial_executed`, or `rendered_full`). External Ollama, LM Studio, and ComfyUI HTTP endpoints are strictly opt-in (`--execution-mode external_legacy`, `allow_external_daemon=True`).
 
-| Stage | Module(s) | Execution Maturity (`v0.6.0`) | Notes |
+| Stage | Module(s) | Execution Maturity (`v0.6.1`) | Notes |
 | --- | --- | --- | --- |
 | **Stage 0: Creative Brain** | `native_llm.py`, `story_room.py`, `shot_director.py`, `director_ir.py`, `story_critic.py` | **Real Local GGUF (`R19-001`–`R21-001`) + Template Fallback** | Verified in-process `Qwen3.5-9B-Q4_K_M.gguf` (`offline_story=False`, `修表匠`/`迷路的黑猫`, `Act2Cut` 3-layer isolation, `manju` 4 operators, `VIDEO.md` export, `10/10` prosody matrix; cold-start `_ensure_loaded()` fixed -> live JSON caught strictly on `dialogue_lines[1].text_empty`). |
 | **Stage 1: Keyframe** | `native_keyframe.py` (`NativeDiffusersKeyframeExecutor`) / `native_executors.py` | **Protocol Ready (opt-in `native` / ComfyUI-legacy)** | `dry_run=True` stays `plan_only`; `dry_run=False` runs local `diffusers` (`local_files_only=True`) or reports `blocked_dependency`. |

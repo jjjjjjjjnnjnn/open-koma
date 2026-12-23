@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-Schnitt-Anime-Vorschau (1280x720 @ 12fps on-2s, skaliert aus Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="Lizenz: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-a65d37?style=flat-square" alt="Release v0.6.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/release-v0.6.1-a65d37?style=flat-square" alt="Release v0.6.1"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-306%2F306%20PASS-567846?style=flat-square" alt="CPU-Tests: 306/306 PASS"/></a>
+  <a href="#5-minuten-schnellstart"><img src="https://img.shields.io/badge/CPU%20tests-321%2F321%20PASS-567846?style=flat-square" alt="CPU-Tests: 321/321 PASS"/></a>
   <a href="#verifizierte-benchmarks-rtx-5060-laptop-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -205,6 +205,7 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
 
 ## Updates
 
+- **2026-12-23 (`v0.6.1`)**: **Wave I.5**: steckbares Apache-2.0-Backend **`OpenBMB/VoxCPM2`** (48 kHz Design-Then-Controllable-Lock, 9 chinesische Dialekte, `biometric_clones=0`, automatischer Fallback auf `qwen3_tts`); `N20D3` Latent-SR-Planer + `CodecOPSD`-Token-Pruning; `PropTurnaroundSpec`, `<=0.12`-Maßstabsverhältnis, Interactive-Lens-Kamera, optisches HUD-Overlay, WCAG-sichere `2..4f`-Blitzakzente, `1.65s`-Vakuum-Übergang (`-14.0 LUFS / -1.5 dBTP`), Letterbox-Audit, Still-Triage-Funnel, 3s-Kill-Router und verlustfreies `avcC`-Poster-Prepend (`321/321` Tests PASS, `AWE=0.0`).
 - **2026-12-23 (`v0.6.0`)**: **Wave I** + erster echter RTX-5060-8-GB-E2E-Nachweis für **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** (**`R21-001`**, `0` Downloads, `0` Klone): `512x288 x 17f` `stream=False` (`6,929.56 MiB`, `8.49 s/step`) vs. `stream=True` (`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` schneller, byte-identisches MP4) + `832x480 x 17f` (`6,724.77 MiB`, `8.34 s/step`); `listener_id="迷路的黑猫"`, `_ensure_loaded()`-Fix, `manju`-Operatoren, `Act2Cut`-3-Schichten-Isolation, `VIDEO.md`-Export, Treiber-VRAM-Guard, `LowRankModulationCache`, Lip-Sync-Lag-Offset, Disagreement-Slice und CI-Untergrenzen-Gate; Stage 3 SSR **`98.05/100`**, Natürlichkeit **`93.99/100`**, `4/4` Verständlichkeit, `ffmpeg`-AAC **`-23.9 dBTP`**, 4K `Real-CUGAN` (`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`; `306/306` Tests, `AWE=0.0`, lokaler Wheel-Build OK).
 - **2026-12-23 (`v0.5.0`)**: **Wave H**: Text-Layer-Dialogumschreibung (`rewrite_line_for_spoken_delivery`), `smooth_emotion_arc`, 3-Register-Ankerbank (`dna_hash`), `10/10` Prosodiematrix, `audit_speech_intelligibility`, ASCII-Audition-Slugs, Sprecher-Ausrichtung (`修表匠`) und `offline_story=False`-Szenenaudio (`4` Foley, `3` *Ma*); **`NativeDiffusersAVExecutor`** (3-Phasen-8-GB-Staging, `z_dim==48`, `low_cpu_mem_usage=True`, CPU-geparktes Tiled-VAE, optional `LTX-2`), `FixedScheduleStepCache` MoE-Reset + CFG-Isolation, `VRAMStageGuard`-Planer-/RSS-/`PrivateUsage`/`cudaMemGetInfo`-Telemetrie, Lanczos-Blend, `BoundedRepairExecutor`, Musik-Energie-/Stille- & Upscale-Alignment-Checks, `studio_clean`, `RationalCutFramePlan` und Kappa-95%-CI / PASS-Stichprobe / Judge-Dedup (`281/281` Tests, `AWE=0.0`; `R20-001` offline verifiziert, Stage 2 `blocked_dependency`).
 - **2026-12-22 (`v0.4.4`)**: Autonomer **Design-Then-Lock-Stimm- & Szenenaudio-Designer** (`CharacterVoiceBible`, `SceneAudioBlueprint`, `voice_designer.py`, adaptive 4-Spur-Betten, `Qwen3-TTS-VoiceDesign` K=3 -> `Base`-Lock, `0` biometrische Klone; `R19-001`: lokales `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**, `speaker_f0_cv=0.0566`, `4,162.92 MiB`, `0` Netzcalls); `NativeDiffusersKeyframeExecutor`, auflösungsrelative Zoom-Schwelle (`3.2 px` @ `1600px`) und `ROADMAP.md` (`233/233` Tests).
@@ -226,7 +227,7 @@ Gemessen auf **RTX 5060 Laptop 8 GB (`sm_120`) / 32 GB Windows RAM** (`fast_disk
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.6.0},
+  version = {0.6.1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

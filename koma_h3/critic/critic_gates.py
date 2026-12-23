@@ -1879,14 +1879,143 @@ def audit_step_cache_lipsync_drift(
     return result
 
 
+def audit_hidden_letterbox_bars(
+    frames: Any,
+    *,
+    sample_fracs: tuple[float, ...] = (0.25, 0.50, 0.75),
+    black_luma_max: float = 12.0,
+    min_bar_px: int = 8,
+) -> dict[str, Any]:
+    """Detect persistent hidden top/bottom black letterbox bars across sampled frames (pure NumPy)."""
+    arr = np.asarray(frames)
+    if arr.ndim == 3:
+        arr = arr[None, ...]
+    if arr.ndim != 4 or arr.shape[-1] not in (1, 3, 4) or arr.shape[0] < 1:
+        raise ValueError(f"frames must have shape [T, H, W, C] or [H, W, C], got {tuple(arr.shape)}")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("frames contains non-finite values")
+    if isinstance(min_bar_px, bool) or not isinstance(min_bar_px, int) or min_bar_px < 1:
+        raise ValueError(f"min_bar_px must be an int >= 1, got {min_bar_px!r}")
+    luma_thr = float(black_luma_max)
+    if not (math.isfinite(luma_thr) and 0.0 <= luma_thr <= 255.0):
+        raise ValueError(f"black_luma_max must lie in [0, 255], got {black_luma_max!r}")
+
+    t_len, h, w, c = arr.shape
+    f_arr = arr.astype(np.float64)
+    if arr.dtype != np.uint8 and float(np.max(f_arr)) <= 1.5:
+        f_arr = f_arr * 255.0
+    if c == 1:
+        luma = f_arr[..., 0]
+    else:
+        luma = 0.2126 * f_arr[..., 0] + 0.7152 * f_arr[..., 1] + 0.0722 * f_arr[..., 2]
+
+    indices: list[int] = []
+    for frac in sample_fracs:
+        fr = float(frac)
+        if not (math.isfinite(fr) and 0.0 <= fr <= 1.0):
+            raise ValueError(f"sample_fracs entries must lie in [0, 1], got {frac!r}")
+        idx = max(0, min(t_len - 1, int(round(fr * (t_len - 1)))))
+        if idx not in indices:
+            indices.append(idx)
+    if not indices:
+        indices = [0]
+
+    top_runs: list[int] = []
+    bot_runs: list[int] = []
+    for idx in indices:
+        row_p95 = np.percentile(luma[idx], 95.0, axis=1)
+        is_black = row_p95 <= luma_thr
+        top_n = 0
+        while top_n < h and bool(is_black[top_n]):
+            top_n += 1
+        bot_n = 0
+        while bot_n < (h - top_n) and bool(is_black[h - 1 - bot_n]):
+            bot_n += 1
+        top_runs.append(top_n)
+        bot_runs.append(bot_n)
+
+    top_bar_px = min(top_runs)
+    bottom_bar_px = min(bot_runs)
+    has_bars = (top_bar_px >= min_bar_px) or (bottom_bar_px >= min_bar_px)
+    eff_top = top_bar_px if top_bar_px >= min_bar_px else 0
+    eff_bot = bottom_bar_px if bottom_bar_px >= min_bar_px else 0
+    active_h = max(0, h - eff_top - eff_bot)
+    result = {
+        "passed": not has_bars,
+        "defect_code": "" if not has_bars else "hidden_letterbox_bars",
+        "frame_height": int(h),
+        "frame_width": int(w),
+        "sampled_indices": indices,
+        "top_bar_px": int(top_bar_px),
+        "bottom_bar_px": int(bottom_bar_px),
+        "min_bar_px": int(min_bar_px),
+        "black_luma_max": round(luma_thr, 3),
+        "crop_box": [0, int(eff_top), int(w), int(h - eff_bot)],
+        "active_height_ratio": round(float(active_h) / float(h), 4) if h > 0 else 0.0,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def compute_still_triage_funnel_stats(
+    base_stills: int,
+    candidate_keyframes: int,
+    video_rolls: int,
+    final_shots: int,
+    *,
+    still_cost: float = 1.0,
+    video_cost: float = 20.0,
+) -> dict[str, Any]:
+    """Summarize still-frame triage funnel yield and compute savings vs naive all-video rolling."""
+    for name, val in (
+        ("base_stills", base_stills),
+        ("candidate_keyframes", candidate_keyframes),
+        ("video_rolls", video_rolls),
+        ("final_shots", final_shots),
+    ):
+        if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+            raise ValueError(f"{name} must be an int >= 0, got {val!r}")
+    sc = float(still_cost)
+    vc = float(video_cost)
+    if not (math.isfinite(sc) and sc >= 0.0 and math.isfinite(vc) and vc > 0.0):
+        raise ValueError("still_cost must be >= 0 and video_cost must be > 0 (finite)")
+
+    total_cost = float(base_stills + candidate_keyframes) * sc + float(video_rolls) * vc
+    naive_cost = float(base_stills) * vc
+    savings_ratio = (naive_cost / total_cost) if total_cost > 0.0 else 1.0
+    savings_pct = ((1.0 - total_cost / naive_cost) * 100.0) if naive_cost > 0.0 else 0.0
+    out = {
+        "schema_version": "1.0",
+        "base_stills": base_stills,
+        "candidate_keyframes": candidate_keyframes,
+        "video_rolls": video_rolls,
+        "final_shots": final_shots,
+        "stills_per_final_shot": round(float(base_stills) / float(final_shots), 4) if final_shots else 0.0,
+        "keyframes_per_final_shot": round(float(candidate_keyframes) / float(final_shots), 4) if final_shots else 0.0,
+        "rolls_per_final_shot": round(float(video_rolls) / float(final_shots), 4) if final_shots else 0.0,
+        "still_triage_rejection_rate": round(1.0 - float(candidate_keyframes) / float(base_stills), 4) if base_stills else 0.0,
+        "video_roll_hit_rate": round(float(final_shots) / float(video_rolls), 4) if video_rolls else 0.0,
+        "still_cost": round(sc, 4),
+        "video_cost": round(vc, 4),
+        "total_cost": round(total_cost, 4),
+        "naive_all_video_cost": round(naive_cost, 4),
+        "cost_savings_ratio": round(savings_ratio, 4),
+        "cost_savings_pct": round(savings_pct, 4),
+    }
+    json.dumps(out, allow_nan=False)
+    return out
+
+
 __all__ = [
     "GATE_NAMES",
     "AP_HARD_GATES",
     "AN_SOFT_METRICS",
     "DEFAULT_GATE_THRESHOLDS",
     "audit_camera_optics_parallax",
+    "audit_hidden_letterbox_bars",
     "audit_step_cache_lipsync_drift",
     "audit_upscale_frame_alignment",
+    "compute_still_triage_funnel_stats",
     "estimate_eff_dps_from_frames",
     "evaluate_block_gates",
     "evaluate_gate_status_strict",

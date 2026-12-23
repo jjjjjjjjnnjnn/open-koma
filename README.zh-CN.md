@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1">
     <img src="docs/images/hero-live-demo.webp" alt="open-koma 4 镜头黄金夕阳日漫实测预览（1280x720 @ 12fps on-2s，下采样自 Real-CUGAN 4K）" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-a65d37?style=flat-square" alt="Release v0.6.0"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/release-v0.6.1-a65d37?style=flat-square" alt="Release v0.6.1"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060"/></a>
-  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-306%2F306%20PASS-567846?style=flat-square" alt="CPU tests: 306/306 PASS"/></a>
+  <a href="#5-分钟快速上手"><img src="https://img.shields.io/badge/CPU%20tests-321%2F321%20PASS-567846?style=flat-square" alt="CPU tests: 321/321 PASS"/></a>
   <a href="#实测基准rtx-5060-笔记本-8-gb"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
 </p>
 
@@ -227,6 +227,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
 
 ## 更新记录
 
+- **2026-12-23（`v0.6.1`）**：上线 **Wave I.5**：可插拔 Apache-2.0 **`OpenBMB/VoxCPM2`** 48 kHz 设计即锁声双后端与 9 种汉语方言（`biometric_clones=0`、零下载、缺失时自动回退 `qwen3_tts`）；`N20D3` 潜空间两阶段超分规划器（`1.42x–1.5x`，无中间 VAE 往返）+ `CodecOPSD` 参考 token 剪枝（`70%–80%`）；`PropTurnaroundSpec`、一镜一意图、`<=0.12` 巨物比例、互动镜头语法、后合成去电子化光学 HUD、WCAG 安全 `2..4f` 图形闪切、`1.65s` 真空爆破转场（`-14.0 LUFS / -1.5 dBTP`）、隐藏黑边像素审计、静帧漏斗、3 秒定位修补路由及无损 `avcC` 首帧海报拼接（`321/321` 单测 PASS，`AWE=0.0`）。
 - **2026-12-23（`v0.6.0`）**：上线 **Wave I** 并完成首轮 RTX 5060 8GB 进程内 **`Wan2.2-TI2V-5B-Q4_K_M.gguf`** 全流程实测（**`R21-001`**，`0` 下载、`0` 真人克隆）：`512x288 x 17f` `stream=False`（`6,929.56 MiB`, `8.49 s/step`）对比 `stream=True`（`7,108.77 MiB`, **`3.98 s/step`**, `2.13x` 提速、字节一致 `201,446 B` MP4）及 `832x480 x 17f`（`6,724.77 MiB`, `8.34 s/step`）；修复 `listener_id="迷路的黑猫"` 与冷启动 `_ensure_loaded()`；新增 `manju` 4 算子、`Act2Cut` 三层隔离、动能动作切片、`VIDEO.md` 导出、驱动显存守卫、`LowRankModulationCache`、口型互相关偏移检测、分歧抽检切片及 CI 下界门控；Stage 3 SSR **`98.05/100`**、自然度 **`93.99/100`**、可懂度 **`4/4`**、`ffmpeg` AAC **`-23.9 dBTP`**、4K `Real-CUGAN`（`lanczos_detail_blend=0.15`, `frame_delta=0`, `mean_corr=0.9466`；`306/306` 单测，`AWE=0.0`，本地 wheel 构建通过）。
 - **2026-12-23（`v0.5.0`）**：上线 **Wave H**：台词层口语改写（`rewrite_line_for_spoken_delivery`）、`smooth_emotion_arc`、3 音区合成锚点池（`dna_hash`）、`10/10` 韵律回归矩阵、`audit_speech_intelligibility`、纯 ASCII 试音文件名、主角 `speaker_id` 对齐（`修表匠`）与 `offline_story=False` 实时场景音频设计（`foley_count=4`, `ma_pocket_count=3`）；新增 **`NativeDiffusersAVExecutor`**（三段式 8GB 分阶段卸载、`z_dim==48`、`low_cpu_mem_usage=True`、CPU 驻留分块 VAE、可选 `LTX-2`）、`FixedScheduleStepCache` MoE `expert_switch_step` 重置与 CFG 分支隔离、`VRAMStageGuard` `record_planner_decision`/RSS/`PrivateUsage`/`cudaMemGetInfo`、Lanczos 防塑料感混合、`BoundedRepairExecutor`、clean-room 音乐能量/静音与超分帧对齐检查、`studio_clean` 模式、`RationalCutFramePlan`（`Fraction`）以及 `eval_flywheel` kappa 95% CI / PASS 抽检 / 相关评委去重（`281/281` 单测，`AWE=0.0`；`R20-001` 离线实证 `0` 下载、`0` 克隆，Stage 2 诚实报 `blocked_dependency: no_local_video_model_found`）。
 - **2026-12-22（`v0.4.4`）**：上线自主 **Design-Then-Lock 合成音色与场景音频设计器**（`CharacterVoiceBible`、`SceneAudioBlueprint`、`voice_designer.py`、BPM/调性自适应 4 轨底床、两阶段 `Qwen3-TTS-VoiceDesign` K=3 选角 → `Base` 锁定跨句音色，`0` 真人克隆；`R19-001` 实测本地进程内 `Qwen3.5-9B-Q4_K_M.gguf` + **`naturalness=96.24/100`**、`speaker_f0_cv=0.0566`、`stiff=[]`、`4,162.92 MiB`、零网络）；新增 `NativeDiffusersKeyframeExecutor`（Stage 1 进程内 `diffusers` 可选执行器）、分辨率相对光学缩放阈值（`1600px -> 3.2 px`）并同步 `ROADMAP.md`（`233/233` 单测）。
@@ -248,7 +249,7 @@ python -X utf8 -B scripts/download_h3_models.py --verify-only --include-seedvr2 
   title   = {open-koma: Wish-to-Video local director harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.6.0},
+  version = {0.6.1},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

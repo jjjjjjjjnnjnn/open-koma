@@ -586,6 +586,198 @@ class PlanOnlyAVDiffusionExecutor:
         )
 
 
+_VALID_VOICE_BACKENDS: tuple[str, ...] = ("auto", "voxcpm2", "qwen3_tts")
+
+_VOXCPM2_WORKER_CODE = (
+    "import gc, hashlib, inspect, json, math, re, sys, time\n"
+    "from pathlib import Path\n"
+    "import numpy as np\n"
+    "import soundfile as sf\n"
+    "import torch\n"
+    "from voxcpm import VoxCPM\n"
+    "def _ascii_slug(raw_id):\n"
+    "    s = str(raw_id or '').strip()\n"
+    "    if s and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', s):\n"
+    "        return s\n"
+    "    return 'spk_' + hashlib.sha256(s.encode('utf-8')).hexdigest()[:8]\n"
+    "def _clean_parens(txt):\n"
+    "    return ' '.join(re.sub(r'[()（）]+', ' ', str(txt or '')).split())\n"
+    "def _score_candidate(wav_arr, sr, band):\n"
+    "    mono = np.asarray(wav_arr, dtype=np.float64)\n"
+    "    if mono.ndim == 2:\n"
+    "        mono = mono.mean(axis=1)\n"
+    "    mono = np.nan_to_num(mono, nan=0.0, posinf=1.0, neginf=-1.0).reshape(-1)\n"
+    "    if mono.size < max(64, int(sr * 0.15)):\n"
+    "        return {'score': 0.0, 'f0_median_hz': 0.0, 'clip_ratio': 0.0}\n"
+    "    clip_r = float(np.mean(np.abs(mono) >= 0.999))\n"
+    "    p_win = max(16, int(round(sr * 0.020)))\n"
+    "    p_hop = max(8, int(round(sr * 0.010)))\n"
+    "    rms_list = [math.sqrt(float(np.mean(mono[s:s+p_win]**2))) for s in range(0, mono.size - p_win + 1, p_hop)]\n"
+    "    dbfs = 20.0 * np.log10(np.maximum(np.asarray(rms_list, dtype=np.float64), 1e-6))\n"
+    "    pk_db = float(np.max(dbfs)) if dbfs.size else -120.0\n"
+    "    sil_db = max(-48.0, pk_db - 28.0)\n"
+    "    pause_r = float(np.mean(dbfs < sil_db)) if dbfs.size else 1.0\n"
+    "    p10, p90 = np.percentile(dbfs, [10.0, 90.0])\n"
+    "    dyn_db = float(max(0.0, p90 - p10))\n"
+    "    s_dyn = min(40.0, 40.0 * (dyn_db / 50.0))\n"
+    "    s_p = 40.0 if 0.08 <= pause_r <= 0.55 else max(0.0, 40.0 * (1.0 - min(abs(pause_r - 0.08), abs(pause_r - 0.55)) / 0.30))\n"
+    "    s_ok = 20.0 if clip_r == 0.0 else 0.0\n"
+    "    return {'score': round(max(0.0, min(100.0, s_dyn + s_p + s_ok)), 3), 'pause_ratio': round(pause_r, 4), 'dyn_p90_p10_db': round(dyn_db, 2), 'clip_ratio': round(clip_r, 6)}\n"
+    "job = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))\n"
+    "local_ref = str(job['model_path'])\n"
+    "audition_takes = max(1, int(job.get('audition_takes', 3)))\n"
+    "t0 = time.monotonic()\n"
+    "if torch.cuda.is_available():\n"
+    "    torch.cuda.reset_peak_memory_stats()\n"
+    "model = VoxCPM.from_pretrained(local_ref, load_denoiser=False)\n"
+    "sr = int(getattr(getattr(model, 'tts_model', None), 'sample_rate', 48000) or 48000)\n"
+    "gen_sig = inspect.signature(model.generate)\n"
+    "has_seed = 'seed' in gen_sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_sig.parameters.values())\n"
+    "load_s = round(time.monotonic() - t0, 3)\n"
+    "audition_dir = Path(job['audition_dir'])\n"
+    "audition_dir.mkdir(parents=True, exist_ok=True)\n"
+    "winners = {}\n"
+    "audition_reports = []\n"
+    "for anc in job.get('anchors', []):\n"
+    "    sid = str(anc['speaker_id'])\n"
+    "    slug = str(anc.get('speaker_slug') or _ascii_slug(sid))\n"
+    "    if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', slug):\n"
+    "        slug = _ascii_slug(sid)\n"
+    "    desc = _clean_parens(anc['anchor_design_prompt'])\n"
+    "    cands = []\n"
+    "    for k in range(audition_takes):\n"
+    "        seed = 20261223 + k * 131\n"
+    "        torch.manual_seed(seed)\n"
+    "        if torch.cuda.is_available():\n"
+    "            torch.cuda.manual_seed_all(seed)\n"
+    "        kw = {'text': f'({desc}){anc[\"anchor_text\"]}', 'cfg_value': 2.0, 'inference_timesteps': 10}\n"
+    "        if has_seed:\n"
+    "            kw['seed'] = seed\n"
+    "        wav = model.generate(**kw)\n"
+    "        take_id = f'{slug}_take_{k+1:02d}'\n"
+    "        cand_p = audition_dir / f'{take_id}.wav'\n"
+    "        sf.write(str(cand_p), wav, sr)\n"
+    "        metrics = _score_candidate(wav, sr, anc['expected_f0_band_hz'])\n"
+    "        cands.append({'take_id': take_id, 'speaker_id': sid, 'speaker_slug': slug, 'wav_path': str(cand_p), 'sample_rate': sr, 'seed': seed, **metrics})\n"
+    "    cands.sort(key=lambda c: c['score'], reverse=True)\n"
+    "    win = cands[0]\n"
+    "    winners[sid] = win\n"
+    "    audition_reports.append({'speaker_id': sid, 'speaker_slug': slug, 'anchor_kind': 'self_designed_synthetic_voxcpm2', 'biometric_clones': 0, 'winner_take_id': win['take_id'], 'winner_wav_path': win['wav_path'], 'winner_score': win['score'], 'takes': cands})\n"
+    "Path(job['audition_scores_path']).write_text(json.dumps({'auditions': audition_reports, 'biometric_clones': 0}, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8', newline='\\n')\n"
+    "items = []\n"
+    "for idx, ln in enumerate(job['lines']):\n"
+    "    sid = str(ln.get('speaker_id', ''))\n"
+    "    win = winners.get(sid) or next(iter(winners.values()))\n"
+    "    ctrl = _clean_parens(ln.get('acting_ctrl') or ln.get('instruct') or '')\n"
+    "    line_seed = 20262000 + idx * 97\n"
+    "    torch.manual_seed(line_seed)\n"
+    "    if torch.cuda.is_available():\n"
+    "        torch.cuda.manual_seed_all(line_seed)\n"
+    "    kw = {'text': f'({ctrl}){ln[\"text\"]}', 'reference_wav_path': win['wav_path'], 'cfg_value': 2.0, 'inference_timesteps': 10}\n"
+    "    if has_seed:\n"
+    "        kw['seed'] = line_seed\n"
+    "    ts = time.monotonic()\n"
+    "    wav = model.generate(**kw)\n"
+    "    out_p = Path(ln['wav_path'])\n"
+    "    out_p.parent.mkdir(parents=True, exist_ok=True)\n"
+    "    sf.write(str(out_p), wav, sr)\n"
+    "    items.append({'block_id': ln['block_id'], 'speaker_id': sid, 'wav_path': str(out_p), 'sample_rate': sr, 'synth_wall_s': round(time.monotonic() - ts, 3)})\n"
+    "peak_mib = round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2) if torch.cuda.is_available() else 0.0\n"
+    "del model\n"
+    "gc.collect()\n"
+    "if torch.cuda.is_available():\n"
+    "    torch.cuda.empty_cache()\n"
+    "first_win = audition_reports[0]['winner_take_id'] if audition_reports else ''\n"
+    "speaker_slugs = {r['speaker_id']: r['speaker_slug'] for r in audition_reports}\n"
+    "Path(job['result_path']).write_text(json.dumps({'load_s': load_s, 'torch_peak_alloc_mib': peak_mib, 'voice_design_mode': 'voxcpm2_design_then_controllable_lock', 'audition_winner_id': first_win, 'audition_scores_path': str(job['audition_scores_path']), 'speaker_slugs': speaker_slugs, 'base_cache_hit': True, 'biometric_clones': 0, 'sample_rate': sr, 'items': items}, ensure_ascii=False, allow_nan=False), encoding='utf-8', newline='\\n')\n"
+)
+
+
+def _format_voxcpm2_text(description: str, spoken_text: str) -> str:
+    clean_desc = " ".join(re.sub(r"[()（）]+", " ", str(description or "")).split())
+    return f"({clean_desc}){str(spoken_text or '')}"
+
+
+def discover_local_voxcpm2_model(
+    model_path: Path | str | None = None,
+    *,
+    target_python_exe: Path | str | None = None,
+) -> dict[str, Any]:
+    """Offline-only check for cached `openbmb/VoxCPM2` weights and `voxcpm` package availability."""
+    repo_id = "openbmb/VoxCPM2"
+    resolved_dir: Path | None = None
+    source = ""
+
+    if model_path is not None:
+        cand = Path(model_path)
+        if cand.is_dir() and any(
+            f.is_file() and not f.name.lower().endswith(".incomplete") for f in cand.iterdir()
+        ):
+            resolved_dir = cand
+            source = "explicit_path"
+
+    if resolved_dir is None:
+        if importlib.util.find_spec("huggingface_hub") is not None:
+            try:
+                import huggingface_hub  # type: ignore[import-not-found]
+
+                snap = huggingface_hub.snapshot_download(repo_id, local_files_only=True)
+                if snap and Path(str(snap)).is_dir():
+                    resolved_dir = Path(str(snap))
+                    source = "hf_cache"
+            except Exception:
+                pass
+
+    if resolved_dir is None:
+        hub_dirs: list[Path] = []
+        for raw_env in (os.environ.get("HF_HUB_CACHE", ""),):
+            if raw_env.strip():
+                hub_dirs.append(Path(raw_env.strip()))
+        hf_home = os.environ.get("HF_HOME", "").strip()
+        if hf_home:
+            hub_dirs.append(Path(hf_home) / "hub")
+        hub_dirs.append(Path.home() / ".cache" / "huggingface" / "hub")
+        for hub in hub_dirs:
+            snaps_root = hub / f"models--{repo_id.replace('/', '--')}" / "snapshots"
+            if not snaps_root.is_dir():
+                continue
+            for snap in sorted((d for d in snaps_root.iterdir() if d.is_dir()), key=lambda p: p.name):
+                valid_files = [
+                    f
+                    for f in snap.rglob("*")
+                    if f.is_file() and not f.name.lower().endswith(".incomplete") and f.stat().st_size > 0
+                ]
+                if valid_files and ((snap / "config.json").is_file() or any(f.suffix.lower() in (".safetensors", ".pt", ".bin", ".pth") for f in valid_files)):
+                    resolved_dir = snap
+                    source = "hf_cache_dir"
+                    break
+            if resolved_dir is not None:
+                break
+
+    pkg_available = importlib.util.find_spec("voxcpm") is not None
+    if (not pkg_available) and target_python_exe is not None:
+        py_p = Path(target_python_exe)
+        if py_p.is_file():
+            pkg_dirs = [
+                py_p.parent / "Lib" / "site-packages" / "voxcpm",
+                py_p.parent.parent / "Lib" / "site-packages" / "voxcpm",
+            ]
+            pkg_available = any(d.is_dir() for d in pkg_dirs)
+
+    weights_found = resolved_dir is not None
+    out = {
+        "repo_id": repo_id,
+        "model_path": str(resolved_dir) if resolved_dir is not None else None,
+        "weights_found": weights_found,
+        "package_available": pkg_available,
+        "ready": bool(weights_found and pkg_available),
+        "local_files_only": True,
+        "source": source,
+    }
+    json.dumps(out, allow_nan=False)
+    return out
+
+
 class NativeVoiceSynthesisExecutor:
     """Zero-daemon Stage 3 Design-Then-Lock synthetic voice & adaptive 4-bed mastering executor."""
 
@@ -603,8 +795,20 @@ class NativeVoiceSynthesisExecutor:
         design_then_lock: bool = True,
         audition_takes: int = 3,
         register_name: str = "neutral_core",
+        voice_backend: str = "auto",
+        voxcpm2_model_path: Path | str | None = None,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
+        vb = str(voice_backend or "auto").strip().lower()
+        if vb not in _VALID_VOICE_BACKENDS:
+            raise ValueError(f"voice_backend must be one of {_VALID_VOICE_BACKENDS}, got {voice_backend!r}")
+        self.voice_backend = vb
+        if voxcpm2_model_path is not None:
+            raw_v = str(voxcpm2_model_path).strip()
+            self.policy.assert_no_external_url(raw_v)
+            self.voxcpm2_model_path: Path | None = Path(raw_v) if raw_v else None
+        else:
+            self.voxcpm2_model_path = None
         self.model_id = str(model_id or "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign")
         self.base_model_id = str(base_model_id or "Qwen/Qwen3-TTS-12Hz-1.7B-Base")
         if tts_python_exe is not None:
@@ -718,6 +922,17 @@ class NativeVoiceSynthesisExecutor:
 
         return bibles, primary_bible, blueprint, anchors
 
+    def _resolve_voice_backend(self) -> tuple[str, dict[str, Any]]:
+        vox_info = discover_local_voxcpm2_model(
+            self.voxcpm2_model_path,
+            target_python_exe=self.tts_python_exe,
+        )
+        if self.voice_backend == "qwen3_tts":
+            return "qwen3_tts", vox_info
+        if self.voice_backend == "voxcpm2":
+            return "voxcpm2", vox_info
+        return ("voxcpm2" if vox_info["ready"] else "qwen3_tts"), vox_info
+
     def _build_voice_plan(
         self,
         ir: Any,
@@ -726,9 +941,18 @@ class NativeVoiceSynthesisExecutor:
         primary_bible: Any,
         blueprint: Any,
         anchors: list[dict[str, Any]],
+        selected_backend: str = "qwen3_tts",
+        voxcpm2_discovery: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        mode = "two_stage_design_then_lock" if self.design_then_lock else "single_stage_voice_design"
+        mode = (
+            "voxcpm2_design_then_controllable_lock"
+            if selected_backend == "voxcpm2"
+            else ("two_stage_design_then_lock" if self.design_then_lock else "single_stage_voice_design")
+        )
         return {
+            "voice_backend_requested": self.voice_backend,
+            "selected_voice_backend": selected_backend,
+            "voxcpm2_discovery": voxcpm2_discovery or {"ready": False, "local_files_only": True},
             "design_then_lock": self.design_then_lock,
             "voice_design_mode": mode,
             "base_model_id": self.base_model_id,
@@ -776,6 +1000,7 @@ class NativeVoiceSynthesisExecutor:
         if self.require_synthetic_or_cc0_anchor:
             _validate_no_biometric_clones(ir)
 
+        selected_backend, vox_info = self._resolve_voice_backend()
         bibles, primary_bible, blueprint, anchors = self._design_audio_context(ir)
         voice_plan = self._build_voice_plan(
             ir,
@@ -783,6 +1008,8 @@ class NativeVoiceSynthesisExecutor:
             primary_bible=primary_bible,
             blueprint=blueprint,
             anchors=anchors,
+            selected_backend=selected_backend,
+            voxcpm2_discovery=vox_info,
         )
         bible_summary = {
             "speaker_id": primary_bible.speaker_id,
@@ -860,12 +1087,225 @@ class NativeVoiceSynthesisExecutor:
 
         worker_result: dict[str, Any] | None = None
         exec_status = "blocked_dependency"
-        backend_id = "qwen3_tts_voicedesign"
+        backend_id = "voxcpm2_design_then_lock" if selected_backend == "voxcpm2" else "qwen3_tts_voicedesign"
         err_msg = ""
         audition_scores_path = voice_dir / "audition_scores.json"
 
+        # Path V: Apache-2.0 VoxCPM2 single-model design-then-controllable-lock (48 kHz, offline-only)
+        if selected_backend == "voxcpm2":
+            vox_model_ref = vox_info.get("model_path")
+            if not vox_model_ref:
+                return StageExecutionReport(
+                    stage_id="stage_3_voice",
+                    status="blocked_dependency",
+                    backend_id=backend_id,
+                    artifacts={"voice_plan": voice_plan},
+                    metrics={
+                        "voice_design_mode": voice_plan["voice_design_mode"],
+                        "selected_voice_backend": selected_backend,
+                        "biometric_clones": 0,
+                        "biometric_human_voice_clones": 0,
+                        "voice_bible_summary": bible_summary,
+                        "scene_blueprint_summary": blueprint_summary,
+                    },
+                    error="voxcpm2_weights_not_found_locally",
+                )
+            if importlib.util.find_spec("voxcpm") is not None and importlib.util.find_spec("soundfile") is not None:
+                try:
+                    import inspect as _inspect
+                    import numpy as np
+                    import soundfile as sf  # type: ignore[import-not-found]
+                    import torch  # type: ignore[import-not-found]
+                    from voxcpm import VoxCPM  # type: ignore[import-not-found]
+
+                    if torch.cuda.is_available():
+                        torch.cuda.reset_peak_memory_stats()
+                    model = VoxCPM.from_pretrained(str(vox_model_ref), load_denoiser=False)
+                    sr = int(getattr(getattr(model, "tts_model", None), "sample_rate", 48000) or 48000)
+                    gen_sig = _inspect.signature(model.generate)
+                    has_seed = "seed" in gen_sig.parameters or any(
+                        p.kind == _inspect.Parameter.VAR_KEYWORD for p in gen_sig.parameters.values()
+                    )
+                    audition_dir.mkdir(parents=True, exist_ok=True)
+                    winners: dict[str, dict[str, Any]] = {}
+                    audition_reports: list[dict[str, Any]] = []
+                    items: list[dict[str, Any]] = []
+                    try:
+                        for anc in anchors:
+                            sid = str(anc["speaker_id"])
+                            slug = sanitize_ascii_audition_slug(str(anc.get("speaker_slug") or sid))
+                            cands: list[dict[str, Any]] = []
+                            for k in range(self.audition_takes):
+                                seed = 20261223 + k * 131
+                                torch.manual_seed(seed)
+                                if torch.cuda.is_available():
+                                    torch.cuda.manual_seed_all(seed)
+                                kw: dict[str, Any] = {
+                                    "text": _format_voxcpm2_text(anc["anchor_design_prompt"], anc["anchor_text"]),
+                                    "cfg_value": 2.0,
+                                    "inference_timesteps": 10,
+                                }
+                                if has_seed:
+                                    kw["seed"] = seed
+                                wav = model.generate(**kw)
+                                take_id = f"{slug}_take_{k + 1:02d}"
+                                cand_p = audition_dir / f"{take_id}.wav"
+                                sf.write(str(cand_p), wav, sr)
+                                nat = score_cross_line_naturalness(
+                                    [(np.asarray(wav, dtype=np.float32), sr)],
+                                    expected_f0_band_hz=(
+                                        float(anc["expected_f0_band_hz"][0]),
+                                        float(anc["expected_f0_band_hz"][1]),
+                                    ),
+                                )
+                                cands.append({
+                                    "take_id": take_id,
+                                    "speaker_id": sid,
+                                    "speaker_slug": slug,
+                                    "wav_path": str(cand_p),
+                                    "sample_rate": sr,
+                                    "seed": seed,
+                                    "score": float(nat["naturalness_score"]),
+                                })
+                            cands.sort(key=lambda c: c["score"], reverse=True)
+                            win = cands[0]
+                            winners[sid] = win
+                            audition_reports.append({
+                                "speaker_id": sid,
+                                "speaker_slug": slug,
+                                "anchor_kind": "self_designed_synthetic_voxcpm2",
+                                "biometric_clones": 0,
+                                "winner_take_id": win["take_id"],
+                                "winner_wav_path": win["wav_path"],
+                                "winner_score": win["score"],
+                                "takes": cands,
+                            })
+                        audition_scores_path.write_text(
+                            json.dumps({"auditions": audition_reports, "biometric_clones": 0}, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                            encoding="utf-8",
+                            newline="\n",
+                        )
+                        for idx, ln in enumerate(lines):
+                            sid = ln["speaker_id"]
+                            win = winners.get(sid) or next(iter(winners.values()))
+                            line_seed = 20262000 + idx * 97
+                            torch.manual_seed(line_seed)
+                            if torch.cuda.is_available():
+                                torch.cuda.manual_seed_all(line_seed)
+                            kw = {
+                                "text": _format_voxcpm2_text(ln["instruct"], ln["text"]),
+                                "reference_wav_path": win["wav_path"],
+                                "cfg_value": 2.0,
+                                "inference_timesteps": 10,
+                            }
+                            if has_seed:
+                                kw["seed"] = line_seed
+                            wav = model.generate(**kw)
+                            sf.write(ln["wav_path"], wav, sr)
+                            items.append({
+                                "block_id": ln["block_id"],
+                                "speaker_id": sid,
+                                "wav_path": ln["wav_path"],
+                                "sample_rate": sr,
+                            })
+                        peak_mib = (
+                            round(float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0), 2)
+                            if torch.cuda.is_available()
+                            else 0.0
+                        )
+                    finally:
+                        del model
+                        gc.collect()
+                        _lazy_cuda_empty_cache()
+
+                    worker_result = {
+                        "torch_peak_alloc_mib": peak_mib,
+                        "voice_design_mode": "voxcpm2_design_then_controllable_lock",
+                        "audition_winner_id": audition_reports[0]["winner_take_id"] if audition_reports else "",
+                        "audition_scores_path": str(audition_scores_path),
+                        "speaker_slugs": {r["speaker_id"]: r["speaker_slug"] for r in audition_reports},
+                        "base_cache_hit": True,
+                        "biometric_clones": 0,
+                        "sample_rate": sr,
+                        "items": items,
+                    }
+                    exec_status = "executed_in_process"
+                except ImportError as exc:
+                    err_msg = f"in_process_voxcpm2_unavailable: {type(exc).__name__}: {exc}"
+            else:
+                err_msg = "in_process_voxcpm2_unavailable: voxcpm not installed"
+
+            if worker_result is None and self.tts_python_exe is not None and self.tts_python_exe.is_file():
+                job_path = voice_dir / "voxcpm2_job.json"
+                res_path = voice_dir / "voxcpm2_result.json"
+                job_payload = {
+                    "model_path": str(vox_model_ref),
+                    "audition_takes": self.audition_takes,
+                    "audition_dir": str(audition_dir),
+                    "audition_scores_path": str(audition_scores_path),
+                    "anchors": anchors,
+                    "lines": lines,
+                    "result_path": str(res_path),
+                }
+                job_path.write_text(
+                    json.dumps(job_payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                env = dict(os.environ)
+                env["PYTHONIOENCODING"] = "utf-8"
+                if not self.policy.allow_network_downloads:
+                    env["HF_HUB_OFFLINE"] = "1"
+                    env["TRANSFORMERS_OFFLINE"] = "1"
+                proc = subprocess.run(
+                    [str(self.tts_python_exe), "-X", "utf8", "-B", "-c", _VOXCPM2_WORKER_CODE, str(job_path)],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=False,
+                    timeout=300,
+                )
+                if proc.returncode != 0 or not res_path.is_file():
+                    tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+                    return StageExecutionReport(
+                        stage_id="stage_3_voice",
+                        status="blocked_dependency",
+                        backend_id=backend_id,
+                        artifacts={"voice_plan": voice_plan},
+                        metrics={
+                            "voice_design_mode": voice_plan["voice_design_mode"],
+                            "selected_voice_backend": selected_backend,
+                            "biometric_clones": 0,
+                            "biometric_human_voice_clones": 0,
+                            "voice_bible_summary": bible_summary,
+                            "scene_blueprint_summary": blueprint_summary,
+                        },
+                        error=f"voxcpm2_subprocess_failed(rc={proc.returncode}): {tail}",
+                    )
+                worker_result = json.loads(res_path.read_text(encoding="utf-8"))
+                exec_status = "executed_local_subprocess"
+                err_msg = ""
+
+            if worker_result is None:
+                return StageExecutionReport(
+                    stage_id="stage_3_voice",
+                    status="blocked_dependency",
+                    backend_id=backend_id,
+                    artifacts={"voice_plan": voice_plan},
+                    metrics={
+                        "voice_design_mode": voice_plan["voice_design_mode"],
+                        "selected_voice_backend": selected_backend,
+                        "biometric_clones": 0,
+                        "biometric_human_voice_clones": 0,
+                        "voice_bible_summary": bible_summary,
+                        "scene_blueprint_summary": blueprint_summary,
+                    },
+                    error=err_msg or "voxcpm2_runtime_not_installed",
+                )
+
         # Path A: In-process qwen_tts (check spec first so torch is never imported when absent)
-        if importlib.util.find_spec("qwen_tts") is not None and importlib.util.find_spec("soundfile") is not None:
+        if worker_result is None and importlib.util.find_spec("qwen_tts") is not None and importlib.util.find_spec("soundfile") is not None:
             try:
                 import numpy as np
                 import soundfile as sf  # type: ignore[import-not-found]
@@ -1512,6 +1952,7 @@ __all__ = [
     "NativeVoiceSynthesisExecutor",
     "PlanOnlyAVDiffusionExecutor",
     "PlanOnlyKeyframeExecutor",
+    "discover_local_voxcpm2_model",
     "resolve_ffmpeg_executable",
     "sanitize_ascii_audition_slug",
 ]

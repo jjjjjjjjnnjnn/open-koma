@@ -18,6 +18,7 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import math
 import os
 from pathlib import Path
 import struct
@@ -1511,8 +1512,97 @@ class NativeDiffusersAVExecutor:
         )
 
 
+from koma_h3.runtime.h3_graph import (
+    LatentUpscaleRefineSpec,
+    plan_latent_upscale_refine_schedule,
+    plan_reference_token_pruning,
+)
+
+
+def _bilinear_resize_np_spatial(arr: Any, new_h: int, new_w: int, *, mode: str = "bilinear") -> Any:
+    import numpy as np
+
+    h, w = int(arr.shape[-2]), int(arr.shape[-1])
+    if h == new_h and w == new_w:
+        return arr.copy()
+    if mode == "nearest":
+        ys = np.clip(np.round(np.linspace(0.0, max(0, h - 1), new_h)).astype(np.int64), 0, max(0, h - 1))
+        xs = np.clip(np.round(np.linspace(0.0, max(0, w - 1), new_w)).astype(np.int64), 0, max(0, w - 1))
+        return arr[..., ys[:, None], xs[None, :]]
+    ys = np.linspace(0.0, max(0, h - 1), new_h, dtype=np.float64)
+    xs = np.linspace(0.0, max(0, w - 1), new_w, dtype=np.float64)
+    y0 = np.floor(ys).astype(np.int64)
+    x0 = np.floor(xs).astype(np.int64)
+    y1 = np.minimum(y0 + 1, max(0, h - 1))
+    x1 = np.minimum(x0 + 1, max(0, w - 1))
+    wy = (ys - y0)[:, None]
+    wx = (xs - x0)[None, :]
+    c00 = arr[..., y0[:, None], x0[None, :]]
+    c01 = arr[..., y0[:, None], x1[None, :]]
+    c10 = arr[..., y1[:, None], x0[None, :]]
+    c11 = arr[..., y1[:, None], x1[None, :]]
+    out = (
+        c00 * (1.0 - wy) * (1.0 - wx)
+        + c01 * (1.0 - wy) * wx
+        + c10 * wy * (1.0 - wx)
+        + c11 * wy * wx
+    )
+    return out.astype(arr.dtype, copy=False)
+
+
+def upsample_video_latent_numpy_or_torch(
+    latents: Any,
+    *,
+    scale_factor: float = 1.5,
+    target_hw: tuple[int, int] | None = None,
+    mode: str = "bilinear",
+) -> Any:
+    """Spatially upsample 4D `[C, T, H, W]` or 5D `[B, C, T, H, W]` video latents without VAE decode."""
+    if mode not in ("bilinear", "nearest"):
+        raise ValueError(f"Unsupported latent upsample mode {mode!r}; expected 'bilinear' or 'nearest'")
+    sf = float(scale_factor)
+    if not (math.isfinite(sf) and sf > 0.0):
+        raise ValueError(f"scale_factor must be finite and > 0, got {scale_factor!r}")
+    shape = tuple(getattr(latents, "shape", ()))
+    if len(shape) not in (4, 5):
+        raise ValueError(f"latents must be 4D [C,T,H,W] or 5D [B,C,T,H,W], got shape {shape}")
+    h_in, w_in = int(shape[-2]), int(shape[-1])
+    if target_hw is not None:
+        new_h, new_w = int(target_hw[0]), int(target_hw[1])
+    else:
+        new_h = max(1, int(round(h_in * sf)))
+        new_w = max(1, int(round(w_in * sf)))
+    if new_h < 1 or new_w < 1:
+        raise ValueError(f"target latent size must be positive, got {(new_h, new_w)}")
+
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is not None and isinstance(latents, torch_mod.Tensor):
+        f_mod = torch_mod.nn.functional
+        is_4d = latents.ndim == 4
+        x5 = latents.unsqueeze(0) if is_4d else latents
+        b, c, t_len, _, _ = x5.shape
+        x4 = x5.permute(0, 2, 1, 3, 4).reshape(b * t_len, c, h_in, w_in)
+        kw = {"size": (new_h, new_w), "mode": mode}
+        if mode == "bilinear":
+            kw["align_corners"] = False
+        y4 = f_mod.interpolate(x4, **kw)
+        y5 = y4.reshape(b, t_len, c, new_h, new_w).permute(0, 2, 1, 3, 4)
+        return y5.squeeze(0) if is_4d else y5
+
+    import numpy as np
+
+    arr = np.asarray(latents)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("latents contains non-finite values")
+    return _bilinear_resize_np_spatial(arr, new_h, new_w, mode=mode)
+
+
 __all__ = [
+    "LatentUpscaleRefineSpec",
     "NativeDiffusersAVExecutor",
     "compute_prompt_pair_cache_key",
+    "plan_latent_upscale_refine_schedule",
+    "plan_reference_token_pruning",
+    "upsample_video_latent_numpy_or_torch",
     "verify_wan22_ti2v_5b_channel_contract",
 ]

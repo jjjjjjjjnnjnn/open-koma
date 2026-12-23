@@ -395,6 +395,70 @@ def _interpret_repair_outcome(outcome: Any) -> bool:
     return False
 
 
+THREE_SECOND_KILL_LAYER_MAP: dict[str, dict[str, str]] = {
+    "prop_deforms": {
+        "layer": "keyframe",
+        "action": "keyframe_add_prop_turnaround",
+        "rationale": "Bind a neutral-grey 3-view prop turnaround sheet to keyframe and video stages.",
+    },
+    "object_permanence_fail": {
+        "layer": "keyframe",
+        "action": "keyframe_add_prop_turnaround",
+        "rationale": "Lock prop silhouette across views via 3-view turnaround anchoring.",
+    },
+    "closeup_face_blur": {
+        "layer": "camera",
+        "action": "lens_50_85mm_slow_camera",
+        "rationale": "Switch close-ups to 50-85mm framing with slow camera drift to stabilize facial detail.",
+    },
+    "mid_action_teleport": {
+        "layer": "script",
+        "action": "script_one_shot_one_intent",
+        "rationale": "Split shot to enforce one continuous physical trajectory per ~5s beat.",
+    },
+    "hidden_letterbox_bars": {
+        "layer": "compositor",
+        "action": "compositor_center_crop_fullframe",
+        "rationale": "Center-crop persistent top/bottom black bars in compositor to restore full-frame output.",
+    },
+}
+
+
+def diagnose_three_second_kill_layer(
+    symptom_or_defect: DefectTrace | Mapping[str, Any] | str,
+) -> dict[str, Any]:
+    """Route a 3-second-kill symptom/defect directly to the owning pipeline layer and fix action."""
+    if isinstance(symptom_or_defect, DefectTrace):
+        key = symptom_or_defect.subcode.strip().lower()
+        fallback_key = symptom_or_defect.defect_code.strip().lower()
+    elif isinstance(symptom_or_defect, Mapping):
+        key = str(symptom_or_defect.get("subcode") or symptom_or_defect.get("symptom") or symptom_or_defect.get("defect_code") or "").strip().lower()
+        fallback_key = str(symptom_or_defect.get("defect_code") or "").strip().lower()
+    else:
+        key = str(symptom_or_defect or "").strip().lower()
+        fallback_key = key
+
+    spec = THREE_SECOND_KILL_LAYER_MAP.get(key) or THREE_SECOND_KILL_LAYER_MAP.get(fallback_key)
+    if spec is None:
+        out = {
+            "symptom": key,
+            "matched": False,
+            "layer": "unknown",
+            "action": "human_review_required",
+            "rationale": f"No 3-second-kill rule matched symptom {key!r}.",
+        }
+    else:
+        out = {
+            "symptom": key,
+            "matched": True,
+            "layer": spec["layer"],
+            "action": spec["action"],
+            "rationale": spec["rationale"],
+        }
+    json.dumps(out, allow_nan=False)
+    return out
+
+
 class BoundedRepairExecutor:
     """Single-variable closed-loop repair executor with strict per-defect & total attempt caps."""
 
@@ -410,6 +474,13 @@ class BoundedRepairExecutor:
             raise ValueError(f"max_total_repairs must be >= 1, got {max_total_repairs!r}")
         self.max_attempts_per_defect = int(max_attempts_per_defect)
         self.max_total_repairs = int(max_total_repairs)
+
+    def diagnose_kill_layer(
+        self,
+        symptom_or_defect: DefectTrace | Mapping[str, Any] | str,
+    ) -> dict[str, Any]:
+        """Classify a 3-second-kill failure into its owning pipeline layer before retry."""
+        return diagnose_three_second_kill_layer(symptom_or_defect)
 
     def plan_repairs(
         self,
@@ -516,8 +587,10 @@ __all__ = [
     "BoundedRepairExecutor",
     "DEFECT_TO_REPAIR_ACTION",
     "FORBIDDEN_REPAIR_ACTIONS",
+    "THREE_SECOND_KILL_LAYER_MAP",
     "DefectTrace",
     "RepairDirective",
+    "diagnose_three_second_kill_layer",
     "route_defect",
     "route_defects",
     "build_repair_plan",
