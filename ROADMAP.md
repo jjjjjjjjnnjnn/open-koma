@@ -2,6 +2,23 @@
 
 Status labels follow Claim-Evidence discipline: every completed entry cites verified local modules, releases, and test artifacts.
 
+## v0.5.0.dev0 – v0.5.1.dev0 (Current Local Dev: Option C Phased Hybrid Strangler)
+
+> Version deliberately reset from `1.0.0-rc2` back to `0.5.x.dev0` demo/dev series until new cross-genre 4K renders pass human visual and audio review. **Local commits only; no remote push or PyPI upload.**
+
+- [x] **Phase 0 (`0.5.0.dev0`, local commit `47be8be`)**: Stop-bleed fixes for `R25-001` (story archetype/speaker guard, clean signage guard, prompt lint, `frame_count` route sync, silent-reaction hard mute to `-42.0 dBFS` warm room tone, `nvidia-smi` stage VRAM fallback, `attempt_gate_history`).
+- [x] **Dual-GPU Phase 0 Baselines Verified**:
+  - Local RTX 5060 8 GB (`R25-001-p0`): `4,288.3s` (`71.5 min`), `comfy_starts=1`, `LISTEN_8188=0`, GPU idle `514 MiB`, `7/7` keyframes `border=False`, silent blocks locked at `-42.0 dBFS` (`gain=0.0 dB`), `S04` mouth `r=0.618`, `S07` mouth `r=0.658` (ROI detached from lantern), `Real-CUGAN p1 fp16` `392f` in `651.98s` (`1.663 s/f`), `-15.4 LUFS / -1.5 dBTP`. Three retries (`937.1s`) were traced to two critic false positives (`S01` soup-splash burst `83.3 vs 24.0`, `S04/S07` uncompensated tail head-motion).
+  - Cloud Colab NVIDIA L4 22 GB (`R25-001-p0-colab`): `1,622.41s` (`27.0 min`, zero OOM), `ACE-Step 1.5` `27.85s`, `NetaYumev4` `24.88 s/img` (`2.45x`), `MiniMax-H3 w6a8` 7 shots `757.89s` (`2.13x`, warm `69.0s` / `107.1s` at `95.3-96.6%` util), `Real-CUGAN tile=1024` `477f` in `184.58s` (`0.387 s/f`, `4.30x` vs local 5060 and `29.85x` vs `SeedVR2 3B int8` `11.554 s/f`). Honest caveat: L4 `S04/S07` lacked `VoxCPM2` audio-guide lock (`flow=0.10-0.13`, `mouth_av_r=-0.19/-0.27`).
+- [x] **Phase 1 (`0.5.1.dev0`, local commit `ae23cf7`)**: Strangler core `koma_h3/v3/` (`11` modules, `2,018 LOC`, zero top-level heavy imports, zero `insightface`): `ShotGraphV3` IR, `capabilities.py` (`--apache-only` + `EU/DE/UK/US/KR` exclusions), native-4K `0 MiB VRAM` `HyperFrames` lane, MIT `liveportrait_silent` lane, `h3_adapter.py`, Tier-3 `anime_vfx_overlay.py`, and `HybridShotGraphCompiler` (`PaperContract` caching + `J/L-cut` spans). Verified `553/553` offline CPU tests (`170.293s`), `zero_trust_audit --phase 3 --strict PASS` (`active_errors=0`), `oss_preflight_audit PASS` (`AWE=0.0`, `exploits=25/25`), and dual cross-genre E2E (`DE --apache-only` zero H3 calls).
+
+## Planned Phases (0.5.2.dev0 -> 0.6.0-alpha)
+
+- [ ] **Phase 2A (`0.5.2.dev0`, 2–3 days)**: Clean-room v3 director IR contracts (`VisualStateHandover`, `VoiceIdentitySpec`, `keyframe_instant_prompt` vs `motion_process_prompt`, `ActionPhysicsSpec`, net-duration trim budget, `listener_silent_action`, `end_state_ongoing_motion`); strip internal paths/labels from `h3_adapter.py` + wire `extra_loras` into `fl2va`; fix 3 Phase 0 critic gaps (`silent_mouth_twitch` head-motion compensation, `lighting_pop_discontinuity` action-burst exemption, `border_guard` bright bottom-bar catch); run first live `HybridShotGraphCompiler` 4K render on Colab L4 with `VoxCPM2` audio-guide lock + `HyperFrames` + `DiegeticSignageSpec` + `Real-CUGAN tile=1024`.
+- [ ] **Phase 2B (`0.5.3.dev0`, 3–4 days)**: Non-template 3-stage QD creative brain (`koma_h3/v3/brain/`), playable-script abstract-verb linter, live end-frame VLM `FrameStateReader`, layered surgical repair, and **Mode A** default two-stage funnel (`--draft -> --hero` automatically, optional `--pause-after-draft`). Verify 2 net-new unhardcoded genres end-to-end.
+- [ ] **Phase 3 (`0.5.4.dev0`, 2–3 days)**: Strangler convergence (`56K -> 12-16K LOC` via LOC ratchet), lightweight `stdio MCP` plugin (`koma_wish_draft`, `koma_inspect_graph`, `koma_patch_shot`, `koma_render_hero`), 4 original Apache-2.0 templates under `examples/templates/`, and unified `--profile colab-l4 / local-8gb` runners.
+- [ ] **Phase 4 (`0.6.0-alpha`, post human sign-off)**: Refresh 4-language GitHub/HuggingFace READMEs with real verified 4K multi-genre reels and dual-GPU benchmarks, then resume community outreach.
+
 ## v0.1.0 / v0.1.1 (Completed)
 - [x] Standalone Apache-2.0 codebase (`open-koma`, CLI entrypoints `open-koma` and `koma-wish`) decoupled from private studio assets.
 - [x] Zero-`torch` offline CPU suite: Wish-Brain, K=5 divergent blackboard, Director IR, conformal seed pruner with Clopper-Pearson audited stopping gate, CRC32 mmap Engram vault, 5-axis critic gates + adversarial fuzzer (`AWE == 0.0`).
@@ -55,4 +72,4 @@ Status labels follow Claim-Evidence discipline: every completed entry cites veri
 - [x] Atomic 2D anime Kuchipaku lip-sync (`anime_kuchipaku.py`), anti-monotony/anti-reuse/frozen-mouth critics (`lip_and_freshness_audit.py`, `acting_dynamics.py`), multi-shot I2V anchor discipline, and `NativeFilmEngine.evaluate_multishot_release_gates`.
 - [x] Emotion-disentangled voice acting (`VoxCPM2` per-line `(acting_ctrl)` + `K=3` retry vs `Qwen3-TTS` multi-register emotion anchor bank + leading breath trimmer).
 - [x] 100% net-new `R23-001` *Midnight Pudding Heist* (`383f`, `15.96s`, `3840x2160` 4K, `0` recycled frames, `0` raw T2V, `3/3` lip-sync PASS, `3/3` voice arms `arc_pass=True`).
-- [ ] User visual & audio sign-off and PyPI publication for `v1.0.0` GA.
+- [ ] *(Superseded by deliberate reset to `0.5.x.dev0` above — no `v1.0.0` GA or PyPI publication until new cross-genre 4K renders pass visual & audio sign-off.)*

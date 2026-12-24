@@ -2,6 +2,31 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.1.dev0] - 2026-12-24 (Phase 1: Typed Shot-Graph IR & Hybrid Compiler)
+
+> Local dev commit `ae23cf7` (no remote push, no PyPI upload).
+
+### Added
+- **Typed Shot-Graph v3 IR & License Registry (`koma_h3/v3/ir/`)**: `ShotGraphV3`, `ShotNodeV3`, `CanonicalAssetLock`, `DiegeticSignageSpec(prompt_isolated=True)`, `DependencyEdgeV3`, `STYLE_PRESETS` (`ink_wash_shanhai`, `matte_cel_tv`, `woodblock_fable`, `modern_tv_cel`), `17k+5` frame snap, `PaperContract` `content_hash` diffing, ViMax DAG sort with cycle rejection, OTIO bridge, and `capabilities.py` blocking non-Apache backends under `--apache-only` and `EU/DE/UK/US/KR` exclusions.
+- **Hybrid Multi-Engine Lanes & Tier-3 VFX (`koma_h3/v3/engines/`, `koma_h3/v3/satsuei/`, `koma_h3/v3/compiler.py`)**: Native-4K `0 MiB VRAM` `HyperFrames` HTML/SVG/CSS lane (`window.renderAt(timeMs)`), MIT `liveportrait_silent` lane with recursive anti-`insightface` guard and AMX room tone, `h3_adapter.py` wrapper, `anime_vfx_overlay.py` (`render_diegetic_signage_overlay`, speed lines, impact frame + hitstop, 2x2 storyboard collage ref), and `HybridShotGraphCompiler` (`J/L-cut` audio spans + RFC-8259 process ledger).
+- **Isolated Phase 1 Tests**: `tests/test_p1_shot_graph_v3_and_capabilities.py`, `tests/test_p1_hybrid_engines_and_compiler.py`, `tests/test_p1_anime_vfx_and_h3_adapter.py` (clean subprocess isolation for heavy-import assertions); updated `tests/test_p0_story_and_version.py` for `^0\.5\.\d+\.dev0$` parity.
+
+### Verified
+- `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=251`, `configs=5`, `total_loc=56046`, `over550=2`, `active_errors=0`).
+- `scripts/oss_preflight_audit.py --json`: `PASS` (`Ran 553 tests in 170.293s`, `awe=0.0`, `false_rejects=0`, `exploits_caught=25/25`, `torch_loaded=false`, `error_count=0`).
+- Dual cross-genre E2E (`ramen_p1` + `myth_p1 --apache-only DE`): verified zero H3 calls under `DE --apache-only` and selective `PaperContract` caching.
+
+## [0.5.0.dev0] - 2026-12-24 (Version Reset to 0.x Alpha + Phase 0 Stop-Bleed)
+
+> Deliberate version reset from `1.0.0rc2` to `0.5.0.dev0` (`Development Status :: 3 - Alpha`). Local commit `47be8be` (no push).
+
+### Fixed
+- **Phase 0 `R25-001` stop-bleed fixes**: Story archetype routing and speaker-role guards, domain-neutral signage guard, diffusion prompt scaffold linter, single-source `h3_route.frame_count` sync, silent-reaction `mute_native_audio` hard lock to `-42.0 dBFS` warm room tone, `nvidia-smi` fallback in `_vram_probes.py`, and per-attempt `attempt_gate_history` recording.
+
+### Verified
+- **Local RTX 5060 8 GB (`R25-001-p0`)**: `4,288.3s`, `comfy_starts=1`, `LISTEN_8188=0`, `7/7` keyframes `border=False`, silent blocks locked at `-42.0 dBFS` (`gain=0.0 dB`), `S04` mouth `r=0.618`, `S07` mouth `r=0.658` (`roi=[180,293,230,312]`), `Real-CUGAN p1 fp16` `392f` in `651.98s` (`1.663 s/f`), `-15.4 LUFS / -1.5 dBTP`.
+- **Cloud Colab NVIDIA L4 22 GB (`R25-001-p0-colab`)**: `1,622.41s` (zero OOM), `ACE-Step 1.5` `27.85s`, `NetaYumev4` `24.88 s/img` (`2.45x`), `MiniMax-H3 w6a8` 7 shots `757.89s` (warm `69.0s` / `107.1s`, `95.3-96.6%` util), `Real-CUGAN tile=1024` `477f` in `184.58s` (`0.387 s/f`, `4.30x` vs local 5060 and `29.85x` vs `SeedVR2 3B int8` `11.554 s/f`).
+
 ## [1.0.0rc2] - 2026-12-23 (Pre-Release Candidate — Wave K)
 
 > Pre-release candidate (`v1.0.0-rc2`) resolving all 4 quality defects flagged on `v1.0.0-rc1` (`R22-001`). **Not uploaded to PyPI yet** — awaiting user visual & audio sign-off.
