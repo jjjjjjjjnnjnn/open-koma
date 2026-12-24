@@ -115,28 +115,35 @@ def run_story_room(
         block_durations = [round(tot_d / block_count, 3)] * block_count
 
     archetype = archetype_hint if archetype_hint in STORY_ARCHETYPES else select_story_archetype(wish_text)
+    owned_writer: Any = None
     if writer is not None:
         active_writer: Any = writer
     elif not offline_story:
         try:
             from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
             cand = NativeLocalCreativeWriter()
-            active_writer = cand if cand.gguf_path is not None else DeterministicCreativeWriter()
+            if cand.gguf_path is not None:
+                active_writer = cand
+                owned_writer = cand
+            else:
+                active_writer = DeterministicCreativeWriter()
         except Exception:
             active_writer = DeterministicCreativeWriter()
     else:
         active_writer = DeterministicCreativeWriter()
     writer_kind = str(getattr(active_writer, "writer_kind", "custom_writer"))
-    if reflection_notes.strip():
-        try:
-            raw_treatment = active_writer.rewrite_with_editorial_notes(previous_draft, reflection_notes, wish_text=wish_text, archetype=archetype, block_count=block_count, block_durations_s=block_durations, language=lang)
-        except TypeError:
-            raw_treatment = active_writer.rewrite_with_editorial_notes(previous_draft or wish_text, reflection_notes)
-    else:
-        try:
-            raw_treatment = active_writer.draft_creative_treatment(wish_text, archetype_hint=archetype, archetype=archetype, block_count=block_count, block_durations_s=block_durations, language=lang)
-        except TypeError:
-            raw_treatment = active_writer.draft_creative_treatment(wish_text, archetype_hint=archetype)
+    try:
+        if reflection_notes.strip():
+            try:
+                raw_treatment = active_writer.rewrite_with_editorial_notes(previous_draft, reflection_notes, wish_text=wish_text, archetype=archetype, block_count=block_count, block_durations_s=block_durations, language=lang)
+            except TypeError:
+                raw_treatment = active_writer.rewrite_with_editorial_notes(previous_draft or wish_text, reflection_notes)
+        else:
+            try:
+                raw_treatment = active_writer.draft_creative_treatment(wish_text, archetype_hint=archetype, archetype=archetype, block_count=block_count, block_durations_s=block_durations, language=lang)
+            except TypeError:
+                raw_treatment = active_writer.draft_creative_treatment(wish_text, archetype_hint=archetype)
+        writer_kind = str(getattr(active_writer, "writer_kind", writer_kind))
 
     parsed = parse_freeform_creative_draft(raw_treatment)
     subject, setting, default_prop = _pick_wish_focus(wish_text, language=lang)
@@ -225,8 +232,8 @@ def run_story_room(
 
     live_foley, live_ma, details_src = (), (), "deterministic_offline"
     eff_kind = str(getattr(active_writer, "writer_kind", "") or "").strip().lower()
-    if (not offline_story) and writer is not None and (eff_kind not in _NON_LIVE_WRITER_KINDS or callable(getattr(active_writer, "_ensure_loaded", None))):
-        craft = request_live_scene_craft_payload(writer, wish_text, block_count=block_count, total_duration_s=sum(block_durations), speaker_id=subject, setting=setting, props=active_props, language=lang)
+    if (not offline_story) and active_writer is not None and (eff_kind not in _NON_LIVE_WRITER_KINDS or callable(getattr(active_writer, "_ensure_loaded", None))):
+        craft = request_live_scene_craft_payload(active_writer, wish_text, block_count=block_count, total_duration_s=sum(block_durations), speaker_id=subject, setting=setting, props=active_props, language=lang)
         if craft.get("source") == "live_local_writer" and craft.get("dialogue_lines"):
             from koma_h3.wish_brain.intent_parser import resolve_speaker_role_alignment
             dialogue_turns = [
@@ -234,6 +241,9 @@ def run_story_room(
                 for i, e in enumerate(craft["dialogue_lines"])
             ]
             live_foley, live_ma, details_src = tuple(craft.get("foley_cues") or ()), tuple(craft.get("ma_pockets") or ()), "live_local_writer"
+    finally:
+        if owned_writer is not None and callable(getattr(owned_writer, "unload", None)):
+            owned_writer.unload()
 
     return StoryScript(title, logline, theme_thesis, archetype, single_climax_idx, tuple(dict.fromkeys(b.cognitive_stage for b in beats)), sp_links, tuple(beats), tuple(dialogue_turns), active_props, audit, compressed_brief, writer_kind, int(rewrite_round), raw_treatment, "+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +", {"said": dialogue_turns[0].surface_text if dialogue_turns else logline, "unsaid": dialogue_turns[0].subtext if dialogue_turns else conflict, "unsayable": unsayable_core}, default_prop, ending_form, causality_pair, open_loop_hook, live_foley, live_ma, details_src)
 
