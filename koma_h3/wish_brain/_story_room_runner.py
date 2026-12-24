@@ -36,7 +36,14 @@ def _roles_for_count(count: int, archetype: str) -> list[str]:
         return ["cold_open", "setup", "climax", "payoff"]
     if count == 5:
         return ["cold_open", "title_drop", "escalation", "climax", "payoff"] if archetype == "folklore_irony_satire" else ["cold_open", "setup", "reversal", "climax", "payoff"]
-    return ["cold_open", "title_drop", "setup", "reversal", "climax", "payoff"] if archetype == "folklore_irony_satire" else ["cold_open", "setup", "escalation", "reversal", "climax", "payoff"]
+    if count == 6:
+        return ["cold_open", "title_drop", "setup", "reversal", "climax", "payoff"] if archetype == "folklore_irony_satire" else ["cold_open", "setup", "escalation", "reversal", "climax", "payoff"]
+    if count == 7:
+        return ["cold_open", "setup", "escalation", "reversal", "ma_pause", "climax", "payoff"]
+    if count == 8:
+        return ["cold_open", "title_drop", "setup", "escalation", "reversal", "ma_pause", "climax", "payoff"]
+    mid = ["escalation"] * max(0, count - 6)
+    return ["cold_open", "setup", *mid, "reversal", "ma_pause", "climax", "payoff"]
 
 
 def _cognitive_stage_for_role(role: str) -> str:
@@ -99,11 +106,13 @@ def run_story_room(
     lang = _detect_story_lang(wish_text, str(getattr(spec, "detected_language", None) or ""))
     is_zh = lang == "zh"
     block_durations = [float(d) for d in (getattr(spec, "target_block_durations_s", None) or ()) if float(d) > 0.0]
-    block_count = max(1, min(6, int(getattr(spec, "target_block_count", 0) or len(block_durations) or 4)))
+    explicit_count = int(getattr(spec, "target_block_count", 0) or 0)
+    block_count = max(1, min(8, explicit_count or len(block_durations) or 4))
     if not block_durations:
         block_durations = [round(float(getattr(spec, "duration_s", 30.0) or 30.0) / block_count, 3)] * block_count
     elif len(block_durations) != block_count:
-        block_count = len(block_durations)
+        tot_d = float(getattr(spec, "duration_s", sum(block_durations)) or sum(block_durations) or 15.0)
+        block_durations = [round(tot_d / block_count, 3)] * block_count
 
     archetype = archetype_hint if archetype_hint in STORY_ARCHETYPES else select_story_archetype(wish_text)
     if writer is not None:

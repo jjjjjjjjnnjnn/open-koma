@@ -74,12 +74,14 @@ class WishToVideoPipeline:
         self, wish: str, *, resolution: str, steps: int, blocks: int | None,
         apache_only: bool, dry_run: bool, seed: int,
     ) -> dict[str, Any]:
-        spec = parse_wish(wish)
-        if blocks is not None:
-            b_cnt = max(1, min(8, int(blocks)))
-            # Keep target_block_count overridden cleanly on a copy-like proxy if frozen.
+        b_override = max(1, min(8, int(blocks))) if blocks is not None else None
+        spec = parse_wish(wish, block_count_override=b_override)
+        if b_override is not None:
+            tot_s = float(getattr(spec, "duration_s", 15.0) or 15.0)
+            per_s = round(max(1.3, min(2.4, tot_s / b_override)), 3)
             try:
-                object.__setattr__(spec, "target_block_count", b_cnt)
+                object.__setattr__(spec, "target_block_count", b_override)
+                object.__setattr__(spec, "target_block_durations_s", tuple([per_s] * b_override))
             except (AttributeError, TypeError):
                 pass
         offline = bool(dry_run)
@@ -92,7 +94,8 @@ class WishToVideoPipeline:
 
         for idx, sd in enumerate(shot_designs):
             turn = turns_by_blk.get(sd.block_index)
-            has_dlg = turn is not None and bool(str(turn.surface_text).strip())
+            is_opening_hook = (idx == 0 and total >= 3)
+            has_dlg = (not is_opening_hook) and (turn is not None and bool(str(turn.surface_text).strip()))
             est_dur_s = round(max(1.3, min(2.4, 1.8 if idx == 0 else (2.0 if has_dlg else 1.6))), 3)
             raw_prompt = f"{sd.staging.midground_action}; {sd.camera_motivation}"
             clean_prompt, _ = strip_static_camera_locks(raw_prompt, inject_clean_signage=True)

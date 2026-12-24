@@ -38,6 +38,7 @@ _STOP_WORDS_EN: frozenset[str] = frozenset({
     "minuten", "minute", "kurzfilm", "anime-kurzfilm", "über", "mit", "der", "die", "das", "den", "dem", "des",
     "und", "oder", "im", "am", "für", "von", "zu", "zum", "zur", "aus", "bei", "auf", "vor", "nach", "ohne", "kurz",
     "szene", "stil", "komödie", "drama", "geschichte", "kurze", "roter", "rote", "rotes", "kleine", "kleiner",
+    "hook", "payoff", "setup", "twist", "mcu", "ots", "ecu", "pov", "cut", "cuts", "ma", "sfx", "bgm", "tts", "fps", "cel", "2d", "3d",
 })
 _STOP_PHRASES_ZH: tuple[str, ...] = (
     "一段", "一个", "一部", "短片", "动画", "日漫", "赛璐璐", "无AI味", "零AI味", "去AI味", "横屏", "竖屏",
@@ -172,6 +173,7 @@ def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, s
 
     set_rules = (
         (("屋顶", "屋檐", "瓦片", "屋上", "rooftop", "roof"), ("瓦の軒先と中庭", "Ziegeldach und Innenhof", "青瓦屋檐与庭院", "tiled courtyard eaves")),
+        (("拉面", "面馆", "居酒屋", "ラーメン", "ramen", "izakaya", "noodle"), ("深夜の木製ラーメン屋台", "nächtliche Ramen-Bar", "深夜木质拉面馆", "midnight cedar ramen counter")),
         (("山", "村", "庙", "神社", "shrine", "village", "schrein"), ("古い木造の境内", "alter Holzschrein", "旧村木院与青石阶", "old timber shrine yard")),
         (("工位", "办公室", "公司", "摸鱼", "オフィス", "残業", "office", "desk", "büro", "überstunden"), ("蛍光灯のオフィス", "Büro unter Deckenlicht", "日光灯工位区", "fluorescent office cubicle")),
         (("书店", "本屋", "library", "book"), ("窓辺の木製本屋", "sonnige Buchhandlung", "靠窗木桌书店", "sunlit timber bookshop")),
@@ -200,6 +202,7 @@ def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, s
         (("提灯", "laterne", "lantern", "灯笼"), ("赤い提灯", "Laterne", "红漆纸灯笼", "lacquered lantern")),
         (("红绸", "折扇", "帽子", "斗笠", "竹"), ("赤い扇子", "Fächer", "红印折扇", "vermilion paper fan")),
         (("杯", "茶", "cup", "mug", "tea", "tasse"), ("欠けた湯呑み", "Teetasse", "带缺口的粗陶茶杯", "chipped stoneware teacup")),
+        (("拉面碗", "陶瓷碗", "拉面", "筷子", "bowl", "chopsticks", "ramen"), ("湯気の立つラーメン丼と箸", "dampfende Ramenschale", "冒热气的陶瓷拉面碗与筷子", "steaming ceramic ramen bowl and chopsticks")),
         (("残業", "überstunden", "工牌", "鼠标", "咖啡", "外卖", "摸鱼", "office", "slacking", "büro"), ("社員証とマグカップ", "Dienstausweis", "反扣的工牌与半碗泡面", "flipped staff badge and thermos mug")),
         (("镜", "鏡", "mirror", "spiegel"), ("真鍮の手鏡", "Handspiegel", "铜边旧手镜", "brass-rimmed hand mirror")),
         (("钟", "表", "時計", "clock", "watch", "uhr"), ("止まった懐中時計", "Taschenuhr", "停摆的发条怀表", "stopped wind-up pocket watch")),
