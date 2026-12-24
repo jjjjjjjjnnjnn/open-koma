@@ -2,6 +2,33 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.2.dev0] - 2026-12-24 (Phase 2A: Clean-Room Continuity IR, Critic Fixes & First Live L4 v3 Hybrid 4K Render)
+
+> Local dev commit `4d3fb24` (no remote push, no PyPI upload).
+
+### Added
+- **Clean-Room Continuity IR (`koma_h3/v3/ir/continuity_state.py`, 285 LOC, pure stdlib)**: `VisualStateHandover` (5-element live end-frame handover: screen layout/depth, body support posture, eye-line target, prop state, residual environment effect, plus optional `end_frame_sha256`), `VoiceIdentitySpec` (two-layer synthetic-only voice lock splitting fixed voiceprint descriptor from mutable delivery/acoustic/emotion state, `synthetic_only=True` enforced so `biometric_clones=0`, `compile_voxcpm2_lock_instruction()`), `ActionPhysicsSpec` (4 slots: windup, contact point, environment consequence, recovery balance), `lint_keyframe_instant_prompt` (rejects camera-motion/duration verbs on single-instant keyframes), `lint_motion_process_prompt` (rejects local paths, media extensions, and internal scaffold labels), and `compute_net_frame_budget` (head/tail trim validation and raw vs net duration budget).
+- **Continuity-Aware Shot-Graph & Compiler (`koma_h3/v3/ir/shot_graph_v3.py`, `koma_h3/v3/compiler.py`)**: `ShotNodeV3` now carries `keyframe_instant_prompt`, `motion_process_prompt`, `visual_handover_in`, `voice_identity`, `action_physics`, `trim_head_frames`, `trim_tail_frames`, `listener_silent_action`, `end_state_ongoing_motion`, and `continuity_ambient_bed` (all included in the `PaperContract` `content_hash`); `ShotGraphV3` rejects unknown `visual_handover_in.source_shot_id`; `HybridShotGraphCompiler` emits net-duration `audio_spans` (`trim_head_frames`, `trim_tail_frames`, `net_frame_count`, `continuity_ambient_bed`) and lints both keyframe and motion prompts.
+- **Phase 2A Tests**: `tests/test_p2a_continuity_ir_and_critics.py` (435 LOC, 20 tests) plus expanded `tests/test_p1_anime_vfx_and_h3_adapter.py` (318 LOC).
+
+### Changed
+- **Purified `koma_h3/v3/engines/h3_adapter.py`**: `_strip_internal_scaffolds` removes file paths, media URIs, and internal scaffold labels from the diffusion prompt body; all continuity IR fields are consumed (`visual_handover_in`, `action_physics`, `motion_process_prompt`, `keyframe_instant_prompt`, `listener_silent_action`, `end_state_ongoing_motion`, `continuity_ambient_bed`, `voice_identity` -> `voxcpm2_lock_instruction`); `extra_loras` is forwarded through `build_fl2va_workflow` (`koma_h3/runtime/h3/h3_workflows.py`).
+- **Adaptive Eye-Band Blink (`koma_h3/v3/engines/liveportrait_adapter.py`)**: `_locate_face_eye_roi` finds the skin face/eye band in pure NumPy, and the blink bridge uses soft-feathered, luminance-gated column-wise eyelid blending to remove the off-center flat color bar.
+
+### Fixed
+- **3 Phase 0 Critic gaps + 2 first-live look-review defects**:
+  - `koma_h3/critic/lip_audit.py`: ±6 px two-stage rigid head-motion compensation on a ring around the mouth ROI (`_compensate_head_rigid_motion`), 1-frame co-articulation lip buffer directly adjacent to audible speech (`_silent_twitch_rate`), and a rule-of-thirds-friendly ROI prior with stronger dark-ink eye-feature weighting.
+  - `koma_h3/critic/gate_checks.py`, `koma_h3/critic/gate_runner.py`, `koma_h3/runtime/wish_pipeline.py`: `lighting_pop_discontinuity` now exempts local highlight bursts on `dynamic_action_insert` shots only when the outer background luma jump and global frame luma jump stay within thresholds; `shot_kind` is propagated and `outer_bg_luma_jump_255` / `lighting_pop_exempt_reason` are reported.
+  - `koma_h3/satsuei/border_margin_guard.py`: catches micro-white (`232`) and bright-cream (`185`) low-variance edge strips via a `cream` border kind with interior variance/jump gates; on the live L4 run this was the only detector hitting `S04.png`.
+  - `koma_h3/v3/engines/liveportrait_adapter.py`: blink color bar eliminated (see Changed).
+
+### Verified
+- **Offline strict gates**: `576/576` unit tests PASS; `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=252`, `configs=5`, `total_loc=56685`, `over550=2`, `active_errors=0`); `scripts/oss_preflight_audit.py`: `PASS` (`AWE=0.0`, `exploits=25/25`, `torch_loaded=false`).
+- **First Live L4 v3 Hybrid 4K Render (`R26-p2a-v3-colab`, Cloud Colab NVIDIA L4 `22 GB`, original clean-room 5-shot *Bronze Bell & Frost Blade*)**: `3840x2160`, `244f`, `10.17s`, `32.41 MB`, `-16.2 LUFS / -2.0 dBTP`, full pipeline `1,204.79s` (warm recheck `63.69s`).
+  - `VoxCPM2` 48 kHz audio-guide lock (`guide_only`) achieved cross-shot voice identity lock (`biometric_clones=0`, F0 `242.3 vs 239.1 Hz`) and lifted dialogue lip correlation to `S03 +0.483 (0.0ms)` and `S05 +0.404 (125.0ms)` (`2/2` BT.1359 pass).
+  - `S02` `fl2va + Anime-Motion-LoRA`: `frozen_ratio=0.0638`, `flow_px=0.807/1.262`; `S01` Tier-1 HyperFrames native 4K `0 VRAM` skipped upscaling; `S03` Tier-3 `DiegeticSignageSpec` 4K text overlay with zero garbled glyphs; `S04` `liveportrait_silent` post-fix background wall max change `0 px`; `Real-CUGAN tile=1024` 4K `0.210 s/f`; `border_guard` `4/4` clean.
+  - **Honest residual**: `S03` (`0.583`) and `S05` (`0.364`) still retain light mouth motion on H3 silent breath tail frames, retained as a Phase 2B surgical-repair target.
+
 ## [0.5.1.dev0] - 2026-12-24 (Phase 1: Typed Shot-Graph IR & Hybrid Compiler)
 
 > Local dev commit `ae23cf7` (no remote push, no PyPI upload).
