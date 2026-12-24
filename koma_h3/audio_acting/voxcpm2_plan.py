@@ -17,6 +17,7 @@ from koma_h3.audio_acting.voice_bible import (
     sanitize_speaker_id,
 )
 from koma_h3.contracts import FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
+from koma_h3.v3.engines.h3_tail_lock import VOXCPM2_GUARDRAIL_DEFAULTS, sanitize_voxcpm2_line_for_h3
 
 SUPPORTED_CHINESE_DIALECTS: tuple[str, ...] = (
     "四川话", "粤语", "吴语", "东北话", "河南话", "陕西话", "山东话", "天津话", "闽南话",
@@ -97,15 +98,10 @@ def format_voxcpm2_controllable_lock_text(
 ) -> str:
     """Format VoxCPM2 `(acting_instruction)spoken_text` controllable-lock input (48 kHz)."""
     _reject_biometric_clone_terms(acting_instruction, field_name="acting_instruction")
-    spoken = str(spoken_text or "").strip()
-    if not spoken:
-        raise ValueError("VoxCPM2 spoken_text must be non-empty.")
-    clean_ctrl = sanitize_positive_voice_prompt(
-        _strip_nested_parens(acting_instruction),
-        "calm natural conversational delivery",
-    )
+    san = sanitize_voxcpm2_line_for_h3(spoken_text, acting_instruction)
+    clean_ctrl = sanitize_positive_voice_prompt(_strip_nested_parens(san["acting_instruction"]), "calm natural conversational delivery")
     clean_ctrl = _strip_nested_parens(clean_ctrl) or "calm natural conversational delivery"
-    return f"({clean_ctrl}){spoken}"
+    return f"({clean_ctrl}){san['spoken_text']}"
 
 
 def build_voxcpm2_design_then_lock_plan(
@@ -155,6 +151,8 @@ def build_voxcpm2_design_then_lock_plan(
             "reference_wav_path": f"<self_designed_synthetic_anchor:{speaker_id}>",
             "cfg_value": 2.0,
             "inference_timesteps": 10,
+            "trim_silence_vad": True,
+            "retry_badcase": True,
         }
         for idx, (spoken, acting) in enumerate(clean_inputs)
     ]
@@ -170,7 +168,8 @@ def build_voxcpm2_design_then_lock_plan(
         "single_model_design_and_controllable_lock": True,
         "biometric_clones": 0,
         "synthetic_only": True,
-        "design_stage": {"audition_count": 3, "voxcpm2_design_text": design_text, "cfg_value": 2.0, "inference_timesteps": 10},
+        "guardrails": dict(VOXCPM2_GUARDRAIL_DEFAULTS),
+        "design_stage": {"audition_count": 3, "voxcpm2_design_text": design_text, "cfg_value": 2.0, "inference_timesteps": 10, "trim_silence_vad": True, "retry_badcase": True},
         "lock_lines": lock_lines,
     }
     json.dumps(plan, ensure_ascii=False, allow_nan=False)

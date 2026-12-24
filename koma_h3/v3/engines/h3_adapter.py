@@ -116,6 +116,13 @@ def compile_h3_shot_request(
     manifest: dict[str, Any] | None = None,
     filename_prefix: str = "koma_v3/shot",
     extra_loras: Sequence[tuple[str, float]] | None = None,
+    tail_closed_image: str = "",
+    tail_silence_audio: str = "",
+    speech_end_frame: int | None = None,
+    extra_guides: Sequence[Mapping[str, Any]] | None = None,
+    portrait_registry: Any | None = None,
+    character_ids: Sequence[str] = (),
+    preferred_view: str = "front",
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
@@ -148,6 +155,19 @@ def compile_h3_shot_request(
         if speaker_asset is not None
         else ""
     )
+    portrait_sel: dict[str, Any] = {"ref_images": [], "selected": [], "anchor_clauses": [], "missing_characters": []}
+    if portrait_registry is not None and callable(getattr(portrait_registry, "select_portrait_refs_for_shot", None)):
+        eff_cids = list(character_ids) if character_ids else ([shot.speaker_id] if shot.speaker_id else [])
+        if eff_cids:
+            portrait_sel = dict(
+                portrait_registry.select_portrait_refs_for_shot(
+                    eff_cids, preferred_view=preferred_view, max_refs=8,
+                )
+            )
+            p_clauses = [_strip_internal_scaffolds(c) for c in portrait_sel.get("anchor_clauses", ()) if str(c).strip()]
+            if p_clauses:
+                joined = "; ".join(c for c in p_clauses if c)
+                char_anchor = f"{joined}; {char_anchor}".strip("; ") if char_anchor else joined
     if not char_anchor and shot.has_dialogue:
         char_anchor = f"{shot.speaker_id} (<Image 1>): consistent 2D cel character."
 
@@ -230,6 +250,16 @@ def compile_h3_shot_request(
     route_dict["compiled_prompt"] = compiled_prompt
     route_dict["extra_loras"] = [[name, round(float(strength), 4)] for name, strength in eff_loras]
 
+    from koma_h3.v3.engines.h3_tail_lock import build_h3_tail_closure_guides
+
+    tail_guides = build_h3_tail_closure_guides(
+        authoritative_frames,
+        speech_end_frame=speech_end_frame,
+        closed_mouth_image=tail_closed_image,
+        tail_silence_audio=tail_silence_audio,
+    )
+    all_extra_guides: list[dict[str, Any]] = list(tail_guides) + [dict(g) for g in (extra_guides or ())]
+
     w, h = align_h3_canvas(int(width), int(height))
     workflow: dict[str, dict[str, Any]] | None = None
     if manifest is not None and str(frame0_image or "").strip():
@@ -256,6 +286,9 @@ def compile_h3_shot_request(
             ref_imgs = [str(frame0_image)]
             if storyboard_grid_uri and storyboard_grid_uri not in ref_imgs:
                 ref_imgs.append(storyboard_grid_uri)
+            for p_uri in portrait_sel.get("ref_images", ()):
+                if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
+                    ref_imgs.append(str(p_uri))
             workflow = build_ref2va_with_frame0_guide_workflow(
                 manifest,
                 compiled_prompt,
@@ -265,6 +298,7 @@ def compile_h3_shot_request(
                 ref_audios=None,
                 audio_bind_mode="guide_only",
                 deduplicate_audio_guide=True,
+                extra_guides=all_extra_guides or None,
                 width=w,
                 height=h,
                 length=authoritative_frames,
@@ -299,6 +333,8 @@ def compile_h3_shot_request(
         "mute_native_audio": bool(not shot.has_dialogue),
         "overall_soundscape": route.overall_soundscape,
         "storyboard_grid_uri": storyboard_grid_uri,
+        "portrait_refs_selected": portrait_sel,
+        "tail_closure_guides": all_extra_guides,
         "h3_route": route_dict,
         "compiled_prompt": compiled_prompt,
         "signage_isolated_count": len(shot.signage_overlays),

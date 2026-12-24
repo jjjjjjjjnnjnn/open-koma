@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Lightweight pure-stdlib JSON-RPC 2.0 stdio MCP plugin for open-koma Phase 3 (4 tools)."""
+"""Lightweight pure-stdlib JSON-RPC 2.0 stdio MCP plugin for open-koma Phase 3 (6 tools)."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -19,9 +19,11 @@ from koma_h3.v3.funnel import ModeAFunnelRunner, shot_graph_v3_from_dict
 from koma_h3.v3.ir.capabilities import assert_backend_allowed, normalize_region, resolve_allowed_backends
 from koma_h3.v3.ir.continuity_state import compute_net_frame_budget, lint_keyframe_instant_prompt, lint_motion_process_prompt
 from koma_h3.v3.ir.shot_graph_v3 import CADENCE_MODES, diff_shot_graphs, lint_clean_visual_prompt, topological_render_order
+from koma_h3.v3.mcp_receipt import AsyncJobStore, build_video_receipt
 from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
 
 __all__ = ["JSONRPC_VERSION", "MCP_PROTOCOL_VERSION", "MCP_TOOL_SPECS", "PATCH_WHITELIST", "handle_jsonrpc_request", "serve_stdio"]
+_JOB_STORE = AsyncJobStore()
 JSONRPC_VERSION, MCP_PROTOCOL_VERSION, MAX_GRAPH_BYTES = "2.0", "2024-11-05", 8 * 1024 * 1024
 PROFILE_ENUM = ["colab-l4", "local-8gb"]
 _REDACT_PATH_RE = re.compile(r"[A-Za-z]:[\\/][^\s'\"<>|]+|/(?:home|Users)/[^\s'\"<>|]+")
@@ -57,6 +59,13 @@ MCP_TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "region": {"type": "string", "default": ""}, "dry_run": {"type": "boolean", "default": True},
         "render_code_pixels": {"type": "boolean", "default": False},
     }, "oneOf": [{"required": ["graph"]}, {"required": ["checkpoint_dir"]}], "additionalProperties": False}},
+    {"name": "koma_job_submit", "description": "Submit koma_wish_draft or koma_render_hero to the bounded in-memory AsyncJobStore; returns the job snapshot and video_receipt.", "inputSchema": {"type": "object", "properties": {
+        "tool": {"type": "string", "enum": ["koma_wish_draft", "koma_render_hero"]}, "arguments": {"type": "object"},
+        "execute_now": {"type": "boolean", "default": True},
+    }, "required": ["tool", "arguments"], "additionalProperties": False}},
+    {"name": "koma_job_status", "description": "Query or cancel an async video job by job_id from the bounded in-memory AsyncJobStore.", "inputSchema": {"type": "object", "properties": {
+        "job_id": {"type": "string", "minLength": 1}, "cancel": {"type": "boolean", "default": False},
+    }, "required": ["job_id"], "additionalProperties": False}},
 )
 class _ToolError(Exception):
     def __init__(self, code: int, message: str) -> None:
@@ -224,12 +233,14 @@ def _tool_patch_shot(args: Mapping[str, Any]) -> dict[str, Any]:
     except ValueError as exc:
         raise _ToolError(-32602, f"invalid patch: {_safe_text(str(exc))}") from None
     diff = diff_shot_graphs(prev, patched)
+    ch_changed = new_shot.content_hash != old_shot.content_hash; rerender = bool(diff["changed"] or diff["added"] or diff["removed"])
+    receipt = build_video_receipt(tool_name="koma_patch_shot", request_payload={"graph_id": prev.graph_id, "shot_id": shot_id, "patch": dict(patch_raw), "base_contract_hash": prev.contract_hash}, contract_hash=patched.contract_hash, diff=diff, quality_gates={"content_hash_changed": ch_changed, "rerender_required": rerender})
     return {
         "shot_id": shot_id, "patched_shot": new_shot.to_dict(), "patched_graph": patched.to_dict(), "diff": diff,
         "changed_shots": list(diff["changed"]), "unchanged_shots": list(diff["unchanged"]),
         "added_shots": list(diff["added"]), "removed_shots": list(diff["removed"]),
-        "content_hash_changed": new_shot.content_hash != old_shot.content_hash,
-        "rerender_required": bool(diff["changed"] or diff["added"] or diff["removed"]), "contract_hash": patched.contract_hash,
+        "content_hash_changed": ch_changed, "rerender_required": rerender, "contract_hash": patched.contract_hash,
+        "video_receipt": receipt,
     }
 def _tool_render_hero(args: Mapping[str, Any]) -> dict[str, Any]:
     a = _check_args(args, allowed={"graph", "checkpoint_dir", "profile", "apache_only", "region", "dry_run", "render_code_pixels"}, required=(), where="koma_render_hero")
@@ -266,17 +277,34 @@ def _tool_render_hero(args: Mapping[str, Any]) -> dict[str, Any]:
     eff_apache = ledger.get("license_policy") == "apache_only"
     eff_region = str(ledger.get("region") or "")
     pcfg = resolve_runtime_profile(str(effective_profile), apache_only=eff_apache, region=eff_region)
+    receipt = build_video_receipt(tool_name="koma_render_hero", request_payload={"graph_id": ledger["graph_id"], "dry_run": dry_run, "profile": effective_profile, "region": eff_region, "render_code_pixels": eff_render_pixels, "checkpoint_dir": checkpoint_out or ""}, contract_hash=ledger["contract_hash"], plan_hash=ledger["plan_hash"], diff=ledger["diff"], quality_gates={"all_prompt_lints_clean": all(not v for v in ledger["prompt_lint"].values()), "license_policy": ledger["license_policy"]})
     payload: dict[str, Any] = {
         "schema_version": "3.0", "mode": "mode_a", "status": "completed_hero", "resumed_from_draft": not has_graph, "hero_executed": True,
         "profile": effective_profile, "runtime_profile": pcfg, "apache_only": bool(ledger.get("license_policy") == "apache_only"),
         "region": ledger.get("region"), "dry_run": dry_run, "render_code_pixels": eff_render_pixels, "checkpoint_dir": checkpoint_out,
         "graph_id": ledger["graph_id"], "contract_hash": ledger["contract_hash"], "plan_hash": ledger["plan_hash"],
         "rendered_shots": list(ledger["rendered_shots"]), "cached_shots": list(ledger["cached_shots"]),
-        "diff": ledger["diff"], "hero_ledger": ledger, "graph": graph_dict,
+        "diff": ledger["diff"], "hero_ledger": ledger, "graph": graph_dict, "video_receipt": receipt,
     }
     json.dumps(payload, ensure_ascii=False, allow_nan=False)
     return payload
-_TOOL_HANDLERS = {"koma_wish_draft": _tool_wish_draft, "koma_inspect_graph": _tool_inspect_graph, "koma_patch_shot": _tool_patch_shot, "koma_render_hero": _tool_render_hero}
+def _tool_job_submit(args: Mapping[str, Any]) -> dict[str, Any]:
+    a = _check_args(args, allowed={"tool", "arguments", "execute_now"}, required=("tool", "arguments"), where="koma_job_submit")
+    tool, target = _as_str(a["tool"], "tool", allow_empty=False), a["arguments"]
+    if tool not in ("koma_wish_draft", "koma_render_hero"):
+        raise _ToolError(-32602, "tool must be koma_wish_draft or koma_render_hero")
+    if not isinstance(target, Mapping):
+        raise _ToolError(-32602, "arguments must be a JSON object")
+    execute_now = _as_bool(a.get("execute_now", True), "execute_now")
+    return _JOB_STORE.submit(tool, dict(target), executor=(lambda: _TOOL_HANDLERS[tool](target)) if execute_now else None)
+def _tool_job_status(args: Mapping[str, Any]) -> dict[str, Any]:
+    a = _check_args(args, allowed={"job_id", "cancel"}, required=("job_id",), where="koma_job_status")
+    job_id, cancel = _as_str(a["job_id"], "job_id", allow_empty=False), _as_bool(a.get("cancel", False), "cancel")
+    snap = _JOB_STORE.cancel(job_id) if cancel else _JOB_STORE.get(job_id)
+    if snap is None:
+        raise _ToolError(-32602, "unknown job_id")
+    return snap
+_TOOL_HANDLERS = {"koma_wish_draft": _tool_wish_draft, "koma_inspect_graph": _tool_inspect_graph, "koma_patch_shot": _tool_patch_shot, "koma_render_hero": _tool_render_hero, "koma_job_submit": _tool_job_submit, "koma_job_status": _tool_job_status}
 def _handle_tools_call(params: Mapping[str, Any]) -> dict[str, Any]:
     name = params.get("name")
     if not isinstance(name, str) or not name.strip():
@@ -333,7 +361,7 @@ def handle_jsonrpc_request(request: Mapping[str, Any]) -> dict[str, Any] | None:
             result: dict[str, Any] = {
                 "protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "open-koma-v3-mcp", "version": _KOMA_VERSION},
-                "instructions": "Pure-stdlib stdio MCP plugin for the open-koma Mode A draft->hero funnel (4 tools).",
+                "instructions": "Pure-stdlib stdio MCP plugin for the open-koma Mode A draft->hero funnel (6 tools).",
             }
         elif method == "ping":
             result = {}

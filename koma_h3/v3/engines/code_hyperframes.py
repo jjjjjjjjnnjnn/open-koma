@@ -13,6 +13,7 @@ import hashlib
 import html
 import json
 import math
+import re
 from typing import Any
 
 SUPPORTED_CODE_SCENE_KINDS: tuple[str, ...] = (
@@ -38,6 +39,16 @@ def _hex_to_rgb(hex_color: str, fallback: tuple[int, int, int]) -> tuple[int, in
         return fallback
 
 
+def _composition_id(raw_id: Any, fallback: str) -> str:
+    raw = str(raw_id or "").strip()
+    if not raw:
+        return fallback
+    slug = re.sub(r"[^a-z0-9_-]+", "_", raw.lower()).strip("_")
+    if slug:
+        return slug[:64]
+    return "comp_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:10]
+
+
 def _normalize_scene_spec(scene_spec: Mapping[str, Any] | None) -> dict[str, Any]:
     raw = dict(scene_spec or {})
     kind = str(raw.get("scene_kind") or raw.get("kind") or "title_hook_card").strip().lower()
@@ -45,6 +56,7 @@ def _normalize_scene_spec(scene_spec: Mapping[str, Any] | None) -> dict[str, Any
         raise ValueError(f"Unsupported code scene_kind {kind!r}; expected one of {SUPPORTED_CODE_SCENE_KINDS}")
     return {
         "scene_kind": kind,
+        "composition_id": _composition_id(raw.get("composition_id"), kind),
         "title": str(raw.get("title") or "").strip(),
         "subtitle": str(raw.get("subtitle") or "").strip(),
         "lines": [str(x).strip() for x in (raw.get("lines") or ()) if str(x).strip()],
@@ -73,12 +85,19 @@ def build_hyperframes_html(
     """Generate zero-CDN HTML/SVG/CSS with deterministic `window.renderAt(timeMs)`."""
     spec = _normalize_scene_spec(scene_spec)
     w, h = max(64, int(width)), max(64, int(height))
-    dur_ms = max(100, int(round(max(0.1, float(duration_s)) * 1000.0)))
+    dur_s = max(0.1, float(duration_s))
+    fps_in = float(fps)
+    fps_f = fps_in if (math.isfinite(fps_in) and fps_in > 0.0) else 24.0
+    dur_ms = max(100, int(round(dur_s * 1000.0)))
+    comp_id = spec["composition_id"]
+    clip_copy = f'class="clip" data-start="0" data-duration="{dur_s:.4f}" data-track-index="0"'
+    clip_hud = f'class="clip" data-start="0" data-duration="{dur_s:.4f}" data-track-index="1"'
+    clip_line = f'class="k-line clip" data-start="0" data-duration="{dur_s:.4f}" data-track-index="0"'
     title_esc = html.escape(spec["title"] or spec["scene_kind"].replace("_", " ").upper())
     sub_esc = html.escape(spec["subtitle"])
     bg, fg, acc = html.escape(spec["bg_hex"]), html.escape(spec["fg_hex"]), html.escape(spec["accent_hex"])
     lines_html = "".join(
-        f'<div class="k-line" data-idx="{i}">{html.escape(ln)}</div>' for i, ln in enumerate(spec["lines"])
+        f'<div {clip_line} data-idx="{i}">{html.escape(ln)}</div>' for i, ln in enumerate(spec["lines"])
     )
     svg_extra = (
         f'<circle id="motif-a" cx="{w // 2}" cy="{h // 2}" r="{min(w, h) // 5}" fill="none" stroke="{acc}" stroke-width="{max(4, min(w, h) // 180)}"/>'
@@ -100,16 +119,20 @@ def build_hyperframes_html(
         f"#subtitle{{font-size:{max(14, min(w, h) // 26)}px;opacity:0.82;margin-top:{max(8, h // 60)}px;}}"
         f".k-line{{font-size:{max(16, min(w, h) // 18)}px;margin-top:{max(6, h // 72)}px;}}"
         "</style></head><body>"
-        f'<div id="stage" data-scene-kind="{spec["scene_kind"]}" data-fps="{float(fps):.3f}" data-duration-ms="{dur_ms}">'
-        f'<svg id="hud-svg" viewBox="0 0 {w} {h}">{svg_extra}</svg>'
-        f'<div id="copy"><h1 id="title">{title_esc}</h1>'
+        f'<div id="stage" data-composition-id="{html.escape(comp_id, quote=True)}" data-scene-kind="{spec["scene_kind"]}" data-width="{w}" data-height="{h}" data-duration="{dur_s:.4f}" data-fps="{fps_f:.3f}" data-duration-ms="{dur_ms}">'
+        f'<svg id="hud-svg" {clip_hud} viewBox="0 0 {w} {h}">{svg_extra}</svg>'
+        f'<div id="copy" {clip_copy}><h1 id="title">{title_esc}</h1>'
         f'<div id="subtitle">{sub_esc}</div>{lines_html}</div></div>'
         "<script>"
-        f"const DURATION_MS={dur_ms};"
+        f'const COMP_ID="{comp_id}";const DURATION_S={dur_s:.4f};const FPS={fps_f:.3f};const DURATION_MS={dur_ms};'
+        "function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}"
+        "let __hfRng=mulberry32(1);"
+        "window.__hfRand=function(){return __hfRng();};"
         "window.renderAt=function(timeMs){"
         "const t=Math.max(0,Math.min(DURATION_MS,Number(timeMs)||0));"
         "const u=DURATION_MS>0?t/DURATION_MS:0;"
         "const e=1-Math.pow(1-u,3);"
+        "const tSec=(t+1e-6)/1000;const __hfFrame=Math.floor(tSec * FPS);__hfRng=mulberry32((__hfFrame^0x9E3779B9)>>>0);"
         "const cp=document.getElementById('copy');"
         "if(cp){cp.style.opacity=(0.15+0.85*Math.min(1,u*2.4)).toFixed(4);"
         "cp.style.transform='translateY('+((1-e)*28).toFixed(2)+'px)';}"
@@ -121,6 +144,8 @@ def build_hyperframes_html(
         "if(mb){mb.setAttribute('stroke-dashoffset',(u*240).toFixed(2));}"
         "return {timeMs:t,progress:Number(u.toFixed(6))};"
         "};"
+        "window.__timelines = window.__timelines || {}; window.__timelines[COMP_ID] = { duration: DURATION_S, paused: true, seek: function(sec){ return window.renderAt(sec * 1000); } };"
+        "window.__hf={duration:DURATION_S,fps:FPS,seek:function(timeSec){const sec=Math.max(0,Math.min(DURATION_S,Number(timeSec)||0));const frame=Math.floor(sec*FPS+1e-9);return window.renderAt((frame/FPS)*1000);}};"
         "window.renderAt(0);"
         "</script></body></html>\n"
     )
@@ -138,6 +163,7 @@ def build_code_scene_manifest(
 ) -> dict[str, Any]:
     """Build strict RFC-8259 scene manifest for a HyperFrames code-only shot."""
     spec = _normalize_scene_spec(scene_spec)
+    comp_id = spec["composition_id"]
     w, h = max(64, int(width)), max(64, int(height))
     fps_f = float(fps)
     if not (math.isfinite(fps_f) and fps_f > 0.0):
@@ -151,7 +177,11 @@ def build_code_scene_manifest(
         "spdx": "Apache-2.0",
         "license_class": "permissive",
         "scene_kind": spec["scene_kind"],
+        "composition_id": comp_id,
         "css_animation_contract": "window.renderAt(timeMs)",
+        "hyperframes_contract": "window.__hf={duration,seek}",
+        "dual_contract": True,
+        "deterministic_rng": "mulberry32",
         "width": w,
         "height": h,
         "fps": round(fps_f, 3),
@@ -291,6 +321,10 @@ def render_code_scene_frames(
         "native_4k": bool(w >= 3840 and h >= 2160),
         "html_sha256": manifest["html_sha256"],
         "scene_kind": spec["scene_kind"],
+        "composition_id": manifest["composition_id"],
+        "hyperframes_contract": "window.__hf={duration,seek}",
+        "dual_contract": True,
+        "deterministic_rng": "mulberry32",
     }
     json.dumps(telemetry, ensure_ascii=False, allow_nan=False)
     return frames, telemetry

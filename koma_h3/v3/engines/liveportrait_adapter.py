@@ -6,7 +6,7 @@ Renders deterministic subtle acting (blink/saccade/breath) and warm AMX room ton
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import json
 import math
 import unicodedata
@@ -182,6 +182,7 @@ def render_liveportrait_silent_clip(
     fps: float = 24.0,
     config: Mapping[str, Any] | None = None,
     eye_roi: Sequence[int] | None = None,
+    eye_roi_provider: Callable[[Any], Sequence[int | float] | None] | None = None,
     chest_roi: Sequence[int] | None = None,
     room_tone_dbfs: float = DEFAULT_ROOM_TONE_DBFS,
     sample_rate_hz: int = DEFAULT_SAMPLE_RATE_HZ,
@@ -197,7 +198,11 @@ def render_liveportrait_silent_clip(
     base = np.clip(src[..., :3].astype(np.float32) * (255.0 if (src.dtype != np.uint8 and float(np.max(src)) <= 1.5) else 1.0), 0.0, 255.0).astype(np.uint8)
     h, w, _ = base.shape
     fc = int(spec["frame_count"])
-    eye_box = _clamp_box(eye_roi, h, w, (0.32, 0.28, 0.68, 0.44)) if eye_roi is not None else _locate_face_eye_roi(base, np)
+    if eye_roi is not None: eye_box, eye_source = _clamp_box(eye_roi, h, w, (0.32, 0.28, 0.68, 0.44)), "explicit"
+    else:
+        prov = eye_roi_provider(base) if eye_roi_provider is not None else None
+        eye_box = _clamp_box(prov, h, w, (0.32, 0.28, 0.68, 0.44)) if prov is not None else _locate_face_eye_roi(base, np)
+        eye_source = "roi_provider" if prov is not None else ("heuristic_numpy" if eye_box is not None else "none")
     cx0, cy0, cx1, cy1 = _clamp_box(chest_roi, h, w, (0.20, 0.60, 0.80, 0.96))
     if eye_box is not None:
         ex0, ey0, ex1, ey1 = eye_box
@@ -260,7 +265,7 @@ def render_liveportrait_silent_clip(
         "actual_room_tone_rms_dbfs": rms_db,
         "audio_num_samples": int(audio_pcm.shape[0]),
         "audio_channels": int(audio_pcm.shape[1]),
-        "output_canvas": [w, h],
+        "output_canvas": [w, h], "eye_roi_source": eye_source,
     }
     json.dumps(telemetry, ensure_ascii=False, allow_nan=False)
     return {

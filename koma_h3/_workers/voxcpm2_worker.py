@@ -23,6 +23,7 @@ from koma_h3.audio_acting.audition_scorer import (
     audit_speech_intelligibility,
     score_cross_line_naturalness,
 )
+from koma_h3.v3.engines.h3_tail_lock import build_voxcpm2_guardrail_kwargs, sanitize_voxcpm2_line_for_h3
 
 _PARENS_RE = re.compile(r"[()（）]+")
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -93,9 +94,7 @@ def run_voxcpm2_job(job_path: Path | str) -> dict[str, Any]:
     sr = int(getattr(getattr(model, "tts_model", None), "sample_rate", MASTER_SAMPLE_RATE_HZ) or MASTER_SAMPLE_RATE_HZ)
     # Inspect the underlying `_generate` signature rather than the `**kwargs` facade.
     gen_sig = inspect.signature(getattr(model, "_generate", None) or model.generate)
-    has_seed = "seed" in gen_sig.parameters
-    has_norm = "normalize" in gen_sig.parameters
-    has_denoise = "denoise" in gen_sig.parameters
+    supported = set(gen_sig.parameters)
     load_s = round(time.monotonic() - t0, 3)
 
     audition_dir = Path(job["audition_dir"])
@@ -105,22 +104,10 @@ def run_voxcpm2_job(job_path: Path | str) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
 
     def _build_kwargs(text_val: str, seed_val: int, ref_wav: str | None = None) -> dict[str, Any]:
-        kw: dict[str, Any] = {
-            "text": text_val,
-            "cfg_value": 2.0,
-            "inference_timesteps": 15,
-            "normalize": False,
-            "denoise": False,
-        }
-        if ref_wav is not None:
-            kw["reference_wav_path"] = ref_wav
-        if not has_norm:
-            kw.pop("normalize", None)
-        if not has_denoise:
-            kw.pop("denoise", None)
-        if has_seed:
-            kw["seed"] = seed_val
-        return kw
+        """Delegate guardrail kwargs ("cfg_value": 2.0, "inference_timesteps": 15, "normalize": False, "denoise": False)."""
+        return build_voxcpm2_guardrail_kwargs(
+            text_val, reference_wav_path=ref_wav, seed=seed_val, cfg_value=2.0, inference_timesteps=15, supported_params=supported
+        )
 
     try:
         for anc in job.get("anchors", []):
@@ -173,6 +160,7 @@ def run_voxcpm2_job(job_path: Path | str) -> dict[str, Any]:
             sid = str(ln.get("speaker_id", ""))
             win = winners.get(sid) or next(iter(winners.values()))
             ctrl = _clean_parens(ln.get("acting_ctrl") or ln.get("instruct") or "")
+            san = sanitize_voxcpm2_line_for_h3(ln["text"], ctrl)
             band = ln.get("expected_f0_band_hz") or [110.0, 220.0]
             ts = time.monotonic()
             line_cands: list[tuple[Any, dict[str, Any], dict[str, Any], int, int]] = []
@@ -181,7 +169,7 @@ def run_voxcpm2_job(job_path: Path | str) -> dict[str, Any]:
                 torch.manual_seed(line_seed)
                 if torch.cuda.is_available():
                     torch.cuda.manual_seed_all(line_seed)
-                wav = model.generate(**_build_kwargs(f"({ctrl}){ln['text']}", line_seed, ref_wav=win["wav_path"]))
+                wav = model.generate(**_build_kwargs(f"({san['acting_instruction']}){san['spoken_text']}", line_seed, ref_wav=win["wav_path"]))
                 clean_w, tr_info = trim_leading_breath_artifact(wav, sr)
                 mt = score_voxcpm2_take(clean_w, sr, band, ln["text"])
                 line_cands.append((clean_w, tr_info, mt, line_seed, k + 1))

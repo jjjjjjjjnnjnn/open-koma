@@ -10,7 +10,7 @@ rebalance plans; Layer 3/4 plan single-shot audio/seed rebind and engine reroute
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import json
 import math
 from typing import Any
@@ -129,6 +129,7 @@ def _estimate_rigid_shifts(
 def repair_silent_tail_mouth_freeze(
     frames: Any, audio_samples: Any, sr: int, *, mouth_roi: Sequence[int | float] | None = None,
     fps: float = 24.0, speech_gate_dbfs: float = -42.0, active_delta_thresh: float = 0.015, blend_strength: float = 0.92,
+    roi_provider: Callable[[Any], Sequence[int | float] | None] | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     """Layer-1 pixel surgery: freeze silent tail-frame mouth twitch, never touching audible speech frames."""
     import numpy as np
@@ -166,12 +167,19 @@ def repair_silent_tail_mouth_freeze(
         prov = int(pool[int(np.argmin(f2f_full[pool]))])
         rgb_ref = work[prov][..., :3] if c >= 3 else np.repeat(work[prov][..., :1], 3, axis=-1)
         rgb_u8 = np.clip(np.rint(rgb_ref * 255.0), 0, 255).astype(np.uint8)
-        x0, y0, x1, y1 = _clamp_roi_xyxy(estimate_mouth_roi_heuristic(rgb_u8), h, w)
+        provider_used = [False]
+        def _track_provider(frame: Any) -> Any:
+            box = roi_provider(frame) if roi_provider is not None else None
+            if box is not None:
+                provider_used[0] = True
+            return box
+        active_provider = _track_provider if roi_provider is not None else None
+        x0, y0, x1, y1 = _clamp_roi_xyxy(estimate_mouth_roi_heuristic(rgb_u8, roi_provider=active_provider), h, w)
         inner_act = float(np.mean(np.std(luma[:, y0:y1, x0:x1], axis=0)))
         band = luma[:, h // 2 :, w // 5 : w - w // 5]
         act_map = np.std(band, axis=0)
         max_act = float(np.max(act_map)) if act_map.size else 0.0
-        if max_act > 0.01 and inner_act < 0.25 * max_act:
+        if not provider_used[0] and max_act > 0.01 and inner_act < 0.25 * max_act:
             act_y, act_x = np.nonzero(act_map > 0.35 * max_act)
             if act_y.size:
                 acx, acy = (w // 5 + float(np.mean(act_x))) / w, (h // 2 + float(np.mean(act_y))) / h
@@ -298,6 +306,7 @@ class LayeredSurgicalRepairer:
     def execute_pixel_repairs(
         self, shot_id: str, frames: Any, defect_codes: Sequence[str], *, audio_samples: Any | None = None,
         sr: int = 48000, mouth_roi: Sequence[int | float] | None = None, fps: float = 24.0,
+        roi_provider: Callable[[Any], Sequence[int | float] | None] | None = None,
     ) -> tuple[Any, dict[str, Any]]:
         sid = str(shot_id or "").strip()
         if not sid: raise ValueError("shot_id must be non-empty")
@@ -321,7 +330,7 @@ class LayeredSurgicalRepairer:
                 if audio_samples is None:
                     skipped.append({"defect_code": code, "layer": plan["layer"], "action": plan["action"], "reason": "audio_samples_required"})
                     continue
-                current, rep = repair_silent_tail_mouth_freeze(current, audio_samples, sr, mouth_roi=mouth_roi, fps=fps)
+                current, rep = repair_silent_tail_mouth_freeze(current, audio_samples, sr, mouth_roi=mouth_roi, fps=fps, roi_provider=roi_provider)
                 before["silent_mouth_twitch"], after["silent_mouth_twitch"] = rep["before_silent_twitch"], rep["after_silent_twitch"]
                 before["av_energy_corr"], after["av_energy_corr"] = rep["before_av_corr"], rep["after_av_corr"]
             else:

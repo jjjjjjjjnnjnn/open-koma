@@ -40,7 +40,14 @@ def _load_font(size_px: int) -> Any:
     from PIL import ImageFont
 
     size = max(10, int(size_px))
-    for name in ("DejaVuSans-Bold.ttf", "arialbd.ttf", "arial.ttf", "LiberationSans-Bold.ttf"):
+    candidates = (
+        "NotoSansCJK-Bold.ttc", "NotoSansCJKsc-Bold.otf", "msyhbd.ttc", "simhei.ttf",
+        "DejaVuSans-Bold.ttf", "arialbd.ttf", "arial.ttf", "LiberationSans-Bold.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    )
+    for name in candidates:
         try:
             return ImageFont.truetype(name, size)
         except OSError:
@@ -72,16 +79,23 @@ def _resize_rgb_bilinear(img_rgb: Any, out_w: int, out_h: int) -> Any:
         return np.clip(np.round(top * (1.0 - wy) + bot * wy), 0, 255).astype(np.uint8)
 
 
-def _normalize_quad_px(quad: Sequence[Any], w: int, h: int) -> tuple[int, int, int, int]:
+def _quad_mode(quad: Sequence[Any]) -> str:
     vals = list(quad)
     if len(vals) == 4 and all(isinstance(v, (int, float)) for v in vals):
+        return "box"
+    if len(vals) == 4 and all(not isinstance(v, (str, bytes)) and hasattr(v, "__len__") and len(v) >= 2 for v in vals):
+        return "points"
+    raise ValueError(f"Unsupported corner_quad_norm format: {quad!r}")
+
+
+def _normalize_quad_px(quad: Sequence[Any], w: int, h: int) -> tuple[int, int, int, int]:
+    vals = list(quad)
+    if _quad_mode(vals) == "box":
         x0, y0, x1, y1 = [float(v) for v in vals]
-    elif len(vals) == 4 and all(isinstance(v, Sequence) and not isinstance(v, (str, bytes)) and len(v) >= 2 for v in vals):
+    else:
         xs = [float(p[0]) for p in vals]
         ys = [float(p[1]) for p in vals]
         x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-    else:
-        raise ValueError(f"Unsupported corner_quad_norm format: {quad!r}")
     px0 = max(0, min(w - 2, int(round(x0 * w))))
     py0 = max(0, min(h - 2, int(round(y0 * h))))
     px1 = max(px0 + 1, min(w, int(round(x1 * w))))
@@ -89,53 +103,87 @@ def _normalize_quad_px(quad: Sequence[Any], w: int, h: int) -> tuple[int, int, i
     return px0, py0, px1, py1
 
 
-def render_diegetic_signage_overlay(frame_rgb: Any, signage_specs: Sequence[Any]) -> Any:
-    """Composite crisp vector diegetic signage onto `frame_rgb` inside each `corner_quad_norm`."""
+def _signage_palette(style_hint: str) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int], tuple[int, int, int, int]]:
+    hint = (style_hint or "").lower()
+    if "neon" in hint or "cyan" in hint:
+        return (14, 22, 34, 215), (190, 248, 255, 255), (86, 220, 240, 230)
+    if "wood" in hint or "plaque" in hint:
+        return (62, 42, 28, 230), (246, 232, 200, 255), (138, 98, 62, 240)
+    if "paper" in hint or "light" in hint:
+        return (242, 236, 222, 235), (30, 26, 24, 255), (90, 78, 66, 230)
+    return (22, 24, 30, 225), (245, 242, 234, 255), (205, 198, 184, 215)
+
+
+def _render_signage_plate(text: str, bw: int, bh: int, style_hint: str) -> Any:
     import numpy as np
     from PIL import Image, ImageDraw
+
+    bw, bh = max(1, int(bw)), max(1, int(bh))
+    bg, fg, border = _signage_palette(style_hint)
+    plate = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(plate)
+    rad = max(0, min(10, min(bw, bh) // 8))
+    bw_line = max(1, min(3, bh // 22))
+    inset = max(0, bw_line // 2)
+    draw.rounded_rectangle([inset, inset, bw - 1 - inset, bh - 1 - inset], radius=rad, fill=bg, outline=border, width=bw_line)
+    font_sz = max(10, int(round(bh * 0.48)))
+    font = _load_font(font_sz)
+    bbox = draw.textbbox((0, 0), text, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if tw > bw * 0.90 and tw > 0:
+        font = _load_font(max(10, int(round(font_sz * (bw * 0.88 / float(tw))))))
+        bbox = draw.textbbox((0, 0), text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    draw.text((max(2, (bw - tw) // 2) - bbox[0], max(2, (bh - th) // 2) - bbox[1]), text, font=font, fill=fg)
+    return np.asarray(plate, dtype=np.uint8)
+
+
+def render_diegetic_signage_overlay(
+    frame_rgb: Any,
+    signage_specs: Sequence[Any],
+    *,
+    homography: bool = True,
+    plate_luma_modulation: float = 0.0,
+    occlusion_mask: Any = None,
+    use_cv2: bool = True,
+) -> Any:
+    """Composite crisp vector signage using true 4-corner homography warp (legacy box fallback)."""
+    import numpy as np
+    from koma_h3.v3.satsuei.homography_satsuei import (
+        composite_warped_signage, order_quad_corners, warp_rgba_homography,
+    )
 
     base = _as_rgb_u8(frame_rgb)
     specs = list(signage_specs or ())
     if not specs:
         return base
     h, w = base.shape[:2]
-    canvas = Image.fromarray(base).convert("RGBA")
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
     for spec in specs:
         text = str(_spec_attr(spec, "text", "") or "").strip()
         quad = _spec_attr(spec, "corner_quad_norm", None)
         if not text or quad is None:
             continue
-        x0, y0, x1, y1 = _normalize_quad_px(quad, w, h)
-        bw, bh = max(8, x1 - x0), max(8, y1 - y0)
-        style_hint = str(_spec_attr(spec, "style_hint", "") or "").lower()
-        if "neon" in style_hint or "cyan" in style_hint:
-            bg, fg, border = (14, 22, 34, 215), (190, 248, 255, 255), (86, 220, 240, 230)
-        elif "wood" in style_hint or "plaque" in style_hint:
-            bg, fg, border = (62, 42, 28, 230), (246, 232, 200, 255), (138, 98, 62, 240)
-        elif "paper" in style_hint or "light" in style_hint:
-            bg, fg, border = (242, 236, 222, 235), (30, 26, 24, 255), (90, 78, 66, 230)
+        style_hint = str(_spec_attr(spec, "style_hint", "") or "")
+        ordered = None
+        if _quad_mode(quad) == "points" and homography:
+            try:
+                ordered = order_quad_corners([(float(p[0]) * w, float(p[1]) * h) for p in list(quad)])
+            except ValueError:
+                ordered = None
+        if ordered is not None:
+            (tlx, tly), (trx, try_), (brx, bry), (blx, bly) = ordered
+            pw = max(64, min(2048, int(round(max(math.hypot(trx - tlx, try_ - tly), math.hypot(brx - blx, bry - bly))))))
+            ph = max(24, min(1024, int(round(max(math.hypot(blx - tlx, bly - tly), math.hypot(brx - trx, bry - try_))))))
+            plate = _render_signage_plate(text, pw, ph, style_hint)
+            warped = warp_rgba_homography(plate, ordered, h, w, use_cv2_if_available=use_cv2)
+            base = composite_warped_signage(base, warped, plate_luma_modulation=plate_luma_modulation, occlusion_mask=occlusion_mask)
         else:
-            bg, fg, border = (22, 24, 30, 225), (245, 242, 234, 255), (205, 198, 184, 215)
-
-        rad = max(2, min(10, min(bw, bh) // 8))
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=rad, fill=bg, outline=border, width=max(1, min(3, bh // 22)))
-        font = _load_font(int(round(bh * 0.48)))
-        bbox = draw.textbbox((0, 0), text, font=font)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        if tw > bw * 0.90 and tw > 0:
-            scaled_sz = max(10, int(round(bh * 0.48 * (bw * 0.88 / float(tw)))))
-            font = _load_font(scaled_sz)
-            bbox = draw.textbbox((0, 0), text, font=font)
-            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        tx = x0 + max(2, (bw - tw) // 2) - bbox[0]
-        ty = y0 + max(2, (bh - th) // 2) - bbox[1]
-        draw.text((tx, ty), text, font=font, fill=fg)
-
-    out = Image.alpha_composite(canvas, overlay).convert("RGB")
-    return np.asarray(out, dtype=np.uint8)
+            x0, y0, x1, y1 = _normalize_quad_px(quad, w, h)
+            plate = _render_signage_plate(text, x1 - x0, y1 - y0, style_hint)
+            overlay = np.zeros((h, w, 4), dtype=np.uint8)
+            overlay[y0:y1, x0:x1] = plate
+            base = composite_warped_signage(base, overlay, plate_luma_modulation=plate_luma_modulation, occlusion_mask=occlusion_mask)
+    return base
 
 
 def apply_anime_speed_lines(

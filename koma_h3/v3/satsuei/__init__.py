@@ -9,10 +9,22 @@ from koma_h3.v3.satsuei.anime_vfx_overlay import (
     build_storyboard_collage_ref,
     render_diegetic_signage_overlay,
 )
+from koma_h3.v3.satsuei.homography_satsuei import (
+    apply_linear_satsuei_grade,
+    composite_warped_signage,
+    order_quad_corners,
+    solve_homography_4pt,
+    warp_rgba_homography,
+)
 
 __all__ = [
     "apply_anime_speed_lines",
     "apply_impact_frame_and_hitstop",
+    "apply_linear_satsuei_grade",
     "build_storyboard_collage_ref",
+    "composite_warped_signage",
+    "order_quad_corners",
     "render_diegetic_signage_overlay",
+    "solve_homography_4pt",
+    "warp_rgba_homography",
 ]
