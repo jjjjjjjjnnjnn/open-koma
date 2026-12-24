@@ -249,7 +249,7 @@ class TestStdioMcpServer(unittest.TestCase):
 
 class TestCliAndVersion(unittest.TestCase):
     def test_cli_run_pause_json_and_version_consistency(self) -> None:
-        self.assertEqual(__version__, "0.5.5.dev0")
+        self.assertEqual(__version__, "0.5.6.dev0")
         with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
             self.assertEqual(tomllib.load(handle)["project"]["version"], __version__)
         buf = io.StringIO()
@@ -279,7 +279,7 @@ class TestCliAndVersion(unittest.TestCase):
                 main(["--version"])
         self.assertEqual(ctx.exception.code, 0)
         self.assertEqual(ver_buf.getvalue().strip(), f"open-koma {__version__}")
-        self.assertEqual(ver_buf.getvalue().strip(), "open-koma 0.5.5.dev0")
+        self.assertEqual(ver_buf.getvalue().strip(), "open-koma 0.5.6.dev0")
 
 class TestOriginalTemplatesAndRatchet(unittest.TestCase):
     def test_exactly_four_apache_templates_all_compile_and_inspect_clean(self) -> None:

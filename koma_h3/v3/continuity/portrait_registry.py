@@ -90,22 +90,26 @@ class CharacterPortraitEntry:
     costume_anchor: str
     views: tuple[PortraitViewRef, ...]
     notes: str = ""
+    asset_kind: str = "character"
     def __post_init__(self) -> None:
         for fname in ("character_id", "display_name", "hair_palette_descriptor", "costume_anchor"):
             object.__setattr__(self, fname, _nonempty_str(getattr(self, fname), f"CharacterPortraitEntry.{fname}"))
+        kind = self.asset_kind.strip().lower() if isinstance(self.asset_kind, str) else ""
+        if kind not in ("character", "prop", "location"): raise ValueError(f"CharacterPortraitEntry.asset_kind must be character|prop|location, got {self.asset_kind!r}")
+        object.__setattr__(self, "asset_kind", kind)
         if (not isinstance(self.views, (tuple, list)) or not self.views or any(not isinstance(r, PortraitViewRef) for r in self.views) or len({r.view for r in self.views}) != len(self.views) or not isinstance(self.notes, str)):
             raise ValueError("CharacterPortraitEntry.views must be non-empty unique PortraitViewRef items; notes must be str")
         object.__setattr__(self, "views", tuple(self.views))
         object.__setattr__(self, "notes", self.notes.strip())
     def get_view(self, preferred_view: str = "front") -> PortraitViewRef:
         return next((r for r in self.views if r.view == str(preferred_view or "").strip().lower()), None) or next((r for r in self.views if r.view == "front"), self.views[0])
-    def to_anchor_clause(self) -> str: return f"{self.display_name}: {self.hair_palette_descriptor}, wearing {self.costume_anchor}"
-    def to_dict(self) -> dict[str, Any]: return {"character_id": self.character_id, "display_name": self.display_name, "hair_palette_descriptor": self.hair_palette_descriptor, "costume_anchor": self.costume_anchor, "views": [ref.to_dict() for ref in self.views], "notes": self.notes}
+    def to_anchor_clause(self) -> str: return f"{self.display_name}: {self.hair_palette_descriptor}, {'wearing ' if self.asset_kind == 'character' else ''}{self.costume_anchor}"
+    def to_dict(self) -> dict[str, Any]: return {"character_id": self.character_id, "display_name": self.display_name, "hair_palette_descriptor": self.hair_palette_descriptor, "costume_anchor": self.costume_anchor, "views": [ref.to_dict() for ref in self.views], "notes": self.notes, "asset_kind": self.asset_kind}
     @classmethod
     def from_dict(cls, raw: Any) -> CharacterPortraitEntry:
-        f = _fields(_strict_json(raw, "CharacterPortraitEntry"), "CharacterPortraitEntry", ("character_id", "display_name", "hair_palette_descriptor", "costume_anchor", "views"), ("notes",))
+        f = _fields(_strict_json(raw, "CharacterPortraitEntry"), "CharacterPortraitEntry", ("character_id", "display_name", "hair_palette_descriptor", "costume_anchor", "views"), ("notes", "asset_kind"))
         if not isinstance(f["views"], list): raise ValueError("CharacterPortraitEntry.views must be a list")
-        return cls(character_id=f["character_id"], display_name=f["display_name"], hair_palette_descriptor=f["hair_palette_descriptor"], costume_anchor=f["costume_anchor"], views=tuple(PortraitViewRef.from_dict(v) for v in f["views"]), notes=f.get("notes", ""))
+        return cls(character_id=f["character_id"], display_name=f["display_name"], hair_palette_descriptor=f["hair_palette_descriptor"], costume_anchor=f["costume_anchor"], views=tuple(PortraitViewRef.from_dict(v) for v in f["views"]), notes=f.get("notes", ""), asset_kind=f.get("asset_kind", "character"))
 
 class CharacterPortraitRegistry:
     """Registry of canonical character portraits (at most one portrait view per character per shot)."""
@@ -131,7 +135,7 @@ class CharacterPortraitRegistry:
             view = entry.get_view(pref)
             if len(ref_images) >= max_refs or view.uri in taken: continue
             taken.add(view.uri); ref_images.append(view.uri)
-            selected.append({"character_id": cid, "view": view.view, "uri": view.uri, "sha256": view.sha256}); anchor_clauses.append(entry.to_anchor_clause())
+            selected.append({"character_id": cid, "asset_kind": entry.asset_kind, "view": view.view, "uri": view.uri, "sha256": view.sha256}); anchor_clauses.append(entry.to_anchor_clause())
         return {"ref_images": ref_images, "selected": selected, "anchor_clauses": anchor_clauses, "missing_characters": missing}
     def to_dict(self) -> dict[str, Any]:
         payload = {"schema_version": SCHEMA_VERSION, "characters": [entry.to_dict() for entry in self._entries.values()]}

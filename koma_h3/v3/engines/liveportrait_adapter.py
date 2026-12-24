@@ -207,10 +207,10 @@ def render_liveportrait_silent_clip(
     if eye_box is not None:
         ex0, ey0, ex1, ey1 = eye_box
         eh, ew = ey1 - ey0, ex1 - ex0
-        ny = (np.arange(eh, dtype=np.float32) + 0.5) / max(1, eh) * 2.0 - 1.0
+        rows_y = np.arange(eh, dtype=np.float32); ny = ((rows_y + 0.5) / max(1, eh)) * 2.0 - 1.0
         nx = (np.arange(ew, dtype=np.float32) + 0.5) / max(1, ew) * 2.0 - 1.0
-        rr = np.sqrt(np.minimum(1.0, ny[:, None] ** 2 + nx[None, :] ** 2))
-        feather = (0.5 * (1.0 + np.cos(np.pi * rr))).astype(np.float32)
+        h_mask = (0.5 * (1.0 + np.cos(np.pi * np.abs(nx)))).astype(np.float32)[None, :] * np.clip((ny + 1.0) / 0.30, 0.0, 1.0).astype(np.float32)[:, None]
+        lash_x = np.clip(1.25 * (1.0 - np.abs(nx) ** 2), 0.0, 1.0).astype(np.float32)[None, :]; sepia_ink = np.array([32.0, 26.0, 24.0], dtype=np.float32)
         above = base[max(0, ey0 - 2) : max(1, ey0), ex0:ex1].astype(np.float32)
         col_lid = np.median(above, axis=0)
         pad = np.pad(col_lid, ((1, 1), (0, 0)), mode="edge")
@@ -219,8 +219,7 @@ def render_liveportrait_silent_clip(
 
     # Blink window placed deterministically inside middle third of clip.
     blink_center = max(2, min(fc - 2, fc // 2)); blink_half = 1 if fc < 16 else 2
-    frames: list[Any] = []
-    blink_applied_frames = 0
+    frames: list[Any] = []; blink_applied_frames = 0
     for i in range(fc):
         t_s = float(i) / float(fps)
         f = base.copy()
@@ -236,19 +235,19 @@ def render_liveportrait_silent_clip(
                 f[cy1 + dy : cy1, cx0:cx1] = region[-1:]
         # 2. Eye-lead saccade (tiny lateral 1px shift on early beat, damped settle).
         if eye_box is not None and fc >= 6 and (fc // 6) <= i < (fc // 3):
-            eye_reg = f[ey0:ey1, ex0:ex1].copy()
-            eye_s = np.roll(eye_reg, shift=1, axis=1)
-            eye_s[:, 0] = eye_reg[:, 0]
+            eye_reg = f[ey0:ey1, ex0:ex1].copy(); eye_s = np.roll(eye_reg, shift=1, axis=1); eye_s[:, 0] = eye_reg[:, 0]
             f[ey0:ey1, ex0:ex1] = eye_s
-        # 3. Blink bridge: soft-feathered, darkness-gated eyelid blend (no flat color bar).
-        dist = abs(i - blink_center)
-        if eye_box is not None and fc >= 6 and dist <= blink_half:
-            lid_frac = 1.0 - float(dist) / float(blink_half + 1)
+        # 3. Blink: opaque top-down anime eyelid curtain + crisp sepia lash fold (zero eyeball ghosting).
+        if eye_box is not None and fc >= 6 and abs(i - blink_center) <= blink_half:
+            lid_frac = 1.0 - float(abs(i - blink_center)) / float(blink_half + 1)
+            curtain_y = lid_frac * eh; curtain = np.clip((curtain_y - rows_y) / 2.0, 0.0, 1.0)[:, None]
             patch = f[ey0:ey1, ex0:ex1].astype(np.float32)
             pluma = 0.299 * patch[..., 0] + 0.587 * patch[..., 1] + 0.114 * patch[..., 2]
-            gate = np.clip((lid_luma[None, :] - pluma - 12.0) / 48.0, 0.0, 1.0)
-            alpha = (feather * gate * lid_frac)[..., None]
+            gate_boost = np.clip(0.94 + 0.06 * np.clip((lid_luma[None, :] - pluma - 12.0) / 32.0, 0.0, 1.0), 0.0, 1.0)
+            alpha = np.clip(curtain * h_mask * gate_boost, 0.0, 1.0)[..., None]
             out = patch * (1.0 - alpha) + col_lid[None, :, :] * alpha
+            lash = np.clip(1.0 - np.abs(rows_y + 0.5 - curtain_y) / 1.4, 0.0, 1.0)[:, None] * lash_x
+            out = out * (1.0 - lash[..., None]) + sepia_ink * lash[..., None]
             f[ey0:ey1, ex0:ex1] = np.clip(np.rint(out), 0, 255).astype(np.uint8)
             blink_applied_frames += 1
         frames.append(f)

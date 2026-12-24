@@ -118,7 +118,7 @@ def compile_h3_shot_request(
     extra_loras: Sequence[tuple[str, float]] | None = None,
     tail_closed_image: str = "",
     tail_silence_audio: str = "",
-    speech_end_frame: int | None = None,
+    speech_end_frame: int | None = None, pin_tail_image: bool | None = None,
     extra_guides: Sequence[Mapping[str, Any]] | None = None,
     portrait_registry: Any | None = None,
     character_ids: Sequence[str] = (),
@@ -133,6 +133,7 @@ def compile_h3_shot_request(
     from koma_h3.runtime.h3.h3_workflows import (
         build_fl2va_workflow,
         build_ref2va_with_frame0_guide_workflow,
+        build_ref2va_workflow,
         validate_workflow_json,
     )
 
@@ -252,67 +253,48 @@ def compile_h3_shot_request(
 
     from koma_h3.v3.engines.h3_tail_lock import build_h3_tail_closure_guides
 
+    eff_pin_tail = pin_tail_image if pin_tail_image is not None else bool(str(tail_closed_image or "").strip())
     tail_guides = build_h3_tail_closure_guides(
-        authoritative_frames,
-        speech_end_frame=speech_end_frame,
-        closed_mouth_image=tail_closed_image,
-        tail_silence_audio=tail_silence_audio,
+        authoritative_frames, speech_end_frame=speech_end_frame, closed_mouth_image=tail_closed_image,
+        tail_silence_audio=tail_silence_audio, pin_static_image=eff_pin_tail, frame0_image=frame0_image,
     )
     all_extra_guides: list[dict[str, Any]] = list(tail_guides) + [dict(g) for g in (extra_guides or ())]
 
     w, h = align_h3_canvas(int(width), int(height))
     workflow: dict[str, dict[str, Any]] | None = None
-    if manifest is not None and str(frame0_image or "").strip():
-        if route.workflow_kind == "fl2va":
+    has_frame0 = bool(str(frame0_image or "").strip())
+    ref_imgs: list[str] = [str(frame0_image)] if has_frame0 else []
+    if storyboard_grid_uri and storyboard_grid_uri not in ref_imgs:
+        ref_imgs.append(storyboard_grid_uri)
+    for p_uri in portrait_sel.get("ref_images", ()):
+        if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
+            ref_imgs.append(str(p_uri))
+    if manifest is not None and (has_frame0 or ref_imgs):
+        if route.workflow_kind == "fl2va" and has_frame0:
             workflow = build_fl2va_workflow(
-                manifest,
-                compiled_prompt,
-                first_frame=str(frame0_image),
-                width=w,
-                height=h,
-                length=authoritative_frames,
-                steps=route.steps,
-                seed=int(seed),
-                cfg=1.0,
-                shift_video=route.shift_video,
-                shift_audio=route.shift_audio,
-                sampler_name=route.sampler_name,
-                scheduler=route.scheduler,
-                use_turbo=route.use_turbo,
-                filename_prefix=str(filename_prefix),
+                manifest, compiled_prompt, first_frame=str(frame0_image), width=w, height=h,
+                length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=1.0,
+                shift_video=route.shift_video, shift_audio=route.shift_audio, sampler_name=route.sampler_name,
+                scheduler=route.scheduler, use_turbo=route.use_turbo, filename_prefix=str(filename_prefix),
                 extra_loras=eff_loras,
             )
         else:
-            ref_imgs = [str(frame0_image)]
-            if storyboard_grid_uri and storyboard_grid_uri not in ref_imgs:
-                ref_imgs.append(storyboard_grid_uri)
-            for p_uri in portrait_sel.get("ref_images", ()):
-                if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
-                    ref_imgs.append(str(p_uri))
-            workflow = build_ref2va_with_frame0_guide_workflow(
-                manifest,
-                compiled_prompt,
-                frame0_image=str(frame0_image),
-                frame0_audio=(str(frame0_audio) if (shot.has_dialogue and frame0_audio) else None),
-                ref_images=ref_imgs,
-                ref_audios=None,
-                audio_bind_mode="guide_only",
-                deduplicate_audio_guide=True,
-                extra_guides=all_extra_guides or None,
-                width=w,
-                height=h,
-                length=authoritative_frames,
-                steps=route.steps,
-                seed=int(seed),
-                cfg=1.0,
-                shift_video=route.shift_video,
-                shift_audio=route.shift_audio,
-                sampler_name=route.sampler_name,
-                scheduler=route.scheduler,
-                use_turbo=route.use_turbo,
-                filename_prefix=str(filename_prefix),
-                extra_loras=eff_loras,
+            ref_kwargs: dict[str, Any] = dict(
+                width=w, height=h, length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=1.0,
+                shift_video=route.shift_video, shift_audio=route.shift_audio, sampler_name=route.sampler_name,
+                scheduler=route.scheduler, use_turbo=route.use_turbo, filename_prefix=str(filename_prefix),
+                extra_loras=eff_loras, ref_images=ref_imgs,
             )
+            if has_frame0:
+                workflow = build_ref2va_with_frame0_guide_workflow(
+                    manifest, compiled_prompt, frame0_image=str(frame0_image),
+                    frame0_audio=(str(frame0_audio) if (shot.has_dialogue and frame0_audio) else None),
+                    ref_audios=None, audio_bind_mode="guide_only", deduplicate_audio_guide=True,
+                    extra_guides=all_extra_guides or None, **ref_kwargs,
+                )
+            else:
+                pure_guides = ([{"frame_idx": 0, "audio": str(frame0_audio)}] if (shot.has_dialogue and frame0_audio) else []) + list(all_extra_guides)
+                workflow = build_ref2va_workflow(manifest, compiled_prompt, add_guides=pure_guides or None, **ref_kwargs)
         errs = validate_workflow_json(workflow)
         if errs:
             raise ValueError(f"Compiled H3 workflow invalid for {shot.shot_id!r}: {errs}")
@@ -335,6 +317,7 @@ def compile_h3_shot_request(
         "storyboard_grid_uri": storyboard_grid_uri,
         "portrait_refs_selected": portrait_sel,
         "tail_closure_guides": all_extra_guides,
+        "static_image_tail_pin_warning": bool(str(tail_closed_image or "").strip() and str(frame0_image or "").strip() and str(tail_closed_image).strip() == str(frame0_image).strip() and eff_pin_tail),
         "h3_route": route_dict,
         "compiled_prompt": compiled_prompt,
         "signage_isolated_count": len(shot.signage_overlays),

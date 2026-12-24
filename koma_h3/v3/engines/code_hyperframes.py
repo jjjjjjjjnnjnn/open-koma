@@ -208,24 +208,56 @@ def _load_font(size_px: int) -> Any:
         return ImageFont.load_default()
 
 
+def _build_title_ctx(spec: dict[str, Any], width: int, height: int, np_mod: Any, img_cls: Any) -> dict[str, Any]:
+    """Precompute the title-card studio backdrop (1D separable radial glow + vignette) and grain tile."""
+    bg = _hex_to_rgb(spec["bg_hex"], (17, 22, 31)); acc = _hex_to_rgb(spec["accent_hex"], (217, 107, 67))
+    yy = np_mod.linspace(-1.0, 1.0, height, dtype=np_mod.float32)[:, None]; xx = np_mod.linspace(-1.0, 1.0, width, dtype=np_mod.float32)[None, :]
+    glow = np_mod.exp(-4.0 * yy * yy) * np_mod.exp(-3.2 * xx * xx); vig = np_mod.clip(1.0 - 0.34 * yy * yy, 0.0, 1.0) * np_mod.clip(1.0 - 0.40 * xx * xx, 0.0, 1.0)
+    idx = (np_mod.clip(0.52 * vig + 0.72 * glow, 0.0, 1.0) * 255.0).astype(np_mod.uint8); t = np_mod.linspace(0.0, 1.0, 256, dtype=np_mod.float32)
+    pal = np_mod.stack([np_mod.clip(bg[c] * (0.58 + 0.42 * t) + acc[c] * 0.22 * t, 0, 255).astype(np_mod.uint8) for c in range(3)], axis=1)
+    pim = img_cls.fromarray(idx, mode="P"); pim.putpalette(pal.reshape(-1).tobytes()); base = np_mod.asarray(pim.convert("RGB"), dtype=np_mod.uint8).copy()
+    return {"base_m3": np_mod.clip(base, 3, 252).astype(np_mod.uint8) - np_mod.uint8(3), "tile": np_mod.random.default_rng(0x9E3779B9).integers(0, 7, size=(256, 256), dtype=np_mod.uint8), "bg": bg, "fg": _hex_to_rgb(spec["fg_hex"], (242, 239, 233)), "acc": acc}
+
+
+def _rasterize_title_hook_card(spec: dict[str, Any], *, width: int, height: int, progress: float, np_mod: Any, img_cls: Any, draw_cls: Any, ctx: dict[str, Any] | None = None) -> Any:
+    """Cinematic anime title card: warm-key radial backdrop, film grain, centered title/rule/subtitle fades."""
+    ctx = ctx or _build_title_ctx(spec, width, height, np_mod, img_cls); bg, fg, acc = ctx["bg"], ctx["fg"], ctx["acc"]
+    prog = max(0.0, min(1.0, float(progress))); e = _ease_out_cubic(prog); fade = _ease_out_cubic(min(1.0, prog / 0.20)) * (1.0 - 0.22 * _ease_out_cubic(max(0.0, (prog - 0.82) / 0.18)))
+    key = int(round(prog * 1000003.0)) & 0xFFFFFFFF; rolled = np_mod.roll(ctx["tile"], (((key * 2654435761) >> 24) & 0xFF, (((key ^ 0x5BD1E995) * 40503) >> 16) & 0xFF), axis=(0, 1))
+    noise = np_mod.tile(rolled, ((height + 255) // 256, (width + 255) // 256))[:height, :width]; frame = np_mod.empty((height, width, 3), dtype=np_mod.uint8)
+    for c in range(3): np_mod.add(ctx["base_m3"][..., c], noise, out=frame[..., c])
+    if fade <= 0.01: return frame
+    mix = lambda col, a: tuple(int(round(bg[i] + (col[i] - bg[i]) * a)) for i in range(3))
+    f_title = _load_font(max(18, min(width, height) // 12)); f_sub = _load_font(max(12, min(width, height) // 26))
+    title_txt = spec["title"] or spec["scene_kind"].replace("_", " ").upper(); sub_txt = spec["subtitle"]
+    meas = draw_cls.Draw(img_cls.new("RGB", (8, 8))); tb = meas.textbbox((0, 0), title_txt, font=f_title); tw, th = tb[2] - tb[0], tb[3] - tb[1]
+    title_cy = height * (0.43 - 0.02 * e); tx = int((width - tw) / 2 - tb[0]); ty = int(title_cy - th / 2 - tb[1])
+    rule_y = int(title_cy + th / 2 + max(14, height * 0.035)); rule_h = max(2, height // 540); sb = meas.textbbox((0, 0), sub_txt, font=f_sub) if sub_txt else (0, 0, 0, 0)
+    sw, sh = sb[2] - sb[0], sb[3] - sb[1]; sub_cy = rule_y + rule_h + max(16, height * 0.052); sx = int((width - sw) / 2 - sb[0]); sy = int(sub_cy - sh / 2 - sb[1])
+    sh_off = max(2, height // 360); y0 = max(0, ty + tb[1] - sh_off * 2 - 8); y1 = min(height, sy + sb[3] + 8 if sub_txt else rule_y + rule_h + 8)
+    if y1 <= y0: return frame
+    band = img_cls.fromarray(frame[y0:y1], mode="RGB"); dr = draw_cls.Draw(band)
+    dr.text((tx + sh_off, ty - y0 + sh_off), title_txt, fill=mix((3, 3, 5), 0.72 * fade), font=f_title); dr.text((tx, ty - y0), title_txt, fill=mix(fg, fade), font=f_title)
+    if (rw := int(min(width * 0.17, height * 0.36) * e)) >= 1: dr.rectangle((width // 2 - rw, rule_y - y0, width // 2 + rw, rule_y - y0 + rule_h - 1), fill=mix(acc, fade))
+    if sub_txt: dr.text((sx, sy - y0), sub_txt, fill=mix(fg, 0.84 * fade), font=f_sub)
+    frame[y0:y1] = np_mod.asarray(band, dtype=np_mod.uint8); return frame
+
+
 def _rasterize_single_frame(
     spec: dict[str, Any], *, width: int, height: int, progress: float,
-    np_mod: Any, img_cls: Any, draw_cls: Any,
+    np_mod: Any, img_cls: Any, draw_cls: Any, title_ctx: dict[str, Any] | None = None,
 ) -> Any:
-    bg = _hex_to_rgb(spec["bg_hex"], (17, 22, 31))
-    fg = _hex_to_rgb(spec["fg_hex"], (242, 239, 233))
-    acc = _hex_to_rgb(spec["accent_hex"], (217, 107, 67))
-    e = _ease_out_cubic(progress)
+    if spec["scene_kind"] == "title_hook_card":
+        return _rasterize_title_hook_card(spec, width=width, height=height, progress=progress, np_mod=np_mod, img_cls=img_cls, draw_cls=draw_cls, ctx=title_ctx)
+    bg = _hex_to_rgb(spec["bg_hex"], (17, 22, 31)); fg = _hex_to_rgb(spec["fg_hex"], (242, 239, 233)); acc = _hex_to_rgb(spec["accent_hex"], (217, 107, 67)); e = _ease_out_cubic(progress)
 
     # Fast separable gradient backdrop (tiny 1D ramp broadcast; fast even at 4K).
-    yy = np_mod.linspace(0.0, 1.0, height, dtype=np_mod.float32)[:, None]
-    tint = 0.85 + 0.25 * yy
+    yy = np_mod.linspace(0.0, 1.0, height, dtype=np_mod.float32)[:, None]; tint = 0.85 + 0.25 * yy
     buf = np_mod.empty((height, width, 3), dtype=np_mod.uint8)
     for c_i in range(3):
         buf[..., c_i] = np_mod.clip(bg[c_i] * tint, 0, 255).astype(np_mod.uint8)
 
-    im = img_cls.fromarray(buf, mode="RGB")
-    dr = draw_cls.Draw(im)
+    im = img_cls.fromarray(buf, mode="RGB"); dr = draw_cls.Draw(im)
     kind = spec["scene_kind"]
     margin_x = max(16, width // 12)
     base_y = int(height * (0.36 - 0.03 * e))
@@ -304,10 +336,11 @@ def render_code_scene_frames(
 
     fc = int(manifest["frame_count"])
     w, h = int(manifest["width"]), int(manifest["height"])
+    title_ctx = _build_title_ctx(spec, w, h, np, Image) if spec["scene_kind"] == "title_hook_card" else None
     frames: list[Any] = []
     for i in range(fc):
         prog = float(i) / float(max(1, fc - 1)) if fc > 1 else 1.0
-        frames.append(_rasterize_single_frame(spec, width=w, height=h, progress=prog, np_mod=np, img_cls=Image, draw_cls=ImageDraw))
+        frames.append(_rasterize_single_frame(spec, width=w, height=h, progress=prog, np_mod=np, img_cls=Image, draw_cls=ImageDraw, title_ctx=title_ctx))
 
     telemetry: dict[str, Any] = {
         "engine": "hyperframes_html",

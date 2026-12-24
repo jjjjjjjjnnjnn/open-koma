@@ -191,10 +191,13 @@ def trim_guide_audio_tail_vad(
 def build_h3_tail_closure_guides(
     frame_count: int, *, speech_end_frame: int | None = None, closed_mouth_image: str = "",
     tail_silence_audio: str = "", include_terminal_anchor: bool = True,
+    pin_static_image: bool = True, frame0_image: str = "",
 ) -> list[dict[str, Any]]:
     """Build validated MiniMaxH3AddGuide specs for closed-mouth and tail-silence closure."""
     from koma_h3.timing.temporal_grid import resolve_add_guide_frame_index
     img, aud = str(closed_mouth_image or "").strip(), str(tail_silence_audio or "").strip()
+    if not pin_static_image or (img and frame0_image and img == str(frame0_image).strip()):
+        img = ""
     if not img and not aud:
         return []
     total = int(frame_count)
