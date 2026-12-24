@@ -95,10 +95,10 @@ def route_h3_shot_profile(
     non_diegetic_music: str = "None; pure diegetic ambience.",
     dialogue_lines: list[dict[str, Any]] | None = None,
     shift_video: float = 6.0, shift_audio: float = 4.0, steps: int = 10,
-    scheduler: str = "beta", sampler_name: str = "euler", use_turbo: bool | None = None,
-    audio_bind_mode: str = "guide_only", use_frame0_image_guide: bool = False,
+    scheduler: str | None = None, sampler_name: str = "euler", use_turbo: bool | None = None,
+    audio_bind_mode: str = "guide_only", use_frame0_image_guide: bool | None = None,
     action_backend: str = "singularity_v3", anime_motion_lora: str | None = DEFAULT_ANIME_ACTION_LORA,
-    anime_motion_lora_strength: float = 0.70, min_frames: int = 56,
+    anime_motion_lora_strength: float = 0.75, min_frames: int = 56,
     speech_tail_pad_s: float = 0.30, target_duration_s: float = 2.0, use_cutoff_marker: bool = False,
 ) -> H3ShotRoute:
     """Route a single shot to its optimal MiniMax-H3 workflow & conditioning contract.
@@ -117,7 +117,9 @@ def route_h3_shot_profile(
     st = int(steps)
     if isinstance(steps, bool) or st < 1:
         raise ValueError(f"steps must be an int >= 1, got {steps!r}")
-    pair = (str(sampler_name or "").strip().lower(), str(scheduler or "").strip().lower())
+    eff_sched = str(scheduler) if scheduler is not None else ("beta" if kind == "dynamic_action_insert" else "simple")
+    eff_f0_guide = bool(kind == "talking_closeup") if use_frame0_image_guide is None else bool(use_frame0_image_guide)
+    pair = (str(sampler_name or "").strip().lower(), eff_sched.strip().lower())
     if st <= 14 and pair in UNSAFE_LOW_STEP_SAMPLERS:
         raise ValueError(f"Unsafe low-step sampler/scheduler pair {pair!r} at steps={st}; use one of {SAFE_LOW_STEP_SAMPLERS}")
 
@@ -139,13 +141,13 @@ def route_h3_shot_profile(
             dialogue_lines=dialogue_lines, use_cutoff_marker=bool(use_cutoff_marker),
             enforce_no_speech_in_soundscape=True, affirmative_only=True, auto_language=True,
         )
-        notes = (f"single_source_audio_bind={bind_mode}",) + (("frame0_image_guide_unlocked",) if not use_frame0_image_guide else ())
+        notes = (f"single_source_audio_bind={bind_mode}", "m1_winner=A2") + (("frame0_image_guide_locked",) if eff_f0_guide else ("frame0_image_guide_unlocked",))
         return H3ShotRoute(
             shot_kind=kind, backend_model_route="base_ref2va_dit", workflow_kind="ref2va",
             has_dialogue=True, frame_count=frames, duration_s=frames / float(H3_FPS),
-            steps=st, shift_video=sv, shift_audio=sa, scheduler=str(scheduler), sampler_name=str(sampler_name),
+            steps=st, shift_video=sv, shift_audio=sa, scheduler=eff_sched, sampler_name=str(sampler_name),
             use_turbo=eff_turbo, audio_bind_mode=bind_mode, deduplicate_audio_guide=True,
-            use_frame0_image_guide=bool(use_frame0_image_guide), use_audio_guide_lock=(bind_mode == "guide_only"),
+            use_frame0_image_guide=eff_f0_guide, use_audio_guide_lock=(bind_mode == "guide_only"),
             extra_loras=(), compiled_prompt=prompt_out, overall_soundscape=sanitize_soundscape_no_speech(overall_soundscape), notes=notes,
         )
 
@@ -171,10 +173,10 @@ def route_h3_shot_profile(
         return H3ShotRoute(
             shot_kind=kind, backend_model_route=route_name, workflow_kind="fl2va",
             has_dialogue=False, frame_count=frames, duration_s=frames / float(H3_FPS),
-            steps=st, shift_video=sv, shift_audio=sa, scheduler=str(scheduler), sampler_name=str(sampler_name),
+            steps=st, shift_video=sv, shift_audio=sa, scheduler=eff_sched, sampler_name=str(sampler_name),
             use_turbo=eff_turbo, audio_bind_mode="none", deduplicate_audio_guide=True,
             use_frame0_image_guide=False, use_audio_guide_lock=False, extra_loras=loras,
-            compiled_prompt=prompt_out, overall_soundscape=clean_snd, notes=("audio_guide_lock_disabled",),
+            compiled_prompt=prompt_out, overall_soundscape=clean_snd, notes=("audio_guide_lock_disabled", "m1_winner=A3"),
         )
 
     frames = align_h3_frames(max(5, round(max(0.5, float(target_duration_s)) * float(H3_FPS))))
@@ -195,9 +197,9 @@ def route_h3_shot_profile(
     return H3ShotRoute(
         shot_kind="silent_reaction", backend_model_route="base_ref2va_dit", workflow_kind="ref2va",
         has_dialogue=False, frame_count=frames, duration_s=frames / float(H3_FPS),
-        steps=st, shift_video=sv, shift_audio=sa, scheduler=str(scheduler), sampler_name=str(sampler_name),
+        steps=st, shift_video=sv, shift_audio=sa, scheduler=eff_sched, sampler_name=str(sampler_name),
         use_turbo=eff_turbo, audio_bind_mode="none", deduplicate_audio_guide=True,
-        use_frame0_image_guide=bool(use_frame0_image_guide), use_audio_guide_lock=False, extra_loras=(),
+        use_frame0_image_guide=eff_f0_guide, use_audio_guide_lock=False, extra_loras=(),
         compiled_prompt=prompt_out, overall_soundscape=clean_snd, notes=("silent_acting_directive_injected",),
     )
 

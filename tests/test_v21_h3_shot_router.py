@@ -54,8 +54,8 @@ class TestV21H3ShotRouter(unittest.TestCase):
         self.assertEqual(r.shift_video, 6.0)
         self.assertEqual(r.shift_audio, 4.0)
         self.assertEqual(r.steps, 10)
-        self.assertEqual(r.scheduler, "beta")
-        self.assertFalse(r.use_frame0_image_guide)
+        self.assertEqual(r.scheduler, "simple")
+        self.assertTrue(r.use_frame0_image_guide)
         self.assertTrue(r.deduplicate_audio_guide)
         self.assertEqual((r.frame_count - 5) % 17, 0)
         self.assertGreaterEqual(r.frame_count, round((2.3 + 0.30) * 24))
@@ -91,10 +91,11 @@ class TestV21H3ShotRouter(unittest.TestCase):
         act = route_h3_shot_profile("dynamic_action_insert", target_duration_s=1.8, action_backend="singularity_v3")
         self.assertEqual(act.backend_model_route, "singularity_v3")
         self.assertEqual(act.workflow_kind, "fl2va")
+        self.assertEqual(act.scheduler, "beta")
         self.assertFalse(act.use_audio_guide_lock)
         self.assertEqual(act.audio_bind_mode, "none")
         self.assertTrue(act.extra_loras)
-        self.assertAlmostEqual(act.extra_loras[0][1], 0.70, places=3)
+        self.assertAlmostEqual(act.extra_loras[0][1], 0.75, places=3)
 
         sil = route_h3_shot_profile(
             "silent_reaction",
