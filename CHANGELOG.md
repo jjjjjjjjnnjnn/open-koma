@@ -2,6 +2,41 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.4.dev0] - 2026-12-24 (Phase 2B + Phase 3: QD Brain, Layered Surgical Repair, Mode A Funnel, stdio MCP, 4 Apache-2.0 Templates, LOC Ratchet & 4-Way Full Audit)
+
+> Local dev commits only (no remote push, no PyPI upload).
+
+### Added
+- **Phase 2B QD Creative Brain (`koma_h3/v3/brain/`, pure stdlib)**: `playable_linter.py` (rejects unfilmable abstract-psychology verbs and audits `ShotGraphV3` playability, callback and duration CV) and `qd_creative_brain.py` (non-template 3-stage 4-axis orthogonal Quality-Diversity creative brain scoring divergent film proposals along orthogonal tone, pacing, medium and twist axes and compiling wishes into `ShotGraphV3`).
+- **Phase 2B Continuity & Layered Surgical Repair (`koma_h3/v3/continuity/`)**: `frame_state_reader.py` (live end-frame state reader with real SHA-256 of the actual end frame and 180-degree axis-flip detection via `audit_handover_continuity`, lazy NumPy pixel fallback with pure-stdlib SHA-256 fallback) and `surgical_repair_v3.py` (4-layer bounded `LayeredSurgicalRepairer` with budget lock; Layer 1 pixel micro-surgery closes silent tail-frame mouth twitch using four-edge zero-seam soft feathering so audible frames stay byte-identical and outside-ROI pixels are untouched).
+- **Phase 2B Mode A Funnel (`koma_h3/v3/funnel.py`)**: Default `--draft -> --hero` two-stage funnel (`ModeAFunnelRunner`), `--pause-after-draft` checkpoint pause and `resume_hero_from_checkpoint` resume, incremental `PaperContract` cache reuse, `shot_graph_v3_from_dict`, and strict RFC-8259 JSON output.
+- **Phase 3 Profiles & stdio MCP (`koma_h3/v3/profiles.py`, `koma_h3/v3/mcp_server.py`)**: Unified `--profile colab-l4 / local-8gb` resolver with license/region gating; pure-stdlib JSON-RPC 2.0 `stdio MCP` server exposing 4 tools (`koma_wish_draft`, `koma_inspect_graph`, `koma_patch_shot`, `koma_render_hero`); CLI entrypoints `open-koma run` and `open-koma mcp`.
+- **4 Original Clean-Room Apache-2.0 Templates (`examples/templates/`)**: `01_ink_wash_parable.json` (*Bell in the Mist* / 听钟问雪), `02_matte_cel_suspense.json` (*The Stopped Pocket Watch* / 钟表匠的停摆怀表), `03_woodblock_folklore_satire.json` (*The Borrowed Lantern Ledger* / 借灯算账), and `04_modern_cel_kinetic_duel.json` (*Rooftop Kite Line* / 屋脊风筝线), covering four distinct cross-genre styles and verified clean under every template compile/inspect test.
+- **LOC Ratchet (`scripts/loc_ratchet_audit.py`, `config/loc_ratchet_budget.json`)**: Locks the `od-harness` LOC ratchet with `v3_loc=4806<=6500`, `max_file=437<=450` (`koma_h3/v3/ir/shot_graph_v3.py`), `legacy_loc=51192<=51200`, `islands=0`; forbids `koma_h3/v3/` imports from legacy facades and locks v3 top-level zero heavy dependencies (including zero `numpy` at module scope).
+- **Phase 2B/3 Tests**: `tests/test_p2b_brain_continuity_and_repair.py` (397 LOC, 13 tests), `tests/test_p3_profiles_mcp_templates_and_ratchet.py` (358 LOC, 9 tests), and `tests/test_p3_redteam_and_audit_regressions.py` (320 LOC, 12 red-team regression tests).
+
+### Fixed
+- **4-Way Full Audit Closure (Audit 1–4)**:
+  - Region gate fails closed on unknown/empty region values for `regional_community_opt_in` licenses.
+  - `PaperContract` `contract_hash` now covers the complete `asset_vault` plus `title` and `wish_raw`, rejecting silent tampering.
+  - Unified clean-room rejection of local paths, HTML/script tags, UNC paths, full-width markup tags and globally duplicated asset/voice anchors across prompts and handover fields.
+  - `engine_tier` cross-validation and handover source ordering validation in `ShotGraphV3`.
+  - `assert_no_insightface` hardened against `buffalo_l`, set/collection arguments and nested-depth payloads.
+  - `resume_hero_from_checkpoint` enforces cache hits and lower-bound policy locks (no license/region escalation on resume).
+  - MCP server blocks 4000-level nested JSON DoS, handles JSON-RPC notifications without responses, redacts absolute paths in `inspect` output, and honors `dry_run` for `koma_render_hero`.
+  - Critic sequence gate fails closed on missing frames, missing audio, zero duration and NaN values; fixed alias `None` shadowing in gate fallbacks.
+
+### Verified
+- **Offline strict gates (all PASS)**:
+  - `610/610` unit tests PASS.
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS (files=262, total_loc=59238, active_errors=0)`.
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS (violations=0)`.
+  - `scripts/oss_preflight_audit.py`: `PASS (error_count=0, AWE=0.0, exploits=25/25, torch_loaded=false, curated=14.352 MiB)`.
+- **Colab L4 Dual-Genre 4K End-to-End (`R27-p2b-dual-genre-colab`)**:
+  - **Genre A** (`woodblock_fable`, `DE->EU --apache-only`, `h3_calls=0`): `3840x2160`, `266f`, `11.08s`, `34.04 MiB`, `-17.2 LUFS / -2.1 dBTP`, `5/5` real end-frame SHA-256 handovers, `border_guard` clean on all shots.
+  - **Genre B** (`matte_cel_tv`, `CN` hybrid engines): `3840x2160`, `266f`, `11.08s`, `35.59 MiB`, `-16.0 LUFS / -3.7 dBTP`; `VoxCPM2` 48 kHz (`biometric_clones=0`) + `ACE-Step 1.5` (`7.9s`) + `H3 fl2va/ref2va` + `5/5` real `FrameStateReader` handovers; Layer 1 surgical repair cut `S05 silent_mouth_twitch` from `0.500 -> 0.000` while keeping audible frames byte-identical (`silent_mouth_twitch_eliminated_all=True`, `S03 av=+0.424`, `S05 av=+0.276`); `Real-CUGAN tile=1024` warmed to `0.13 s/f`.
+  - **Honest residual**: `S05 av=0.276 < 0.40` strict gate; Genre A `A4` diffusion background signage occasionally shows faux-text; Genre B has slight cross-shot hair-color drift — carried into the next fusion phase (`Character Portrait Registry`, `H3` tail-closure `AddGuide`, and homography perspective text fusion).
+
 ## [0.5.2.dev0] - 2026-12-24 (Phase 2A: Clean-Room Continuity IR, Critic Fixes & First Live L4 v3 Hybrid 4K Render)
 
 > Local dev commit `4d3fb24` (no remote push, no PyPI upload).

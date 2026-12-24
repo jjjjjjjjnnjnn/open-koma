@@ -1,51 +1,111 @@
-# open-koma Session Handoff (`0.5.2.dev0` -> Phase 2B `0.5.3.dev0`)
+# open-koma Session Handoff (`0.5.4.dev0` -> Phase 4 / Fusion Backlog)
 
-> **Updated**: `2026-12-24` | **Base Code Commit**: `4d3fb24` (Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.2.dev0` (`Development Status :: 3 - Alpha`)
+> **Updated**: `2026-12-24` | **Base Code Commit**: `18fee8b` (Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.4.dev0` (`Development Status :: 3 - Alpha`)
 > **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until new cross-genre 4K renders pass human review.
 
 ## 1. Current Verified State
 
-- **Strict Audits (`4d3fb24`)**:
-  - `576/576` offline unit tests PASS.
-  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=252`, `configs=5`, `total_loc=56685`, `over550=2`, `active_errors=0`).
-  - `scripts/oss_preflight_audit.py`: `PASS` (`AWE=0.0`, `exploits=25/25`, `torch_loaded=false`, `error_count=0`).
-  - `R26-p2a-v3-colab`: first live v3 Hybrid 4K E2E render on Colab NVIDIA L4 (`22 GB`), `border_guard` `4/4` clean, `biometric_clones=0`.
+- **Strict Audits (`18fee8b`, `0.5.4.dev0`)**:
+  - `610/610` offline unit tests PASS.
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=262`, `configs=6`, `total_loc=59238`, `over550=2`, `active_errors=0`).
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=4806`, `legacy_loc=51192`, `adoption=0.0858`, `facades=30`, `islands=0`, `violations=0`; budgets `v3_loc<=6500`, `max_file=437<=450`, `legacy_loc<=51200`).
+  - `scripts/oss_preflight_audit.py`: `PASS` (`error_count=0`, `AWE=0.0`, `exploits=25/25`, `torch_loaded=false`, `curated=14.352 MiB`; `--skip-tests` precheck also `PASS` with `error_count=0` and `curated=14.352 MiB`).
+  - `R27-p2b-dual-genre-colab`: dual-genre 4K E2E render on Colab NVIDIA L4 (`22 GB`) with two net-new unhardcoded genres (`woodblock_fable` under `DE->EU --apache-only` and `matte_cel_tv` under `CN` hybrid engines).
 - **License & Clean-Room Boundaries**:
-  - `open-koma` kernel is strictly `Apache-2.0`; zero bundled weights; zero `insightface`.
-  - `minimax_h3_*` remain opt-in (`regional_community_opt_in`) and blocked under `--apache-only` and `EU/DE/UK/US/KR` exclusions.
+  - `open-koma` kernel is strictly `Apache-2.0`; zero bundled weights; zero `insightface` (recursive guard hardened for `buffalo_l`, collections and nested depths).
+  - `minimax_h3_*` remain opt-in (`regional_community_opt_in`) and blocked under `--apache-only` and `EU/DE/UK/US/KR` exclusions; unknown/empty regions now fail closed for community licenses.
   - External non-commercial prompt packs or tutorials must never be copied, quoted, or paraphrased into this repository. Only original clean-room data structures and filmmaking engineering contracts belong in `koma_h3/v3/`.
 
-## 2. Phase 2A v3 Module Inventory (`koma_h3/v3/`, `12` modules, `2,536 LOC`)
+## 2. `0.5.4.dev0` v3 Module Inventory (`koma_h3/v3/`, `21` modules, `4,806 LOC`)
 
 | Path | LOC | Role |
 | --- | ---: | --- |
-| `koma_h3/v3/__init__.py` | 50 | Public v3 package exports (incl. continuity IR) |
-| `koma_h3/v3/ir/__init__.py` | 64 | IR exports (incl. continuity IR) |
-| `koma_h3/v3/ir/capabilities.py` | 136 | Backend capability/license registry, `normalize_region`, `assert_backend_allowed` |
-| `koma_h3/v3/ir/continuity_state.py` | 285 | `VisualStateHandover` (5 elements), synthetic-only `VoiceIdentitySpec`, 4-slot `ActionPhysicsSpec`, `lint_keyframe_instant_prompt`, `lint_motion_process_prompt`, `compute_net_frame_budget` |
-| `koma_h3/v3/ir/shot_graph_v3.py` | 439 | `STYLE_PRESETS`, `CanonicalAssetLock`, `DiegeticSignageSpec`, continuity-aware `ShotNodeV3`, `DependencyEdgeV3`, `ShotGraphV3` (handover source validation), DAG sort, `diff_shot_graphs`, OTIO bridge |
+| `koma_h3/v3/__init__.py` | 87 | Public v3 package exports (IR, engines, compiler, brain, continuity, funnel, profiles, MCP) |
+| `koma_h3/v3/brain/__init__.py` | 22 | Brain package exports (`QDCreativeBrain`, `PlayableLintReport`) |
+| `koma_h3/v3/brain/playable_linter.py` | 213 | Playable-script linter rejecting unfilmable abstract-psychology verbs; `ShotGraphV3` playability, callback and duration CV audit |
+| `koma_h3/v3/brain/qd_creative_brain.py` | 394 | Non-template 3-stage 4-axis orthogonal Quality-Diversity creative brain (tone, pacing, medium, twist) compiling wishes into `ShotGraphV3` |
+| `koma_h3/v3/compiler.py` | 320 | `HybridShotGraphCompiler` (`PaperContract` cache, net-duration `J/L-cut` audio spans, RFC-8259 ledger) |
+| `koma_h3/v3/continuity/__init__.py` | 19 | Continuity package exports (`FrameStateReader`, `LayeredSurgicalRepairer`, `audit_handover_continuity`) |
+| `koma_h3/v3/continuity/frame_state_reader.py` | 308 | Live end-frame state reader: real SHA-256 of the actual end frame, 180° axis-flip detection, `audit_handover_continuity`, lazy-NumPy pixel stats with pure-stdlib SHA-256 fallback |
+| `koma_h3/v3/continuity/surgical_repair_v3.py` | 358 | 4-layer bounded `LayeredSurgicalRepairer`; Layer 1 pixel micro-surgery with four-edge zero-seam soft feathering for silent-tail mouth lock |
 | `koma_h3/v3/engines/__init__.py` | 36 | Engine exports |
 | `koma_h3/v3/engines/code_hyperframes.py` | 307 | Apache-2.0 `window.renderAt(timeMs)` HTML/SVG/CSS native-4K `0 MiB VRAM` renderer |
+| `koma_h3/v3/engines/h3_adapter.py` | 316 | Purified H3 wrapper: strips file paths/scaffold labels, consumes full continuity IR, forwards `extra_loras` into `fl2va` |
 | `koma_h3/v3/engines/liveportrait_adapter.py` | 274 | MIT `liveportrait_silent` lane, adaptive face/eye-band ROI + feathered column blink, recursive anti-`insightface` guard + AMX room tone |
-| `koma_h3/v3/engines/h3_adapter.py` | 314 | Purified H3 wrapper: strips file paths/scaffold labels, consumes full continuity IR, forwards `extra_loras` into `fl2va` |
+| `koma_h3/v3/funnel.py` | 350 | Mode A two-stage funnel (`ModeAFunnelRunner`): default `--draft -> --hero`, `--pause-after-draft`, `resume_hero_from_checkpoint` with `PaperContract` incremental cache, `shot_graph_v3_from_dict`, CLI `run` |
+| `koma_h3/v3/ir/__init__.py` | 64 | IR exports (continuity IR, capabilities, shot graph) |
+| `koma_h3/v3/ir/capabilities.py` | 171 | Backend capability/license registry, `normalize_region`, fail-closed `assert_backend_allowed` |
+| `koma_h3/v3/ir/continuity_state.py` | 305 | `VisualStateHandover` (5 elements + `end_frame_sha256`), synthetic-only `VoiceIdentitySpec`, 4-slot `ActionPhysicsSpec`, keyframe/motion prompt lints, net frame budget |
+| `koma_h3/v3/ir/shot_graph_v3.py` | 437 | `STYLE_PRESETS`, `CanonicalAssetLock`, `DiegeticSignageSpec`, continuity-aware `ShotNodeV3` (clean-room prompt & handover validation), `DependencyEdgeV3`, `ShotGraphV3` (engine tier + handover order checks), DAG sort, `diff_shot_graphs`, OTIO bridge |
+| `koma_h3/v3/mcp_server.py` | 393 | Pure-stdlib JSON-RPC 2.0 `stdio MCP` server with 4 tools: `koma_wish_draft`, `koma_inspect_graph`, `koma_patch_shot`, `koma_render_hero` (nested-JSON DoS guard, notification handling, path redaction, `dry_run`) |
+| `koma_h3/v3/profiles.py` | 113 | Unified runtime profiles `--profile colab-l4 / local-8gb` with license/region gating and forbidden-flag protection |
 | `koma_h3/v3/satsuei/__init__.py` | 18 | Satsuei v3 exports |
 | `koma_h3/v3/satsuei/anime_vfx_overlay.py` | 301 | Diegetic signage overlay, speed lines, impact frame + hitstop, 2x2 storyboard collage |
-| `koma_h3/v3/compiler.py` | 312 | `HybridShotGraphCompiler` (`PaperContract` cache, net-duration `J/L-cut` audio spans, RFC-8259 ledger) |
 
-Supporting Phase 2A critic/runtime fixes:
-- `koma_h3/critic/lip_audit.py` (±6 px two-stage rigid head-motion compensation, 1-frame co-articulation buffer, thirds-friendly ROI prior).
-- `koma_h3/critic/gate_checks.py`, `koma_h3/critic/gate_runner.py`, `koma_h3/runtime/wish_pipeline.py` (`dynamic_action_insert` local highlight-burst exemption, `shot_kind` propagation).
-- `koma_h3/satsuei/border_margin_guard.py` (micro-white `232` and bright-cream `185` low-variance edge strips).
-- `koma_h3/runtime/h3/h3_workflows.py` (`build_fl2va_workflow(..., extra_loras=...)`).
+### Supporting Phase 2B/3 & Audit 1–4 Changes
 
-Tests (clean subprocess isolation for heavy-import checks):
+- `koma_h3/cli.py`: added `open-koma run` (Mode A funnel) and `open-koma mcp` (stdio MCP) entrypoints.
+- `koma_h3/v3/ir/capabilities.py`, `koma_h3/v3/ir/continuity_state.py`, `koma_h3/v3/ir/shot_graph_v3.py`: fail-closed unknown-region gate; `contract_hash` covers full `asset_vault` + `title/wish_raw`; unified clean-room rejection (local paths, HTML/script, UNC, full-width tags, global duplicates); `engine_tier` cross-validation and handover ordering.
+- `koma_h3/critic/gate_checks.py`, `koma_h3/critic/gate_runner.py`: sequence gate fail-closed on missing frames/audio, zero duration and NaN; fixed alias `None` shadowing in gate fallbacks.
+- `koma_h3/satsuei/border_margin_guard.py`, `koma_h3/v3/engines/liveportrait_adapter.py`, `koma_h3/v3/engines/h3_adapter.py`, `koma_h3/v3/compiler.py`: regression hardening and clean-room prompt scrubbing.
+- `scripts/loc_ratchet_audit.py` + `config/loc_ratchet_budget.json`: `od-harness` LOC ratchet (`v3_loc=4806<=6500`, `max_file=437<=450`, `legacy_loc=51192<=51200`, `islands=0`, zero v3 imports from forbidden legacy modules, zero v3 top-level heavy deps including `numpy`).
+- `examples/templates/`: 4 original clean-room Apache-2.0 cross-genre templates — `01_ink_wash_parable.json` (*Bell in the Mist* / 听钟问雪), `02_matte_cel_suspense.json` (*The Stopped Pocket Watch* / 钟表匠的停摆怀表), `03_woodblock_folklore_satire.json` (*The Borrowed Lantern Ledger* / 借灯算账), `04_modern_cel_kinetic_duel.json` (*Rooftop Kite Line* / 屋脊风筝线).
+
+### Tests (clean subprocess isolation for heavy-import checks)
+
+- `tests/test_p2b_brain_continuity_and_repair.py` (397 LOC, 13 tests)
+- `tests/test_p3_profiles_mcp_templates_and_ratchet.py` (358 LOC, 9 tests)
+- `tests/test_p3_redteam_and_audit_regressions.py` (320 LOC, 12 red-team regression tests closing Audit 1–4)
 - `tests/test_p2a_continuity_ir_and_critics.py` (435 LOC, 20 tests)
 - `tests/test_p1_shot_graph_v3_and_capabilities.py` (222 LOC)
 - `tests/test_p1_hybrid_engines_and_compiler.py` (174 LOC)
 - `tests/test_p1_anime_vfx_and_h3_adapter.py` (318 LOC)
 - `tests/test_p0_story_and_version.py` (155 LOC, `^0\.5\.\d+\.dev0$` parity)
 
-## 3. `R26-p2a-v3-colab` First Live L4 v3 Hybrid 4K Baseline
+## 3. `R27-p2b-dual-genre-colab` Dual-Genre 4K L4 Baseline
+
+Colab NVIDIA L4 (`22 GB`), two net-new unhardcoded genres through the v3 Mode A / hybrid pipeline:
+
+| Metric | Genre A: `woodblock_fable` (`DE->EU --apache-only`) | Genre B: `matte_cel_tv` (`CN` hybrid engines) |
+| --- | --- | --- |
+| Output master | `3840x2160`, `266f`, `11.08s`, `34.04 MiB` | `3840x2160`, `266f`, `11.08s`, `35.59 MiB` |
+| Loudness | `-17.2 LUFS / -2.1 dBTP` | `-16.0 LUFS / -3.7 dBTP` |
+| Engine lanes | Diffusion H3 blocked: `h3_calls=0` under `DE->EU --apache-only` | `VoxCPM2` 48 kHz (`biometric_clones=0`) + `ACE-Step 1.5` (`7.9s`) + `H3 fl2va/ref2va` |
+| Continuity handover | `5/5` real end-frame SHA-256 handovers | `5/5` real `FrameStateReader` handovers |
+| Border / guard | `border_guard` clean on all shots | not separately reported in `R27` summary |
+| Layer 1 surgical repair | not needed | `S05 silent_mouth_twitch` `0.500 -> 0.000`; audible frames byte-identical; `silent_mouth_twitch_eliminated_all=True`; `S03 av=+0.424`, `S05 av=+0.276` |
+| Upscaler | not separately reported (`h3_calls=0`) | `Real-CUGAN tile=1024` warmed to `0.13 s/f` |
+| Honest residual | `A4` diffusion background door-plaque/signage occasionally shows faux-text | `S05 av=0.276 < 0.40` strict gate; slight cross-shot hair-color drift |
+
+### Direct `< 80 KB` JPEG Look-Review Conclusions
+
+- **Genre A (`woodblock_fable`)**: woodblock print palette and fable staging remain coherent across the 5 shots at 3840x2160; `5/5` real end-frame SHA-256 handovers confirm true end-frame continuity, and `border_guard` is clean. Honest residual: the `A4` diffusion background door plaque shows occasional faux-text; no H3 calls were made under `DE->EU --apache-only` (`h3_calls=0`).
+- **Genre B (`matte_cel_tv`)**: matte cel TV styling holds with hybrid audio (`VoxCPM2` 48 kHz `biometric_clones=0` + `ACE-Step 1.5` `7.9s`) and `H3 fl2va/ref2va`; `5/5` real `FrameStateReader` handovers pass. Layer 1 surgical repair eliminated the `S05` silent-tail mouth twitch (`0.500 -> 0.000`, `silent_mouth_twitch_eliminated_all=True`) while keeping audible frames byte-identical; `S03 av=+0.424`, `S05 av=+0.276`. Honest residuals: `S05 av=0.276` remains below the `0.40` strict gate, and slight cross-shot hair-color drift is visible in direct JPEG inspection.
+- **Cross-genre outcome**: two net-new genres compiled and rendered end-to-end without hardcoded template props; human visual/audio sign-off is still pending before any push, PyPI, or HF release.
+
+## 4. Honest Residuals & Next Fusion Backlog (`Phase 4` Gate)
+
+Residual caveats carried forward:
+- Genre B `S05 av=0.276 < 0.40` strict audio-visual correlation gate; silent-tail mouth motion is fixed by Layer 1 repair but spoken/silent correlation still needs generation-time closure.
+- Genre B cross-shot hair-color drift (slight) remains visible in direct JPEG review.
+- Genre A `A4` diffusion background signage/painted text occasionally renders faux-text; Tier-3/Homography text fusion is required for guaranteed crisp 4K typography.
+- `R26-p2a-v3-colab` (`S03 0.583` / `S05 0.364` silent breath tail) and `R27` remain engineering baselines; human sign-off is still pending before Phase 4 (`0.6.0-alpha`) opens.
+- Cloud L4 (`22 GB`) remains primary R&D/render target; local RTX 5060 (`8 GB`) remains offline CPU test and lightweight-check co-processor.
+- `FlashVSR v1.1` weights remain cached on L4, awaiting upstream Triton/BlockSparse compatibility check against Torch `2.14+cu130`.
+
+Prioritized fusion route (post-0.5.4):
+1. **`H3` tail-closure `AddGuide`**: close mouth/tail state at generation time (guide injection into the H3 tail frames) so silent tails stop twitching before Layer 1 repair; target `S05 av >= 0.40` and reduced Layer 1 dependency.
+2. **`Character Portrait Registry`**: canonical per-character portrait/color anchor registry (hair, costume, eye color) injected into keyframe prompts and handover contracts to remove Genre B cross-shot hair-color drift.
+3. **`hysts/anime-face-detector-hrnetv2` (MIT) keypoints**: landmark-accurate face/eye/mouth ROI for `surgical_repair_v3.py` Layer 1, `lip_audit.py` and `liveportrait_adapter.py` (MIT-compatible, no `insightface`, stays optional/lazy with pure-NumPy fallback).
+4. **`EasyCache`**: inference-step cache reuse for H3/fl2va/ref2va lanes to cut warm render time without quality loss.
+5. **`HyperFrames` dual-contract + Homography perspective text fusion**: combine the HTML/SVG/CSS zero-VRAM renderer with a second contract and homography-warped diegetic signage inside diffusion plates to eliminate Genre A `A4` faux-text and keep 4K typography crisp.
+6. **Evaluate `Kandinsky 6.0`, `FlashVSR+`, `SoundReactor`**: benchmark clean-room/license compatibility under `--apache-only` and `EU/DE/UK/US/KR` exclusions before any adoption; keep `insightface` and community-licensed H3 strictly gated.
+7. **Strangler convergence inside the LOC ratchet**: continue gradual legacy -> v3 migration (legacy `51,192 <= 51,200`, v3 `4,806 / 6,500`, per-file `<= 450`, islands `0`, forbidden legacy imports `0`); do not raise legacy budget; `allow_legacy_facade_growth=false`.
+8. **Phase 4 (`0.6.0-alpha`, post human sign-off only)**: after human visual/audio sign-off on verified 4K multi-genre reels, refresh 4-language GitHub/HuggingFace READMEs and dual-GPU benchmarks, then resume community outreach. No `git push`, PyPI, or HF upload before sign-off.
+
+## 5. Prior Baselines (Historical)
+
+### `R26-p2a-v3-colab` First Live L4 v3 Hybrid 4K Baseline (Phase 2A)
 
 Original clean-room 5-shot short *Bronze Bell & Frost Blade*, Colab NVIDIA L4 (`22 GB`), `HybridShotGraphCompiler` v3 hybrid lanes:
 
@@ -62,34 +122,9 @@ Original clean-room 5-shot short *Bronze Bell & Frost Blade*, Colab NVIDIA L4 (`
 | `S04` `liveportrait_silent` | Post-fix background wall max change `0 px` |
 | `Real-CUGAN` 4K | `tile=1024`, `0.210 s/f` |
 | `border_guard` | `4/4` clean |
-| Honest residual | `S03` (`0.583`) and `S05` (`0.364`) retain light mouth motion on H3 silent breath tail frames (Phase 2B surgical-repair target) |
+| Honest residual | `S03` (`0.583`) and `S05` (`0.364`) retain light mouth motion on H3 silent breath tail frames (addressed by Phase 2B Layer 1 repair) |
 
-### Second Direct Look-Review (`< 80 KB` Compressed JPEG Frames)
-
-The deferred Phase 0 review-strip inspection was closed by pulling compressed JPEG frames (`< 80 KB`) and inspecting them directly:
-- `S01`: native 4K HyperFrames title/graphic frame is sharp with zero diffusion or upscale smear (`0 VRAM` path confirmed).
-- `S02`: `fl2va + Anime-Motion-LoRA` shows real motion (`frozen_ratio=0.0638`, `flow_px=0.807/1.262`) with consistent cel styling.
-- `S03`: Tier-3 `DiegeticSignageSpec` overlay glyphs are crisp at 4K with zero garbled faux-text; residual light mouth motion on the silent breath tail (`0.583`) is visible and recorded honestly.
-- `S04`: `liveportrait_silent` no longer paints an off-center color bar across the background wall (wall max change `0 px`); the micro-white/bright-cream edge strip on `S04.png` was caught uniquely by the upgraded `border_margin_guard.py` (`232`/`185` thresholds).
-- `S05`: dialogue lip lock holds (`+0.404` at `125.0ms`); residual light mouth motion on the silent breath tail (`0.364`) remains.
-- `border_guard` reports `4/4` clean across all shots.
-
-## 4. Honest Residual Caveats & Phase 2B (`0.5.3.dev0`) Start Checklist
-
-Residual caveats:
-- `S03` (`0.583`) / `S05` (`0.364`) H3 silent breath tail frames still show light mouth motion; keep as the primary Phase 2B surgical-repair target.
-- `R26-p2a-v3-colab` is a first live v3 hybrid 4K baseline only; human visual/audio sign-off is still pending before any push, PyPI, or HF release.
-- Cloud L4 (`22 GB`) remains primary R&D/render target; local RTX 5060 (`8 GB`) remains offline CPU test and lightweight-check co-processor.
-
-Phase 2B (`0.5.3.dev0`) start checklist:
-1. **Non-template 3-stage QD creative brain** under `koma_h3/v3/brain/`.
-2. **Playable-script abstract-verb linter**.
-3. **Live end-frame VLM `FrameStateReader`** feeding `VisualStateHandover` and `ActionPhysicsSpec`.
-4. **Layered surgical repair** (first target: silent breath tail-frame mouth cleanup on dialogue shots such as `S03`/`S05`).
-5. **Mode A default two-stage funnel**: `open-koma run "<wish>"` runs `--draft -> --hero` automatically, with optional `--pause-after-draft` for human rough-cut review.
-6. **Cross-genre verification**: verify 2 net-new unhardcoded genres end-to-end before Phase 3 (`0.5.4.dev0`) strangler convergence (`56K -> 12-16K LOC`), `stdio MCP` plugin, and 4 original Apache-2.0 templates.
-
-## 5. Prior Phase 0 Dual-GPU Baselines (Historical)
+### Prior Phase 0 Dual-GPU Baselines (`R25-001` family)
 
 | Metric | `R25-001` (pre-P0 Local 5060) | `R25-001-p0` (P0 Local 5060 8GB) | `R25-001-p0-colab` (P0 Cloud L4 22GB) |
 | --- | --- | --- | --- |
@@ -104,16 +139,18 @@ Phase 2B (`0.5.3.dev0`) start checklist:
 | Silent blocks (`S02/03/05/06`) | whisper boosted `+0.7..+3.0 dB` | hard-locked `-42.0 dBFS` (`gain=0.0 dB`) | hard-locked `-42.0 dBFS` (`gain=0.0 dB`) |
 | Dialogue lip-sync (`S04`/`S07`) | `r=0.694` / `0.440` (lantern ROI) | `r=0.618` / `0.658` (fixed mouth ROI) | `flow=0.100/0.133`, `av_r=-0.190/-0.273` (no `VoxCPM2` lock) |
 
-Historical caveats resolved in Phase 2A:
-- Local `R25-001-p0` retries traced to `S01` soup-splash `lighting_pop_discontinuity` and `S04/S07` uncompensated head-motion `silent_mouth_twitch` are now covered by the Phase 2A critic fixes.
+Historical caveats resolved in Phase 2A/2B:
+- Local `R25-001-p0` retries traced to `S01` soup-splash `lighting_pop_discontinuity` and `S04/S07` uncompensated head-motion `silent_mouth_twitch` are covered by Phase 2A critic fixes.
 - Garbled faux-text in diffusion frames is addressed by Tier-3 `DiegeticSignageSpec`; the `S04` bright cream bottom strip is caught by the upgraded `border_margin_guard.py`.
 - Colab L4 dialogue `S04/S07` lacking `VoxCPM2` audio-guide lock was resolved in `R26-p2a-v3-colab` (`guide_only` lock, `2/2` BT.1359).
-- `FlashVSR v1.1` weights remain cached on L4, awaiting upstream Triton/BlockSparse compatibility check against Torch `2.14+cu130`.
+- Phase 2A `S03`/`S05` silent-breath tail mouth motion has been addressed by Phase 2B Layer 1 four-edge zero-seam soft-feather repair (`S05 silent_mouth_twitch 0.500 -> 0.000` on `R27`), with `S05 av=0.276` carried as the generation-time `AddGuide` target.
 
 ## 6. Offline Verification Commands
 
 ```powershell
 $env:CUDA_VISIBLE_DEVICES="-1"
+python -X utf8 -B -m unittest discover -s tests
 python -X utf8 -B scripts/zero_trust_audit.py --phase 3 --strict
-python -X utf8 -B scripts/oss_preflight_audit.py --json
+python -X utf8 -B scripts/loc_ratchet_audit.py --strict
+python -X utf8 -B scripts/oss_preflight_audit.py --skip-tests --json
 ```
