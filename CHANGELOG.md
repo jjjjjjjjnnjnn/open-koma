@@ -2,6 +2,23 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.6.dev0] - 2026-12-25 (Wave 2: Whole-Film Anti-Cheat Release Critic, Pure Multi-Ref Ref2VA + Audio-Only Tail Lock, Opaque Blink & Honest 1080p R29)
+
+> Local dev commits only (no remote push, no PyPI upload). Following human frame-by-frame falsification of R28's local-metric pass, Wave 2 eliminates talking-head static pinning, ghost-eyeball blinking, fake 4K upscaling, and blind/deaf review.
+
+### Added
+- **Non-Bypassable Whole-Film Anti-Cheat Release Critic (`koma_h3/v3/continuity/release_audit_v3.py`, 132 LOC)**: `audit_shot_acting_and_motion` (mandatorily chains `audit_face_stiffness_and_sticker_mouth` + `audit_inactivity_shortcut` + `estimate_eff_dps_from_frames` + outer-body diff + P95 end-span), `audit_resolution_authenticity` (native vs 720p Laplacian sharpness ratio rejecting fake interpolated 4K), `audit_audio_mood_and_layers` (spectral centroid/onset dark-mood guard + tail fade-out + SFX span energy check), `audit_multiregion_consistency` (multi-bin Bhattacharyya histogram + highlight jump replacing pure-black median deltaE), and `evaluate_whole_film_release`. Verified empirically rejecting R28 on 5 gates.
+- **Wave 2 Test Suite**: `tests/test_wave2_release_and_acting.py` (291 LOC, 14 tests; total suite `645/645` PASS).
+
+### Changed / Fixed
+- **Pure Multi-Ref `Ref2VA` + Audio-Only Tail Lock (`h3_tail_lock.py`, `h3_adapter.py`, `portrait_registry.py`)**: `build_h3_tail_closure_guides` now supports `pin_static_image=False` and strips duplicate `closed_mouth_image == frame0_image`; `compile_h3_shot_request` supports pure multi-ref `Ref2VA` (`frame0_image=""`) with `asset_kind` (`character` / `prop` / `location`) and audio-only `AddGuide`, unleashing full body/head/hand animation.
+- **Opaque Top-Down Eyelid Curtain Blink (`liveportrait_adapter.py`, 278 LOC)**: Replaced 50% semi-transparent eyelid alpha crossfade with an opaque downward-sweeping eyelid curtain + dark ink lash fold (zero eyeball ghosting, zero background pixel change).
+- **Cinematic Title Card (`code_hyperframes.py`, 374 LOC)**: Upgraded `title_hook_card` to warm radial vignette, subtle deterministic film grain, centered hairline divider, and smooth fade-in/out while keeping `window.renderAt` + `window.__hf` dual contract.
+
+### Verified
+- **Offline strict gates (`0.5.6.dev0`)**: `645/645` unit tests PASS; `zero_trust --phase 3 --strict PASS (active_errors=0)`; `loc_ratchet --strict PASS (v3_loc=6466<=6500, legacy_loc=51179<=51200, islands=0, violations=0)`; `oss_preflight PASS (error_count=0, AWE=0.0, exploits=25/25, torch_loaded=false)`.
+- **Colab L4 Honest Native 1080p Full-Animation Delivery (`R29-wave2-1080p-colab`, L4 deleted `remaining_runtimes=[]`)**: `1920x1080`, `328f`, `13.67s`, `14.12 MiB`, `-16.3 LUFS / -2.0 dBTP` (0.55s smooth `-82.0 dBFS` fade-out + 0.5s fade-to-black); **91.5% real full animation** (`4/4` H3 shots `audit_shot_acting_and_motion` PASS: `S02 eff_dps=24.0`, `S03 eff_dps=6.86 / stiffness=3.30 / av=+0.457 / twitch=0.083`, `S04 eff_dps=15.88` watch-lift into lamp, `S05 eff_dps=6.86 / stiffness=1.68 / av=+0.433`); `sharpness_ratio=0.3903` PASS (3.3x R28); `hist_similarity=0.912–0.958`; dark cello BGM `240.0 Hz / 1.31/s` PASS; teenage voice `241.1->193.8 Hz` (`arc_contrast` PASS); de-hissed H3 foley + watch clicks PASS; audited across 3-panel visual+audio diagnostic pack.
+
 ## [0.5.5.dev0] - 2026-12-25 (Fusion Wave 1: MiniMax-H3 Vertical Complementary Stack & R28 4K 12/12 `overall_pass=True`)
 
 > Local dev commits only (no remote push, no PyPI upload). Hero video backbone locked to `MiniMax-H3` under permitted licensing; `--apache-only` and `EU/DE/UK/US/KR` (plus unknown region fail-closed) gates remain 100% green offline.

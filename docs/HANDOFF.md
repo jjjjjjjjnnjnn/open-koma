@@ -1,23 +1,23 @@
-# open-koma Session Handoff (`0.5.5.dev0` Fusion Wave 1 -> Phase 4 `0.6.0-alpha`)
+# open-koma Session Handoff (`0.5.6.dev0` Wave 2 Honest 1080p -> Phase 4 `0.6.0-alpha`)
 
-> **Updated**: `2026-12-25` | **Base Code Commit**: `21ca931`+ (Phase 2B/3: `18fee8b`, Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.5.dev0` (`Development Status :: 3 - Alpha`)
-> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until new cross-genre 4K renders pass human review.
+> **Updated**: `2026-12-25` | **Base Code Commit**: `33ec143`+ (Wave 1: `f966b56`, Phase 2B/3: `18fee8b`, Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.6.dev0` (`Development Status :: 3 - Alpha`)
+> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until human visual+audio sign-off on R29 1080p.
 
 ## 1. Current Verified State
 
-- **Strict Audits (`0.5.5.dev0`, Fusion Wave 1)**:
-  - `631/631` offline unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`, incl. `21` new tests in `tests/test_fusion_wave1.py`).
-  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=268`, `configs=6`, `total_loc=60739`, `over550=2`, `active_errors=0`).
-  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=6320<=6500`, `legacy_loc=51179<=51200` net `-13` LOC, `adoption=0.1099`, `facades=30`, `islands=0`, `violations=0`, `max_file=437<=450`, zero v3 top-level heavy deps).
-  - `scripts/oss_preflight_audit.py`: `PASS` (`error_count=0`, `AWE=0.0`, `false_rejects=0`, `exploits=25/25`, `torch_loaded=false`, `curated=14.352 MiB`, `file_count=455`).
-  - `R28-fusion-wave1-colab` (`overall_pass=True`, `12/12` gates PASS): Colab NVIDIA L4 (`22 GB`, runtime `runtimes/koma-fusion-w1-l4` **deleted immediately after download, `remaining_runtimes=[]`**) verified all 4 H3 vertical complementary enhancements end-to-end at 4K `3840x2160` (`266f`, `11.08s`, `18.56 MiB`, `-16.0 LUFS / -2.0 dBTP`).
-  - **R28 Direct `< 80 KB` JPEG Look-Review (`76,434 B`)**:
-    - `CharacterPortraitRegistry` (`front`/`side`/`back`) locked jet-black hair and charcoal vest across all shots (`hair_delta_e=0.0`, eliminating R27 Genre B hair-color drift);
-    - `VoxCPM2` 4 guardrails (`0 clones`, `[breath]`/`[sigh]` stripped, per-frame VAD tail `-42.82 / -43.21 dBFS < -42.0`) + `AddGuide [0, 51/52, -1]` + `hysts_hrnetv2_28pt` landmark ROI (`0.85–1.00` conf, zero `insightface`) pushed lip sync to `S03 av=+0.624 (twitch=0.0, -41.7 ms BT.1359)` and `S05 av=+0.727 (twitch=0.0, 0.0 ms BT.1359)` (up from R27 `S05 av=0.276`);
-    - `S02 fl2va + Anime-Motion-LoRA` `frozen_ratio=0.0000`, `flow_px=0.3548`; `ATAS GVC` committed 5/5 passing shots and rejected 4 failing/synthetic attempts without mutating state;
-    - `S04 liveportrait_silent` driven by `hysts` 28-pt `eye_roi_provider` (`eye_roi_source="roi_provider"`, 5 blink frames, pixel-exact eye box);
-    - `S01` HyperFrames `window.__hf={duration,seek}` + `window.renderAt(timeMs)` dual contract native 4K (`0 VRAM`); `S03` oblique 4-corner Homography wooden plaque + linear Satsuei (`border_clean=True`, zero faux-text); MCP `Video Receipt` + async job + JianYing draft manifest verified.
-    - **Honest minor visual note**: on `S03`, the oblique plaque's right edge (`x1=0.41`) slightly kisses the character's top-left hair silhouette; future templates should keep upper-left plaque `x1 <= 0.33` for clear breathing room.
+- **Strict Audits (`0.5.6.dev0`, Wave 2 Anti-Cheat & Full-Acting Reform)**:
+  - `645/645` offline unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`, incl. `14` new tests in `tests/test_wave2_release_and_acting.py`).
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=269`, `configs=6`, `total_loc=60885`, `over550=2`, `active_errors=0`).
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=6466<=6500`, `legacy_loc=51179<=51200`, `adoption=0.1122`, `facades=30`, `islands=0`, `violations=0`, `max_file=437<=450`, zero v3 top-level heavy deps).
+  - `scripts/oss_preflight_audit.py --skip-tests --json` + `run_critic_fuzz_gate()`: `PASS` (`error_count=0`, `AWE=0.0`, `false_rejects=0`, `exploits=25/25`, `torch_loaded=false`, `curated=14.352 MiB`, `file_count=457`).
+  - **R28 Falsification Closure**: Human frame-by-frame review falsified R28's local-metric `overall_pass=True` (triple-identical static `AddGuide [0,51,-1]` froze `S03/S05` to `0.25/255` diff / `eff_dps=0.2857`, triggering existing `stiff_sticker_mouth_detected` & `dead_freeze_motion` that R28 skipped; `liveportrait_adapter` 50% alpha blink ghosted eyeballs; `pizzicato/celesta` BGM broke suspense; `S02` foley dropped; 480p->2x->2.31x Lanczos was fake 4K). New `koma_h3/v3/continuity/release_audit_v3.py` empirically rejects R28 (`overall_pass=False` on 5 gates).
+  - **`R29-wave2-1080p-colab` (Honest Native 1080p Full-Animation Delivery, L4 `runtimes/koma-wave2-r29-l4` deleted `remaining_runtimes=[]`)**:
+    - Output: `1920x1080`, `328f`, `13.67s`, `14.12 MiB`, EBU R128 **`-16.3 LUFS / -2.0 dBTP`**, `1024x576` native H3 `Ref2VA` -> `2x Real-CUGAN` (`2048x1152`) -> anti-aliased `INTER_AREA` `1920x1080` (`sharpness_ratio=0.3903` PASS, 3.3x R28's `0.1165`).
+    - **91.5% Real Full-Body Animation (4/4 H3 Shots `audit_shot_acting_and_motion` PASS, zero static cutouts)**: Pure multi-reference `Ref2VA` (`[char_lead, prop_watch(4:17), set_workshop]`, zero static Frame-0, audio-only `AddGuide [0, speech_end]`): `S02` `eff_dps=24.0`, `S03` `eff_dps=6.86 / outer_diff=1.49 / p95=130 / stiffness=3.30 / av=+0.457 / twitch=0.083 / BT.1359`, `S04` (real watch-lift-into-lamp action!) `eff_dps=15.88 / outer_diff=6.29 / p95=206`, `S05` `eff_dps=6.86 / outer_diff=1.88 / p95=119 / stiffness=1.68 / av=+0.433 / -41.7 ms BT.1359`.
+    - **Unified Style & 3-Asset Consistency**: `hist_similarity = 0.912–0.958` across ALL pairs (`S03<->S05 = 0.9124, hl=0.0416` PASS; `S03<->S04 = 0.9339` PASS; `S04<->S05 = 0.9582` PASS).
+    - **4-Track Dark Suspense Sound Design (`DX + MX + FX + AMX` + 0.55s Fade-Out)**: Isolated ACE-Step dark cello drone `centroid=240.0 Hz / onset=1.31/s` PASS; teenage boy `VoxCPM2` `S03 241.1 Hz -> S05 193.8 Hz` (`f0_span=3.78 st`, `audit_dramatic_arc_contrast` PASS); de-hissed H3 foley + mechanical 4:17 watch ticks on `S02`/`S04` (`fx_iso` PASS, `centroid=1686.6 Hz`); smooth `-82.0 dBFS` cosine fade-out + 0.5s fade-to-black.
+    - **3-Panel Diagnostic Review Pack Audited**: `review_1_motion_sequences.jpg` (20 sequential frames), `review_2_consistency_crops.jpg` (1:1 zoomed character/watch/shop comparison), `review_3_audio_diagnostics.jpg` (spectrogram + 4-track envelopes).
+    - **Honest Remaining Micro-Notes**: ① `S02->S03` macro-to-lamp cut shows `highlight_jump=0.1065` (>0.08 threshold due to bright banker lamp entering frame, while `hist_similarity=0.9280`); ② `S05` wide 30° head turn from side-to-front trips fixed-ROI `lip_audit` (`twitch=0.406` on head-turn frames `0..15`, though direct inspection of `f75` confirms firmly closed lips at tail); ③ fine watch hand angles drift slightly during 3D hand rotation in `S04`.
 - **License & Clean-Room Boundaries**:
   - `open-koma` kernel is strictly `Apache-2.0`; zero bundled weights; zero `insightface` (verified absent on L4 too: `find_spec("insightface") is None`).
   - `minimax_h3_*` remain opt-in (`regional_community_opt_in`) and blocked under `--apache-only` and `EU/DE/UK/US/KR` exclusions; unknown/empty regions fail closed for community licenses.
