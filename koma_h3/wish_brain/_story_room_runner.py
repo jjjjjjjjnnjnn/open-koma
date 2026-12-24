@@ -148,7 +148,10 @@ def run_story_room(
         parsed = parse_freeform_creative_draft(raw_treatment)
         subject, setting, default_prop = _pick_wish_focus(wish_text, language=lang)
         active_props = tuple(dict.fromkeys([default_prop, *(p for p in parsed["props"] if p)]))[:4]
-        title = parsed["title"] or (f"{subject}と{default_prop}" if lang == "ja" else (f"{subject} und {default_prop}" if lang == "de" else (f"{subject}与{default_prop}" if is_zh else f"{subject} and {default_prop}")))
+        raw_title = str(parsed["title"] or "").strip()
+        is_meta_title = bool(re.search(r"(?:光学谜题反转|视觉欺骗与事实真相|通过镜头语言揭示|^(?:title|标题|片名)\s*[:：])", raw_title, re.IGNORECASE)) or len(raw_title) > 28
+        fallback_title = f"{subject}と{default_prop}" if lang == "ja" else (f"{subject} und {default_prop}" if lang == "de" else (f"{subject}与{default_prop}" if is_zh else f"{subject} and {default_prop}"))
+        title = raw_title if (raw_title and not is_meta_title) else fallback_title
         theme_thesis = parsed["theme_thesis"] or (f"围绕{subject}与{default_prop}的克制反转。" if is_zh else f"A restrained reversal anchored in {subject} and {default_prop}.")
         conflict = parsed["conflict"] or (f"{subject}在{setting}面对{default_prop}带来的错位。" if is_zh else f"{subject} faces a sharp misalignment over {default_prop} at {setting}.")
         logline = parsed["logline"] or conflict
@@ -172,7 +175,18 @@ def run_story_room(
             for i, prop in enumerate(active_props[:3] or (default_prop,))
         )
 
-        raw_lines = [ln for ln in parsed["dialogue_lines"] if ln] or (["先看手里这个。", "刚才那一下，不算。", "我早留着位置呢。"] if is_zh else ["Keep eyes on this.", "Wait, check that corner.", "I saved this spot for it."])
+        parsed_lines = [ln for ln in parsed["dialogue_lines"] if ln]
+        used_fallback_lines = False
+        fallback_reason = ""
+        if parsed_lines:
+            raw_lines = parsed_lines
+            if writer_kind in _NON_LIVE_WRITER_KINDS:
+                used_fallback_lines = True
+                fallback_reason = "deterministic_offline_writer"
+        else:
+            raw_lines = ["先看手里这个。", "刚才那一下，不算。", "我早留着位置呢。"] if is_zh else ["Keep eyes on this.", "Wait, check that corner.", "I saved this spot for it."]
+            used_fallback_lines = True
+            fallback_reason = "missing_dialogue_lines_in_draft"
         sub_bank = _subtext_bank(archetype, is_zh)
         turn_count = min(max(2 if block_count >= 2 else 1, len(raw_lines)), max(2, block_count))
         dialogue_turns: list[DialogueTurn] = []
@@ -241,11 +255,17 @@ def run_story_room(
                     for i, e in enumerate(craft["dialogue_lines"])
                 ]
                 live_foley, live_ma, details_src = tuple(craft.get("foley_cues") or ()), tuple(craft.get("ma_pockets") or ()), "live_local_writer"
+                used_fallback_lines = False
+                fallback_reason = ""
+            else:
+                used_fallback_lines = True
+                errs = list(craft.get("errors") or ())
+                fallback_reason = ";".join(str(e) for e in errs[:3]) if errs else "live_scene_craft_fallback"
     finally:
         if owned_writer is not None and callable(getattr(owned_writer, "unload", None)):
             owned_writer.unload()
 
-    return StoryScript(title, logline, theme_thesis, archetype, single_climax_idx, tuple(dict.fromkeys(b.cognitive_stage for b in beats)), sp_links, tuple(beats), tuple(dialogue_turns), active_props, audit, compressed_brief, writer_kind, int(rewrite_round), raw_treatment, "+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +", {"said": dialogue_turns[0].surface_text if dialogue_turns else logline, "unsaid": dialogue_turns[0].subtext if dialogue_turns else conflict, "unsayable": unsayable_core}, default_prop, ending_form, causality_pair, open_loop_hook, live_foley, live_ma, details_src)
+    return StoryScript(title, logline, theme_thesis, archetype, single_climax_idx, tuple(dict.fromkeys(b.cognitive_stage for b in beats)), sp_links, tuple(beats), tuple(dialogue_turns), active_props, audit, compressed_brief, writer_kind, int(rewrite_round), raw_treatment, "+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +", {"said": dialogue_turns[0].surface_text if dialogue_turns else logline, "unsaid": dialogue_turns[0].subtext if dialogue_turns else conflict, "unsayable": unsayable_core}, default_prop, ending_form, causality_pair, open_loop_hook, live_foley, live_ma, details_src, used_fallback_lines, fallback_reason)
 
 
 _SWAP_PART_TOKENS = ("pocket", "zipper", "collar", "sleeves", "hood")

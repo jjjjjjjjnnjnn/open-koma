@@ -421,9 +421,53 @@ def blend_native_h3_foley_stem(
     return arr.astype(np.float32), report
 
 
+def sanitize_non_dialogue_audio_block(
+    pcm_stereo: Any, sr: int, *, shot_kind: str,
+    room_tone_dbfs: float = -42.0, speech_band_vad_thresh: float = 0.35, seed: int = 0,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Eliminate whisper hallucinations on non-dialogue shots using deterministic room tone."""
+    sr_i = int(sr)
+    if sr_i <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sr!r}")
+    arr = to_stereo_f64(pcm_stereo)
+    n, kind = int(arr.shape[0]), str(shot_kind or "").strip().lower()
+    raw_rms = float(np.sqrt(np.mean(np.square(arr)))) if arr.size else 0.0
+    raw_db = 20.0 * math.log10(max(1e-7, raw_rms))
+
+    def _room_tone() -> np.ndarray:
+        if n <= 0:
+            return np.zeros((0, 2), dtype=np.float32)
+        rng = np.random.default_rng(int(seed))
+        k = max(8, int(round(sr_i / 1200.0)))
+        kern = np.hanning(k); kern /= max(float(np.sum(kern)), 1e-8)
+        nl = np.convolve(rng.standard_normal(n), kern, mode="same")
+        nr = np.convolve(rng.standard_normal(n), kern, mode="same")
+        bed = np.stack([nl, nr], axis=1)
+        rms_b = float(np.sqrt(np.mean(np.square(bed))))
+        tgt = float(10.0 ** (min(-6.0, float(room_tone_dbfs)) / 20.0))
+        return (bed * (tgt / max(rms_b, 1e-8))).astype(np.float32)
+
+    if kind == "silent_reaction":
+        bed = _room_tone()
+        return bed, {"shot_kind": kind, "action": "hard_mute_room_tone", "muted": True, "vad_suppressed": True, "speech_band_ratio": None, "before_rms_dbfs": round(raw_db, 3), "after_rms_dbfs": round(float(room_tone_dbfs), 3)}
+
+    speech_ratio = 0.0
+    if n >= 32 and raw_rms > 1e-6:
+        mono = np.mean(arr, axis=1)
+        spec = np.abs(np.fft.rfft(mono)) ** 2
+        freqs = np.fft.rfftfreq(n, d=1.0 / float(sr_i))
+        tot_e = float(np.sum(spec))
+        if tot_e > 1e-12:
+            speech_ratio = float(np.sum(spec[(freqs >= 300.0) & (freqs <= 3400.0)]) / tot_e)
+    if kind == "dynamic_action_insert" and raw_db > -52.0 and speech_ratio >= float(speech_band_vad_thresh):
+        bed = _room_tone()
+        return bed, {"shot_kind": kind, "action": "vad_suppressed_room_tone", "muted": True, "vad_suppressed": True, "speech_band_ratio": round(speech_ratio, 4), "before_rms_dbfs": round(raw_db, 3), "after_rms_dbfs": round(float(room_tone_dbfs), 3)}
+    return arr.astype(np.float32), {"shot_kind": kind, "action": "retained_foley", "muted": False, "vad_suppressed": False, "speech_band_ratio": round(speech_ratio, 4), "before_rms_dbfs": round(raw_db, 3), "after_rms_dbfs": round(raw_db, 3)}
+
+
 __all__ = [
     "FORBIDDEN_FOLEY_EVENTS", "FROZEN_BACKGROUND_BEDS", "FourBedStemManifest",
     "apply_layered_ma_pocket", "apply_ma_silence_pockets", "apply_vacuum_blast_transition",
-    "blend_native_h3_foley_stem", "build_four_bed_manifest",
+    "blend_native_h3_foley_stem", "build_four_bed_manifest", "sanitize_non_dialogue_audio_block",
     "synthesize_adaptive_scene_beds", "validate_contact_only_foley", "verify_frozen_stem_immutability",
 ]

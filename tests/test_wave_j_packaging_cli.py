@@ -314,7 +314,7 @@ class TestWaveJPackagingCLI(unittest.TestCase):
                 meta_names = [n for n in names if n.endswith(".dist-info/METADATA")]
                 self.assertEqual(len(meta_names), 1)
                 meta_text = zf.read(meta_names[0]).decode("utf-8")
-                self.assertIn("Classifier: Development Status :: 4 - Beta", meta_text)
+                self.assertIn("Classifier: Development Status :: 3 - Alpha", meta_text)
                 self.assertIn("Requires-Dist: numpy>=1.24", meta_text)
                 for extra in ("native", "voice", "audio", "media", "dev"):
                     self.assertIn(f"Provides-Extra: {extra}", meta_text)

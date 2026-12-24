@@ -216,12 +216,20 @@ def match_block_audio_rms(
             applied_gains_db.append(0.0)
             continue
         cur_db, _peak_db = stats
+        if role in ("silent", "muted"):
+            matched.append(pcm)
+            before_dbfs.append(round(cur_db, 4))
+            after_dbfs.append(round(cur_db, 4))
+            applied_gains_db.append(0.0)
+            continue
         if role == "dialogue" and chain_target_db is not None:
             gain_db = max(-gain_cap, min(gain_cap, chain_target_db - cur_db))
         elif role == "dialogue":
             gain_db = 0.0
         else:
             gain_db = max(-amb_cap, min(amb_cap, amb_tgt - cur_db))
+            if cur_db + gain_db > amb_tgt:
+                gain_db = amb_tgt - cur_db
         gain_lin = float(10.0 ** (gain_db / 20.0))
         out = pcm * gain_lin
         peak_after = float(np.max(np.abs(out)))

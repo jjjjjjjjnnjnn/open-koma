@@ -89,7 +89,7 @@ PAINTED_2D_ANTI_CGI_GUARD = (
     "hand-drawn flat 2D cel animation, painted matte 2D backgrounds, crisp colored-ink linework, "
     "limited-fps held-frame timing"
 )
-CLEAN_UNADORNED_SIGNAGE_GUARD = "blank unadorned paper lanterns and plain clean cedar woodwork"
+CLEAN_UNADORNED_SIGNAGE_GUARD = "unmarked matte walls and surfaces, blank unadorned signs, zero text, zero letters, zero logos"
 DEFAULT_FORBIDDEN_STATIC_CAMERA_PHRASES: tuple[str, ...] = (
     "locked camera",
     "locked steady camera",

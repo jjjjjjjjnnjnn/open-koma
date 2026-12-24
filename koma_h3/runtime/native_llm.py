@@ -281,6 +281,33 @@ class NativeLocalCreativeWriter:
     def _generate_prose(self, prompt: str) -> str:
         # Creative sampling: unconstrained prose, zero tools, zero JSON schema constraints.
         if self._active_backend == "llama_cpp" and self._handle is not None:
+            chat_fn = getattr(self._handle, "create_chat_completion", None)
+            if callable(chat_fn):
+                sys_msg = (
+                    "You are a concise screenwriter. Output only the requested screenplay sections "
+                    "with concrete visual action beats and natural spoken dialogue. "
+                    "Do not output <think> blocks, reasoning traces, meta-commentary, or explanations."
+                )
+                try:
+                    c_resp = chat_fn(
+                        messages=[
+                            {"role": "system", "content": sys_msg},
+                            {"role": "user", "content": prompt},
+                        ],
+                        max_tokens=1024,
+                        temperature=self.profile.temperature,
+                        top_p=self.profile.top_p,
+                        min_p=self.profile.min_p,
+                        repeat_penalty=self.profile.repeat_penalty,
+                    )
+                    c_choices = c_resp.get("choices") if isinstance(c_resp, dict) else None
+                    if c_choices:
+                        msg = c_choices[0].get("message") or {}
+                        content = str(msg.get("content") or "").strip()
+                        if content:
+                            return content
+                except (TypeError, AttributeError):
+                    pass
             resp = self._handle(
                 prompt,
                 max_tokens=1024,

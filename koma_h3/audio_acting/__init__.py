@@ -66,6 +66,7 @@ from koma_h3.audio_acting.scene_acoustic_mixer import (
     validate_contact_only_foley,
     verify_frozen_stem_immutability,
 )
+from koma_h3.audio_acting.stem_beds import sanitize_non_dialogue_audio_block
 from koma_h3.audio_acting.voice_caster import (
     AuditionScore,
     CastAuditionReport,
@@ -158,6 +159,7 @@ __all__ = [
     "rewrite_line_for_spoken_delivery",
     "route_acting_audio",
     "run_prosody_regression_matrix",
+    "sanitize_non_dialogue_audio_block",
     "sanitize_positive_voice_prompt",
     "score_cross_line_naturalness",
     "score_ssr_audition_take",

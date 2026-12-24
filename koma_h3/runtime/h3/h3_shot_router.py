@@ -25,7 +25,7 @@ VALID_AUDIO_BIND_MODES: tuple[str, ...] = ("guide_only", "ref_only", "both", "no
 SAFE_LOW_STEP_SAMPLERS: tuple[tuple[str, str], ...] = (("euler", "simple"), ("euler", "beta"), ("er_sde", "beta"))
 UNSAFE_LOW_STEP_SAMPLERS: frozenset[tuple[str, str]] = frozenset({("res_multistep", "beta"), ("dpmpp_2m_sde", "karras")})
 DEFAULT_ANIME_ACTION_LORA = "Anime-Motion-LoRA-1400.safetensors"
-DEFAULT_SILENT_SOUNDSCAPE = "Quiet diegetic room tone, soft measured breath, gentle fabric rustle."
+DEFAULT_SILENT_SOUNDSCAPE = "Quiet ambient room tone only, calm still interior ambience."
 DEFAULT_ACTION_MOTION_VERBS = "swift kinetic weight shift, crisp follow-through, sweeping hair and sleeve arc, dynamic camera push-in"
 
 
@@ -52,6 +52,7 @@ class H3ShotRoute:
     extra_loras: tuple[tuple[str, float], ...]
     compiled_prompt: str
     overall_soundscape: str
+    mute_native_audio: bool = False
     notes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
@@ -66,6 +67,7 @@ class H3ShotRoute:
             "use_frame0_image_guide": self.use_frame0_image_guide, "use_audio_guide_lock": self.use_audio_guide_lock,
             "extra_loras": [[name, round(float(s), 4)] for name, s in self.extra_loras],
             "compiled_prompt": self.compiled_prompt, "overall_soundscape": self.overall_soundscape,
+            "mute_native_audio": bool(self.mute_native_audio),
             "notes": list(self.notes),
         }
         json.dumps(payload, ensure_ascii=False, allow_nan=False)
@@ -88,6 +90,8 @@ def _normalize_shot_kind(shot_kind: str, has_dialogue: bool) -> str:
 def route_h3_shot_profile(
     shot_kind: str, has_dialogue: bool = False, speech_duration_s: float = 0.0, *,
     subject_definitions: list[str] | str = "Character A (<Image 1>): hand-drawn 2D cel anime lead.",
+    character_anchor: str = "",
+    subject_definition: str = "",
     summary: str = "",
     retention_analysis: list[str] | str = "Preserve character face, hairpins, outfit, and 2D cel linework.",
     detailed_description: list[str] | str = "",
@@ -125,6 +129,12 @@ def route_h3_shot_profile(
 
     eff_turbo = bool(resolve_h3_turbo_profile(st)["use_turbo"]) if use_turbo is None else bool(use_turbo)
     det_body = detailed_description if isinstance(detailed_description, str) else "\n".join(str(x) for x in detailed_description)
+    eff_subj: list[str] | str = subject_definitions
+    if str(subject_definition or "").strip():
+        eff_subj = str(subject_definition).strip()
+    elif str(character_anchor or "").strip():
+        anchor_s = str(character_anchor).strip()
+        eff_subj = anchor_s if "<Image" in anchor_s or "<Picture" in anchor_s else f"{anchor_s} (<Image 1>)."
 
     if kind == "talking_closeup":
         bind_mode = str(audio_bind_mode or "guide_only").strip().lower()
@@ -134,7 +144,7 @@ def route_h3_shot_profile(
         if not det_body.strip():
             det_body = "Natural talking closeup with eye-lead micro-shift, expressive lip articulation, blink-bridge transition, and subtle shoulder breath."
         prompt_out = compile_h3_ref2va_prompt(
-            subject_definitions=subject_definitions,
+            subject_definitions=eff_subj,
             summary=summary or "Expressive 2D cel anime talking close-up with natural lip-sync.",
             retention_analysis=retention_analysis, detailed_description=det_body,
             overall_soundscape=overall_soundscape, non_diegetic_music=non_diegetic_music,
@@ -148,7 +158,8 @@ def route_h3_shot_profile(
             steps=st, shift_video=sv, shift_audio=sa, scheduler=eff_sched, sampler_name=str(sampler_name),
             use_turbo=eff_turbo, audio_bind_mode=bind_mode, deduplicate_audio_guide=True,
             use_frame0_image_guide=eff_f0_guide, use_audio_guide_lock=(bind_mode == "guide_only"),
-            extra_loras=(), compiled_prompt=prompt_out, overall_soundscape=sanitize_soundscape_no_speech(overall_soundscape), notes=notes,
+            extra_loras=(), compiled_prompt=prompt_out, overall_soundscape=sanitize_soundscape_no_speech(overall_soundscape),
+            mute_native_audio=False, notes=notes,
         )
 
     if kind == "dynamic_action_insert":
@@ -163,7 +174,7 @@ def route_h3_shot_profile(
             det_aff = f"{DEFAULT_ACTION_MOTION_VERBS}; {det_aff}" if det_aff else DEFAULT_ACTION_MOTION_VERBS
         clean_snd = sanitize_soundscape_no_speech(overall_soundscape)
         prompt_out = compile_h3_ref2va_prompt(
-            subject_definitions=subject_definitions,
+            subject_definitions=eff_subj,
             summary=summary or "High-motion 2D cel anime action insert with crisp contact inertia.",
             retention_analysis=retention_analysis, detailed_description=det_aff,
             overall_soundscape=clean_snd, non_diegetic_music=non_diegetic_music,
@@ -176,19 +187,23 @@ def route_h3_shot_profile(
             steps=st, shift_video=sv, shift_audio=sa, scheduler=eff_sched, sampler_name=str(sampler_name),
             use_turbo=eff_turbo, audio_bind_mode="none", deduplicate_audio_guide=True,
             use_frame0_image_guide=False, use_audio_guide_lock=False, extra_loras=loras,
-            compiled_prompt=prompt_out, overall_soundscape=clean_snd, notes=("audio_guide_lock_disabled", "m1_winner=A3"),
+            compiled_prompt=prompt_out, overall_soundscape=clean_snd,
+            mute_native_audio=False, notes=("audio_guide_lock_disabled", "m1_winner=A3"),
         )
 
     frames = align_h3_frames(max(5, round(max(0.5, float(target_duration_s)) * float(H3_FPS))))
-    clean_snd = sanitize_soundscape_no_speech(overall_soundscape or DEFAULT_SILENT_SOUNDSCAPE) or DEFAULT_SILENT_SOUNDSCAPE
+    raw_silent_snd = str(overall_soundscape or "").strip()
+    if not raw_silent_snd or "breath" in raw_silent_snd.lower():
+        raw_silent_snd = DEFAULT_SILENT_SOUNDSCAPE
+    clean_snd = sanitize_soundscape_no_speech(raw_silent_snd) or DEFAULT_SILENT_SOUNDSCAPE
     silent_dir = (
-        "Silent reaction acting: eye-lead glance, crisp 2-3 frame blink bridge, subtle chest breath rise, "
+        "Silent reaction acting: eye-lead glance, crisp 2-3 frame blink bridge, subtle shoulder settle, "
         "hair-lag settle, relaxed closed mouth with composed listener presence."
     )
     det_final = f"{det_body.strip()} {silent_dir}".strip() if det_body.strip() else silent_dir
     prompt_out = compile_h3_ref2va_prompt(
-        subject_definitions=subject_definitions,
-        summary=summary or "Silent 2D cel anime listener reaction beat with diegetic room tone.",
+        subject_definitions=eff_subj,
+        summary=summary or "Silent 2D cel anime listener reaction beat with ambient room tone only.",
         retention_analysis=retention_analysis, detailed_description=det_final,
         overall_soundscape=clean_snd, non_diegetic_music=non_diegetic_music,
         dialogue_lines=None, use_cutoff_marker=bool(use_cutoff_marker),
@@ -200,7 +215,8 @@ def route_h3_shot_profile(
         steps=st, shift_video=sv, shift_audio=sa, scheduler=eff_sched, sampler_name=str(sampler_name),
         use_turbo=eff_turbo, audio_bind_mode="none", deduplicate_audio_guide=True,
         use_frame0_image_guide=eff_f0_guide, use_audio_guide_lock=False, extra_loras=(),
-        compiled_prompt=prompt_out, overall_soundscape=clean_snd, notes=("silent_acting_directive_injected",),
+        compiled_prompt=prompt_out, overall_soundscape=clean_snd,
+        mute_native_audio=True, notes=("silent_acting_directive_injected", "mute_native_audio_enforced"),
     )
 
 

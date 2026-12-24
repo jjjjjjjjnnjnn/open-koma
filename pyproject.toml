@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-koma"
-version = "1.0.0rc2"
+version = "0.5.0.dev0"
 description = "Your GPU, your director. Apache-2.0, zero-gacha local video director harness for 8 GB GPUs."
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,7 +22,7 @@ keywords = [
   "director-harness",
 ]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Intended Audience :: Science/Research",
   "Operating System :: OS Independent",

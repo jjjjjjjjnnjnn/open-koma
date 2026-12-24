@@ -16,16 +16,8 @@ import tempfile
 import time
 from typing import Any
 
-from koma_h3.satsuei._upscale_workflows import (
-    build_lossless_poster_prepend_plan,
-    build_real_cugan_upscale_workflow,
-    build_seedvr2_upscale_workflow,
-)
-
-RESOLUTION_TIERS: dict[str, tuple[int, int]] = {
-    "480p": (832, 480), "720p": (1280, 720), "768p": (1344, 768),
-    "1080p": (1920, 1080), "4k": (3840, 2160),
-}
+from koma_h3.satsuei._upscale_workflows import build_lossless_poster_prepend_plan, build_real_cugan_upscale_workflow, build_seedvr2_upscale_workflow
+RESOLUTION_TIERS: dict[str, tuple[int, int]] = {"480p": (832, 480), "720p": (1280, 720), "768p": (1344, 768), "1080p": (1920, 1080), "4k": (3840, 2160)}
 DEFAULT_TRUE_PEAK_LIMIT_DBFS = -1.0
 
 
@@ -55,15 +47,9 @@ def resolve_upscale_torch_dtype(device_type: str = "cuda", prefer_dtype: str = "
 
 
 def apply_satsuei_4k_polish_frame(
-    frame_rgb: Any,
-    *,
-    bloom_strength: float = 0.0,
-    bloom_thresh: float = 0.80,
-    sharpen_amount: float = 0.16,
-    chroma_clean: bool = True,
-    grain_std: float = 0.0035,
-    seed: int = 0,
-    range_hint: str | None = None,
+    frame_rgb: Any, *, bloom_strength: float = 0.0, bloom_thresh: float = 0.80,
+    sharpen_amount: float = 0.16, chroma_clean: bool = True, grain_std: float = 0.0035,
+    seed: int = 0, range_hint: str | None = None,
 ) -> Any:
     """Apply chroma denoise, edge-gated sharpening, grain, and opt-in highlight bloom.
 
@@ -375,9 +361,8 @@ def upscale_to_target(
 
 
 def build_4k_crop_ab_sheet(
-    panels: list[tuple[str, str | Path]], out_png: str | Path, *,
-    frame_index: int = 62, norm_crop_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None,
-    tile_size: int = 320,
+    panels: list[tuple[str, str | Path]], out_png: str | Path, *, frame_index: int = 62,
+    norm_crop_boxes: list[tuple[str, tuple[float, float, float, float]]] | None = None, tile_size: int = 320,
 ) -> dict[str, Any]:
     """Generate side-by-side zoomed crop A/B PNG comparing resolutions/upscalers."""
     import cv2

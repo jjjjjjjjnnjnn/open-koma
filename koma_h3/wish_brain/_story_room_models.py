@@ -22,7 +22,7 @@ _ARCHETYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("folklore_irony_satire", re.compile(r"黄鼠狼|黄大仙|狐仙|狐妖|山神|土地公|妖怪|志怪|民间|寓言|讽刺|讨封|县令|衙门|木版|版画|浮世绘|水墨|神仙|狐|提灯|昔話|風刺|鳥居|神社|狸|幽霊|weasel|folklore|fable|satire|woodblock|ukiyo|mythic|trickster|shrine|spirit|ghost|irony|deity|fuchs|laterne|sage|fabel|geist|tempel|schrein|ironie|satire", re.IGNORECASE)),
     ("intimate_pov_micro_acting", re.compile(r"第一人称|主观视角|\bpov\b|麦克风|黑猫|小猫|猫耳|桌边|微表情|贴脸|耳语|撒娇|直播间|主播|asmr|黒猫|猫|マイク|デスク|近景|日常|可愛い|かわいい|耳|microphone|\bmic\b|black[\s-]*cat|\bcat\b|kitten|micro[\s-]*acting|micro[\s-]*expression|desk[\s-]*side|selfie|first[\s-]*person|katze|mikrofon|nahaufnahme|flüstern|schreibtisch", re.IGNORECASE)),
     ("absurd_workplace_inversion", re.compile(r"摸鱼|打工人|社畜|工位|老板|甲方|周报|日报|会议|加班|五星|预告片|大片|评比|\bkpi\b|\bppt\b|薪资|考勤|茶水间|オフィス|上司|残業|会議|会社|社畜|プレゼン|office|worker|slacking|boss|coworker|meeting|overtime|corporate|trailer|5[\s-]*star|five[\s-]*star|blockbuster|email|monday|review|büro|chef|überstunden|präsentation|meeting|arbeit|kollege", re.IGNORECASE)),
-    ("optical_mystery_reversal", re.compile(r"镜子|倒影|钟表|指针|旧照|合影|阴影|失踪|悬疑|异常|真相|回声|双重|时间差|错位|時計|鏡|謎|影|反射|違和感|サスペンス|mirror|reflection|clock|anomaly|mystery|suspense|disappear|missing|echo|loop|optical|photograph|uhr|spiegel|rätsel|geheimnis|schatten|spiegelung", re.IGNORECASE)),
+    ("optical_mystery_reversal", re.compile(r"镜子|倒影|钟表|指针|旧照|合影|阴影|双重|时间差|错位|光学|幻觉|時計|鏡|影|反射|違和感|mirror|reflection|clock|anomaly|optical|photograph|time[\s-]*loop|uhr|spiegel|schatten|spiegelung", re.IGNORECASE)),
     ("kinetic_chase_match_cut", re.compile(r"追逐|奔跑|飞跃|跑酷|滑板|单车|屋顶|逃跑|疾驰|飙车|对决|剑术|跳跃|冲刺|列车|追跡|疾走|走る|屋上|列車|電車|chase|sprint|parkour|skate|bicycle|rooftop|escape|pursuit|duel|sword|match[\s-]*cut|velocity|train|jagd|verfolgung|rennen|flucht|zug", re.IGNORECASE)),
     ("tactile_object_subtext", re.compile(r"信件|钥匙|茶杯|车票|书信|手帕|围巾|告别|重逢|书店|旧物|面包|咖啡|笔记|陶杯|花束|手紙|鍵|切符|喫茶|茶|本屋|ノート|マグ|letter|key|teacup|tea|ticket|ring|gift|scarf|farewell|bakery|library|notebook|handoff|cup|mug|brief|schlüssel|tasse|tee|ticket|abschied|buchhandlung|notiz", re.IGNORECASE)),
 )
@@ -179,6 +179,8 @@ class StoryScript:
     foley_cues: tuple[dict[str, Any], ...] = ()
     ma_pockets: tuple[dict[str, Any], ...] = ()
     scene_details_source: str = "deterministic_offline"
+    used_fallback_lines: bool = False
+    fallback_reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -193,4 +195,6 @@ class StoryScript:
             "ending_form": self.ending_form, "non_shuffleable_causality": list(self.non_shuffleable_causality),
             "open_loop_hook": self.open_loop_hook, "foley_cues": [dict(c) for c in self.foley_cues],
             "ma_pockets": [dict(p) for p in self.ma_pockets], "scene_details_source": self.scene_details_source,
+            "used_fallback_lines": bool(self.used_fallback_lines),
+            "fallback_reason": str(self.fallback_reason),
         }

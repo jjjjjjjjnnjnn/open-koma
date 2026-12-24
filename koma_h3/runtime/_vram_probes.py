@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
 import sys
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_LOW_HOST_RAM_WARN_MIB = 6144.0
 
 
 def _lazy_torch_reset_peak_stats() -> None:
@@ -183,20 +187,43 @@ def host_private_bytes_mib() -> float | None:
         return None
 
 
-def _lazy_cuda_device_used_mib() -> float | None:
-    """Whole-device CUDA used MiB (`total - free` from `mem_get_info`) if `torch` is loaded."""
-    torch_mod = sys.modules.get("torch")
-    if torch_mod is None:
+def _query_nvidia_smi_used_mib(timeout_s: float = 2.0) -> float | None:
+    """Query live GPU used VRAM via `nvidia-smi` (pure stdlib, safe fallback for subprocess runs)."""
+    if os.environ.get("CUDA_VISIBLE_DEVICES", "").strip() == "-1":
         return None
     try:
-        cuda = getattr(torch_mod, "cuda", None)
-        if cuda is not None and cuda.is_available() and callable(getattr(cuda, "mem_get_info", None)):
-            free_b, total_b = cuda.mem_get_info()
-            return float(max(0, int(total_b) - int(free_b))) / (1024.0 * 1024.0)
+        res = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=float(timeout_s), check=False,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        vals = [float(ln.strip()) for ln in res.stdout.splitlines() if ln.strip()]
+        return max(vals) if vals else None
     except Exception as exc:
-        logger.debug("CUDA mem_get_info probe failed: %s", exc)
+        logger.debug("nvidia-smi VRAM probe failed: %s", exc)
         return None
-    return None
+
+
+def low_host_ram_warning(avail_mib: float | None, thresh_mib: float = DEFAULT_LOW_HOST_RAM_WARN_MIB) -> bool:
+    """Return True when available host RAM drops below the safety threshold."""
+    if avail_mib is None:
+        return False
+    return float(avail_mib) < float(thresh_mib)
+
+
+def _lazy_cuda_device_used_mib() -> float | None:
+    """Whole-device CUDA used MiB (`mem_get_info` if `torch` loaded, else `nvidia-smi` fallback)."""
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is not None:
+        try:
+            cuda = getattr(torch_mod, "cuda", None)
+            if cuda is not None and cuda.is_available() and callable(getattr(cuda, "mem_get_info", None)):
+                free_b, total_b = cuda.mem_get_info()
+                return float(max(0, int(total_b) - int(free_b))) / (1024.0 * 1024.0)
+        except Exception as exc:
+            logger.debug("CUDA mem_get_info probe failed: %s", exc)
+    return _query_nvidia_smi_used_mib()
 
 
 def _lazy_cuda_allocated_mib() -> float | None:
@@ -228,12 +255,15 @@ def _lazy_cuda_empty_cache() -> None:
 
 
 __all__ = [
+    "DEFAULT_LOW_HOST_RAM_WARN_MIB",
     "_lazy_cuda_allocated_mib",
     "_lazy_cuda_device_used_mib",
     "_lazy_cuda_empty_cache",
     "_lazy_torch_peak_mib",
     "_lazy_torch_reset_peak_stats",
+    "_query_nvidia_smi_used_mib",
     "host_available_memory_mib",
     "host_private_bytes_mib",
     "host_process_rss_mib",
+    "low_host_ram_warning",
 ]

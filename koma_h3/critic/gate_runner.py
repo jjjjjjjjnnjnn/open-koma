@@ -412,7 +412,19 @@ def evaluate_sequence_gates(
             )
             for code in lip_report["defect_codes"]:
                 shot_defects.append(code)
-                defects.append({"shot_id": sid, "defect_code": code, "observed": lip_report["max_frozen_speech_run_s"], "threshold": 0.80})
+                if code == "silent_mouth_twitch":
+                    obs_val = lip_report["silent_mouth_twitch_score"]
+                    thr_val = float(thr.get("max_silent_twitch", 0.15))
+                elif code == "frozen_mouth_during_speech":
+                    obs_val = lip_report["av_energy_corr"]
+                    thr_val = float(thr.get("min_av_corr", 0.40))
+                elif code == "mid_utterance_mouth_freeze":
+                    obs_val = lip_report["max_frozen_speech_run_s"]
+                    thr_val = 0.80
+                else:
+                    obs_val = lip_report["av_energy_corr"]
+                    thr_val = float(thr.get("min_av_corr", 0.40))
+                defects.append({"shot_id": sid, "defect_code": code, "observed": obs_val, "threshold": thr_val})
 
         durs.append(max(0.0, dur_s))
         w = max(0.1, dur_s)

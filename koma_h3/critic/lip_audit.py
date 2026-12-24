@@ -5,7 +5,7 @@ Pure NumPy + stdlib at module level (zero torch, cv2, scipy, PIL imports).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import json
 import math
 from typing import Any
@@ -70,47 +70,93 @@ def _normalize_frames_t_h_w_c(frames: Any) -> np.ndarray:
     return np.clip(arr_f, 0.0, 1.0)
 
 
-def estimate_mouth_roi_heuristic(frame_rgb: Any) -> tuple[int, int, int, int]:
-    """Estimate a lightweight lower-face mouth ROI `(x0, y0, x1, y1)` without heavy detectors.
+def estimate_mouth_roi_heuristic(
+    frame_rgb: Any,
+    *,
+    roi_provider: Callable[[Any], Sequence[int | float] | None] | None = None,
+) -> tuple[int, int, int, int]:
+    """Estimate a lower-face mouth ROI `(x0, y0, x1, y1)` without heavy detectors.
 
-    Pure NumPy (zero `insightface`, zero `torch`). Uses coarse spatial density peaking
-    over bright anime skin-tone pixels inside the upper 68% of the frame so wide warm
-    wooden counters/backgrounds do not pull off-center rule-of-thirds faces off target.
+    Accepts an optional pluggable anime ONNX/VLM `roi_provider(frame_rgb) -> xyxy | None`
+    callback (zero `insightface`, zero `torch`). The pure-NumPy fallback rejects glowing
+    incandescent lanterns (`luma > 240` or `r - b > 65`), penalizes extreme outer edges
+    (`x < 0.14*w` or `x > 0.86*w`), and scores candidate face blobs by
+    `skin_density * upper_eye_edge_contrast * central_prior`.
     """
     arr = np.asarray(frame_rgb)
     if arr.ndim == 4:
         arr = arr[0]
     if arr.ndim == 2:
         h, w = arr.shape
+        if roi_provider is not None:
+            provided = roi_provider(arr)
+            if provided is not None:
+                return _clamp_roi_xyxy(provided, h, w)
         return (int(round(w * 0.40)), int(round(h * 0.42)), int(round(w * 0.60)), int(round(h * 0.56)))
     if arr.ndim != 3 or arr.shape[2] < 3:
         raise ValueError(f"frame_rgb must have shape [H, W, 3], got {tuple(arr.shape)}")
     h, w, _ = arr.shape
+    if roi_provider is not None:
+        provided = roi_provider(arr)
+        if provided is not None:
+            return _clamp_roi_xyxy(provided, h, w)
+
     rgb = arr[..., :3].astype(np.float32)
     if arr.dtype != np.uint8 and float(np.max(rgb)) <= 1.5:
         rgb = rgb * 255.0
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    # Bright fair anime skin band (excludes dark warm wood/amber counters) restricted to upper 68%.
-    skin = (r > 165.0) & (g > 125.0) & (b > 100.0) & (r >= g) & (g >= b - 8.0) & ((r - b) >= 8.0) & ((r - b) <= 105.0)
-    skin[int(h * 0.68) :, :] = False
-    # Coarse 12x8 grid peak search picks the densest compact face blob (works off-center).
+    luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    y_cap = int(h * 0.68)
+
+    # Fair anime skin band excluding glowing white-hot cores (luma > 240) and orange glow (r - b > 65).
+    base_skin = (r > 165.0) & (g > 125.0) & (b > 100.0) & (r >= g) & (g >= b - 8.0) & ((r - b) >= 8.0)
+    skin = base_skin & (luma <= 240.0) & ((r - b) <= 65.0)
+    skin[y_cap:, :] = False
+    if int(np.sum(skin)) < 64:
+        # Overexposed fallback: relax luma cap only, still rejecting incandescent orange lanterns.
+        skin = base_skin & ((r - b) <= 65.0)
+        skin[y_cap:, :] = False
+
+    # Dark ink / eye-brow-lash edge energy map for upper-face verification.
+    gx_abs = np.zeros_like(luma)
+    gy_abs = np.zeros_like(luma)
+    gx_abs[:, 1:] = np.abs(luma[:, 1:] - luma[:, :-1])
+    gy_abs[1:, :] = np.abs(luma[1:, :] - luma[:-1, :])
+    dark_ink_edge = ((luma < 90.0) & ((gx_abs + gy_abs) > 35.0)).astype(np.float32)
+
     gx_n, gy_n = 12, 8
     ch, cw = max(1, h // gy_n), max(1, w // gx_n)
     best_score, best_rc = 0.0, (2, 5)
     for gy in range(gy_n):
-        y0_c, y1_c = gy * ch, min(int(h * 0.68), (gy + 1) * ch)
+        y0_c, y1_c = gy * ch, min(y_cap, (gy + 1) * ch)
         if y1_c <= y0_c:
             continue
         for gx in range(gx_n):
             x0_c, x1_c = gx * cw, min(w, (gx + 1) * cw)
             if x1_c <= x0_c:
                 continue
-            sc = float(np.mean(skin[y0_c:y1_c, x0_c:x1_c]))
+            skin_density = float(np.mean(skin[y0_c:y1_c, x0_c:x1_c]))
+            if skin_density < 0.08:
+                continue
+            xc = (0.5 * (x0_c + x1_c)) / float(w)
+            if xc < 0.14 or xc > 0.86:
+                central_prior = 0.15
+            elif 0.28 <= xc <= 0.72:
+                central_prior = 1.0 - 0.35 * abs(xc - 0.50) / 0.22
+            else:
+                central_prior = 0.55 - 0.40 * (abs(xc - 0.50) - 0.22) / 0.14
+            # Check dark ink eye/brow features directly in/above this candidate face cell.
+            ey0 = max(0, y0_c - ch)
+            ey1 = min(y_cap, y0_c + max(1, int(round(ch * 1.1))))
+            ex0, ex1 = max(0, x0_c - cw // 2), min(w, x1_c + cw // 2)
+            eye_contrast = float(np.mean(dark_ink_edge[ey0:ey1, ex0:ex1]))
+            # Reward interior ink paired with non-lantern skin; avoid zeroing faint-lineart faces.
+            sc = skin_density * (0.04 + eye_contrast) * central_prior
             if sc > best_score:
                 best_score, best_rc = sc, (gy, gx)
-    if best_score >= 0.12:
+    if best_score > 0.0:
         py, px = best_rc
-        wy0, wy1 = max(0, (py - 1) * ch), min(int(h * 0.68), (py + 4) * ch)
+        wy0, wy1 = max(0, (py - 1) * ch), min(y_cap, (py + 3) * ch)
         wx0, wx1 = max(0, (px - 1) * cw), min(w, (px + 2) * cw)
         ys, xs = np.where(skin[wy0:wy1, wx0:wx1])
         if ys.size >= 16:
@@ -119,8 +165,8 @@ def estimate_mouth_roi_heuristic(frame_rgb: Any) -> tuple[int, int, int, int]:
             fw, fh = max(8, fx1 - fx0), max(8, fy1 - fy0)
             mx0 = max(0, int(round(fx0 + 0.25 * fw)))
             mx1 = min(w, max(mx0 + 4, int(round(fx0 + 0.75 * fw))))
-            my0 = max(0, int(round(fy0 + 0.60 * fh)))
-            my1 = min(h, max(my0 + 4, int(round(fy0 + 0.88 * fh))))
+            my0 = max(0, int(round(fy0 + 0.62 * fh)))
+            my1 = min(h, max(my0 + 4, int(round(fy0 + 0.90 * fh))))
             return (mx0, my0, mx1, my1)
     mx0, mx1 = max(0, int(round(w * 0.38))), min(w, max(4, int(round(w * 0.62))))
     my0, my1 = max(0, int(round(h * 0.42))), min(h, max(4, int(round(h * 0.58))))

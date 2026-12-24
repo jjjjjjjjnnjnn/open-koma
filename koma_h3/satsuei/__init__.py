@@ -8,6 +8,10 @@ from koma_h3.satsuei.amodal_layers import (
     extract_layers_as_frames,
     should_skip_late_visibility_pass,
 )
+from koma_h3.satsuei.border_margin_guard import (
+    detect_margin_border,
+    trim_margin_border_safe,
+)
 from koma_h3.satsuei.cadence_stream import (
     DEFAULT_GRAIN_CALIBRATED_DIFF_THRESH,
     EFF_DPS_TARGET_MAX,
@@ -80,6 +84,7 @@ __all__ = [
     "compute_cadence_telemetry",
     "compute_signed_coc_map",
     "compute_streaming_motion_scores",
+    "detect_margin_border",
     "detect_thin_edge_ink_mask",
     "estimate_streaming_ram_mib",
     "extract_layers_as_frames",
@@ -90,6 +95,7 @@ __all__ = [
     "should_skip_late_visibility_pass",
     "stabilize_frame_temporal_gloss",
     "subtract_ego_camera_flow",
+    "trim_margin_border_safe",
     "upscale_to_target",
     "upscale_video_real_cugan_streaming",
 ]

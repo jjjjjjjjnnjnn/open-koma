@@ -60,6 +60,20 @@ _ZH_RECIPIENT_RE = re.compile(
 )
 _EN_RECIPIENT_RE = re.compile(r"\b(?:to|at|toward|towards|with)\s+(?:an?|the|his|her|their)?\s*((?:black|white|old|stray|small|little)?\s*[A-Za-z][A-Za-z'-]{2,})", re.IGNORECASE)
 _WORLD_ANCHOR_SUFFIXES = ("_station", "_demo_scene", "rain_station_demo", "corridor", "room", "hall")
+_CLAUSE_SPEAKER_BAN_TOKENS: tuple[str, ...] = (
+    "里", "的", "在", "馆", "店", "室", "识破", "谎言", "反转", "短剧", "短片", "完成", "动作", "节拍", "木质", "深夜", "拉面",
+)
+
+
+def _is_valid_speaker_label(label: str) -> bool:
+    cand = str(label or "").strip()
+    if not cand or len(cand) > 12:
+        return False
+    if cand in _ZH_HUMAN_ROLE_PATTERNS or cand in _JA_HUMAN_ROLE_PATTERNS:
+        return True
+    if any(tok in cand for tok in _CLAUSE_SPEAKER_BAN_TOKENS):
+        return False
+    return True
 
 
 def _strip_trailing_zh_verb_adverb(token: str) -> str:
@@ -124,16 +138,27 @@ def infer_speaking_protagonist(wish_text: str, *, cast_ids: Sequence[str] = (), 
     m_zh = _ZH_SPEECH_VERB_PAIR_RE.search(raw)
     if m_zh:
         spk = re.sub(r"^(?:一位|一名|一个|那个|这个|那位|这位|老的|年轻的)+", "", m_zh.group("spk").strip())
-        return _extract_human_role(spk) or spk
+        role = _extract_human_role(spk)
+        if role:
+            return role
+        if _is_valid_speaker_label(spk):
+            return spk
     m_en = _EN_SPEECH_VERB_PAIR_RE.search(raw)
     if m_en:
         spk = _clean_en_role_phrase(m_en.group("spk"))
-        if _extract_human_role(spk) or spk:
-            return _extract_human_role(spk) or spk
+        role = _extract_human_role(spk)
+        if role or (spk and len(spk) <= 24 and len(spk.split()) <= 3):
+            return role or spk
     m_de = _DE_SPEECH_VERB_PAIR_RE.search(raw)
     if m_de and m_de.group("spk").strip():
         return m_de.group("spk").strip()
-    return _extract_human_role(raw) or (char_casts[0] if char_casts else "")
+    found_role = _extract_human_role(raw)
+    if found_role:
+        return found_role
+    for cand in ("女生", "男生", "女人", "男人", "少女", "少年", "女孩", "男孩", "店主", "老板"):
+        if cand in raw:
+            return cand
+    return char_casts[0] if char_casts else ""
 
 
 def resolve_speaker_role_alignment(
@@ -145,6 +170,8 @@ def resolve_speaker_role_alignment(
         return {"speaker_id": raw_sid or hint, "role_hint": hint, "listener_id": "", "alignment_reason": "explicit_role_hint"}
     protagonist = infer_speaking_protagonist(wish_text, cast_ids=cast_ids, role_hint="")
     recipients = _extract_recipient_nouns(wish_text)
+    if raw_sid and re.search(r"[\u4e00-\u9fff]", raw_sid) and not _is_valid_speaker_label(raw_sid):
+        raw_sid = ""
     sid_low, prot_low = raw_sid.lower(), protagonist.lower()
     is_generic = sid_low in ("", "protagonist", "hero_synth", "synth_speaker", "speaker", "narrator", "主角", "未知")
     sid_is_recipient = bool(raw_sid) and any(sid_low == r.lower() or (len(sid_low) >= 2 and sid_low in r.lower()) or (len(r) >= 2 and r.lower() in sid_low) for r in recipients)

@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 from koma_h3.audio_acting.bgm_acestep import build_acestep15_bgm_workflow
@@ -34,6 +35,69 @@ from koma_h3.wish_brain.shot_director import plan_directorial_shots
 from koma_h3.wish_brain.story_room import run_story_room
 
 APACHE_ONLY_VIDEO_BACKEND = "wan22_apache"
+
+_SCAFFOLD_LEAK_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"完成「[^」]{0,40}」动作节拍"),
+    re.compile(r"\bmotivate\s+[a-z0-9_]+\s*\([^)]*\)\s+via\s+[^,;.]*", re.IGNORECASE),
+    re.compile(r"「(?:cold_open|setup|turn|twist|payoff|ma|hook|climax|resolve)」"),
+)
+_DYNAMIC_MOVE_RE = re.compile(r"\b(?:push-in|dolly-in|tracking(?:-shot)?|whip-pan|pan|tilt|zoom)\b", re.IGNORECASE)
+_LOCKED_SHOT_RE = re.compile(r",?\s*\b(?:locked-off-shot|locked\s+(?:steady\s+)?camera|static\s+tripod\s+shot)\b", re.IGNORECASE)
+_LEGACY_TAVERN_GUARD = "blank unadorned paper lanterns and plain clean cedar woodwork"
+
+
+def lint_diffusion_prompt(text: str, *, signage_guard: str = CLEAN_UNADORNED_SIGNAGE_GUARD) -> str:
+    """Strip planning-scaffold leaks, resolve camera contradictions, and deduplicate signage guards."""
+    out = str(text or "")
+    for pat in _SCAFFOLD_LEAK_PATTERNS:
+        out = pat.sub("", out)
+    if _DYNAMIC_MOVE_RE.search(out):
+        out = _LOCKED_SHOT_RE.sub("", out)
+    guard = str(signage_guard or "").strip()
+    if guard:
+        out = out.replace(guard, "")
+    if _LEGACY_TAVERN_GUARD != guard:
+        out = out.replace(_LEGACY_TAVERN_GUARD, "")
+    out = re.sub(r"\s*;\s*(?=[,;.]|$)", "", out)
+    out = re.sub(r"(?:\s*,\s*){2,}", ", ", out)
+    out = re.sub(r"\s+", " ", out).strip(" ,;.")
+    if guard:
+        out = f"{out}, {guard}" if out else guard
+    return out
+
+
+def _summarize_shot_design(sd: Any, speaker: str) -> tuple[str, str]:
+    """Extract real visual staging/color/blocking cues and a concrete character anchor from ShotDesign."""
+    parts: list[str] = []
+    stg = getattr(sd, "staging", None)
+    if stg is not None:
+        for attr in ("foreground_occluder", "midground_action", "background_story_payoff"):
+            val = str(getattr(stg, attr, "") or "").strip()
+            if val:
+                parts.append(val)
+    mot = str(getattr(sd, "camera_motivation", "") or "").strip()
+    if mot:
+        parts.append(mot)
+    cs = getattr(sd, "color_script", None)
+    if cs is not None:
+        pal = str(getattr(cs, "palette_name", "") or "").strip()
+        kt = getattr(cs, "key_temp_k", None)
+        cm = str(getattr(cs, "contrast_mode", "") or "").strip()
+        c_bits = [b for b in (pal, f"{kt}K key" if kt else "", cm) if b]
+        if c_bits:
+            parts.append("color palette: " + " ".join(c_bits))
+    bboxes = getattr(sd, "blocking_boxes", ()) or ()
+    if bboxes:
+        b_desc = ", ".join(
+            f"{getattr(bb, 'actor_id', 'lead')} {getattr(bb, 'screen_side', '')} facing {getattr(bb, 'facing', '')}".strip()
+            for bb in bboxes[:3]
+        )
+        if b_desc:
+            parts.append("blocking: " + b_desc)
+    raw_prompt = "; ".join(parts)
+    spk = str(speaker or "").strip()
+    anchor = f"{spk} (<Image 1>): hand-drawn 2D cel anime character." if spk else ""
+    return raw_prompt, anchor
 
 
 def _select_shot_kind(idx: int, total: int, has_dialogue: bool) -> str:
@@ -97,14 +161,17 @@ class WishToVideoPipeline:
             is_opening_hook = (idx == 0 and total >= 3)
             has_dlg = (not is_opening_hook) and (turn is not None and bool(str(turn.surface_text).strip()))
             est_dur_s = round(max(1.3, min(2.4, 1.8 if idx == 0 else (2.0 if has_dlg else 1.6))), 3)
-            raw_prompt = f"{sd.staging.midground_action}; {sd.camera_motivation}"
-            clean_prompt, _ = strip_static_camera_locks(raw_prompt, inject_clean_signage=True)
+            speaker_s = str(turn.speaker).strip() if has_dlg else ""
+            raw_prompt, char_anchor = _summarize_shot_design(sd, speaker_s)
+            clean_base, _ = strip_static_camera_locks(raw_prompt, inject_clean_signage=False)
+            clean_prompt = lint_diffusion_prompt(clean_base, signage_guard=CLEAN_UNADORNED_SIGNAGE_GUARD)
             skind = _select_shot_kind(idx, total, has_dlg)
-            dlg_lines = ([{"speaker": turn.speaker, "text": turn.surface_text}] if has_dlg else None)
+            dlg_lines = ([{"speaker": speaker_s, "text": turn.surface_text}] if has_dlg else None)
             route = route_h3_shot_profile(
                 skind,
                 has_dialogue=has_dlg,
                 speech_duration_s=(est_dur_s - 0.30 if has_dlg else 0.0),
+                character_anchor=char_anchor,
                 summary=clean_prompt,
                 detailed_description=clean_prompt,
                 dialogue_lines=dlg_lines,
@@ -122,12 +189,13 @@ class WishToVideoPipeline:
                 "shot_scale": sd.shot_scale,
                 "camera_move_slug": sd.camera_move_slug,
                 "has_dialogue": has_dlg,
-                "speaker": (turn.speaker if has_dlg else ""),
+                "speaker": speaker_s,
                 "dialogue_text": (turn.surface_text if has_dlg else ""),
                 "emotion": (turn.emotion if has_dlg else ""),
                 "duration_s": est_dur_s,
                 "frame_count": route.frame_count,
-                "keyframe_prompt": f"{clean_prompt}, {CLEAN_UNADORNED_SIGNAGE_GUARD}",
+                "mute_native_audio": bool(route.mute_native_audio),
+                "keyframe_prompt": clean_prompt,
                 "h3_route": route.to_dict(),
                 "clean_signage_guard": CLEAN_UNADORNED_SIGNAGE_GUARD,
                 "seed": int(seed) + idx * 101,
@@ -202,10 +270,15 @@ class WishToVideoPipeline:
                 line_meta = (tts_res.get("lines") or {}).get(s["shot_id"])
                 if line_meta and line_meta.get("speech_duration_s") is not None:
                     sp_s = max(0.5, float(line_meta["speech_duration_s"]))
+                    new_fc = align_h3_frames(round((sp_s + 0.30) * float(H3_FPS)))
+                    new_dur = round(new_fc / float(H3_FPS), 4)
                     s["speech_duration_s"] = round(sp_s, 3)
-                    s["frame_count"] = align_h3_frames(round((sp_s + 0.30) * float(H3_FPS)))
-                    s["duration_s"] = round(s["frame_count"] / float(H3_FPS), 3)
+                    s["frame_count"] = new_fc
+                    s["duration_s"] = round(new_dur, 3)
                     s["audio_wav_path"] = str(line_meta.get("wav_path") or "")
+                    if isinstance(s.get("h3_route"), dict):
+                        s["h3_route"]["frame_count"] = new_fc
+                        s["h3_route"]["duration_s"] = new_dur
             bgm_res = self.bgm_adapter(
                 {"prompt": stage0["bgm_prompt"], "workflow": stage0["bgm_workflow"], "duration_s": stage0["total_duration_s"]},
                 out_p / "audio",
@@ -263,12 +336,22 @@ class WishToVideoPipeline:
             return {"overall_status": "PASS", "overall_pass": True, "shot_count": len(bundles), "defects": [], "defect_codes": []}
 
         gate_report = _evaluate(shot_outputs)
+        attempt_gate_history: list[dict[str, Any]] = [
+            {
+                "attempt_round": 0,
+                "overall_pass": bool(gate_report.get("overall_pass", False)),
+                "defect_codes": list(gate_report.get("defect_codes") or []),
+                "defects": list(gate_report.get("defects") or []),
+            }
+        ]
         attempts_by_shot: dict[str, int] = {s["shot_id"]: 0 for s in shot_plans}
-        while (not gate_report.get("overall_pass", False)) and retry_log is not None:
+        round_idx = 0
+        while not gate_report.get("overall_pass", False):
             failed_ids = sorted({str(d.get("shot_id") or "") for d in (gate_report.get("defects") or ()) if d.get("shot_id")})
             retryable = [sid for sid in failed_ids if sid in shot_outputs and attempts_by_shot[sid] < int(max_shot_retries)]
             if not retryable:
                 break
+            round_idx += 1
             plan_by_id = {s["shot_id"]: s for s in shot_plans}
             for sid in retryable:
                 attempts_by_shot[sid] += 1
@@ -280,10 +363,18 @@ class WishToVideoPipeline:
                 )
                 retry_log.append({"shot_id": sid, "attempt": att})
             gate_report = _evaluate(shot_outputs)
+            attempt_gate_history.append(
+                {
+                    "attempt_round": round_idx,
+                    "overall_pass": bool(gate_report.get("overall_pass", False)),
+                    "defect_codes": list(gate_report.get("defect_codes") or []),
+                    "defects": list(gate_report.get("defects") or []),
+                }
+            )
 
         def _stage4_mix_upscale() -> dict[str, Any]:
             mix_res = self.mixer_adapter(
-                {"shots": list(shot_outputs.values()), "bgm": stage1["bgm"], "block_roles": ["dialogue" if s["has_dialogue"] else "ambient" for s in shot_plans]},
+                {"shots": list(shot_outputs.values()), "bgm": stage1["bgm"], "block_roles": ["dialogue" if s["has_dialogue"] else ("silent" if s.get("mute_native_audio") else "ambient") for s in shot_plans]},
                 out_p / "final",
             ) if self.mixer_adapter is not None else {"status": "planned", "mixed_audio_path": "", "role_aware_rms": True}
             up_res = self.upscale_adapter(
@@ -311,6 +402,7 @@ class WishToVideoPipeline:
             "stage3_shots": [shot_outputs[s["shot_id"]] for s in shot_plans],
             "stage4_mix_upscale": stage4,
             "gate_report": gate_report,
+            "attempt_gate_history": attempt_gate_history,
             "surgical_retries": retry_log,
             "vram_stage_records": [r.to_dict() for r in self.vram_guard.records],
             "overall_pass": bool(gate_report.get("overall_pass", False)),
@@ -321,4 +413,4 @@ class WishToVideoPipeline:
         return report
 
 
-__all__ = ["APACHE_ONLY_VIDEO_BACKEND", "WishToVideoPipeline"]
+__all__ = ["APACHE_ONLY_VIDEO_BACKEND", "WishToVideoPipeline", "lint_diffusion_prompt"]

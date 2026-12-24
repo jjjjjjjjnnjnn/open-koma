@@ -25,6 +25,7 @@ from koma_h3.audio_acting.stem_beds import (
     apply_vacuum_blast_transition,
     blend_native_h3_foley_stem,
     build_four_bed_manifest,
+    sanitize_non_dialogue_audio_block,
     synthesize_adaptive_scene_beds,
     validate_contact_only_foley,
     verify_frozen_stem_immutability,
@@ -37,6 +38,7 @@ __all__ = [
     "apply_vacuum_blast_transition", "blend_native_h3_foley_stem",
     "build_four_bed_manifest", "extract_clean_ambience_bed", "mix_anime_adr_stems",
     "mix_scene_audio_array", "mix_scene_audio_wav", "remux_video_with_adr_stems",
-    "remux_video_with_scene_audio", "synthesize_adaptive_scene_beds",
+    "remux_video_with_scene_audio", "sanitize_non_dialogue_audio_block",
+    "synthesize_adaptive_scene_beds",
     "validate_contact_only_foley", "verify_frozen_stem_immutability",
 ]

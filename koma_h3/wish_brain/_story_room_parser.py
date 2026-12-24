@@ -150,8 +150,10 @@ def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, s
     li = {"ja": 0, "de": 1, "zh": 2, "en": 3}[lang]
     anchors = extract_wish_anchors(raw)
     primary = anchors[0] if anchors else raw[:12].strip() or ("主人公", "Figur", "主角", "protagonist")[li]
+    from koma_h3.wish_brain._intent_roles import _is_valid_speaker_label
     from koma_h3.wish_brain.intent_parser import infer_speaking_protagonist
     protagonist = infer_speaking_protagonist(raw)
+    default_subj = ("主人公", "Figur", "主角", "protagonist")[li]
     if protagonist and not any(t in protagonist.lower() for t in ("黑猫", "黒猫", "猫", "cat", "katze")):
         subject = protagonist
     else:
@@ -165,13 +167,17 @@ def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, s
                 (lbls[li] for keys, lbls in (
                     (("黒猫", "黑猫", "black cat", "schwarze katze"), ("黒猫", "schwarze Katze", "黑猫", "black cat")),
                     (("猫", "cat", "kitten", "katze"), ("猫", "Katze", "猫", "cat")),
+                    (("女生", "女孩", "女子", "姑娘"), ("少女", "Mädchen", "女生", "girl")),
+                    (("男生", "男孩", "男子"), ("少年", "Junge", "男生", "boy")),
                     (("上司", "chef"), ("上司", "Chef", "老板", "boss")),
                     (("打工人", "社畜", "摸鱼", "worker", "slacking"), ("会社員", "Büroangestellter", "打工人", "office slacker")),
                     (("滑板", "skate"), ("スケーター", "Skater", "滑板少年", "skater")),
                     (("剑", "sword"), ("剣士", "Fechter", "剑客", "duelist")),
                 ) if any(k in low or k in raw for k in keys)),
-                primary,
+                primary if (_is_valid_speaker_label(primary) or (lang != "zh" and len(primary) <= 18)) else default_subj,
             )
+    if re.search(r"[\u4e00-\u9fff]", subject) and not _is_valid_speaker_label(subject):
+        subject = default_subj
 
     set_rules = (
         (("屋顶", "屋檐", "瓦片", "屋上", "rooftop", "roof"), ("瓦の軒先と中庭", "Ziegeldach und Innenhof", "青瓦屋檐与庭院", "tiled courtyard eaves")),
