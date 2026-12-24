@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-koma"
-version = "0.5.2.dev0"
+version = "0.5.4.dev0"
 description = "Your GPU, your director. Apache-2.0, zero-gacha local video director harness for 8 GB GPUs."
 readme = "README.md"
 license = "Apache-2.0"
@@ -82,7 +82,7 @@ Issues = "https://github.com/jjjjjjjjnnjnn/open-koma/issues"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["koma_h3*"]
-exclude = ["tests*", "docs*", "config*", "scripts*"]
+exclude = ["tests*", "docs*", "config*", "scripts*", "examples*"]
 
 [tool.setuptools.package-data]
 "koma_h3._compat" = ["*.json"]

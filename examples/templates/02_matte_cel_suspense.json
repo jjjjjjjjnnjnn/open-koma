@@ -1,0 +1,380 @@
+{
+  "schema_version": "3.0",
+  "template_id": "02_matte_cel_suspense",
+  "license_spdx": "Apache-2.0",
+  "graph_id": "tpl_02_matte_cel_suspense_v1",
+  "title": "钟表匠的停摆怀表 / The Stopped Pocket Watch",
+  "wish_raw": "做一支哑光赛璐璐悬疑短片《钟表匠的停摆怀表》：山坡钟表铺里，学徒阿禾把一只停在四点十七分的银怀表推上工作台，钟表匠闻叔用镊子从摆轮间夹出一张折起的修表单，看清纸上的时间戳后重新上弦，怀表复走，谜底就藏在师傅说的那句实话里。",
+  "license_policy": "apache_only",
+  "region": "",
+  "style_preset_id": "matte_cel_tv",
+  "target_canvas": [
+    3840,
+    2160
+  ],
+  "fps": 24.0,
+  "asset_vault": [
+    {
+      "asset_id": "char_ahe",
+      "kind": "character",
+      "label": "阿禾 / Ahe",
+      "anchor_prompt": "apprentice clockmaker in her late teens with a short chestnut bob tucked behind one ear, round brass-framed spectacles, slate-blue work apron over a cream shirt with rolled sleeves, a pencil behind her ear, matte cel two-tone shadows in a muted broadcast palette",
+      "sha256": "011f86fd5a332de1bb0d553fde93440bc8ad9f33bb39241c9ed812c74fda28c6",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "char_wenshu",
+      "kind": "character",
+      "label": "闻叔 / Master Wen",
+      "anchor_prompt": "sixty-year-old watchmaker with close-cropped grey hair, deep nasolabial folds, a single brass loupe strapped over his right eye, brown waistcoat over a rolled-sleeve linen shirt, steady ink-stained fingertips, matte cel look with sepia-black outlines",
+      "sha256": "d935f7274dc6e3eb54636f2200139dd9214b31255e8ae4b5591bbbba30d90ceb",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_pocket_watch",
+      "kind": "prop",
+      "label": "停摆的银怀表 / Stopped Silver Pocket Watch",
+      "anchor_prompt": "open-face silver pocket watch with a domed crystal, a hairline crack across the dial, black Roman numerals, ornate hands frozen at 4:17, a short curb chain with a worn brass fob",
+      "sha256": "5cd8240003520de0cb742ea46ad77b7ad3621abd6bb75b9ca95f9c5fec40d43d",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_repair_slip",
+      "kind": "prop",
+      "label": "折起的修表单 / Folded Repair Slip",
+      "anchor_prompt": "small yellowed paper repair slip folded into a narrow square, red stamped border, ink notation 04:17, soft creases worn through at the corners",
+      "sha256": "3e78bb8e99223b58ce7aedd2fc1a47b8dcb84b188dd9473b646fd839349424f5",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "loc_watch_shop",
+      "kind": "location",
+      "label": "山坡钟表铺 / Hillside Watch Shop",
+      "anchor_prompt": "narrow wooden watch repair shop interior, a green banker lamp on a cluttered bench, dozens of wall clocks frozen at different hours, a dusty glass cabinet, a slanted wooden shutter half open to dusk",
+      "sha256": "12141f2c111175461671fa24c05e7c8f3c1c5724929a95a32e4b5b6035570f4f",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "S01",
+      "beat_role": "setup",
+      "frame_count": 65,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_ahe",
+      "dialogue_text": "它停在四点十七分，怎么摇都不走。",
+      "emotion_arc_tag": "workday_question",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 180,
+      "blocking_geometry": "Ahe at screen-left foreground leaning over the repair bench, the silver pocket watch on a velvet mat at center, Master Wen at screen-right midground with his loupe pushed up on his forehead, wall clocks soft in the background",
+      "practical_light_source": "green banker lamp pool on the bench top plus dusty dusk light from the half-open shutter at back right",
+      "callback_prop_id": "prop_pocket_watch",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Matte cel painting of a narrow hillside watch shop at dusk, Ahe in round spectacles and slate-blue apron leaning over a velvet mat with a stopped silver pocket watch, Master Wen in brown waistcoat lifting his chin at frame right, green banker lamp glow and rows of muted wall clocks behind.",
+      "keyframe_instant_prompt": "Matte cel shop interior at dusk, Ahe at frame left leans over a velvet mat holding a stopped silver pocket watch, round spectacles catching the green banker lamp, Master Wen at frame right lifts his chin with a brass loupe pushed up on his forehead, rows of wall clocks blurred behind.",
+      "motion_process_prompt": "Ahe sets the silver pocket watch down on the velvet mat and taps the crystal with one fingernail; the second hand stays frozen. She lifts her chin toward Master Wen and speaks, her pencil shifting behind her ear. Master Wen slides his loupe from his forehead toward his eye.",
+      "visual_handover_in": null,
+      "voice_identity": {
+        "speaker_id": "char_ahe",
+        "fixed_voiceprint_descriptor": "light clear young alto with a small rasp of concentration",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "quick urgent rush with a dropped final word",
+        "acoustic_environment": "small wooden shop interior with soft clock ticking",
+        "emotion_intensity": 0.62
+      },
+      "action_physics": null,
+      "trim_head_frames": 3,
+      "trim_tail_frames": 4,
+      "listener_silent_action": "Master Wen keeps his mouth closed, rests one steady hand on the bench edge, and tilts his head toward the frozen second hand.",
+      "end_state_ongoing_motion": "Ahe's pencil sways gently behind her ear while the banker lamp filament flickers and dust motes drift through the shutter light.",
+      "continuity_ambient_bed": "Muted wall-clock ticking in uneven rhythms with soft dusk wind at the shuttered window.",
+      "director_rationale": "开场用暖绿台灯与冷暮色的哑光对切交代师徒与怀表，末尾 180ms L-cut 把怀表静止的悬念留进下一镜。",
+      "content_hash": "817634261b4d5fbf21f6b0e7c045ba428de3d8a998f4912267b96da0f5affc4e"
+    },
+    {
+      "shot_id": "S02",
+      "beat_role": "investigation",
+      "frame_count": 73,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [
+        1900
+      ],
+      "hitstop_frames": 1,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "close_scrutiny",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "Extreme close insert on the watchmaker's bench: the open silver watch at center-right on dark velvet, Master Wen's hands entering from frame left, tweezers lifting a folded paper slip from the exposed brass movement, banker lamp glow raking from upper left",
+      "practical_light_source": "warm green-tinted banker lamp raking across the brass movement from upper left with dusty dusk rim light from the shutter edge",
+      "callback_prop_id": "prop_repair_slip",
+      "signage_overlays": [
+        {
+          "signage_id": "sg_repair_slip",
+          "text": "修表单 04:17",
+          "corner_quad_norm": [
+            [
+              0.31,
+              0.34
+            ],
+            [
+              0.55,
+              0.3
+            ],
+            [
+              0.58,
+              0.4
+            ],
+            [
+              0.34,
+              0.44
+            ]
+          ],
+          "style_hint": "paper light",
+          "prompt_isolated": true
+        }
+      ],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Matte cel macro insert of a silver pocket watch opened on dark velvet under a green banker lamp, Master Wen's tweezers drawing a folded yellowed repair slip from the brass movement, a balance wheel and jewel bearings rendered in muted broadcast colors.",
+      "keyframe_instant_prompt": "Macro matte cel insert of an open silver pocket watch on dark velvet, brass gears exposed under a green banker lamp ray, Master Wen's tweezers holding a folded yellowed paper slip with a red stamped border above the balance wheel, his left thumb steadying the watch case.",
+      "motion_process_prompt": "Master Wen steadies the silver watch in his left palm and lowers the loupe; his tweezers lift the caseback hinge, draw a folded paper slip from between two brass gears, and the balance wheel springs half a tooth. Dust puffs from the jewel bearing, the lamp flame shivers, and he lays the slip flat beside the watch.",
+      "visual_handover_in": {
+        "source_shot_id": "S01",
+        "screen_layout_depth": "Tight cut to an insert on the bench with the open watch at center-right and Master Wen's hands entering from frame left",
+        "body_support_posture": "Master Wen braces both forearms on the bench edge with his shoulders hunched over the loupe",
+        "eyeline_target": "the exposed brass balance wheel beneath the crystal",
+        "prop_state": "the silver pocket watch lies open on dark velvet with its caseback raised and a folded paper slip wedged between two gears",
+        "residual_env_effect": "green lamp glow and fine dust motes drift above the velvet mat",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": {
+        "windup": "Master Wen steadies the watch in his left palm and lowers the loupe until it nearly touches the crystal",
+        "contact_point": "his tweezers lift the caseback hinge and draw a folded paper slip out from between two brass gears",
+        "environment_consequence": "the balance wheel springs half a tooth, a puff of dust rises from the jewel bearing, and the banker lamp flame shivers once",
+        "recovery_balance": "he lays the slip flat beside the watch and sets the tweezers down parallel to the velvet edge"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "At the frame edge Ahe's shoulder stops mid-breath and her thumb presses flat against the bench.",
+      "end_state_ongoing_motion": "Loose dust motes still circle through the lamp ray above the open watch while the folded slip lies flat on the velvet.",
+      "continuity_ambient_bed": "Close clock ticking with tiny brass spring resonance and muffled wind at the shutter.",
+      "director_rationale": "细节插入镜用四槽动作物理把开盖、夹出纸签、摆轮回弹与收手写成连续力学链，并给纸签压上可读的修表单时间戳，消除扩散文字乱码。",
+      "content_hash": "d601f6b404a33ec5537101f29c38a06921db6b66b387e265855ae8f734771d8d"
+    },
+    {
+      "shot_id": "S03",
+      "beat_role": "reaction",
+      "frame_count": 49,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "liveportrait_silent",
+      "cadence_mode": "hold_ma",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "narrowed_focus",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 160,
+      "blocking_geometry": "Close-up of Master Wen's face at frame right-center, the loupe lifted below his cheek, green banker lamp light on the left side of his face, rows of wall clocks soft behind",
+      "practical_light_source": "warm green banker lamp key from frame left with a cool dusk rim along his right cheek",
+      "callback_prop_id": "",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Matte cel close-up of Master Wen with grey brows knit, one uncovered eye angled down toward frame left, a brass loupe hanging from its strap below his chin, warm green lamp light on his cheek and muted wall clocks behind.",
+      "keyframe_instant_prompt": "Close matte cel portrait of Master Wen, grey brows drawn together, right eye uncovered and angled down toward frame left, brass loupe held below his chin, green lamp reflection on his left cheek, brown waistcoat collar and linen shirt in muted tones.",
+      "motion_process_prompt": "Master Wen's right eye widens a fraction behind his spectacles; his head tilts a few degrees toward frame left, the loupe hangs from its strap and swings once against his chest, and he draws a slow breath through his nose.",
+      "visual_handover_in": {
+        "source_shot_id": "S02",
+        "screen_layout_depth": "Cut to a close-up of Master Wen's face at frame right-center with the bench and wall clocks soft behind him",
+        "body_support_posture": "his shoulders hover still above the bench with his neck craned slightly downward",
+        "eyeline_target": "the folded paper slip lying beside the watch below frame left",
+        "prop_state": "the brass loupe hangs from its strap just below his chin while his right hand holds steady off frame",
+        "residual_env_effect": "a faint dust haze and green lamp glow still wrap the foreground edge",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 3,
+      "listener_silent_action": "Master Wen keeps his mouth closed, blinks once, and lifts one eyebrow a few millimeters as his eye stays fixed on the slip.",
+      "end_state_ongoing_motion": "The loupe still sways on its strap against his waistcoat while the green lamp flicker washes across his cheek.",
+      "continuity_ambient_bed": "Quiet shop room tone with a single steady wall-clock tick and a faint spring echo.",
+      "director_rationale": "静默反应镜只给眼睑、瞳孔、低头角度与放大镜摆动，全部用可见微动作完成，150ms L-cut 尾音让店铺的钟表滴答继续垫底。",
+      "content_hash": "15b55ab4ee2bc2abab007965c4e81a454de318232065e369fe3c4043f1ff6017"
+    },
+    {
+      "shot_id": "S04",
+      "beat_role": "payoff",
+      "frame_count": 81,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_wenshu",
+      "dialogue_text": "没坏，只是有人把修表单塞进了摆轮。",
+      "emotion_arc_tag": "dry_explanation",
+      "audio_in_offset_ms": -200,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "Medium two-shot over the bench: Master Wen at frame center-left sets the folded slip beside the watch and turns the crown with his thumb, Ahe at frame right foreground leans in with both hands flat on the bench, wall clocks rising behind them",
+      "practical_light_source": "green banker lamp glow from lower left across the velvet mat and a narrow dusk highlight on the glass cabinet at back right",
+      "callback_prop_id": "prop_repair_slip",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Matte cel two-shot over a cluttered watchmaker bench, Master Wen turning the silver pocket watch crown beside a folded yellowed repair slip, Ahe leaning in with round spectacles bright in the green banker lamp glow, muted wall clocks and a glass cabinet behind.",
+      "keyframe_instant_prompt": "Matte cel two-shot at the repair bench, Master Wen at frame center-left setting a folded yellowed slip beside an open silver watch, thumb resting on the watch crown, Ahe at frame right foreground leaning in with both hands flat on the velvet, green banker lamp lighting the bench.",
+      "motion_process_prompt": "Master Wen lays the folded slip beside the watch, pinches the crown between thumb and forefinger, and turns it three half-turns; the balance wheel swings free in steady arcs, the second hand sweeps past twelve, and he closes the caseback with a soft click while Ahe leans in and her spectacles catch the lamp glare.",
+      "visual_handover_in": {
+        "source_shot_id": "S03",
+        "screen_layout_depth": "Cut wide to a medium two-shot with Master Wen at center-left over the bench and Ahe at frame right foreground",
+        "body_support_posture": "Master Wen sits upright with both elbows on the bench while Ahe braces both hands flat on the velvet edge",
+        "eyeline_target": "the open silver watch at the center of the bench",
+        "prop_state": "the folded repair slip lies flat beside the open watch and the crown sits loose under Master Wen's thumb",
+        "residual_env_effect": "green lamp glow and a few suspended dust motes hang over the velvet mat",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": {
+        "speaker_id": "char_wenshu",
+        "fixed_voiceprint_descriptor": "dry middle-aged baritone with a soft nasal resonance",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "unhurried dry explanation with a tiny pause before the point",
+        "acoustic_environment": "close wooden shop interior with faint clock ticking",
+        "emotion_intensity": 0.4
+      },
+      "action_physics": {
+        "windup": "Master Wen pinches the folded slip between thumb and forefinger and lifts it clear of the balance wheel",
+        "contact_point": "he turns the watch crown three half-turns with his thumb while the balance wheel snaps free and ticks in steady arcs",
+        "environment_consequence": "a small brass click rings off the glass cabinet, the second hand sweeps past twelve, and dust motes swirl through the lamp ray",
+        "recovery_balance": "he presses the caseback shut with a soft click and rests both palms flat on the velvet mat"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "Ahe keeps her mouth closed while he speaks, her eyes tracking from the folded slip to the sweeping second hand, and she pushes her glasses up her nose.",
+      "end_state_ongoing_motion": "The pocket watch second hand keeps sweeping while the folded slip lies still on the velvet and the wall clocks tick out of step.",
+      "continuity_ambient_bed": "Steady shop clock ticking joined by a brighter pocket-watch tick and faint street wind at the shutter.",
+      "director_rationale": "解谜镜把台词 J-cut 提前 200ms 压进上一镜反应尾音，同时用第二次四槽动作把取签、上弦、合盖与摆轮起振拍成可见因果。",
+      "content_hash": "638baca8dac0572e916c77564be52dfd381abc66e5d5230a284fe28342b49d66"
+    },
+    {
+      "shot_id": "S05",
+      "beat_role": "closure",
+      "frame_count": 60,
+      "engine_tier": "tier_1_code_only",
+      "backend_id": "hyperframes_html",
+      "cadence_mode": "on_ones",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "clean_closure",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "Centered kinetic typography over a dark warm-brown field with a thin amber accent bar below the numeral and faint clock-face tick marks along the left margin",
+      "practical_light_source": "flat warm amber graphic glow from the accent bar against a dark walnut ground",
+      "callback_prop_id": "prop_pocket_watch",
+      "signage_overlays": [],
+      "code_scene_spec": {
+        "scene_kind": "kinetic_typography_beat",
+        "title": "04:17",
+        "subtitle": "The Stopped Pocket Watch",
+        "lines": [
+          "A folded slip jammed the balance wheel",
+          "One thumb turns the crown",
+          "The second hand sweeps on"
+        ],
+        "bg_hex": "#1B1512",
+        "fg_hex": "#F1E7D3",
+        "accent_hex": "#D79B45",
+        "motif_shape": "rings",
+        "labels": [],
+        "grid": [
+          2,
+          2
+        ]
+      },
+      "clean_visual_prompt": "Warm walnut kinetic typography card with the cream numerals 04:17 centered above a thin amber accent bar, three lines of smaller cream copy below, faint clock tick marks along the left edge of the grain.",
+      "keyframe_instant_prompt": "Kinetic typography card showing the numerals 04:17 in cream serif type over dark walnut, a thin amber accent bar under the numerals, three lines of small cream copy stacked below, faint clock tick marks along the left margin.",
+      "motion_process_prompt": "The cream numerals 04:17 settle into crisp focus as an amber bar extends beneath them; three lines of smaller cream copy step in one by one from the left, and the faint clock tick marks brighten along the margin.",
+      "visual_handover_in": {
+        "source_shot_id": "S04",
+        "screen_layout_depth": "Cut to a graphic card with the numerals 04:17 centered on a dark walnut field and a thin amber bar below",
+        "body_support_posture": "No human figure on screen; the composition rests on a level typographic baseline",
+        "eyeline_target": "the centered numerals 04:17",
+        "prop_state": "the pocket watch is represented only by the amber accent bar and faint tick marks",
+        "residual_env_effect": "a faint warm lamp grain lingers at the frame edges and fades toward the center",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 2,
+      "listener_silent_action": "No on-screen listener; the amber accent bar lengthens by one notch as the third copy line settles.",
+      "end_state_ongoing_motion": "The amber accent bar keeps a soft glow while the three copy lines rest still in place.",
+      "continuity_ambient_bed": "Two close clock ticks locked to the card pulse with a quiet wooden room tone underneath.",
+      "director_rationale": "收尾用 0 显存 HyperFrames 动态字卡把 04:17 的记忆点与摆轮起振的结论压成清晰图形句点，和开场写实铺面形成节奏对照。",
+      "content_hash": "03fddc36db07819fc46f1cd236af79fb6a482c42651a584ae516239ac4562e40"
+    }
+  ],
+  "edges": [
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S02",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S03",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S03",
+      "dst_shot_id": "S04",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S04",
+      "dst_shot_id": "S05",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S04",
+      "edge_kind": "callback_prop"
+    },
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S03",
+      "edge_kind": "eye_trace"
+    }
+  ],
+  "retry_budget": {
+    "max_global_retries": 3,
+    "max_per_shot_retries": 1
+  },
+  "contract_hash": "0630c2ea8a1c7dc74198f4ed749b826714a38e7985860762b1d109ea623d4fc2"
+}

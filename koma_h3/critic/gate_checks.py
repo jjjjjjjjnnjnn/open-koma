@@ -54,7 +54,7 @@ def check_finite_number(
 def run_g1_checks(m: Mapping[str, Any], thr: Mapping[str, Any], defects: list[DefectTrace], bid: str | None) -> bool:
     observed = False
     color_drift = check_finite_number(
-        defects, raw=m.get("identity_color_drift", m.get("color_drift_mae")),
+        defects, raw=m.get("identity_color_drift") if m.get("identity_color_drift") is not None else m.get("color_drift_mae"),
         gate="G1_identity", metric_name="identity_color_drift", defect_code="asymmetric_trait_flip", block_id=bid,
     )
     if color_drift is not None:
@@ -110,7 +110,7 @@ def run_g2_scalar_checks(
     planned_hold_exempt: bool = False,
 ) -> bool:
     observed = pixel_stats is not None
-    chk = lambda key, code, alias=None: check_finite_number(defects, raw=m.get(key) if alias is None else m.get(key, m.get(alias)), gate="G2_visual_physics", metric_name=key, defect_code=code, block_id=bid)
+    chk = lambda key, code, alias=None: check_finite_number(defects, raw=(m.get(key) if m.get(key) is not None else (None if alias is None else m.get(alias))), gate="G2_visual_physics", metric_name=key, defect_code=code, block_id=bid)
 
     frozen_ratio = chk("frozen_ratio", "dead_freeze_motion")
     flow_px = chk("contour_band_flow_px", "dead_freeze_motion")
@@ -236,7 +236,7 @@ def run_g2_scalar_checks(
 
 
 def run_g3_checks(m: Mapping[str, Any], thr: Mapping[str, Any], defects: list[DefectTrace], bid: str | None) -> bool:
-    chk = lambda key, code, alias=None: check_finite_number(defects, raw=m.get(key) if alias is None else m.get(key, m.get(alias)), gate="G3_audio_acting", metric_name=key, defect_code=code, block_id=bid)
+    chk = lambda key, code, alias=None: check_finite_number(defects, raw=(m.get(key) if m.get(key) is not None else (None if alias is None else m.get(alias))), gate="G3_audio_acting", metric_name=key, defect_code=code, block_id=bid)
     f0_iqr = chk("f0_pitch_iqr_st", "audio_flat_or_lip_drift")
     clip_ratio = chk("clip_ratio", "audio_flat_or_lip_drift")
     peak_dbfs = chk("peak_dbfs", "audio_flat_or_lip_drift")
@@ -272,7 +272,7 @@ def run_g4_g5_checks(m: Mapping[str, Any], thr: Mapping[str, Any], defects: list
     g4_obs = False
     seam_luma = check_finite_number(defects, raw=m.get("seam_luma_delta_255"), gate="G4_continuity", metric_name="seam_luma_delta_255", defect_code="seam_color_jump", block_id=bid)
     seam_chroma = check_finite_number(defects, raw=m.get("seam_chroma_delta"), gate="G4_continuity", metric_name="seam_chroma_delta", defect_code="seam_color_jump", block_id=bid)
-    loud_delta = check_finite_number(defects, raw=m.get("loudness_delta_lu", m.get("loudness_delta_db")), gate="G4_continuity", metric_name="loudness_delta_lu", defect_code="seam_color_jump", block_id=bid)
+    loud_delta = check_finite_number(defects, raw=m.get("loudness_delta_lu") if m.get("loudness_delta_lu") is not None else m.get("loudness_delta_db"), gate="G4_continuity", metric_name="loudness_delta_lu", defect_code="seam_color_jump", block_id=bid)
     timbre_cos = check_finite_number(defects, raw=m.get("speaker_timbre_cosine"), gate="G4_continuity", metric_name="speaker_timbre_cosine", defect_code="audio_flat_or_lip_drift", block_id=bid)
     if any(v is not None for v in (seam_luma, seam_chroma, loud_delta, timbre_cos)):
         g4_obs = True
@@ -289,7 +289,7 @@ def run_g4_g5_checks(m: Mapping[str, Any], thr: Mapping[str, Any], defects: list
     cliche_list = list(m.get("cliche_violations") or ())
     if "cliche_violations" in m or "cliche_violation_count" in m:
         g5_obs = True
-    cliche_count = int(m["cliche_violation_count"]) if m.get("cliche_violation_count") is not None else len(cliche_list)
+    cliche_count = int(_cc) if (_cc := check_finite_number(defects, raw=m.get("cliche_violation_count"), gate="G5_taste_intent", metric_name="cliche_violation_count", defect_code="cliche_slop", block_id=bid)) is not None else len(cliche_list)
     prompt_text = str(m.get("prompt_text") or "").lower()
     if prompt_text:
         g5_obs = True

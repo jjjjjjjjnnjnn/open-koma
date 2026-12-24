@@ -1,0 +1,388 @@
+{
+  "schema_version": "3.0",
+  "template_id": "04_modern_cel_kinetic_duel",
+  "license_spdx": "Apache-2.0",
+  "graph_id": "tpl_04_modern_cel_kinetic_duel_v1",
+  "title": "屋脊风筝线 / Rooftop Kite Line",
+  "wish_raw": "做一支现代剧场版赛璐璐动作对决短片《屋脊风筝线》：黄昏老城屋脊上，风筝手阿迢与凌霜各执一只竹线轴，以绷紧的风筝线越过瓦脊争夺檐间铜风铃；线过烟囱擦出火星、瓦片崩裂，阿迢压低身位甩出线轴，风铃清响，红风筝乘风升高，两人以胜负相约收线。",
+  "license_policy": "apache_only",
+  "region": "",
+  "style_preset_id": "modern_tv_cel",
+  "target_canvas": [
+    3840,
+    2160
+  ],
+  "fps": 24.0,
+  "asset_vault": [
+    {
+      "asset_id": "char_atiao",
+      "kind": "character",
+      "label": "阿迢 / A-Tiao",
+      "anchor_prompt": "lean teenage kite runner with wind-tossed black hair, a short forehead band, cropped teal bomber jacket with a cream sleeve stripe, fingerless gloves, a bamboo kite reel strapped at the hip, modern theatrical cel linework with two-tone shadow shapes",
+      "sha256": "2889fd13e8aa355a8b0b60eb6290527822f4ec776c5d8a15ad83501a40e4cc32",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "char_lingshuang",
+      "kind": "character",
+      "label": "凌霜 / Ling Shuang",
+      "anchor_prompt": "poised young kite runner with straight shoulder-length dark hair tied low, pale grey short coat with a high collar, dark red scarf trailing behind, a slim wooden kite reel in her right hand, clean modern cel linework with sharp graphic shadows",
+      "sha256": "a14f4e5356887a5017e8da45a0bbe958c6fe0b5752e555db4cb458b43967a972",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_kite_reel",
+      "kind": "prop",
+      "label": "竹制风筝线轴 / Bamboo Kite Reel",
+      "anchor_prompt": "hand-carved bamboo kite reel wound with waxed red silk line, a brass crank handle, a worn leather wrist strap, a small carved notch on the rim",
+      "sha256": "016f4a2c447b78c2d222678a0bf63b0e03f30a545a9912f4d8ff1e7dda619e37",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_red_kite",
+      "kind": "prop",
+      "label": "红纸鸢 / Crimson Paper Kite",
+      "anchor_prompt": "broad swallow-shaped crimson paper kite with bamboo ribs, two trailing cream streamers, an ink-brush wing emblem, a patched left wing tip",
+      "sha256": "28f30315c1bc5ed2d2b0f006a48deebbe686f75de9c0d9d135e8777aac33abe3",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "loc_old_rooftops",
+      "kind": "location",
+      "label": "旧城黄昏屋脊 / Old Town Rooftops at Golden Hour",
+      "anchor_prompt": "continuous grey clay tile roof ridges and stone chimneys above an old riverside town, a bronze wind chime hanging on a taut wire between two eaves, low golden sun raking across the tiles, a distant red kite in the warm sky",
+      "sha256": "49dfb9f784c30bdb7a734ef4794d536aae77c4045962c3ccfacc720469f3d435",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "S01",
+      "beat_role": "setup",
+      "frame_count": 57,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_lingshuang",
+      "dialogue_text": "风筝线过屋脊，先响铃的人赢。",
+      "emotion_arc_tag": "cool_challenge",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 180,
+      "blocking_geometry": "Rooftop ridge runs diagonally from lower left to center right: A-Tiao lands at frame left foreground with his bamboo reel, Ling Shuang stands on the higher ridge at frame right midground holding her reel, a bronze wind chime hangs on a wire between two eaves at upper center background",
+      "practical_light_source": "low golden-hour sun from behind Ling Shuang at frame right rimming hair and tile edges with warm bounce on the tiles",
+      "callback_prop_id": "prop_kite_reel",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Modern theatrical cel painting of two kite runners facing each other across old-town clay roof ridges at golden hour, A-Tiao in teal bomber jacket crouched at frame left with a bamboo reel, Ling Shuang in pale grey coat and red scarf upright at frame right, a bronze wind chime hanging between two eaves and a crimson paper kite high in the warm sky.",
+      "keyframe_instant_prompt": "Modern theatrical cel frame of an old town rooftop at golden hour, A-Tiao crouched on the lower left ridge with a bamboo kite reel, Ling Shuang standing tall on the higher right ridge holding a slim wooden reel, a bronze wind chime hanging between two eaves at upper center, warm rim light on ceramic tiles and a crimson kite high in the sky.",
+      "motion_process_prompt": "A-Tiao plants one boot on the ridge tile and wraps the red silk line around his bamboo reel; across the gap Ling Shuang lifts her chin, raises her wooden reel to shoulder height, and draws the slack line taut between them while her dark red scarf streams toward frame left.",
+      "visual_handover_in": null,
+      "voice_identity": {
+        "speaker_id": "char_lingshuang",
+        "fixed_voiceprint_descriptor": "cool clear mezzo with a crisp forward edge",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "level challenge with a light upward flick on the last word",
+        "acoustic_environment": "open rooftop air with steady golden-hour wind",
+        "emotion_intensity": 0.5
+      },
+      "action_physics": null,
+      "trim_head_frames": 3,
+      "trim_tail_frames": 4,
+      "listener_silent_action": "A-Tiao keeps his mouth closed, his boot heel presses back against a ridge tile, and his free hand closes into a loose fist around the reel strap.",
+      "end_state_ongoing_motion": "Red silk line humming while both scarves and the crimson kite streamers flutter in the rooftop wind.",
+      "continuity_ambient_bed": "Warm rooftop wind with a thin silk line hum and distant old-town evening ambience below.",
+      "director_rationale": "开场用对角屋脊与逆光站位建立左右对峙与纵深，让凌霜一句定规矩的台词压住画面中心，末尾 180ms L-cut 把风声与线鸣带进动作镜。",
+      "content_hash": "0c2f1b503fe5611530af4cc50843142225c2d0a5b38aa7704b3de9f2c4e179e3"
+    },
+    {
+      "shot_id": "S02",
+      "beat_role": "action",
+      "frame_count": 73,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_ones",
+      "impact_frame_at_ms": [
+        1450,
+        1625
+      ],
+      "hitstop_frames": 3,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "explosive_sprint",
+      "audio_in_offset_ms": -160,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "A-Tiao dashes left to right along the tile ridge at lower foreground, jumps the chimney gap at center, the taut red line crosses the frame diagonally from lower left to upper right, a stone chimney rises at right-center with the bronze wind chime glimpsed beyond at upper right",
+      "practical_light_source": "hard golden-hour backlight flaring over the ridge edge plus white impact sparks at the chimney contact point",
+      "callback_prop_id": "prop_kite_reel",
+      "signage_overlays": [
+        {
+          "signage_id": "sg_roof_stage",
+          "text": "屋脊风铃台",
+          "corner_quad_norm": [
+            [
+              0.08,
+              0.1
+            ],
+            [
+              0.3,
+              0.1
+            ],
+            [
+              0.3,
+              0.19
+            ],
+            [
+              0.08,
+              0.19
+            ]
+          ],
+          "style_hint": "wood plaque",
+          "prompt_isolated": true
+        }
+      ],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Modern theatrical cel action cut of a teenage kite runner leaping across a chimney gap on old clay roof ridges at golden hour, teal bomber jacket snapping behind him, bamboo reel flashing in his right hand, a red silk line slicing a chimney tile into a white spark burst, clay shards and warm sun flare across the frame.",
+      "keyframe_instant_prompt": "Modern cel action frame of A-Tiao mid-leap over a chimney gap between clay roof ridges, teal bomber jacket flaring, bamboo reel snapped sideways in his right hand, taut red silk line slicing across a cracked chimney tile, white spark burst frozen at the contact point, golden sun flare behind the tiles.",
+      "motion_process_prompt": "A-Tiao digs his rear boot into the ridge tile, takes three sprint strides, and springs across the chimney gap; he whips the bamboo reel sideways so the red silk line shears across the chimney tile in a burst of white sparks. Clay shards spin over the eaves, he lands in a low crouch on one knee, and the red kite line keeps humming through the air.",
+      "visual_handover_in": {
+        "source_shot_id": "S01",
+        "screen_layout_depth": "Cut to a dynamic diagonal frame with A-Tiao sprinting left to right across the lower foreground ridge and the chimney rising at right-center",
+        "body_support_posture": "A-Tiao drives off his rear leg with his torso pitched forward and his right arm sweeping the reel sideways",
+        "eyeline_target": "the chimney corner where the red silk line crosses",
+        "prop_state": "the bamboo kite reel is drawn back at his right hip with the red silk line stretched tight toward the upper right",
+        "residual_env_effect": "dust puffs from the tiles and golden sun flare streaks across the upper frame",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": {
+        "windup": "A-Tiao digs his rear boot into the ridge tile and wraps the slack red line twice around the bamboo reel",
+        "contact_point": "he springs across the chimney gap and whips the reel sideways, sending the taut silk line shearing across the chimney tile",
+        "environment_consequence": "the clay tile splits in a burst of white sparks, shards spin over the eaves, and a row of ridge tiles rattles loose",
+        "recovery_balance": "he lands in a low crouch on one knee with the reel arm angled out to keep his weight centered"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "Off-screen Ling Shuang's scarf snaps taut toward frame left as her reel hand locks at shoulder height.",
+      "end_state_ongoing_motion": "Clay shards still spin past the eave while golden sun flare streaks across the lens and the red silk line trembles at the chimney edge.",
+      "continuity_ambient_bed": "Sharp silk line whine cutting through steady rooftop wind with rattling clay tiles and one hard impact crack.",
+      "director_rationale": "第一动作镜用 on_ones 与 3 帧 hitstop 打出爆发力，四槽动作物理把蹬脊、腾跃、甩轴切线与单膝落地写清，瓦片崩裂的瞬间用冲击帧钉住；左上屋脊牌匾压字交代地点。",
+      "content_hash": "3fe29260be107cf11a53424c00eff1de0fdf6b973f9bc6a1e84a269b217e1c11"
+    },
+    {
+      "shot_id": "S03",
+      "beat_role": "reaction",
+      "frame_count": 49,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "liveportrait_silent",
+      "cadence_mode": "hold_ma",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "narrowed_focus",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 160,
+      "blocking_geometry": "Close-up of Ling Shuang's face at frame right-center, dark hair whipping across one cheek, golden rim light from frame left on her jaw, out-of-focus clay roofs and a bronze glint at far left background",
+      "practical_light_source": "golden-hour rim light from frame left along her cheekbone and hair edge with warm bounce from the pale coat collar",
+      "callback_prop_id": "",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Modern cel close-up of a young kite runner in pale grey coat and dark red scarf, dark hair whipping across one cheek, eyes narrowed toward frame left, thumb pressing the crank of a wooden kite reel, warm golden-hour rim light along her jaw and soft clay rooftops behind.",
+      "keyframe_instant_prompt": "Modern cel close-up of Ling Shuang at frame right-center, dark hair crossing one cheek, eyes angled toward frame left, lips pressed into a flat line, thumb resting on the wooden kite reel crank at lower frame, golden rim light along her jaw and out-of-focus clay roofs behind.",
+      "motion_process_prompt": "Ling Shuang keeps her head steady while her pupils flick from frame left down to the reel at her shoulder; a strand of dark hair whips across her cheek, her eyelids narrow, her thumb presses down on the wooden reel crank until the brass ratchet clicks once, and her scarf tail snaps behind her neck.",
+      "visual_handover_in": {
+        "source_shot_id": "S02",
+        "screen_layout_depth": "Cut to a close-up of Ling Shuang's face at frame right-center with the shattered chimney out of focus at far left behind her",
+        "body_support_posture": "Ling Shuang stands braced on the higher ridge with her shoulders squared and her reel hand held at shoulder height",
+        "eyeline_target": "the bronze wind chime and chimney corner off frame left",
+        "prop_state": "the wooden kite reel sits in her right hand with the red silk line still taut over her shoulder",
+        "residual_env_effect": "golden sun flare dust and one drifting clay shard cross the soft background",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 3,
+      "listener_silent_action": "Ling Shuang keeps her mouth closed, narrows her eyes, and presses her thumb down on the wooden reel crank until the ratchet clicks once.",
+      "end_state_ongoing_motion": "A strand of dark hair still whips across her cheek while her scarf tail snaps behind her neck and dust drifts through the sun flare.",
+      "continuity_ambient_bed": "Tight rooftop wind buffeting close to the ear with a faint silk line hum and a tiny brass ratchet click.",
+      "director_rationale": "静默反应镜只保留凌霜的眼动、眯眼、唇线收紧与拇指压轴动作，MIT 微表演零对白，把对手崩瓦的冲击转成下一句台词前的静默蓄势。",
+      "content_hash": "aba1d5414fefd086c0f83e559bd966b37c3b3005e441e84ddcad042cb42ab94a"
+    },
+    {
+      "shot_id": "S04",
+      "beat_role": "payoff",
+      "frame_count": 81,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [
+        2150
+      ],
+      "hitstop_frames": 2,
+      "has_dialogue": true,
+      "speaker_id": "char_atiao",
+      "dialogue_text": "铃响了，风筝归你！",
+      "emotion_arc_tag": "clean_win",
+      "audio_in_offset_ms": -200,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "A-Tiao crouches low on the ridge at frame left foreground with his bamboo reel extended upward, the taut red line climbs to the bronze wind chime hanging between two eaves at upper center, the crimson paper kite rises past the tiled roof at upper right, golden sky behind",
+      "practical_light_source": "golden-hour sun low at frame left backlighting the bronze wind chime and lighting the kite paper from behind",
+      "callback_prop_id": "prop_kite_reel",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Modern theatrical cel frame of a teenage kite runner kneeling low on a clay roof ridge at golden hour, bamboo reel extended upward, taut red silk line ringing a bronze wind chime between two eaves, a crimson swallow-shaped paper kite climbing into the warm sky above the old town.",
+      "keyframe_instant_prompt": "Modern cel frame of A-Tiao crouched low on a clay ridge at frame left with his bamboo reel extended toward the sky, a taut red silk line climbing to a bronze wind chime hanging between two eaves at upper center, a crimson paper kite with cream streamers suspended at upper right against a golden sky.",
+      "motion_process_prompt": "A-Tiao slides one boot back along the ridge, dips his shoulder low, and flicks the bamboo reel upward; the red silk line snaps across the bronze wind chime, its clapper strikes the bell rim with a clear ring, and the crimson paper kite climbs into the golden sky while he rises to one knee and grins.",
+      "visual_handover_in": {
+        "source_shot_id": "S03",
+        "screen_layout_depth": "Cut wider to a low-angle frame with A-Tiao crouched at frame left foreground and the bronze wind chime hanging at upper center between two eaves",
+        "body_support_posture": "A-Tiao keeps one knee near the tiles with his torso coiled low and his right arm extending the bamboo reel toward the eaves",
+        "eyeline_target": "the bronze wind chime hanging between the two eaves",
+        "prop_state": "the bamboo kite reel spins freely on his wrist strap as the red silk line runs up to the chime wire",
+        "residual_env_effect": "golden sun flare and fine tile dust drift across the lower left while the red silk line quivers overhead",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": {
+        "speaker_id": "char_atiao",
+        "fixed_voiceprint_descriptor": "bright youthful tenor with a slight boyish crack",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "quick bright call with a laughing lift at the end",
+        "acoustic_environment": "open rooftop air with wide golden-hour wind",
+        "emotion_intensity": 0.8
+      },
+      "action_physics": {
+        "windup": "A-Tiao slides one boot back along the ridge tile and sinks his hips into a low crouch with the bamboo reel tucked near his ribs",
+        "contact_point": "he whips the reel upward so the red silk line snaps against the bronze wind chime clapper between the eaves",
+        "environment_consequence": "the bronze chime rings a clear bright note, its clapper rebounds, a puff of tile dust lifts from the eave, and the crimson paper kite catches the wind",
+        "recovery_balance": "he rises smoothly to one knee with the reel arm relaxed and his free hand braced on the ridge tile"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "Ling Shuang keeps her mouth closed, lowers her wooden reel to her hip, and lets one lip corner tilt upward while her scarf settles.",
+      "end_state_ongoing_motion": "The bronze wind chime keeps swaying between the eaves, the crimson kite climbs higher, and tile dust drifts across the last golden sun flare.",
+      "continuity_ambient_bed": "Clear bronze wind chime ring washing over rooftop wind with bright silk line hum and distant town ambience below.",
+      "director_rationale": "收束动作镜让阿迢从低位顺势甩轴，红线敲响檐间铜风铃、红纸鸢借风升起：台词提前 200ms J-cut 叠入凌霜反应镜尾，四槽动作把压身、腕挑、铃响与起身收轴连成完整力学句号。",
+      "content_hash": "53722d01a8da5f1c42f51d4cff05aeb8b49d664426bf2aa66b6851b1244162f2"
+    },
+    {
+      "shot_id": "S05",
+      "beat_role": "closure",
+      "frame_count": 48,
+      "engine_tier": "tier_1_code_only",
+      "backend_id": "hyperframes_html",
+      "cadence_mode": "on_ones",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "title_lock",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "Centered kinetic title card over a deep teal-gold field, bold cream title across the middle band, an orange accent bar sweeping under the title, three short lines stacked at left-center",
+      "practical_light_source": "warm golden-orange accent bar glow against a deep teal field with soft cream lettering",
+      "callback_prop_id": "prop_red_kite",
+      "signage_overlays": [],
+      "code_scene_spec": {
+        "scene_kind": "symbolic_cutaway_motif",
+        "title": "ROOFTOP KITE LINE",
+        "subtitle": "A golden-hour roof duel",
+        "lines": [
+          "Line over the ridge",
+          "A bronze chime answers",
+          "The red kite climbs"
+        ],
+        "bg_hex": "#102830",
+        "fg_hex": "#F5EBD6",
+        "accent_hex": "#F08A3C",
+        "motif_shape": "rings",
+        "labels": [],
+        "grid": [
+          2,
+          2
+        ]
+      },
+      "clean_visual_prompt": "Graphic title card on deep teal with a thin concentric ring motif in cream and orange at center, bold cream lettering ROOFTOP KITE LINE across the upper band, an orange cross line through the motif, three short cream lines stacked at lower left.",
+      "keyframe_instant_prompt": "Kinetic title card on deep teal ground with a thin concentric ring motif drawn in cream and orange at center, bold cream title ROOFTOP KITE LINE above the rings, three small cream lines stacked at lower left.",
+      "motion_process_prompt": "The concentric ring motif widens in a smooth pulse while the bold cream title ROOFTOP KITE LINE lands across the upper band; an orange cross line extends through the center of the rings and three short cream lines step in at lower left.",
+      "visual_handover_in": {
+        "source_shot_id": "S04",
+        "screen_layout_depth": "Cut to a flat graphic card with concentric cream and orange rings centered on a deep teal field and the bold title above them",
+        "body_support_posture": "No human figure on screen; the layout balances on a centered circular motif",
+        "eyeline_target": "the concentric ring motif at the center of the frame",
+        "prop_state": "the crimson kite is echoed only by the orange accent cross line through the rings",
+        "residual_env_effect": "a faint golden flare glow lingers along the lower edge of the card",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 2,
+      "listener_silent_action": "No on-screen listener; the orange cross line pulses once across the centered ring motif.",
+      "end_state_ongoing_motion": "The orange cross line holds its faint glow while the concentric rings rest steady around it.",
+      "continuity_ambient_bed": "Bright bronze chime overtone fading into warm golden-hour rooftop wind.",
+      "director_rationale": "终镜用 HyperFrames 的符号环纹场景把绷紧的风筝线抽象成同心圆与十字准线，配合标题与三行短句给动作对决一个干净利落的剧场版片尾卡。",
+      "content_hash": "c3929a5a3e443a7e7e6236e3081780568b76ca3a3e102a79f0e3bcfb7cb2c756"
+    }
+  ],
+  "edges": [
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S02",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S03",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S03",
+      "dst_shot_id": "S04",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S04",
+      "dst_shot_id": "S05",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S04",
+      "edge_kind": "callback_prop"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S03",
+      "edge_kind": "eye_trace"
+    },
+    {
+      "src_shot_id": "S03",
+      "dst_shot_id": "S04",
+      "edge_kind": "eye_trace"
+    }
+  ],
+  "retry_budget": {
+    "max_global_retries": 3,
+    "max_per_shot_retries": 1
+  },
+  "contract_hash": "0291456f77059d0eca95171651af7faef8fb2824bdb61d41f7498185d7df4b30"
+}

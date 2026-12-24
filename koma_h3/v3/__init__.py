@@ -1,6 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 """open-koma v3 strangler package: Typed Shot-Graph IR, hybrid engines, and compiler."""
 
+from koma_h3.v3.brain import (
+    CreativeProposal,
+    PlayableLintReport,
+    QDBrainResult,
+    QDCreativeBrain,
+    lint_playable_text,
+    lint_shot_graph_playability,
+)
+from koma_h3.v3.continuity import (
+    REPAIR_LAYERS,
+    FrameStateReader,
+    LayeredSurgicalRepairer,
+    audit_handover_continuity,
+    repair_silent_tail_mouth_freeze,
+)
+from koma_h3.v3.funnel import ModeAFunnelRunner, run_v3_cli, shot_graph_v3_from_dict
 from koma_h3.v3.ir import (
     ENGINE_CAPABILITY_REGISTRY,
     STYLE_PRESETS,
@@ -24,13 +40,25 @@ from koma_h3.v3.ir import (
     snap_h3_frame_count,
     topological_render_order,
 )
+from koma_h3.v3.mcp_server import MCP_TOOL_SPECS, handle_jsonrpc_request, serve_stdio
+from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
 
 __all__ = [
     "ActionPhysicsSpec",
     "CanonicalAssetLock",
+    "CreativeProposal",
     "DependencyEdgeV3",
     "DiegeticSignageSpec",
     "ENGINE_CAPABILITY_REGISTRY",
+    "FrameStateReader",
+    "LayeredSurgicalRepairer",
+    "MCP_TOOL_SPECS",
+    "ModeAFunnelRunner",
+    "PlayableLintReport",
+    "QDBrainResult",
+    "QDCreativeBrain",
+    "REPAIR_LAYERS",
+    "RUNTIME_PROFILES",
     "STYLE_PRESETS",
     "ShotGraphV3",
     "ShotNodeV3",
@@ -38,13 +66,22 @@ __all__ = [
     "VisualStateHandover",
     "VoiceIdentitySpec",
     "assert_backend_allowed",
+    "audit_handover_continuity",
     "bridge_to_otio_shot_graph",
     "compute_net_frame_budget",
     "diff_shot_graphs",
+    "handle_jsonrpc_request",
     "lint_clean_visual_prompt",
     "lint_keyframe_instant_prompt",
     "lint_motion_process_prompt",
+    "lint_playable_text",
+    "lint_shot_graph_playability",
+    "repair_silent_tail_mouth_freeze",
     "resolve_allowed_backends",
+    "resolve_runtime_profile",
+    "run_v3_cli",
+    "serve_stdio",
+    "shot_graph_v3_from_dict",
     "snap_h3_frame_count",
     "topological_render_order",
 ]

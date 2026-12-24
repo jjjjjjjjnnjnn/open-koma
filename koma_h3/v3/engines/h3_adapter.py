@@ -14,16 +14,6 @@ import json
 import re
 from typing import Any
 
-from koma_h3.runtime.h3.h3_prompt import H3_FPS, align_h3_frames, align_h3_canvas
-from koma_h3.runtime.h3.h3_shot_router import (
-    DEFAULT_SILENT_SOUNDSCAPE,
-    route_h3_shot_profile,
-)
-from koma_h3.runtime.h3.h3_workflows import (
-    build_fl2va_workflow,
-    build_ref2va_with_frame0_guide_workflow,
-    validate_workflow_json,
-)
 from koma_h3.v3.ir import (
     STYLE_PRESETS,
     CanonicalAssetLock,
@@ -36,36 +26,41 @@ _INTERNAL_FIELD_TOKENS = (
     r"(?:clean_visual_prompt|motion_process_prompt|keyframe_instant_prompt|blocking_geometry|"
     r"practical_light_source|storyboard_grid_uri|visual_handover_in|action_physics|"
     r"listener_silent_action|end_state_ongoing_motion|continuity_ambient_bed|voice_identity|"
-    r"compiled_prompt|shot_id|frame_count)"
+    r"compiled_prompt|color_palette|shot_id|frame_count)"
 )
 _CANONICAL_SECTION_HEADERS = (
     r"(?!(?:subject_definitions|summary|retention_analysis|detailed_description|"
     r"overall_soundscape|non_diegetic_music):)"
 )
+_SCAFFOLD_LABEL_PREFIX = (
+    r"(?:blocking[\s_]+geometry|primary[\s_]+light[\s_]+source|practical[\s_]+light[\s_]+source|"
+    r"reference[\s_]+multi[- ]angle[\s_]+layout[\s_]+sheet|multi[- ]angle[\s_]+layout[\s_]+sheet|"
+    r"clean[\s_]+visual[\s_]+prompt|motion[\s_]+process[\s_]+prompt|keyframe[\s_]+instant[\s_]+prompt|"
+    r"visual[\s_]+handover(?:\s+in)?|action[\s_]+physics|listener[\s_]+silent[\s_]+action|"
+    r"end[\s_]+state(?:[\s_]+ongoing[\s_]+motion)?|continuity[\s_]+ambient[\s_]+bed|"
+    r"storyboard[\s_]+grid(?:[\s_]+uri)?|color[\s_]+palette|blocking)"
+)
 _INTERNAL_SCAFFOLD_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?:file|https?|asset)://[^\s,;]+", re.IGNORECASE), " "),
-    (re.compile(r"\brefs[/\\][^\s,;.)]+", re.IGNORECASE), " "),
+    (re.compile(r"\bdata:[^\s]+", re.IGNORECASE), " "),
+    (re.compile(r"\b(?:file|https?|asset):[^\s,;]+", re.IGNORECASE), " "),
+    (re.compile(r"\\\\[^\s,;]+"), " "),
+    (re.compile(r"(?:[A-Za-z]:[\\/]|/(?:home|Users|content)/)[^\s,;]+"), " "),
+    (re.compile(r"\brefs[/\\][^\s,;]+", re.IGNORECASE), " "),
     (re.compile(rf"(?:[A-Za-z]:)?(?:[/\\]?[A-Za-z0-9_.-]+)+\.{_MEDIA_EXT}\b", re.IGNORECASE), " "),
-    (
-        re.compile(
-            r"\b(?:blocking geometry|primary light source|practical light source|"
-            r"reference multi-angle layout sheet|multi-angle layout sheet|clean visual prompt|"
-            r"motion process prompt|keyframe instant prompt|visual handover(?: in)?|action physics|"
-            r"listener silent action|end state(?: ongoing motion)?|continuity ambient bed|"
-            r"storyboard grid(?: uri)?)\s*:\s*",
-            re.IGNORECASE,
-        ),
-        "",
-    ),
-    (re.compile(rf"\b{_CANONICAL_SECTION_HEADERS}[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*:\s*"), ""),
+    (re.compile(rf"\b{_SCAFFOLD_LABEL_PREFIX}\s*[:：]\s*", re.IGNORECASE), ""),
+    (re.compile(rf"\b{_CANONICAL_SECTION_HEADERS}[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*[:：]\s*"), ""),
     (re.compile(rf"\b{_INTERNAL_FIELD_TOKENS}\b"), " "),
 )
 
 
 def _strip_internal_scaffolds(text: str) -> str:
-    """Strip file paths, media URIs, and internal scaffold/field labels from H3 prompt text."""
+    """Strip file paths, media URIs, HTML/script injections, and internal scaffold labels from H3 prompt text."""
+    raw = str(text or "")
+    raw = re.sub(r"<script\b[^>]*>.*?</script\s*>", " ", raw, flags=re.IGNORECASE | re.DOTALL)
+    raw = re.sub(r"<[^>]+>", " ", raw)
+    raw = re.sub(r"javascript\s*:\s*\S*", " ", raw, flags=re.IGNORECASE)
     cleaned_lines: list[str] = []
-    for raw_line in str(text or "").splitlines():
+    for raw_line in raw.splitlines():
         line = raw_line
         for pattern, repl in _INTERNAL_SCAFFOLD_RULES:
             line = pattern.sub(repl, line)
@@ -126,6 +121,13 @@ def compile_h3_shot_request(
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
     if not shot.backend_id.startswith("minimax_h3_"):
         raise ValueError(f"h3_adapter only accepts minimax_h3_* backends, got {shot.backend_id!r}")
+    from koma_h3.runtime.h3.h3_prompt import H3_FPS, align_h3_canvas, align_h3_frames
+    from koma_h3.runtime.h3.h3_shot_router import DEFAULT_SILENT_SOUNDSCAPE, route_h3_shot_profile
+    from koma_h3.runtime.h3.h3_workflows import (
+        build_fl2va_workflow,
+        build_ref2va_with_frame0_guide_workflow,
+        validate_workflow_json,
+    )
 
     preset = STYLE_PRESETS.get(style_preset_id)
     style_str = (

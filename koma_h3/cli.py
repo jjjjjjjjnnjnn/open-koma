@@ -354,6 +354,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if raw_argv and raw_argv[0] == "doctor":
         return _run_doctor(raw_argv[1:])
+    if raw_argv and raw_argv[0] == "run":
+        from koma_h3.v3.funnel import run_v3_cli
+        return run_v3_cli(raw_argv[1:])
+    if raw_argv and raw_argv[0] == "mcp":
+        from koma_h3.v3.mcp_server import serve_stdio
+        return serve_stdio()
 
     args = build_arg_parser().parse_args(raw_argv)
     if args.execution_mode in ("native", "plan-only") and (args.creative_llm_url or args.creative_llm_model):

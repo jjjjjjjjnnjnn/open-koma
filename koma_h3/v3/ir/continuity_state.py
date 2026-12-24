@@ -44,23 +44,38 @@ _KEYFRAME_MOTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("cn_pan", re.compile(r"横摇")),
     ("cn_duration", re.compile(r"持续\s*\d+(?:\.\d+)?\s*秒")),
     ("cn_camera_track", re.compile(r"推镜|拉镜|镜头移动|镜头平移")),
+    ("cn_slow_push_in", re.compile(r"缓缓推近|缓慢推进|逐渐拉近|镜头拉近")),
+    ("cn_follow_shot", re.compile(r"跟拍")),
+    ("cn_orbit_shot", re.compile(r"环绕")),
+    ("cn_tilt_move", re.compile(r"上移|下移|俯拍|仰拍")),
+    ("en_progressive_camera", re.compile(
+        r"\b(?:pushing|pulling|panning|tilting|tracking|dolly(?:ing)?|dollying)\s+"
+        r"(?:in|out|left|right|up|down|toward|across)\b", re.IGNORECASE,
+    )),
 )
 _MOTION_FORBIDDEN_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("refs_dir", "path", re.compile(r"\brefs/", re.IGNORECASE)),
     ("media_extension", "path", re.compile(r"\.(?:png|jpe?g|webp|mp4|wav|flac)\b", re.IGNORECASE)),
     ("windows_drive", "path", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")),
+    ("unc_path", "path", re.compile(r"\\\\[^\\\s]+\\")),
+    ("data_uri", "path", re.compile(r"data:[a-z]+/", re.IGNORECASE)),
+    ("html_embed", "path", re.compile(r"<\s*/?\s*(?:script|img|svg|iframe|object)\b", re.IGNORECASE)),
+    ("javascript_uri", "path", re.compile(r"javascript:", re.IGNORECASE)),
     ("content_root", "path", re.compile(r"/content/", re.IGNORECASE)),
     ("home_root", "path", re.compile(r"/home/", re.IGNORECASE)),
     ("users_root", "path", re.compile(r"/Users/", re.IGNORECASE)),
-    ("blocking_geometry", "label", re.compile(r"\bblocking\s+geometry\s*:", re.IGNORECASE)),
-    ("primary_light_source", "label", re.compile(r"\bprimary\s+light\s+source\s*:", re.IGNORECASE)),
+    ("blocking_geometry", "label", re.compile(r"\bblocking[\s_]geometry\s*[:：]", re.IGNORECASE)),
+    ("primary_light_source", "label", re.compile(r"\bprimary[\s_]light[\s_]source\s*[:：]", re.IGNORECASE)),
     (
         "reference_multi_angle_layout_sheet",
         "label",
-        re.compile(r"\breference\s+multi[- ]angle\s+layout\s+sheet\s*:", re.IGNORECASE),
+        re.compile(r"\breference[\s_-]multi[- ]angle[\s_]layout[\s_]sheet\s*[:：]", re.IGNORECASE),
     ),
-    ("color_palette", "label", re.compile(r"\bcolor\s+palette\s*:", re.IGNORECASE)),
-    ("blocking", "label", re.compile(r"\bblocking\s*:", re.IGNORECASE)),
+    ("color_palette", "label", re.compile(r"\bcolor[\s_]palette\s*[:：]", re.IGNORECASE)),
+    ("blocking", "label", re.compile(r"\bblocking\s*[:：]", re.IGNORECASE)),
+    ("shot_id_label", "label", re.compile(r"\bshot_id\s*[:：]", re.IGNORECASE)),
+    ("frame_count_label", "label", re.compile(r"\bframe_count\s*[:：]", re.IGNORECASE)),
+    ("content_hash_label", "label", re.compile(r"\bcontent_hash\s*[:：]", re.IGNORECASE)),
 )
 
 
@@ -76,14 +91,19 @@ def _base_lint(src: str) -> list[str]:
     for code, pat in _BASE_SCAFFOLD_PATTERNS:
         if pat.search(src):
             issues.append(code)
-    clauses = [re.sub(r"\s+", " ", seg.strip().lower()) for seg in re.split(r"[,;，；\n]+", src)]
-    prev = ""
-    for cl in clauses:
-        if not cl:
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for seg in re.split(r"[,;，；。!?\n]+", src):
+        cl = re.sub(r"\s+", " ", seg.strip().lower())
+        if len(cl) < 6:
             continue
-        if cl == prev:
+        if cl not in counts:
+            counts[cl] = 0
+            order.append(cl)
+        counts[cl] += 1
+    for cl in order:
+        if counts[cl] >= 2:
             issues.append(f"duplicate_clause:{cl[:32]}")
-        prev = cl
     return issues
 
 

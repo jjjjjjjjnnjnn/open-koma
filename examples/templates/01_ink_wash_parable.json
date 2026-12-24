@@ -1,0 +1,366 @@
+{
+  "schema_version": "3.0",
+  "template_id": "01_ink_wash_parable",
+  "license_spdx": "Apache-2.0",
+  "graph_id": "tpl_01_ink_wash_parable_v1",
+  "title": "听钟问雪 / Bell in the Mist",
+  "wish_raw": "做一支青绿水墨寓言短片《听钟问雪》：雪雾封山，山寺小童青禾与守钟人岑翁各执一词，钟声究竟能否穿过浓雾；她焐化冻住的钟绳，按三长两短的规矩敲响晚钟，雾对岸的驮队以铃铛回音，证明钟声真的问到了路。",
+  "license_policy": "apache_only",
+  "region": "",
+  "style_preset_id": "ink_wash_shanhai",
+  "target_canvas": [
+    3840,
+    2160
+  ],
+  "fps": 24.0,
+  "asset_vault": [
+    {
+      "asset_id": "char_qinghe",
+      "kind": "character",
+      "label": "青禾 / Qinghe",
+      "anchor_prompt": "teenage mountain bell keeper with a round face, short black hair tied under a saffron wool headband, patched indigo padded jacket, wool mittens tucked in her sash, ink-wash silhouette with a mineral vermilion accent",
+      "sha256": "ad05c8372fd967924f47b88dea7c694c844df0f963b9463d73cc1fad5f997003",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "char_cenweng",
+      "kind": "character",
+      "label": "岑翁 / Cen the Bell Keeper",
+      "anchor_prompt": "elderly bell keeper with long white brows, weathered square face, charcoal wool cap, moss-green padded robe, faded ochre scarf, short bamboo cane, sumi brush contours on rice paper",
+      "sha256": "0b8e3d03048bedd418747994d5bab9a09d937a132ce8370afe0cf5f7b2df66ea",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_bell_rope",
+      "kind": "prop",
+      "label": "冻住的钟绳 / Frozen Bell Rope",
+      "anchor_prompt": "thick braided hemp bell rope coated in white rime ice, knotted loop at chest height, frayed red tassel tied below the grip",
+      "sha256": "d6fe06d068e579ca1c2eb9d743affb3c53e565a0ecbade27a8db8d7f41138599",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "loc_belfry_pass",
+      "kind": "location",
+      "label": "雪雾山寺钟楼 / Mist-Wrapped Mountain Belfry",
+      "anchor_prompt": "stone belfry terrace on a snowy ridge, dark timber eaves with icicles, bronze temple bell under a tiled roof, a sea of ink-wash mist filling the valley below",
+      "sha256": "1707706f9248613c8dfdefa845fb9df1d3d67dffd6bac67ef1856d02994702c5",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "S01",
+      "beat_role": "hook",
+      "frame_count": 48,
+      "engine_tier": "tier_1_code_only",
+      "backend_id": "hyperframes_html",
+      "cadence_mode": "on_ones",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "quiet_hook",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 220,
+      "blocking_geometry": "Title typography dominant at center-left over layered ink-mist ridge silhouettes, a circular bronze bell ring motif held at frame right, cinnabar seal at lower left",
+      "practical_light_source": "cool dusk snow light over paper grain with a single warm cinnabar accent bar under the title",
+      "callback_prop_id": "",
+      "signage_overlays": [],
+      "code_scene_spec": {
+        "scene_kind": "title_hook_card",
+        "title": "BELL IN THE MIST",
+        "subtitle": "An ink-wash fable in five shots",
+        "lines": [
+          "Snow seals the pass",
+          "One evening bell",
+          "Asking after travellers"
+        ],
+        "bg_hex": "#12201F",
+        "fg_hex": "#EFE8D8",
+        "accent_hex": "#B6482E",
+        "motif_shape": "rings",
+        "labels": [],
+        "grid": [
+          2,
+          2
+        ]
+      },
+      "clean_visual_prompt": "Sumi ink wash title card on warm rice paper, layered teal-green mountain ridges fading into mist, a faint bronze bell ring motif at frame right, a cinnabar seal at lower left and slow snow flecks across dark pine silhouettes.",
+      "keyframe_instant_prompt": "Calligraphic title card reading 听钟问雪 over layered ink-wash mountain ridges, a pale circular bronze bell motif at frame right, snow dust held still between dark pines, a cinnabar seal stamp at lower left.",
+      "motion_process_prompt": "Cinnabar title strokes ink onto the rice-paper ground while concentric bell rings widen from the right-hand motif, ink mist drifts upward across layered ridges, and fine snow dust falls past dark pine silhouettes.",
+      "visual_handover_in": null,
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 2,
+      "listener_silent_action": "No on-screen listener; a pine bough dips once under a small snow load.",
+      "end_state_ongoing_motion": "Ink mist keeps sliding between the middle ridge and the right-hand bell rings while snow dust settles on the pine boughs.",
+      "continuity_ambient_bed": "Low alpine wind with a faint temple bell harmonic humming under the title card.",
+      "director_rationale": "开场用 0 显存的 HyperFrames 标题卡确立青绿水墨、朱砂与雪雾三层色阶，末尾留 220ms L-cut 钟鸣余韵托进下一镜。",
+      "content_hash": "b618456f5d6717422657c07b4d9616afbf7dcbf0ac3eb581bc82f29ea1131c09"
+    },
+    {
+      "shot_id": "S02",
+      "beat_role": "dialogue",
+      "frame_count": 57,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_cenweng",
+      "dialogue_text": "钟声穿不过这层雾。",
+      "emotion_arc_tag": "dry_certainty",
+      "audio_in_offset_ms": -240,
+      "audio_out_tail_ms": 150,
+      "blocking_geometry": "Cen stands screen-left midground beside a dark timber pillar, Qinghe stands screen-right foreground at the stone railing with her back half turned to him, the mist valley fills the deep background",
+      "practical_light_source": "cold dusk snow bounce from the valley plus a small amber oil lamp on the pillar bracket",
+      "callback_prop_id": "prop_bell_rope",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Sumi ink wash medium two-shot on a snowy belfry terrace, Qinghe at frame right gripping a frosted stone railing in her indigo padded jacket and saffron headband, Cen at frame left in moss-green robe with his chin raised toward a vast mist valley, a warm oil lamp flickering on a dark timber pillar.",
+      "keyframe_instant_prompt": "Qinghe grips the frost-covered stone railing at frame right, saffron headband tails lifted by wind, Cen stands at frame left with chin raised toward the mist bank, wool mittens resting on his bamboo cane.",
+      "motion_process_prompt": "Qinghe presses both mittened hands on the icy railing while her headband tails flutter toward the valley; Cen lifts his chin toward the fog bank, taps his bamboo cane once against the stone, and white breath curls from his mouth as he speaks.",
+      "visual_handover_in": {
+        "source_shot_id": "S01",
+        "screen_layout_depth": "Title card clears to a medium two-shot with Cen in the left midground and Qinghe in the right foreground against the mist valley",
+        "body_support_posture": "Qinghe leans forward on both mittened hands against the railing, Cen stands upright over his bamboo cane",
+        "eyeline_target": "the mist bank beyond the terrace",
+        "prop_state": "the frozen bell rope hangs untouched at the belfry post at the left foreground edge",
+        "residual_env_effect": "fine snow dust drifts down from the eaves and ink mist rolls along the valley floor",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": {
+        "speaker_id": "char_cenweng",
+        "fixed_voiceprint_descriptor": "low gravelly baritone with a dry papery edge",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "slow measured elder speech with a soft downward close",
+        "acoustic_environment": "open snowy stone terrace with faint wind behind the voice",
+        "emotion_intensity": 0.35
+      },
+      "action_physics": null,
+      "trim_head_frames": 3,
+      "trim_tail_frames": 4,
+      "listener_silent_action": "Qinghe keeps her mouth closed, lowers her brows a fraction, and slides one mitten along the railing toward the bell post.",
+      "end_state_ongoing_motion": "Cen's breath plume keeps curling past his cheek while Qinghe's headband tails flutter and the oil lamp flame leans left.",
+      "continuity_ambient_bed": "Steady mountain wind through pine eaves with soft snow hiss and a distant bronze bell decay.",
+      "director_rationale": "用中景双人站位把岑翁的怀疑与青禾的远望放进同一画框，提前 240ms J-cut 让台词压住上一镜的钟鸣尾音。",
+      "content_hash": "918c0a7202354719c9fdfdef3d3977998914bf1df99a9840d61d46eddfa1be2a"
+    },
+    {
+      "shot_id": "S03",
+      "beat_role": "action",
+      "frame_count": 73,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [
+        1250,
+        2050
+      ],
+      "hitstop_frames": 2,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "focused_effort",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 250,
+      "blocking_geometry": "Tight medium shot on the frozen bell rope at center-left, Qinghe's hands entering from frame right, the bronze bell lip hanging upper right, snow-capped ridges soft in the far background",
+      "practical_light_source": "cold overcast snow light from upper left with warm breath vapor catching the rim of the rope",
+      "callback_prop_id": "prop_bell_rope",
+      "signage_overlays": [
+        {
+          "signage_id": "sg_bell_rule",
+          "text": "晚钟 · 三长两短",
+          "corner_quad_norm": [
+            [
+              0.68,
+              0.1
+            ],
+            [
+              0.93,
+              0.1
+            ],
+            [
+              0.93,
+              0.2
+            ],
+            [
+              0.68,
+              0.2
+            ]
+          ],
+          "style_hint": "wood plaque",
+          "prompt_isolated": true
+        }
+      ],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Sumi ink wash detail shot of a frozen hemp bell rope cupped in Qinghe's mittened hands, warm breath vapor melting rime into sliding droplets, a dark bronze bell lip swinging at upper right, snow dust sifting from the beam and a carved wooden plaque hanging on the eave.",
+      "keyframe_instant_prompt": "Close view of the ice-caked hemp bell rope centered at frame left, Qinghe's mittened hands cupped around the knotted loop, warm breath vapor blooming white around the rime, the dark bronze bell lip gleaming at upper right, a carved wooden plaque hanging on the beam.",
+      "motion_process_prompt": "Qinghe cups both palms around the ice-caked knot and breathes a long warm breath onto the rime; beads of meltwater slide down the hemp, her hands draw the rope down in three long strokes and two short taps, the bronze bell lip swings across the upper frame and sheds a curtain of snow dust.",
+      "visual_handover_in": {
+        "source_shot_id": "S02",
+        "screen_layout_depth": "Cut closer to the bell post: the frozen rope sits left of center, Qinghe's hands enter from the right foreground, the bronze bell hangs in the upper right background",
+        "body_support_posture": "Qinghe stands braced with both feet apart and elbows tucked close to her ribs",
+        "eyeline_target": "the ice-caked knot in her palms",
+        "prop_state": "the bell rope remains frozen and motionless in its loop at chest height",
+        "residual_env_effect": "white breath vapor and loose snow dust linger around the rope",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": {
+        "windup": "Qinghe folds both palms around the ice-caked rope knot and gathers a slow warm breath",
+        "contact_point": "her breath and palms soften the rime, and she draws the rope down in three long pulls and two short taps",
+        "environment_consequence": "the bronze bell swings in a wide arc, flinging snow dust off the beam and rolling a deep note across the mist valley",
+        "recovery_balance": "she eases the rope back to rest with both heels planted and shoulders squared"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "Off-screen Cen lowers his bamboo cane from the railing and tilts his head toward the bell mouth.",
+      "end_state_ongoing_motion": "The bronze bell keeps swinging a few degrees past center while snow dust drifts down from the eave and the rope sway dies out.",
+      "continuity_ambient_bed": "Deep bronze bell note decaying over steady mountain wind and fine snow hiss.",
+      "director_rationale": "把冻绳解冻与三长两短的敲钟节拍压进同一动作镜，用四槽动作物理锁定发力顺序，并在木牌压字上补全山寺规矩，避免扩散生成乱码。",
+      "content_hash": "83c96bf102cf80582fddea1c4d12872df0cdbba8c6a2a3bf7fd6d4e8d4ccde2a"
+    },
+    {
+      "shot_id": "S04",
+      "beat_role": "reaction",
+      "frame_count": 49,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "liveportrait_silent",
+      "cadence_mode": "hold_ma",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "listening_still",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 150,
+      "blocking_geometry": "Close-up of Cen's weathered face at frame left-center, the snowy belfry beam softened behind his right shoulder, a pale mist glow filling the back right",
+      "practical_light_source": "cool overcast snow light on his cheek with a soft bronze bell reflection in each eye",
+      "callback_prop_id": "",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Sumi ink wash close-up of Cen the bell keeper in three-quarter profile, white brows flecked with snow, eyes turned toward frame right, bronze bell light catching his irises, muted moss-green robe and charcoal cap against soft timber beams.",
+      "keyframe_instant_prompt": "Weathered face of Cen in three-quarter close view, white brows dusted with snow flecks, eyes angled toward frame right, lips pressed closed, bronze bell glow reflected on each iris, charcoal cap and moss-green collar in soft ink wash.",
+      "motion_process_prompt": "Cen holds his head steady while his pupils slide toward frame right; one snow fleck drops from his brow, his eyelids close for a slow blink, his lips stay pressed together, and a long white breath leaves his nose and drifts past his scarf.",
+      "visual_handover_in": {
+        "source_shot_id": "S03",
+        "screen_layout_depth": "Cut from the bell rope to a close-up of Cen's face left of center with the timber beam soft behind his right shoulder",
+        "body_support_posture": "Cen stands with his weight on the back foot and his chin lifted toward frame right",
+        "eyeline_target": "the bell mouth and mist gap beyond frame right",
+        "prop_state": "his bamboo cane stays planted upright below the frame line",
+        "residual_env_effect": "snow dust and a faint bell shimmer still drift through the air",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 3,
+      "listener_silent_action": "Cen keeps his mouth closed in a flat line, blinks once, and lets his shoulders sink a finger's width as he exhales.",
+      "end_state_ongoing_motion": "A thread of breath vapor still drifts past his scarf while snow flecks settle on his cap.",
+      "continuity_ambient_bed": "Bronze bell decay thinning into steady alpine wind and soft snow slide on the roof tiles.",
+      "director_rationale": "用 MIT 静默微表演镜承接钟声，只保留眼动、眨眼与呼气，让岑翁的松动落在可见肌肉动作上而不是抽象情绪标签。",
+      "content_hash": "deaf8b1d321974345a0d3060f4fa682985a6450c32300c52e5e0db1225bee9dc"
+    },
+    {
+      "shot_id": "S05",
+      "beat_role": "payoff",
+      "frame_count": 65,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_twos",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_qinghe",
+      "dialogue_text": "岑翁，雾那边回钟了。",
+      "emotion_arc_tag": "bright_confirm",
+      "audio_in_offset_ms": -200,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "Over-the-shoulder from behind Qinghe at frame right foreground toward the mist-filled valley, a far ridge with a line of pack mules and their bells at center-left background, Cen's shoulder edge at far left",
+      "practical_light_source": "cool dusk sky light over the mist with tiny warm amber chime glints on the far ridge",
+      "callback_prop_id": "prop_bell_rope",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Sumi ink wash over-the-shoulder composition past Qinghe in her saffron headband and indigo jacket, her arm extended toward a mist-filled valley where tiny brass bells hang from a far ridge mule halter, ink fog curling between dark pines.",
+      "keyframe_instant_prompt": "Over-the-shoulder view past Qinghe's saffron headband and indigo shoulder at frame right, a line of tiny brass bells hanging from a mule halter on the misty far ridge at center-left, snow-capped pines and curling fog banks layered between.",
+      "motion_process_prompt": "Qinghe lifts her right arm from the railing and points across the mist gap; on the far ridge the mule halter bells swing in short arcs, a loose snow patch slides off a pine bough, and fog curls upward through the valley as she speaks.",
+      "visual_handover_in": {
+        "source_shot_id": "S04",
+        "screen_layout_depth": "Cut wider to an over-the-shoulder view with Qinghe large at frame right foreground and the far ridge small at center-left across the valley",
+        "body_support_posture": "Qinghe stands at the railing with her weight forward on her lead foot and her right arm lifting into the pointing gesture",
+        "eyeline_target": "the line of pack mules on the far ridge across the mist gap",
+        "prop_state": "the frozen bell rope now hangs slack beside the belfry post and a small brass handbell rests near her hip",
+        "residual_env_effect": "mist curls through the valley and the fading bell note still hangs in the air",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": {
+        "speaker_id": "char_qinghe",
+        "fixed_voiceprint_descriptor": "clear bright youthful alto with a breathy open top",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "eager hushed call with a lifted final syllable",
+        "acoustic_environment": "open snowy terrace with wide valley air",
+        "emotion_intensity": 0.72
+      },
+      "action_physics": null,
+      "trim_head_frames": 3,
+      "trim_tail_frames": 4,
+      "listener_silent_action": "Cen shifts his weight onto his front foot, his white brows lift, and one hand tightens on the bamboo cane as he angles his head toward her pointing arm.",
+      "end_state_ongoing_motion": "The far ridge bells keep swinging in short arcs while mist threads across the gap and Qinghe's sleeve settles at her side.",
+      "continuity_ambient_bed": "Faint brass chime answers from across the valley over steady mountain wind and soft snow quiet.",
+      "director_rationale": "终镜用越肩纵深把近景钟绳与远景驮铃串成因果闭环，提前 200ms J-cut 让青禾的惊叹先于画面抵达，留白收束寓言。",
+      "content_hash": "b0b276dd2b7536df22a4ec248a428562409c914bdfaedce9875da81f2e15ea7f"
+    }
+  ],
+  "edges": [
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S02",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S03",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S03",
+      "dst_shot_id": "S04",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S04",
+      "dst_shot_id": "S05",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S03",
+      "dst_shot_id": "S05",
+      "edge_kind": "callback_prop"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S04",
+      "edge_kind": "eye_trace"
+    }
+  ],
+  "retry_budget": {
+    "max_global_retries": 3,
+    "max_per_shot_retries": 1
+  },
+  "contract_hash": "84dbda79b2b84a04dfc816def7996c19da11452a9c4d71fdc2f80f18af74b49c"
+}

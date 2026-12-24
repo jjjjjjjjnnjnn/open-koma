@@ -137,11 +137,13 @@ def _default_diffusion_handler(shot: ShotNodeV3, graph: ShotGraphV3, ctx: dict[s
             return res
         from koma_h3.v3.engines.h3_adapter import compile_h3_shot_request
 
+        eff_policy = str(ctx.get("license_policy", graph.license_policy))
+        eff_region = str(ctx.get("region", graph.region) or "")
         res = dict(
             compile_h3_shot_request(
                 shot,
-                license_policy=graph.license_policy,
-                region=graph.region,
+                license_policy=eff_policy,
+                region=eff_region,
                 style_preset_id=graph.style_preset_id,
                 asset_vault=graph.asset_vault,
             )
@@ -187,12 +189,18 @@ class HybridShotGraphCompiler:
         capability: dict[str, Any],
         *,
         render_code_pixels: bool,
+        eff_policy: str,
+        eff_region: str,
     ) -> tuple[str, dict[str, Any]]:
         ctx: dict[str, Any] = {
             "capability": capability,
             "h3_adapter": self._h3_adapter,
             "liveportrait_config": self._liveportrait_config,
             "render_code_pixels": render_code_pixels,
+            "license_policy": eff_policy,
+            "region": eff_region,
+            "eff_policy": eff_policy,
+            "eff_region": eff_region,
         }
         custom = self._handlers.get(shot.backend_id)
         if custom is not None:
@@ -258,7 +266,7 @@ class HybridShotGraphCompiler:
                 })
                 continue
 
-            tool_name, result = self._dispatch_shot(shot, graph, cap, render_code_pixels=render_code_pixels)
+            tool_name, result = self._dispatch_shot(shot, graph, cap, render_code_pixels=render_code_pixels, eff_policy=eff_policy, eff_region=eff_region)
             result["cache_hit"] = False
             result["content_hash"] = shot.content_hash
             result.setdefault("backend_id", shot.backend_id)

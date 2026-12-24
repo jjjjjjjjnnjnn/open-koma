@@ -50,6 +50,10 @@ _INTRINSIC_FAITHFULNESS_SLOTS: tuple[tuple[str, str], ...] = (
     ("physical_gravity_ok", "local_visual_defect"),
 )
 
+def _seq_num(raw: Any, name: str, sid: str, defects: list[dict[str, Any]]) -> float:
+    try: val = 0.0 if raw is None else float(raw)
+    except (TypeError, ValueError): val = float("nan")
+    return val if np.isfinite(val) else (defects.append({"shot_id": sid, "defect_code": "invalid_numeric_metric", "metric_name": name, "observed": repr(raw), "threshold": "finite_number"}) or 0.0)
 
 def _compute_secondary_roi_frozen_ratio(frames_thwc: Any, roi: Any, *, hold_diff_thresh: float = 0.005) -> float | None:
     if roi is None or not isinstance(roi, (list, tuple)) or len(roi) != 4:
@@ -84,7 +88,7 @@ def _compute_frame_pixel_stats(
         raise ValueError(f"frames_thwc must have shape [T, H, W, 3], got {tuple(arr.shape)}")
     if not np.all(np.isfinite(arr)):
         raise ValueError("frames_thwc contains non-finite values")
-    arr = np.clip(arr, 0.0, 1.0)
+    arr = np.clip(arr / 255.0 if (raw.dtype != np.uint8 and float(np.max(arr)) > 1.5) else arr, 0.0, 1.0)
     luma_255 = (0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]) * 255.0
     h, w = int(luma_255.shape[1]), int(luma_255.shape[2])
     bh, bw = max(1, min(h // 4, max(2, int(round(h * 0.10))))), max(1, min(w // 4, max(2, int(round(w * 0.10)))))
@@ -275,7 +279,8 @@ def evaluate_block_gates(
     obs["G4_continuity"] = g4_s or obs["G4_continuity"]
     obs["G5_taste_intent"] = g5_s or obs["G5_taste_intent"]
 
-    wave_kl_reports = _invoke_wave_kl_auditors(block_metrics, raw_frames=raw_frames, fps=fps_f, bid=bid, defects=defects, obs=obs)
+    try: wave_kl_reports = _invoke_wave_kl_auditors(block_metrics, raw_frames=raw_frames, fps=fps_f, bid=bid, defects=defects, obs=obs)
+    except (ValueError, TypeError) as exc: defects.append(DefectTrace(defect_code="local_visual_defect", gate="G2_visual_physics", subcode="invalid_wave_kl_input", severity="critical", metric_name="wave_kl_auditors", observed=str(exc), threshold="valid_inputs", message=f"Wave K/L auditor rejected malformed input: {exc}", block_id=bid)); wave_kl_reports = {}
 
     camera_claim_report: dict[str, Any] | None = None
     if block_metrics.get("claimed_camera_move") is not None and block_metrics.get("motion_curve_mean_diff") is not None:
@@ -397,9 +402,11 @@ def evaluate_sequence_gates(
         pop_255 = 0.0
         outer_jump = 0.0
         exempt_reason: str | None = None
-        eff_dps = float(bundle.get("eff_dps", 0.0) or 0.0)
-        dur_s = float(bundle.get("duration_s", 0.0) or 0.0)
+        eff_dps = _seq_num(bundle.get("eff_dps"), "eff_dps", sid, defects)
+        dur_s = _seq_num(bundle.get("duration_s"), "duration_s", sid, defects)
         shot_defects: list[str] = []
+        if frames is None and dur_s <= 0.0: shot_defects.append("missing_shot_evidence"); defects.append({"shot_id": sid, "defect_code": "missing_shot_evidence", "observed": dur_s, "threshold": "frames_or_positive_duration_s"})
+        if has_dialogue and (frames is None or audio is None): shot_defects.append("missing_dialogue_audio_evidence"); defects.append({"shot_id": sid, "defect_code": "missing_dialogue_audio_evidence", "observed": f"frames={frames is not None},audio={audio is not None}", "threshold": "frames_and_audio_required"})
 
         if frames is not None:
             pstats = _compute_frame_pixel_stats(frames, expected_fps=fps_f, planned_hold_windows=holds)
@@ -461,9 +468,9 @@ def evaluate_sequence_gates(
     total_dur = sum(durs)
     global_dps = (weighted_dps / total_weight) if total_weight > 0.0 else 0.0
     hook_ok = bool(durs) and (0.0 < durs[0] <= 2.0 + 1e-3) and shot_results[0]["passed"]
-    if durs and durs[0] > 2.0 + 1e-3:
-        defects.append({"shot_id": shot_results[0]["shot_id"], "defect_code": "hook_0_2s_exceeded", "observed": round(durs[0], 3), "threshold": 2.0})
-    overall = "NOT_RUN" if not shot_bundles else ("FAIL" if defects else "PASS")
+    if durs and not (0.0 < durs[0] <= 2.0 + 1e-3):
+        defects.append({"shot_id": shot_results[0]["shot_id"], "defect_code": "hook_0_2s_missing_duration" if durs[0] <= 0.0 else "hook_0_2s_exceeded", "observed": round(durs[0], 3), "threshold": 0.0 if durs[0] <= 0.0 else 2.0})
+    overall = "NOT_RUN" if not shot_bundles else ("FAIL" if defects or not hook_ok else "PASS")
     result = {
         "schema_version": "2.1",
         "overall_status": overall,

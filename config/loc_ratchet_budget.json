@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "v3_core_max_loc": 6500,
+  "v3_per_file_max_loc": 450,
+  "legacy_max_loc": 51200,
+  "legacy_phase3_target_band": [12000, 16000],
+  "forbidden_v3_legacy_imports": [
+    "koma_h3.cli",
+    "koma_h3.harness.anytime_director",
+    "koma_h3.harness._director_loop",
+    "koma_h3.runtime.wish_pipeline",
+    "koma_h3.runtime.native_engine",
+    "koma_h3.wish_brain.story_room",
+    "koma_h3.wish_brain.shot_director"
+  ],
+  "allow_legacy_facade_growth": false
+}

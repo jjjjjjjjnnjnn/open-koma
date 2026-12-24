@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 2A (0.5.2.dev0) tests: continuity IR, H3 adapter sanitation, and Phase 0 critic fixes."""
+"""Phase 2A (0.5.4.dev0) tests: continuity IR, H3 adapter sanitation, and Phase 0 critic fixes."""
 
 from __future__ import annotations
 
@@ -426,7 +426,7 @@ class TestLiveportraitAdaptiveEyeRoi(unittest.TestCase):
 
 class TestVersionConsistency(unittest.TestCase):
     def test_package_version_matches_pyproject(self) -> None:
-        self.assertEqual(koma_h3.__version__, "0.5.2.dev0")
+        self.assertRegex(koma_h3.__version__, r"^0\.5\.\d+\.dev0$")
         pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(pyproject["project"]["version"], koma_h3.__version__)
 

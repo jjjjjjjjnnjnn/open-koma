@@ -9,32 +9,37 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 import json
 import math
+import unicodedata
 from typing import Any
 
 _FORBIDDEN_DETECTOR_TOKEN = "insight" + "face"
+_FORBIDDEN_TOKENS = (_FORBIDDEN_DETECTOR_TOKEN, "buffalol", "antelopev2", "det10g", "2d106det")
+_STRIP_CHARS = " _-\t\r\n\u200b\u200c\u200d\ufeff\u2060"
 DEFAULT_ROOM_TONE_DBFS = -42.0
 DEFAULT_SAMPLE_RATE_HZ = 48000
 
 
-def assert_no_insightface(config: Any) -> None:
-    """Recursively reject any config/option/detector referencing the forbidden package."""
+def assert_no_insightface(config: Any, _depth: int = 0) -> None:
+    """Recursively reject any config/option/detector referencing forbidden detector packages."""
+    if _depth > 64:
+        raise ValueError("Config nesting depth exceeded")
     if config is None:
         return
+    if isinstance(config, (bytes, bytearray)):
+        config = config.decode("utf-8", errors="ignore")
     if isinstance(config, str):
-        if _FORBIDDEN_DETECTOR_TOKEN in config.lower():
-            raise ValueError(
-                f"Forbidden detector '{_FORBIDDEN_DETECTOR_TOKEN}' rejected in liveportrait_silent; "
-                "use an Apache/MIT detector or pure-NumPy heuristic ROI."
-            )
+        norm = "".join(c for c in unicodedata.normalize("NFKC", config).lower() if c not in _STRIP_CHARS)
+        bad = next((tok for tok in _FORBIDDEN_TOKENS if tok in norm), "")
+        if bad: raise ValueError(f"Forbidden detector '{bad}' rejected in liveportrait_silent; use an Apache/MIT detector or pure-NumPy heuristic ROI.")
         return
     if isinstance(config, Mapping):
         for k, v in config.items():
-            assert_no_insightface(str(k))
-            assert_no_insightface(v)
+            assert_no_insightface(k, _depth + 1)
+            assert_no_insightface(v, _depth + 1)
         return
-    if isinstance(config, Sequence) and not isinstance(config, (bytes, bytearray)):
+    if isinstance(config, (set, frozenset, Sequence)):
         for item in config:
-            assert_no_insightface(item)
+            assert_no_insightface(item, _depth + 1)
 
 
 def build_liveportrait_silent_spec(
@@ -49,22 +54,21 @@ def build_liveportrait_silent_spec(
 ) -> dict[str, Any]:
     """Build strict RFC-8259 execution spec for `liveportrait_silent`."""
     assert_no_insightface(config)
-    fc = int(frame_count)
-    if isinstance(frame_count, bool) or fc < 1:
-        raise ValueError(f"frame_count must be an int >= 1, got {frame_count!r}")
-    fps_f = float(fps)
+    for name, value in (("frame_count", frame_count), ("sample_rate_hz", sample_rate_hz), ("seed", seed)):
+        if isinstance(value, bool) or not isinstance(value, int): raise ValueError(f"{name} must be a non-bool int, got {value!r}")
+    if frame_count < 1 or sample_rate_hz <= 0: raise ValueError("frame_count and sample_rate_hz must be positive")
+    for name, value in (("fps", fps), ("room_tone_dbfs", room_tone_dbfs)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)): raise ValueError(f"{name} must be numeric, got {value!r}")
+    fc, sr, fps_f, rt_db = frame_count, sample_rate_hz, float(fps), float(room_tone_dbfs)
     if not (math.isfinite(fps_f) and fps_f > 0.0): raise ValueError(f"fps must be finite and > 0, got {fps!r}")
-    rt_db = float(room_tone_dbfs)
     if not (math.isfinite(rt_db) and -80.0 <= rt_db <= -18.0): raise ValueError(f"room_tone_dbfs must lie in [-80.0, -18.0], got {room_tone_dbfs!r}")
-    sr = int(sample_rate_hz)
-    if sr <= 0: raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz!r}")
 
     spec: dict[str, Any] = {
         "schema_version": "3.0", "shot_id": str(shot_id or "shot").strip(), "backend_id": "liveportrait_silent",
         "spdx": "MIT", "license_class": "permissive", "requires_insightface": False,
         "mute_native_audio": True, "whisper_risk": "none", "frame_count": fc,
         "fps": round(fps_f, 3), "duration_s": round(fc / fps_f, 4), "room_tone_dbfs": round(rt_db, 2),
-        "sample_rate_hz": sr, "seed": int(seed),
+        "sample_rate_hz": sr, "seed": seed,
         "micro_beats": ["eye_lead_saccade", "blink_bridge", "chest_breath_rise", "micro_settle"],
         "config": dict(config or {}),
     }
@@ -184,10 +188,7 @@ def render_liveportrait_silent_clip(
     seed: int = 0,
 ) -> dict[str, Any]:
     """Render deterministic silent micro-acting frames + filtered AMX room-tone stereo PCM."""
-    spec = build_liveportrait_silent_spec(
-        shot_id, frame_count, fps=fps, config=config,
-        room_tone_dbfs=room_tone_dbfs, sample_rate_hz=sample_rate_hz, seed=seed,
-    )
+    spec = build_liveportrait_silent_spec(shot_id, frame_count, fps=fps, config=config, room_tone_dbfs=room_tone_dbfs, sample_rate_hz=sample_rate_hz, seed=seed)
     import numpy as np
 
     src = np.asarray(source_frame_rgb)
@@ -270,5 +271,4 @@ def render_liveportrait_silent_clip(
     }
 
 
-__all__ = ["DEFAULT_ROOM_TONE_DBFS", "DEFAULT_SAMPLE_RATE_HZ", "assert_no_insightface",
-           "build_liveportrait_silent_spec", "render_liveportrait_silent_clip"]
+__all__ = ["DEFAULT_ROOM_TONE_DBFS", "DEFAULT_SAMPLE_RATE_HZ", "assert_no_insightface", "build_liveportrait_silent_spec", "render_liveportrait_silent_clip"]

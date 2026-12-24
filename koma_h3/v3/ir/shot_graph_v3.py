@@ -12,7 +12,7 @@ import re
 from typing import Any
 
 from koma_h3.ir.shot_graph import AssetRef, CameraOpticsRig, Clip, RationalTime, SetupPayoffEdge, ShotGraph, TimeRange, Track
-from koma_h3.v3.ir.capabilities import LICENSE_POLICIES, assert_backend_allowed
+from koma_h3.v3.ir.capabilities import ENGINE_CAPABILITY_REGISTRY, LICENSE_POLICIES, assert_backend_allowed
 from koma_h3.v3.ir.continuity_state import (
     ActionPhysicsSpec, VisualStateHandover, VoiceIdentitySpec, compute_net_frame_budget,
     lint_keyframe_instant_prompt, lint_motion_process_prompt,
@@ -23,12 +23,6 @@ CADENCE_MODES: tuple[str, ...] = ("on_ones", "on_twos", "on_threes", "hold_ma")
 EDGE_KINDS: tuple[str, ...] = ("last_frame", "ref_sheet", "eye_trace", "audio_jcut", "callback_prop")
 _CADENCE_TO_KOMA_UCHI: dict[str, str] = {"on_ones": "on-1s", "on_twos": "on-2s", "on_threes": "on-3s", "hold_ma": "tome"}
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_BANNED_PROMPT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("scaffold_cold_open", re.compile(r"cold_open", re.IGNORECASE)),
-    ("scaffold_motivate", re.compile(r"motivate\s+", re.IGNORECASE)),
-    ("scaffold_locked_off_shot", re.compile(r"locked-off-shot", re.IGNORECASE)),
-    ("meta_title_optical_reversal", re.compile(r"光学谜题反转")),
-)
 
 
 def _sha256_json(payload: Any) -> str:
@@ -45,29 +39,15 @@ def _nonempty(val: Any, name: str) -> str:
 
 def snap_h3_frame_count(frame_count: int) -> int:
     """Snap a requested frame count upward onto the H3 `17k + 5` latent grid (`>= 22`)."""
-    n = int(frame_count)
-    if isinstance(frame_count, bool) or n < 1:
+    if isinstance(frame_count, bool) or not isinstance(frame_count, int) or frame_count < 1:
         raise ValueError(f"frame_count must be an int >= 1, got {frame_count!r}")
-    k = max(1, math.ceil((max(5, n) - 5) / 17.0))
+    k = max(1, math.ceil((max(5, frame_count) - 5) / 17.0))
     return 17 * k + 5
 
 
 def lint_clean_visual_prompt(text: str) -> list[str]:
-    """Return scaffold/meta/duplicate-clause violations found in a visual prompt."""
-    src = str(text or "")
-    issues: list[str] = []
-    for code, pat in _BANNED_PROMPT_PATTERNS:
-        if pat.search(src):
-            issues.append(code)
-    clauses = [re.sub(r"\s+", " ", seg.strip().lower()) for seg in re.split(r"[,;，；\n]+", src)]
-    prev = ""
-    for cl in clauses:
-        if not cl:
-            continue
-        if cl == prev:
-            issues.append(f"duplicate_clause:{cl[:32]}")
-        prev = cl
-    return issues
+    """Return scaffold/meta/path/label/duplicate-clause violations found in a visual prompt."""
+    return lint_motion_process_prompt(text)
 
 
 @dataclass(frozen=True)
@@ -190,15 +170,22 @@ class ShotNodeV3:
             raise ValueError(f"Unknown cadence_mode {self.cadence_mode!r}; expected {CADENCE_MODES}")
         bid = _nonempty(self.backend_id, "ShotNodeV3.backend_id")
         object.__setattr__(self, "backend_id", bid)
-        fc = int(self.frame_count)
-        if isinstance(self.frame_count, bool) or fc < 1:
-            raise ValueError(f"ShotNodeV3.frame_count must be >= 1, got {self.frame_count!r}")
-        if bid.startswith("minimax_h3_"):
-            fc = snap_h3_frame_count(fc)
+        spec_tier = (ENGINE_CAPABILITY_REGISTRY.get(bid) or {}).get("engine_tier")
+        if spec_tier and (self.engine_tier == "tier_1_code_only") != (spec_tier == "tier_1_code_only"):
+            raise ValueError(
+                f"Shot {self.shot_id!r} engine_tier {self.engine_tier!r} incompatible with backend {bid!r} ({spec_tier!r})."
+            )
+        if isinstance(self.frame_count, bool) or not isinstance(self.frame_count, int) or self.frame_count < 1:
+            raise ValueError(f"ShotNodeV3.frame_count must be an int >= 1, got {self.frame_count!r}")
+        fc = snap_h3_frame_count(self.frame_count) if bid.startswith("minimax_h3_") else self.frame_count
         object.__setattr__(self, "frame_count", fc)
-        if self.hitstop_frames < 0:
-            raise ValueError("hitstop_frames must be >= 0")
-        object.__setattr__(self, "impact_frame_at_ms", tuple(int(v) for v in self.impact_frame_at_ms))
+        if isinstance(self.hitstop_frames, bool) or not isinstance(self.hitstop_frames, int) or self.hitstop_frames < 0:
+            raise ValueError(f"ShotNodeV3.hitstop_frames must be an int >= 0, got {self.hitstop_frames!r}")
+        if not isinstance(self.impact_frame_at_ms, (tuple, list)) or any(
+            isinstance(v, bool) or not isinstance(v, int) for v in self.impact_frame_at_ms
+        ):
+            raise ValueError(f"ShotNodeV3.impact_frame_at_ms must be a tuple/list of non-bool ints, got {self.impact_frame_at_ms!r}")
+        object.__setattr__(self, "impact_frame_at_ms", tuple(self.impact_frame_at_ms))
         spk = str(self.speaker_id or "").strip()
         if self.has_dialogue and not spk:
             raise ValueError(f"Shot {self.shot_id!r} has_dialogue=True requires speaker_id FK.")
@@ -308,13 +295,21 @@ class ShotGraphV3:
         object.__setattr__(self, "wish_raw", _nonempty(self.wish_raw, "ShotGraphV3.wish_raw"))
         if self.license_policy not in LICENSE_POLICIES:
             raise ValueError(f"Unknown license_policy {self.license_policy!r}; expected {LICENSE_POLICIES}")
+        if not isinstance(self.region, str):
+            raise ValueError(f"region must be a string, got {self.region!r}")
         if self.style_preset_id not in STYLE_PRESETS:
             raise ValueError(f"Unknown style_preset_id {self.style_preset_id!r}; expected {tuple(STYLE_PRESETS)}")
+        if isinstance(self.fps, bool) or not isinstance(self.fps, (int, float)):
+            raise ValueError(f"fps must be a finite number > 0, got {self.fps!r}")
         fps_f = float(self.fps)
         if not (math.isfinite(fps_f) and fps_f > 0.0):
             raise ValueError(f"fps must be finite and > 0, got {self.fps!r}")
         object.__setattr__(self, "fps", fps_f)
-        tw, th = int(self.target_canvas[0]), int(self.target_canvas[1])
+        if not isinstance(self.target_canvas, (tuple, list)) or len(self.target_canvas) != 2:
+            raise ValueError(f"target_canvas must be a (width, height) pair, got {self.target_canvas!r}")
+        tw, th = self.target_canvas
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in (tw, th)) or tw < 16 or th < 16:
+            raise ValueError(f"target_canvas must be two non-bool ints >= 16, got {self.target_canvas!r}")
         object.__setattr__(self, "target_canvas", (tw, th))
         vault_ids = {a.asset_id for a in self.asset_vault}
         shot_ids: list[str] = []
@@ -328,19 +323,22 @@ class ShotGraphV3:
             if s.callback_prop_id and s.callback_prop_id not in vault_ids:
                 raise ValueError(f"Shot {s.shot_id!r} callback_prop_id {s.callback_prop_id!r} missing from asset_vault.")
         shot_set = set(shot_ids)
+        seen_shot_ids: set[str] = set()
         for s in self.shots:
             ho = s.visual_handover_in
-            if ho is not None and ho.source_shot_id not in shot_set:
-                raise ValueError(f"Shot {s.shot_id!r} visual_handover_in source_shot_id {ho.source_shot_id!r} unknown.")
+            if ho is not None and ho.source_shot_id not in seen_shot_ids:
+                raise ValueError(f"Shot {s.shot_id!r} visual_handover_in source_shot_id {ho.source_shot_id!r} must reference an earlier shot.")
+            seen_shot_ids.add(s.shot_id)
         for e in self.edges:
             if e.src_shot_id not in shot_set or e.dst_shot_id not in shot_set:
                 raise ValueError(f"Edge ({e.src_shot_id!r} -> {e.dst_shot_id!r}) references unknown shot_id.")
         object.__setattr__(self, "retry_budget", json.loads(json.dumps(dict(self.retry_budget), allow_nan=False)))
         topological_render_order(self)
         chash = _sha256_json({
-            "graph_id": self.graph_id, "license_policy": self.license_policy, "region": self.region,
+            "graph_id": self.graph_id, "title": self.title, "wish_raw": self.wish_raw,
+            "license_policy": self.license_policy, "region": self.region,
             "style_preset_id": self.style_preset_id, "target_canvas": list(self.target_canvas), "fps": self.fps,
-            "asset_hashes": [a.sha256 for a in self.asset_vault],
+            "asset_vault": [a.to_dict() for a in self.asset_vault],
             "shot_hashes": [s.content_hash for s in self.shots],
             "edges": [e.to_dict() for e in self.edges],
         })

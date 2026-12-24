@@ -9,14 +9,15 @@ from __future__ import annotations
 from typing import Any
 
 
+def _strict_json(obj: Any) -> Any: import json; json.dumps(obj, allow_nan=False); return obj
 def _to_luma_255(frame_rgb: Any) -> tuple[Any, int, int, Any]:
     import numpy as np
 
     arr = np.asarray(frame_rgb)
-    if arr.ndim == 4:
-        arr = arr[0]
-    if arr.ndim not in (2, 3):
-        raise ValueError(f"frame_rgb must be [H, W] or [H, W, C], got {tuple(arr.shape)}")
+    if arr.ndim == 4 and arr.shape[0] < 1: raise ValueError(f"frame_rgb must contain at least 1 frame, got {tuple(arr.shape)}")
+    if arr.ndim == 4: arr = arr[0]
+    if arr.ndim not in (2, 3) or (arr.ndim == 3 and arr.shape[2] == 2): raise ValueError(f"frame_rgb must be [H, W] or [H, W, C], got {tuple(arr.shape)}")
+    if arr.ndim == 3 and arr.shape[2] == 1: arr = arr[..., 0]
     h, w = int(arr.shape[0]), int(arr.shape[1])
     if h < 4 or w < 4:
         raise ValueError(f"frame_rgb too small for border detection: {(h, w)}")
@@ -141,13 +142,13 @@ def detect_margin_border(
         border_kind = "mixed"
     defect_code = "" if not kinds else ("black_margin_border" if border_kind == "black" else "white_border_blowout")
     max_frac = max(top / float(h), bot / float(h), left / float(w), right / float(w))
-    return {
+    return _strict_json({
         "has_border": bool(kinds),
         "border_kind": border_kind,
         "margins_px": {"top": int(top), "bottom": int(bot), "left": int(left), "right": int(right)},
         "max_margin_frac": round(float(max_frac), 5),
         "defect_code": defect_code,
-    }
+    })
 
 
 def trim_margin_border_safe(
@@ -161,11 +162,11 @@ def trim_margin_border_safe(
         cream_thresh=cream_thresh, cream_max_edge_std=cream_max_edge_std, cream_min_interior_std_gain=cream_min_interior_std_gain,
     )
     if not report["has_border"]:
-        return arr, {**report, "trimmed": False, "original_shape": [h, w]}
+        return arr, _strict_json({**report, "trimmed": False, "original_shape": [h, w]})
     m = report["margins_px"]
     y0, y1, x0, x1 = m["top"], h - m["bottom"], m["left"], w - m["right"]
     if (y1 - y0) < max(4, h // 2) or (x1 - x0) < max(4, w // 2):
-        return arr, {**report, "trimmed": False, "original_shape": [h, w]}
+        return arr, _strict_json({**report, "trimmed": False, "original_shape": [h, w]})
     cropped = arr[y0:y1, x0:x1]
     try:
         import cv2
@@ -173,7 +174,7 @@ def trim_margin_border_safe(
         out = cv2.resize(cropped, (w, h), interpolation=cv2.INTER_CUBIC)
     except Exception:
         out = _resize_bilinear_numpy(cropped, h, w)
-    return out, {**report, "trimmed": True, "original_shape": [h, w], "crop_box_xyxy": [int(x0), int(y0), int(x1), int(y1)]}
+    return out, _strict_json({**report, "trimmed": True, "original_shape": [h, w], "crop_box_xyxy": [int(x0), int(y0), int(x1), int(y1)]})
 
 
 __all__ = ["detect_margin_border", "trim_margin_border_safe"]

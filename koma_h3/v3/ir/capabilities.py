@@ -10,7 +10,32 @@ _EU_COUNTRY_CODES: frozenset[str] = frozenset({
     "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
     "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
 })
-_REGION_ALIASES: dict[str, str] = {"GB": "UK", "GBR": "UK", "USA": "US", "KOR": "KR", "EU27": "EU"}
+_REGION_ALIASES: dict[str, str] = {
+    # EU-27 member-state aliases (3-letter codes, English names, EL) and EU labels -> EU.
+    "EL": "EU", "GRC": "EU", "GREECE": "EU", "DEU": "EU", "GERMANY": "EU",
+    "FRA": "EU", "FRANCE": "EU", "ITA": "EU", "ITALY": "EU", "ESP": "EU", "SPAIN": "EU",
+    "NLD": "EU", "NETHERLANDS": "EU", "SWE": "EU", "SWEDEN": "EU", "POL": "EU", "BEL": "EU",
+    "AUT": "EU", "PRT": "EU", "IRL": "EU", "FIN": "EU", "DNK": "EU", "CZE": "EU", "HUN": "EU",
+    "ROU": "EU", "BGR": "EU", "HRV": "EU", "SVK": "EU", "SVN": "EU", "EST": "EU", "LVA": "EU",
+    "LTU": "EU", "LUX": "EU", "MLT": "EU", "CYP": "EU", "EU-27": "EU", "EU27": "EU",
+    # Excluded jurisdiction aliases -> canonical codes.
+    "GB": "UK", "GBR": "UK", "UK": "UK", "UNITED KINGDOM": "UK", "BRITAIN": "UK",
+    "US": "US", "USA": "US", "UNITED STATES": "US",
+    "KR": "KR", "KOR": "KR", "SOUTH KOREA": "KR", "REPUBLIC OF KOREA": "KR",
+    # Permitted-region 3-letter aliases -> canonical ISO-2 codes.
+    "CHN": "CN", "JPN": "JP", "SGP": "SG", "CAN": "CA", "AUS": "AU", "NZL": "NZ",
+    "BRA": "BR", "IND": "IN", "MEX": "MX", "THA": "TH", "VNM": "VN", "MYS": "MY",
+    "IDN": "ID", "PHL": "PH", "CHE": "CH", "NOR": "NO", "ARE": "AE", "SAU": "SA",
+    "ZAF": "ZA", "ARG": "AR", "CHL": "CL", "TUR": "TR", "ISR": "IL",
+}
+# Whitelist of known non-excluded licensing regions (fail-closed for everything else).
+_KNOWN_PERMITTED_REGIONS: frozenset[str] = frozenset({
+    "CN", "CHN", "JP", "JPN", "SG", "SGP", "TW", "HK", "MO",
+    "CA", "CAN", "AU", "AUS", "NZ", "NZL", "BR", "BRA", "IN", "IND", "MX", "MEX",
+    "TH", "THA", "VN", "VNM", "MY", "MYS", "ID", "IDN", "PH", "PHL",
+    "CH", "CHE", "NO", "NOR", "AE", "ARE", "SA", "SAU", "ZA", "ZAF",
+    "AR", "ARG", "CL", "CHL", "TR", "TUR", "IL", "ISR",
+})
 
 ENGINE_CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
     "hyperframes_html": {
@@ -81,7 +106,11 @@ ENGINE_CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 
 def normalize_region(region: str = "") -> str:
     """Normalize a region/country code (mapping EU-27 member states to `'EU'`)."""
-    raw = str(region or "").strip().upper()
+    if not isinstance(region, str):
+        raise ValueError(f"region must be a string, got {region!r}")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in region):
+        raise ValueError("region must not contain control characters")
+    raw = region.strip().upper()
     if not raw:
         return ""
     if raw in _EU_COUNTRY_CODES:
@@ -100,6 +129,8 @@ def resolve_allowed_backends(apache_only: bool, region: str = "") -> tuple[str, 
             continue
         if norm_region and norm_region in cap["excluded_regions"]:
             continue
+        if norm_region and cap["license_class"] != "permissive" and norm_region not in _KNOWN_PERMITTED_REGIONS:
+            continue
         allowed.append(bid)
     return tuple(allowed)
 
@@ -109,6 +140,7 @@ def assert_backend_allowed(backend_id: str, license_policy: str, region: str = "
     policy = str(license_policy or "").strip()
     if policy not in LICENSE_POLICIES:
         raise ValueError(f"Unknown license_policy {license_policy!r}; expected one of {LICENSE_POLICIES}")
+    norm_region = normalize_region(region)
     bid = str(backend_id or "").strip()
     cap = ENGINE_CAPABILITY_REGISTRY.get(bid)
     if cap is None:
@@ -119,10 +151,13 @@ def assert_backend_allowed(backend_id: str, license_policy: str, region: str = "
         raise PermissionError(
             f"Backend {bid!r} ({cap['spdx']}) is forbidden under license_policy='apache_only'."
         )
-    norm_region = normalize_region(region)
     if norm_region and norm_region in cap["excluded_regions"]:
         raise PermissionError(
             f"Backend {bid!r} ({cap['spdx']}) is excluded in region {norm_region!r}; use --apache-only."
+        )
+    if norm_region and cap["license_class"] != "permissive" and norm_region not in _KNOWN_PERMITTED_REGIONS:
+        raise PermissionError(
+            f"Backend {bid!r} ({cap['spdx']}) is fail-closed for unlisted region {norm_region!r}; use --apache-only."
         )
     return dict(cap)
 

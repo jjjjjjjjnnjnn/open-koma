@@ -1,0 +1,402 @@
+{
+  "schema_version": "3.0",
+  "template_id": "03_woodblock_folklore_satire",
+  "license_spdx": "Apache-2.0",
+  "graph_id": "tpl_03_woodblock_folklore_satire_v1",
+  "title": "借灯算账 / The Borrowed Lantern Ledger",
+  "wish_raw": "做一支木刻版画民俗讽刺短片《借灯算账》：灯铺掌柜周算盘借出一盏油灯，却在账本上把灯油、灯光和灯影都算成租钱；替人缝补的柳嫂把灯挂回门外灯钩，只留下一枚铜钱，满街邻里提灯围看，账本上的精明被一盏灯照得明明白白。",
+  "license_policy": "apache_only",
+  "region": "",
+  "style_preset_id": "woodblock_fable",
+  "target_canvas": [
+    3840,
+    2160
+  ],
+  "fps": 24.0,
+  "asset_vault": [
+    {
+      "asset_id": "char_liu",
+      "kind": "character",
+      "label": "柳嫂 / Aunt Liu",
+      "anchor_prompt": "middle-aged seamstress with a square face, hair wound in a high bun pinned with a carved wooden hairpin, rust-red quilted vest over a dark indigo cotton blouse, rolled sleeves, thimble on her right thumb, bold woodblock silhouette in four flat inks",
+      "sha256": "fcaba2a40dfc2dafc6fc47ca071073057df3f5c760423d1d5611dce5a9f1e58b",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "char_zhou",
+      "kind": "character",
+      "label": "周算盘 / Zhou the Abacus",
+      "anchor_prompt": "thin shopkeeper in his fifties with a long narrow face, wispy moustache, round black cap, mustard-yellow padded gown, an abacus tucked under one arm, an ink smudge on his right cuff, carved woodblock linework",
+      "sha256": "dfba5ee56f5316d235a17a61b3d61117216b725123c8c0b48c70ca0203af6950",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_lantern",
+      "kind": "prop",
+      "label": "借出的油灯 / The Borrowed Oil Lantern",
+      "anchor_prompt": "square tin-framed oil lantern with four glass panes, a bent wire bail handle, a thumb-sized flame inside, a strip of red paper pasted on the front pane with the shop mark 周记",
+      "sha256": "8a83fafa8e9b9fc1260e2daa5eaf2775c8d9eaef27cf58563375044e52f9e0ff",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "prop_ledger",
+      "kind": "prop",
+      "label": "借灯账本 / The Borrowed Lantern Ledger",
+      "anchor_prompt": "stiff blue-cloth account ledger with yellowed ruled pages, brush-written columns of ink tallies, a curled corner on the cover, a strip of red paper label pasted on the spine",
+      "sha256": "a3bafc9d60c6b761320f18a07dcf162a27a759d8093d1b5f500cc1f33b799196",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    },
+    {
+      "asset_id": "loc_lamp_shop",
+      "kind": "location",
+      "label": "集市灯铺立面 / Market Lamp Shop Front",
+      "anchor_prompt": "timber market shop front at dusk with rows of hanging tin lanterns under the eaves, a long wooden counter facing the lane, a street-side iron lamp hook beside the door, low tiled roofs and passersby in silhouette",
+      "sha256": "133170ddaa1a4b9f1b36b78e4fe1578db6af97de918d59969a5e086475e5955a",
+      "ref_sheet_uri": "",
+      "storyboard_grid_uri": "",
+      "voice_ref_uri": ""
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "S01",
+      "beat_role": "setup",
+      "frame_count": 65,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_threes",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_liu",
+      "dialogue_text": "周掌柜，借盏灯，明早还。",
+      "emotion_arc_tag": "plain_request",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 200,
+      "blocking_geometry": "Lamp-shop counter spans the lower frame: Liu stands at frame left midground with a cloth bundle under one arm, Zhou sits behind the counter at frame right with an open ledger and abacus, rows of tin lanterns hang overhead against a plum-dusk sky",
+      "practical_light_source": "warm lantern flames from the eave row above plus plum-blue dusk sky at the lane mouth",
+      "callback_prop_id": "prop_lantern",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Relief woodblock print of a market lamp shop at dusk, Liu in rust-red quilted vest at frame left facing Zhou in mustard-yellow gown behind the counter at frame right, an open blue ledger and abacus between them, rows of tin lanterns glowing under carved timber eaves, a flat limited four-ink palette with bold keyblock contours.",
+      "keyframe_instant_prompt": "Relief woodblock print frame of a market lamp shop at dusk, Liu in rust-red quilted vest standing at frame left with a cloth bundle, Zhou in mustard gown seated behind the counter at frame right with an open blue ledger and abacus, rows of tin lanterns hanging above and flat four-ink shadows on the lane.",
+      "motion_process_prompt": "Liu steps up to the counter and taps two fingers on the wood; Zhou slides the blue ledger toward her with one hand, lifts a tin lantern from the eave row with the other, and sets it beside her cloth bundle while his brush hand hovers over the page.",
+      "visual_handover_in": null,
+      "voice_identity": {
+        "speaker_id": "char_liu",
+        "fixed_voiceprint_descriptor": "warm steady contralto with a dry practical edge",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "even unhurried request with a small nod on the last word",
+        "acoustic_environment": "open market lane at dusk with faint eave lantern creak",
+        "emotion_intensity": 0.45
+      },
+      "action_physics": null,
+      "trim_head_frames": 3,
+      "trim_tail_frames": 4,
+      "listener_silent_action": "Zhou keeps his mouth closed, one hand flat on the ledger, and his eyes slide from Liu's face to the lantern row above.",
+      "end_state_ongoing_motion": "The eave lanterns sway a few degrees in the lane breeze while the ledger page corner lifts and settles.",
+      "continuity_ambient_bed": "Market lane murmur at dusk with soft lantern creaks and distant shutter clatter.",
+      "director_rationale": "开场以木刻横带构图摆出柜台两侧的人物关系，用版画四套色压住民俗质感，末尾 200ms L-cut 把市声与账本翻页留给下一镜。",
+      "content_hash": "6fd4577684d7959c9ce7559bd5bd66fa1332bd2ee8a57964791bb9cbae1185ea"
+    },
+    {
+      "shot_id": "S02",
+      "beat_role": "escalation",
+      "frame_count": 73,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_threes",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "petty_tally",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 180,
+      "blocking_geometry": "Close woodblock insert on the counter top: the blue ledger lies open center-left, Zhou's brush hand enters from frame right, the lit tin lantern sits at frame right edge, abacus beads form a dark diagonal at lower left",
+      "practical_light_source": "warm lantern flame from frame right skimming the ledger page and casting carved shadows from the brush tip",
+      "callback_prop_id": "prop_ledger",
+      "signage_overlays": [
+        {
+          "signage_id": "sg_shop_plaque",
+          "text": "周记灯铺",
+          "corner_quad_norm": [
+            [
+              0.06,
+              0.08
+            ],
+            [
+              0.26,
+              0.08
+            ],
+            [
+              0.26,
+              0.16
+            ],
+            [
+              0.06,
+              0.16
+            ]
+          ],
+          "style_hint": "wood plaque",
+          "prompt_isolated": true
+        },
+        {
+          "signage_id": "sg_ledger_head",
+          "text": "借灯账 一灯二算",
+          "corner_quad_norm": [
+            [
+              0.22,
+              0.44
+            ],
+            [
+              0.56,
+              0.42
+            ],
+            [
+              0.57,
+              0.52
+            ],
+            [
+              0.23,
+              0.54
+            ]
+          ],
+          "style_hint": "paper light",
+          "prompt_isolated": true
+        }
+      ],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Woodblock print close-up of a blue cloth ledger open on a timber counter, Zhou's brush hand adding ink tallies beside an abacus, a lit tin lantern with a red paper shop strip at frame right, flat four-ink printing with carved keyblock contours and slight misregistration.",
+      "keyframe_instant_prompt": "Woodblock close-up of an open blue account ledger on a timber counter, a brush tip resting on the ruled page beside fresh ink tallies, an abacus with dark beads at lower left, a lit tin lantern with a pasted red paper strip at frame right, bold carved contours and flat four-ink shadows.",
+      "motion_process_prompt": "Zhou dips his brush, draws two quick columns of tally strokes across the ruled page, and flicks one abacus bead upward with his little finger; his other hand slides the lit tin lantern toward Liu's side of the counter and a thin curl of soot rises past the flame.",
+      "visual_handover_in": {
+        "source_shot_id": "S01",
+        "screen_layout_depth": "Cut down to a counter-top insert with the open blue ledger at center-left, the abacus at lower left, and the lit tin lantern at frame right",
+        "body_support_posture": "Zhou leans over the counter with his brush arm braced on the wood and his left hand resting beside the abacus",
+        "eyeline_target": "the ledger lines directly below his brush tip",
+        "prop_state": "the ledger lies open to a fresh ruled page and the lit tin lantern sits beside Liu's cloth bundle",
+        "residual_env_effect": "lantern warmth flickers across the page while a thin soot curl rises above the flame",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": {
+        "windup": "Zhou dips the brush in the ink dish and flattens the ledger page with two fingers",
+        "contact_point": "the brush tip loops two columns of tally strokes across the page while his little finger flicks one abacus bead upward",
+        "environment_consequence": "a thin curl of lamp soot drifts over the wet ink and the lantern flame leans toward the page",
+        "recovery_balance": "he squares the ledger with the counter edge and sets the brush down across the ink dish"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "At frame left Liu's sleeve shifts once as her hand closes around the lantern bail handle.",
+      "end_state_ongoing_motion": "The abacus bead keeps rocking on its rod while the lamp soot curl bends and the ledger corner lifts in the draft.",
+      "continuity_ambient_bed": "Close market lane ambience with brush-on-paper scratch and soft tin lantern creak.",
+      "director_rationale": "账本插入镜用两块压字分别补全店招与账页标题，木刻粗线配四槽动作把蘸墨、记账、拨珠、推灯写成一气呵成的算计动作。",
+      "content_hash": "fae7f9125a579f548781023b64f5881835652ed19a5b92f419298c8fb4b4c31c"
+    },
+    {
+      "shot_id": "S03",
+      "beat_role": "reaction",
+      "frame_count": 49,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "liveportrait_silent",
+      "cadence_mode": "hold_ma",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "side_glance",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 150,
+      "blocking_geometry": "Close-up of Liu's face at frame left-center in three-quarter view, warm lantern light from below right, a dark indigo shoulder filling the lower edge, market lane lantern bokeh behind",
+      "practical_light_source": "warm oil flame from below frame right on her cheek and chin with a cool plum dusk rim along her left cheek",
+      "callback_prop_id": "",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Woodblock print close-up of Liu with her hair in a high bun and a carved wooden hairpin, one eyebrow lifted, eyes angled toward frame right, warm lantern light from below right cutting flat four-ink shadows across her cheek and rust-red vest.",
+      "keyframe_instant_prompt": "Woodblock-style close-up of Liu in three-quarter view at frame left-center, high bun with carved wooden hairpin, one eyebrow lifted, eyes cut toward frame right, warm lantern glow from below right on her square jaw, flat four-ink shadow blocks behind.",
+      "motion_process_prompt": "Liu holds her chin level while her eyes travel from the ledger below frame to Zhou's brush hand at frame right and back; one eyebrow lifts, her lips press into a flat line, she blinks once, and her right hand lifts the lantern bail handle into the lower frame.",
+      "visual_handover_in": {
+        "source_shot_id": "S02",
+        "screen_layout_depth": "Cut to a close-up of Liu's face at frame left-center with the dark lane and market lanterns soft behind her",
+        "body_support_posture": "Liu stands square to the counter with her chin level and her right hand resting on the lantern bail at frame bottom",
+        "eyeline_target": "Zhou's brush hand at frame right",
+        "prop_state": "the tin lantern hangs from her right hand just below frame with its flame catching the lower edge of her sleeve",
+        "residual_env_effect": "warm lantern flicker pulses across her jaw while a thin soot curl drifts past frame edge",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 3,
+      "listener_silent_action": "Liu keeps her mouth closed in a flat line, lifts one eyebrow, and gives a single slow blink while her thumb hooks the lantern bail.",
+      "end_state_ongoing_motion": "The lantern flame flickers below frame and a small soot curl still drifts past her shoulder while her eyebrow stays raised.",
+      "continuity_ambient_bed": "Warm market evening air with soft lantern creak and a single distant shutter bang.",
+      "director_rationale": "柳嫂反应镜用 MIT 静默微表演承接记账动作：眼球先移向账页再移回掌柜，单眉上挑与提灯动作全由可见肌肉完成。",
+      "content_hash": "ccacfac600b8de93dd47c8ae95af42b7f8314113bfd058fc1bcecb2bf6ac254f"
+    },
+    {
+      "shot_id": "S04",
+      "beat_role": "payoff",
+      "frame_count": 81,
+      "engine_tier": "tier_4_pure_diffusion",
+      "backend_id": "wan22_ti2v_5b",
+      "cadence_mode": "on_threes",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": true,
+      "speaker_id": "char_liu",
+      "dialogue_text": "灯我还了，光也留在门外，账上只欠你一文。",
+      "emotion_arc_tag": "dry_point",
+      "audio_in_offset_ms": -220,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "From inside the shop looking out: Liu at frame right foreground hangs the lit lantern on the street-side iron hook beside the open door, Zhou behind the counter at frame left midground with his abacus lifted, neighbors in silhouette at the far lane edge",
+      "practical_light_source": "the hung lantern swings its warm light across the threshold and the wood counter while plum dusk fills the lane behind",
+      "callback_prop_id": "prop_lantern",
+      "signage_overlays": [],
+      "code_scene_spec": {},
+      "clean_visual_prompt": "Woodblock print view from inside a lamp shop toward the open door, Liu in rust-red vest at frame right hanging a lit tin lantern on an iron street hook, one copper coin on the counter, Zhou in mustard gown at frame left behind an abacus, lantern light cutting a long shadow across the ledger and neighbors in silhouette at the lane edge.",
+      "keyframe_instant_prompt": "Woodblock print interior-to-lane view, Liu at frame right foreground hooking a tin lantern onto an iron street post beside the open shop door, one copper coin lying flat on the timber counter below her hand, Zhou behind the counter at frame left with an abacus raised, neighbors in silhouette at the far lane edge.",
+      "motion_process_prompt": "Liu raises the lantern bail to the iron hook outside the door, lets the ring drop onto the hook with a clack, and lays one copper coin flat on the counter with her other palm; the flame gutters sideways, her long shadow crosses the ledger, and Zhou's abacus hand stops mid-shift as neighbor shutters creak open along the lane.",
+      "visual_handover_in": {
+        "source_shot_id": "S03",
+        "screen_layout_depth": "Cut to a wider interior-to-lane frame with Liu at frame right foreground beside the open door and Zhou at frame left behind the counter",
+        "body_support_posture": "Liu stands with her feet together at the threshold and her lantern arm lifted to shoulder height while Zhou sits upright with the abacus raised in both hands",
+        "eyeline_target": "the iron lamp hook beside the shop door",
+        "prop_state": "the tin lantern swings from Liu's right hand by its bail while the one copper coin rests between her left fingers",
+        "residual_env_effect": "warm lantern flicker still washes across the threshold and a thin soot trace hangs under the eave",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": {
+        "speaker_id": "char_liu",
+        "fixed_voiceprint_descriptor": "warm steady contralto with a dry practical edge",
+        "language_dialect": "Mandarin Chinese",
+        "synthetic_only": true,
+        "delivery_style": "crisp measured declaration with each clause laid down like a coin",
+        "acoustic_environment": "open market lane at dusk with faint eave lantern creak",
+        "emotion_intensity": 0.65
+      },
+      "action_physics": {
+        "windup": "Liu lifts the lantern bail toward the iron hook outside the door and draws a coin from her sleeve",
+        "contact_point": "the brass ring meets the hook with a clack while her other palm lays the copper coin flat on the timber counter",
+        "environment_consequence": "the lantern flame gutters sideways, her long shadow sweeps across the open ledger, and neighbors' shutters creak open along the lane",
+        "recovery_balance": "she folds her hands into her sleeves and settles her weight evenly on both heels at the threshold"
+      },
+      "trim_head_frames": 4,
+      "trim_tail_frames": 5,
+      "listener_silent_action": "Zhou keeps his mouth closed, his abacus hand freezes mid-shift, and his eyes drop from the coin to the open ledger.",
+      "end_state_ongoing_motion": "The hung lantern swings gently on the iron hook while the copper coin glints on the counter and neighbor silhouettes lean out along the lane.",
+      "continuity_ambient_bed": "Night market lane coming alive with low neighbor murmurs, creaking shutters, and a soft tin lantern creak.",
+      "director_rationale": "核心包袱镜让柳嫂把灯挂回门外灯钩并压上一枚铜钱：台词提前 220ms J-cut 叠入反应镜尾，四槽动作把挂灯、放钱、退步写清，再留邻里剪影做社会性讽刺的无声见证。",
+      "content_hash": "42c84ad80c659b0cc37868444f492bc7ea0e2b78f5f37a302e876b8d6a609f80"
+    },
+    {
+      "shot_id": "S05",
+      "beat_role": "closure",
+      "frame_count": 48,
+      "engine_tier": "tier_1_code_only",
+      "backend_id": "hyperframes_html",
+      "cadence_mode": "on_threes",
+      "impact_frame_at_ms": [],
+      "hitstop_frames": 0,
+      "has_dialogue": false,
+      "speaker_id": "",
+      "dialogue_text": "",
+      "emotion_arc_tag": "seal_stamp",
+      "audio_in_offset_ms": 0,
+      "audio_out_tail_ms": 0,
+      "blocking_geometry": "Centered woodblock-style title lockup over a warm ochre paper field, a cinnabar seal block at lower right, bold dark keyblock title and three short lines stacked left-aligned",
+      "practical_light_source": "flat warm paper glow with a cinnabar accent block at lower right",
+      "callback_prop_id": "prop_lantern",
+      "signage_overlays": [],
+      "code_scene_spec": {
+        "scene_kind": "kinetic_typography_beat",
+        "title": "THE BORROWED LANTERN LEDGER",
+        "subtitle": "A woodblock folk satire",
+        "lines": [
+          "One lamp borrowed at dusk",
+          "The light stays outside the door",
+          "One copper coin on the ledger"
+        ],
+        "bg_hex": "#2A1B14",
+        "fg_hex": "#F0E2C4",
+        "accent_hex": "#C4452D",
+        "motif_shape": "rings",
+        "labels": [],
+        "grid": [
+          2,
+          2
+        ]
+      },
+      "clean_visual_prompt": "Woodblock-inspired title card on dark umber paper with bold cream lettering THE BORROWED LANTERN LEDGER, a flat cinnabar seal block at lower right, and three short cream lines stacked along the left margin.",
+      "keyframe_instant_prompt": "Woodblock-style kinetic title card on dark umber paper, bold cream title THE BORROWED LANTERN LEDGER across the upper third, a cinnabar red seal block at lower right, three short cream lines stacked at left.",
+      "motion_process_prompt": "The bold cream title THE BORROWED LANTERN LEDGER stamps onto the umber field in one crisp beat; the cinnabar seal block drops into the lower right with a slight bounce, and the three short cream lines step in beneath the title one after another.",
+      "visual_handover_in": {
+        "source_shot_id": "S04",
+        "screen_layout_depth": "Cut to a flat graphic card with a bold cream title across the upper third and a cinnabar seal block at lower right",
+        "body_support_posture": "No human figure on screen; the layout rests on a heavy left-aligned baseline",
+        "eyeline_target": "the bold cream title line across the upper third",
+        "prop_state": "the borrowed lantern is echoed only by the cinnabar seal block and the first short line",
+        "residual_env_effect": "a faint warm paper grain lingers around the card border",
+        "end_frame_sha256": ""
+      },
+      "voice_identity": null,
+      "action_physics": null,
+      "trim_head_frames": 2,
+      "trim_tail_frames": 2,
+      "listener_silent_action": "No on-screen listener; the cinnabar seal block quivers once and settles flat in the lower right corner.",
+      "end_state_ongoing_motion": "The cinnabar seal block holds its flat glow while the three short lines rest steady beneath the title.",
+      "continuity_ambient_bed": "Single low wooden stamp thud resolving into warm market-lane room tone.",
+      "director_rationale": "结尾用木刻套色感的 HyperFrames 动态字卡收束，朱砂色块与三条短句复述借灯、留光、付一文的讽刺逻辑，零显存完成终帧。",
+      "content_hash": "175abd639836abaf78a711c119b9e420a76380a56122ca9f1ae8051f8d9001a6"
+    }
+  ],
+  "edges": [
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S02",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S03",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S03",
+      "dst_shot_id": "S04",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S04",
+      "dst_shot_id": "S05",
+      "edge_kind": "last_frame"
+    },
+    {
+      "src_shot_id": "S01",
+      "dst_shot_id": "S04",
+      "edge_kind": "callback_prop"
+    },
+    {
+      "src_shot_id": "S02",
+      "dst_shot_id": "S03",
+      "edge_kind": "eye_trace"
+    }
+  ],
+  "retry_budget": {
+    "max_global_retries": 3,
+    "max_per_shot_retries": 1
+  },
+  "contract_hash": "ea3f0e1e69e6b2a35849dd585f40381a313b8c0941425c1f5867425a34720768"
+}
