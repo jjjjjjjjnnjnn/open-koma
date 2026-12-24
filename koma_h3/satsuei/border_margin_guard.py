@@ -29,33 +29,62 @@ def _to_luma_255(frame_rgb: Any) -> tuple[Any, int, int, Any]:
     return luma, h, w, arr
 
 
-def _scan_edge(lines: Any, dim: int, *, max_border_frac: float, bright_thresh: float, dark_thresh: float, max_edge_std: float) -> tuple[int, str]:
+def _scan_edge(
+    lines: Any,
+    dim: int,
+    *,
+    max_border_frac: float,
+    bright_thresh: float,
+    dark_thresh: float,
+    max_edge_std: float,
+    cream_thresh: float = 185.0,
+    cream_max_edge_std: float = 6.5,
+    cream_min_interior_std_gain: float = 14.0,
+) -> tuple[int, str]:
     import numpy as np
 
     max_px = min(max(1, dim // 4), max(1, int(round(float(dim) * float(max_border_frac)))))
     m0, s0 = float(np.mean(lines[0])), float(np.std(lines[0]))
-    if s0 > max_edge_std:
-        return 0, "none"
-    kind = "white" if m0 >= bright_thresh else ("black" if m0 <= dark_thresh else "none")
-    if kind == "none":
+    if s0 <= max_edge_std and m0 >= bright_thresh:
+        kind = "white"
+    elif s0 <= max_edge_std and m0 <= dark_thresh:
+        kind = "black"
+    elif cream_thresh <= m0 < bright_thresh and s0 <= cream_max_edge_std:
+        kind = "cream"
+    else:
         return 0, "none"
     run = 0
     for i in range(max_px):
         mi, si = float(np.mean(lines[i])), float(np.std(lines[i]))
-        if si <= max_edge_std and ((mi >= bright_thresh) if kind == "white" else (mi <= dark_thresh)):
-            run += 1
+        if kind == "white":
+            ok = si <= max_edge_std and mi >= bright_thresh
+        elif kind == "black":
+            ok = si <= max_edge_std and mi <= dark_thresh
         else:
+            ok = si <= cream_max_edge_std and mi >= cream_thresh - 6.0 and abs(mi - m0) <= 12.0
+        if not ok:
             break
+        run += 1
     if run == 0 or run >= dim:
         return 0, "none"
-    # Reject flat bright skies or dark night edges extending past max_px.
-    if run >= max_px:
+    if kind == "cream":
+        if run < 2 or run >= max_px:
+            return 0, "none"
+    elif run >= max_px:
+        # Reject flat bright skies or dark night edges extending past max_px.
         nm, ns = float(np.mean(lines[run])), float(np.std(lines[run]))
         if ns <= max_edge_std and ((nm >= bright_thresh) if kind == "white" else (nm <= dark_thresh)):
             return 0, "none"
     # Require a clear luminance jump between border band and interior band.
     band_w = max(3, min(8, dim // 40))
-    b_mean, i_mean = float(np.mean(lines[:run])), float(np.mean(lines[run : min(dim, run + band_w)]))
+    b_mean, b_std = float(np.mean(lines[:run])), float(np.std(lines[:run]))
+    interior = lines[run : min(dim, run + band_w)]
+    i_mean, i_std = float(np.mean(interior)), float(np.std(interior))
+    if kind == "cream":
+        jump = b_mean - i_mean
+        if jump >= 18.0 or (jump >= 10.0 and (i_std - b_std) >= cream_min_interior_std_gain):
+            return run, "cream"
+        return 0, "none"
     jump = (b_mean - i_mean) if kind == "white" else (i_mean - b_mean)
     return (run, kind) if jump >= (20.0 if kind == "white" else 18.0) else (0, "none")
 
@@ -84,17 +113,32 @@ def _resize_bilinear_numpy(img: Any, out_h: int, out_w: int) -> Any:
 
 
 def detect_margin_border(
-    frame_rgb: Any, *, max_border_frac: float = 0.045, bright_thresh: float = 242.0, dark_thresh: float = 12.0, max_edge_std: float = 8.0
+    frame_rgb: Any, *, max_border_frac: float = 0.045, bright_thresh: float = 232.0, dark_thresh: float = 12.0, max_edge_std: float = 8.0,
+    cream_thresh: float = 185.0, cream_max_edge_std: float = 6.5, cream_min_interior_std_gain: float = 14.0,
 ) -> dict[str, Any]:
-    """Detect thin uniform white/black framing borders without flagging sky/night edges."""
+    """Detect thin uniform white/black/cream framing borders without flagging sky/night edges."""
     luma, h, w, _ = _to_luma_255(frame_rgb)
-    kw = dict(max_border_frac=max_border_frac, bright_thresh=bright_thresh, dark_thresh=dark_thresh, max_edge_std=max_edge_std)
+    kw = dict(
+        max_border_frac=max_border_frac, bright_thresh=bright_thresh, dark_thresh=dark_thresh, max_edge_std=max_edge_std,
+        cream_thresh=cream_thresh, cream_max_edge_std=cream_max_edge_std, cream_min_interior_std_gain=cream_min_interior_std_gain,
+    )
     top, tk = _scan_edge(luma, h, **kw)
     bot, bk = _scan_edge(luma[::-1], h, **kw)
     left, lk = _scan_edge(luma.T, w, **kw)
     right, rk = _scan_edge(luma.T[::-1], w, **kw)
     kinds = {k for k in (tk, bk, lk, rk) if k != "none"}
-    border_kind = "none" if not kinds else ("white" if kinds == {"white"} else ("black" if kinds == {"black"} else "mixed"))
+    if not kinds:
+        border_kind = "none"
+    elif kinds == {"white"}:
+        border_kind = "white"
+    elif kinds == {"black"}:
+        border_kind = "black"
+    elif kinds == {"cream"}:
+        border_kind = "cream"
+    elif kinds == {"white", "cream"}:
+        border_kind = "white"
+    else:
+        border_kind = "mixed"
     defect_code = "" if not kinds else ("black_margin_border" if border_kind == "black" else "white_border_blowout")
     max_frac = max(top / float(h), bot / float(h), left / float(w), right / float(w))
     return {
@@ -107,11 +151,15 @@ def detect_margin_border(
 
 
 def trim_margin_border_safe(
-    frame_rgb: Any, *, max_border_frac: float = 0.045, bright_thresh: float = 242.0, dark_thresh: float = 12.0, max_edge_std: float = 8.0
+    frame_rgb: Any, *, max_border_frac: float = 0.045, bright_thresh: float = 232.0, dark_thresh: float = 12.0, max_edge_std: float = 8.0,
+    cream_thresh: float = 185.0, cream_max_edge_std: float = 6.5, cream_min_interior_std_gain: float = 14.0,
 ) -> tuple[Any, dict[str, Any]]:
     """Trim detected thin border and resize cleanly back to exact original `(H, W)`."""
     _, h, w, arr = _to_luma_255(frame_rgb)
-    report = detect_margin_border(arr, max_border_frac=max_border_frac, bright_thresh=bright_thresh, dark_thresh=dark_thresh, max_edge_std=max_edge_std)
+    report = detect_margin_border(
+        arr, max_border_frac=max_border_frac, bright_thresh=bright_thresh, dark_thresh=dark_thresh, max_edge_std=max_edge_std,
+        cream_thresh=cream_thresh, cream_max_edge_std=cream_max_edge_std, cream_min_interior_std_gain=cream_min_interior_std_gain,
+    )
     if not report["has_border"]:
         return arr, {**report, "trimmed": False, "original_shape": [h, w]}
     m = report["margins_px"]

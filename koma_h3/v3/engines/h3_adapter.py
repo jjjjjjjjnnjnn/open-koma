@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import json
+import re
 from typing import Any
 
 from koma_h3.runtime.h3.h3_prompt import H3_FPS, align_h3_frames, align_h3_canvas
@@ -29,6 +30,57 @@ from koma_h3.v3.ir import (
     ShotNodeV3,
     assert_backend_allowed,
 )
+
+_MEDIA_EXT = r"(?:png|jpe?g|webp|bmp|gif|tiff?|svg|mp4|mov|mkv|avi|webm|wav|mp3|flac|ogg|m4a|safetensors)"
+_INTERNAL_FIELD_TOKENS = (
+    r"(?:clean_visual_prompt|motion_process_prompt|keyframe_instant_prompt|blocking_geometry|"
+    r"practical_light_source|storyboard_grid_uri|visual_handover_in|action_physics|"
+    r"listener_silent_action|end_state_ongoing_motion|continuity_ambient_bed|voice_identity|"
+    r"compiled_prompt|shot_id|frame_count)"
+)
+_CANONICAL_SECTION_HEADERS = (
+    r"(?!(?:subject_definitions|summary|retention_analysis|detailed_description|"
+    r"overall_soundscape|non_diegetic_music):)"
+)
+_INTERNAL_SCAFFOLD_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:file|https?|asset)://[^\s,;]+", re.IGNORECASE), " "),
+    (re.compile(r"\brefs[/\\][^\s,;.)]+", re.IGNORECASE), " "),
+    (re.compile(rf"(?:[A-Za-z]:)?(?:[/\\]?[A-Za-z0-9_.-]+)+\.{_MEDIA_EXT}\b", re.IGNORECASE), " "),
+    (
+        re.compile(
+            r"\b(?:blocking geometry|primary light source|practical light source|"
+            r"reference multi-angle layout sheet|multi-angle layout sheet|clean visual prompt|"
+            r"motion process prompt|keyframe instant prompt|visual handover(?: in)?|action physics|"
+            r"listener silent action|end state(?: ongoing motion)?|continuity ambient bed|"
+            r"storyboard grid(?: uri)?)\s*:\s*",
+            re.IGNORECASE,
+        ),
+        "",
+    ),
+    (re.compile(rf"\b{_CANONICAL_SECTION_HEADERS}[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*:\s*"), ""),
+    (re.compile(rf"\b{_INTERNAL_FIELD_TOKENS}\b"), " "),
+)
+
+
+def _strip_internal_scaffolds(text: str) -> str:
+    """Strip file paths, media URIs, and internal scaffold/field labels from H3 prompt text."""
+    cleaned_lines: list[str] = []
+    for raw_line in str(text or "").splitlines():
+        line = raw_line
+        for pattern, repl in _INTERNAL_SCAFFOLD_RULES:
+            line = pattern.sub(repl, line)
+        line = re.sub(r"[ \t]+", " ", line).strip()
+        line = re.sub(r"[ \t]+([,;.。；，])", r"\1", line)
+        line = re.sub(r"(?:,\s*){2,}", ", ", line)
+        cleaned_lines.append(line)
+    return "\n".join(cleaned_lines).strip()
+
+
+def _as_sentence(text: str) -> str:
+    cleaned = _strip_internal_scaffolds(text).strip(" ,;，；")
+    if not cleaned:
+        return ""
+    return cleaned if cleaned[-1] in ".!?。！？" else f"{cleaned}."
 
 
 def _lookup_asset(
@@ -68,6 +120,7 @@ def compile_h3_shot_request(
     seed: int = 42,
     manifest: dict[str, Any] | None = None,
     filename_prefix: str = "koma_v3/shot",
+    extra_loras: Sequence[tuple[str, float]] | None = None,
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
@@ -88,7 +141,11 @@ def compile_h3_shot_request(
         (str(a.storyboard_grid_uri) for a in ref_assets if str(a.storyboard_grid_uri or "").strip()),
         "",
     )
-    char_anchor = speaker_asset.anchor_prompt if speaker_asset is not None else ""
+    char_anchor = (
+        _strip_internal_scaffolds(speaker_asset.anchor_prompt)
+        if speaker_asset is not None
+        else ""
+    )
     if not char_anchor and shot.has_dialogue:
         char_anchor = f"{shot.speaker_id} (<Image 1>): consistent 2D cel character."
 
@@ -100,15 +157,40 @@ def compile_h3_shot_request(
         )
     authoritative_dur_s = round(authoritative_frames / float(H3_FPS), 4)
 
+    # Clean-room diffusion prompt body: zero file paths and zero internal scaffold labels.
     det_parts: list[str] = [style_str]
-    if shot.practical_light_source:
-        det_parts.append(f"Primary light source: {shot.practical_light_source}.")
-    if shot.blocking_geometry:
-        det_parts.append(f"Blocking geometry: {shot.blocking_geometry}.")
-    if storyboard_grid_uri:
-        det_parts.append(f"Reference multi-angle layout sheet: {storyboard_grid_uri}.")
-    det_parts.append(shot.clean_visual_prompt)
-    det_combined = " ".join(p.strip() for p in det_parts if p.strip())
+    for phrase in (shot.practical_light_source, shot.blocking_geometry):
+        sent = _as_sentence(phrase)
+        if sent:
+            det_parts.append(sent)
+
+    handover = shot.visual_handover_in
+    if handover is not None:
+        handover_clause = _as_sentence(handover.to_prompt_clause())
+        if handover_clause:
+            det_parts.append(handover_clause)
+
+    action_physics = shot.action_physics
+    if action_physics is not None:
+        physics_clause = _as_sentence(action_physics.to_motion_clause())
+        if physics_clause:
+            det_parts.append(physics_clause)
+
+    listener_action = _as_sentence(shot.listener_silent_action)
+    mentions_listener = any(tok in listener_action.lower() for tok in ("listener", "listening", "听者", "聆听"))
+    if listener_action and (not shot.has_dialogue or mentions_listener):
+        det_parts.append(listener_action)
+
+    motion_prompt = _as_sentence(shot.motion_process_prompt)
+    primary_visual = motion_prompt or _as_sentence(shot.clean_visual_prompt)
+    if primary_visual:
+        det_parts.append(primary_visual)
+
+    ongoing_motion = _as_sentence(shot.end_state_ongoing_motion)
+    if ongoing_motion:
+        det_parts.append(ongoing_motion)
+
+    det_combined = _strip_internal_scaffolds(" ".join(p.strip() for p in det_parts if p.strip()))
 
     shot_kind = _resolve_shot_kind(shot)
     dlg_lines = (
@@ -116,11 +198,13 @@ def compile_h3_shot_request(
         if shot.has_dialogue and shot.dialogue_text.strip()
         else None
     )
-    soundscape = (
-        DEFAULT_SILENT_SOUNDSCAPE
-        if not shot.has_dialogue
-        else "Subtle interior room tone and natural fabric rustle."
-    )
+    ambient_bed = _strip_internal_scaffolds(shot.continuity_ambient_bed)
+    if ambient_bed:
+        soundscape = ambient_bed
+    elif not shot.has_dialogue:
+        soundscape = DEFAULT_SILENT_SOUNDSCAPE
+    else:
+        soundscape = "Subtle interior room tone and natural fabric rustle."
 
     # Delegate routing to v2.1 empirical M1 winners (A2 dialogue / A3 action).
     route = route_h3_shot_profile(
@@ -128,17 +212,21 @@ def compile_h3_shot_request(
         has_dialogue=shot.has_dialogue,
         speech_duration_s=max(0.0, authoritative_dur_s - 0.30) if shot.has_dialogue else 0.0,
         character_anchor=char_anchor,
-        summary=shot.clean_visual_prompt,
+        summary=_strip_internal_scaffolds(shot.clean_visual_prompt),
         detailed_description=det_combined,
         overall_soundscape=soundscape,
         dialogue_lines=dlg_lines,
         steps=int(steps),
         target_duration_s=authoritative_dur_s,
     )
+    eff_loras = tuple(extra_loras) if extra_loras is not None else route.extra_loras
+    compiled_prompt = _strip_internal_scaffolds(route.compiled_prompt)
     route_dict = route.to_dict()
     # Keep shot.frame_count strictly authoritative across both top-level and nested route dicts.
     route_dict["frame_count"] = authoritative_frames
     route_dict["duration_s"] = authoritative_dur_s
+    route_dict["compiled_prompt"] = compiled_prompt
+    route_dict["extra_loras"] = [[name, round(float(strength), 4)] for name, strength in eff_loras]
 
     w, h = align_h3_canvas(int(width), int(height))
     workflow: dict[str, dict[str, Any]] | None = None
@@ -146,7 +234,7 @@ def compile_h3_shot_request(
         if route.workflow_kind == "fl2va":
             workflow = build_fl2va_workflow(
                 manifest,
-                route.compiled_prompt,
+                compiled_prompt,
                 first_frame=str(frame0_image),
                 width=w,
                 height=h,
@@ -160,6 +248,7 @@ def compile_h3_shot_request(
                 scheduler=route.scheduler,
                 use_turbo=route.use_turbo,
                 filename_prefix=str(filename_prefix),
+                extra_loras=eff_loras,
             )
         else:
             ref_imgs = [str(frame0_image)]
@@ -167,7 +256,7 @@ def compile_h3_shot_request(
                 ref_imgs.append(storyboard_grid_uri)
             workflow = build_ref2va_with_frame0_guide_workflow(
                 manifest,
-                route.compiled_prompt,
+                compiled_prompt,
                 frame0_image=str(frame0_image),
                 frame0_audio=(str(frame0_audio) if (shot.has_dialogue and frame0_audio) else None),
                 ref_images=ref_imgs,
@@ -186,6 +275,7 @@ def compile_h3_shot_request(
                 scheduler=route.scheduler,
                 use_turbo=route.use_turbo,
                 filename_prefix=str(filename_prefix),
+                extra_loras=eff_loras,
             )
         errs = validate_workflow_json(workflow)
         if errs:
@@ -205,14 +295,18 @@ def compile_h3_shot_request(
         "fps": H3_FPS,
         "has_dialogue": bool(shot.has_dialogue),
         "mute_native_audio": bool(not shot.has_dialogue),
-        "overall_soundscape": soundscape,
+        "overall_soundscape": route.overall_soundscape,
         "storyboard_grid_uri": storyboard_grid_uri,
         "h3_route": route_dict,
-        "compiled_prompt": route.compiled_prompt,
+        "compiled_prompt": compiled_prompt,
         "signage_isolated_count": len(shot.signage_overlays),
         "workflow": workflow,
         "content_hash": shot.content_hash,
     }
+    voice_identity = shot.voice_identity
+    if voice_identity is not None:
+        payload["voice_identity"] = voice_identity.to_dict()
+        payload["voxcpm2_lock_instruction"] = voice_identity.compile_voxcpm2_lock_instruction()
     json.dumps(payload, ensure_ascii=False, allow_nan=False)
     return payload
 

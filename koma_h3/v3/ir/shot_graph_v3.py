@@ -13,6 +13,10 @@ from typing import Any
 
 from koma_h3.ir.shot_graph import AssetRef, CameraOpticsRig, Clip, RationalTime, SetupPayoffEdge, ShotGraph, TimeRange, Track
 from koma_h3.v3.ir.capabilities import LICENSE_POLICIES, assert_backend_allowed
+from koma_h3.v3.ir.continuity_state import (
+    ActionPhysicsSpec, VisualStateHandover, VoiceIdentitySpec, compute_net_frame_budget,
+    lint_keyframe_instant_prompt, lint_motion_process_prompt,
+)
 
 ENGINE_TIERS: tuple[str, ...] = ("tier_1_code_only", "tier_2_proxy_guided_diffusion", "tier_3_hybrid_vfx_over_diffusion", "tier_4_pure_diffusion")
 CADENCE_MODES: tuple[str, ...] = ("on_ones", "on_twos", "on_threes", "hold_ma")
@@ -166,6 +170,16 @@ class ShotNodeV3:
     code_scene_spec: dict[str, Any] = field(default_factory=dict)
     director_rationale: str = ""
     content_hash: str = ""
+    keyframe_instant_prompt: str = ""
+    motion_process_prompt: str = ""
+    visual_handover_in: VisualStateHandover | None = None
+    voice_identity: VoiceIdentitySpec | None = None
+    action_physics: ActionPhysicsSpec | None = None
+    trim_head_frames: int = 0
+    trim_tail_frames: int = 0
+    listener_silent_action: str = ""
+    end_state_ongoing_motion: str = ""
+    continuity_ambient_bed: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "shot_id", _nonempty(self.shot_id, "ShotNodeV3.shot_id"))
@@ -200,6 +214,26 @@ class ShotNodeV3:
         object.__setattr__(self, "signage_overlays", tuple(self.signage_overlays))
         clean_code = json.loads(json.dumps(dict(self.code_scene_spec), allow_nan=False))
         object.__setattr__(self, "code_scene_spec", clean_code)
+        kf = str(self.keyframe_instant_prompt or "").strip()
+        if kf and (iss := lint_keyframe_instant_prompt(kf)):
+            raise ValueError(f"Shot {self.shot_id!r} keyframe_instant_prompt lint failed: {iss}")
+        mp = str(self.motion_process_prompt or "").strip()
+        if mp and (iss := lint_motion_process_prompt(mp)):
+            raise ValueError(f"Shot {self.shot_id!r} motion_process_prompt lint failed: {iss}")
+        object.__setattr__(self, "keyframe_instant_prompt", kf)
+        object.__setattr__(self, "motion_process_prompt", mp)
+        compute_net_frame_budget(fc, self.trim_head_frames, self.trim_tail_frames)
+        if self.visual_handover_in is not None and not isinstance(self.visual_handover_in, VisualStateHandover):
+            raise ValueError("visual_handover_in must be VisualStateHandover or None")
+        if self.action_physics is not None and not isinstance(self.action_physics, ActionPhysicsSpec):
+            raise ValueError("action_physics must be ActionPhysicsSpec or None")
+        if self.voice_identity is not None:
+            if not isinstance(self.voice_identity, VoiceIdentitySpec):
+                raise ValueError("voice_identity must be VoiceIdentitySpec or None")
+            if not self.has_dialogue or self.voice_identity.speaker_id != spk:
+                raise ValueError(f"Shot {self.shot_id!r} voice_identity requires has_dialogue=True and matching speaker_id {spk!r}")
+        for _f in ("listener_silent_action", "end_state_ongoing_motion", "continuity_ambient_bed"):
+            object.__setattr__(self, _f, str(getattr(self, _f) or "").strip())
         # PaperContract: exclude director_rationale so prose edits never trigger rerenders.
         chash = _sha256_json(self._canonical_render_payload())
         object.__setattr__(self, "content_hash", chash)
@@ -215,7 +249,18 @@ class ShotNodeV3:
             "practical_light_source": self.practical_light_source, "callback_prop_id": self.callback_prop_id,
             "signage_overlays": [s.to_dict() for s in self.signage_overlays],
             "code_scene_spec": self.code_scene_spec, "clean_visual_prompt": self.clean_visual_prompt,
+            "keyframe_instant_prompt": self.keyframe_instant_prompt, "motion_process_prompt": self.motion_process_prompt,
+            "visual_handover_in": self.visual_handover_in.to_dict() if self.visual_handover_in is not None else None,
+            "voice_identity": self.voice_identity.to_dict() if self.voice_identity is not None else None,
+            "action_physics": self.action_physics.to_dict() if self.action_physics is not None else None,
+            "trim_head_frames": self.trim_head_frames, "trim_tail_frames": self.trim_tail_frames,
+            "listener_silent_action": self.listener_silent_action, "end_state_ongoing_motion": self.end_state_ongoing_motion,
+            "continuity_ambient_bed": self.continuity_ambient_bed,
         }
+
+    @property
+    def net_frame_count(self) -> int:
+        return self.frame_count - self.trim_head_frames - self.trim_tail_frames
 
     def to_dict(self) -> dict[str, Any]:
         return {**self._canonical_render_payload(), "director_rationale": self.director_rationale, "content_hash": self.content_hash}
@@ -283,6 +328,10 @@ class ShotGraphV3:
             if s.callback_prop_id and s.callback_prop_id not in vault_ids:
                 raise ValueError(f"Shot {s.shot_id!r} callback_prop_id {s.callback_prop_id!r} missing from asset_vault.")
         shot_set = set(shot_ids)
+        for s in self.shots:
+            ho = s.visual_handover_in
+            if ho is not None and ho.source_shot_id not in shot_set:
+                raise ValueError(f"Shot {s.shot_id!r} visual_handover_in source_shot_id {ho.source_shot_id!r} unknown.")
         for e in self.edges:
             if e.src_shot_id not in shot_set or e.dst_shot_id not in shot_set:
                 raise ValueError(f"Edge ({e.src_shot_id!r} -> {e.dst_shot_id!r}) references unknown shot_id.")

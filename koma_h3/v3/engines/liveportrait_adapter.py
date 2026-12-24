@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """MIT-safe silent micro-acting adapter (`liveportrait_silent`, zero `insightface`).
 
-Renders deterministic subtle living-hold acting (blink bridge, chest breath rise,
-eye-lead saccade, damped micro settle) and warm band-limited AMX room tone so
-silent reaction shots never hallucinate whispers or turn into cardboard stills.
-Zero top-level heavy imports.
+Renders deterministic subtle acting (blink/saccade/breath) and warm AMX room tone; zero heavy top-level imports.
 """
 
 from __future__ import annotations
@@ -56,29 +53,18 @@ def build_liveportrait_silent_spec(
     if isinstance(frame_count, bool) or fc < 1:
         raise ValueError(f"frame_count must be an int >= 1, got {frame_count!r}")
     fps_f = float(fps)
-    if not (math.isfinite(fps_f) and fps_f > 0.0):
-        raise ValueError(f"fps must be finite and > 0, got {fps!r}")
+    if not (math.isfinite(fps_f) and fps_f > 0.0): raise ValueError(f"fps must be finite and > 0, got {fps!r}")
     rt_db = float(room_tone_dbfs)
-    if not (math.isfinite(rt_db) and -80.0 <= rt_db <= -18.0):
-        raise ValueError(f"room_tone_dbfs must lie in [-80.0, -18.0], got {room_tone_dbfs!r}")
+    if not (math.isfinite(rt_db) and -80.0 <= rt_db <= -18.0): raise ValueError(f"room_tone_dbfs must lie in [-80.0, -18.0], got {room_tone_dbfs!r}")
     sr = int(sample_rate_hz)
-    if sr <= 0:
-        raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz!r}")
+    if sr <= 0: raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz!r}")
+
     spec: dict[str, Any] = {
-        "schema_version": "3.0",
-        "shot_id": str(shot_id or "shot").strip(),
-        "backend_id": "liveportrait_silent",
-        "spdx": "MIT",
-        "license_class": "permissive",
-        "requires_insightface": False,
-        "mute_native_audio": True,
-        "whisper_risk": "none",
-        "frame_count": fc,
-        "fps": round(fps_f, 3),
-        "duration_s": round(fc / fps_f, 4),
-        "room_tone_dbfs": round(rt_db, 2),
-        "sample_rate_hz": sr,
-        "seed": int(seed),
+        "schema_version": "3.0", "shot_id": str(shot_id or "shot").strip(), "backend_id": "liveportrait_silent",
+        "spdx": "MIT", "license_class": "permissive", "requires_insightface": False,
+        "mute_native_audio": True, "whisper_risk": "none", "frame_count": fc,
+        "fps": round(fps_f, 3), "duration_s": round(fc / fps_f, 4), "room_tone_dbfs": round(rt_db, 2),
+        "sample_rate_hz": sr, "seed": int(seed),
         "micro_beats": ["eye_lead_saccade", "blink_bridge", "chest_breath_rise", "micro_settle"],
         "config": dict(config or {}),
     }
@@ -88,7 +74,6 @@ def build_liveportrait_silent_spec(
 
 def _synthesize_warm_room_tone_stereo(num_samples: int, sr: int, *, target_dbfs: float, seed: int) -> Any:
     import numpy as np
-
     n = max(1, int(num_samples))
     rng = np.random.default_rng(int(seed) + 17)
     raw = rng.standard_normal((n, 2)).astype(np.float64)
@@ -125,6 +110,66 @@ def _clamp_box(box: Sequence[int] | None, h: int, w: int, default_frac: tuple[fl
     return (x0, y0, x1, y1)
 
 
+def _locate_face_eye_roi(base: Any, np: Any) -> tuple[int, int, int, int] | None:
+    """Pure-NumPy eye band on the skin face owning small dark eye blobs, else a central dark eye band."""
+    h, w = base.shape[:2]
+    rgb = base.astype(np.float32)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    skin = (r > 155) & (g > 115) & (b > 90) & (r >= g) & ((r - b) >= 5) & ((r - b) <= 68) & (luma <= 240)
+    dark = luma < 95
+    step = max(1, int(math.ceil(max(h, w) / 160.0)))
+    gh, gw = (h + step - 1) // step, (w + step - 1) // step
+
+    def _label(mask: Any) -> tuple[Any, list[tuple[int, int, int, int, int]]]:
+        pad = np.zeros((gh * step, gw * step), dtype=bool); pad[:h, :w] = mask
+        m = pad.reshape(gh, step, gw, step).mean(axis=(1, 3)) >= 0.35
+        lab = np.zeros((gh, gw), dtype=np.int32); stats: list[tuple[int, int, int, int, int]] = []
+        ys, xs = np.nonzero(m)
+        for sy, sx in zip(ys.tolist(), xs.tolist()):
+            if lab[sy, sx]: continue
+            cid = len(stats) + 1; stack = [(sy, sx)]; lab[sy, sx] = cid
+            y0 = y1 = sy; x0 = x1 = sx; area = 0
+            while stack:
+                cy, cx = stack.pop(); area += 1
+                y0, y1, x0, x1 = min(y0, cy), max(y1, cy), min(x0, cx), max(x1, cx)
+                for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                    if 0 <= ny < gh and 0 <= nx < gw and m[ny, nx] and not lab[ny, nx]:
+                        lab[ny, nx] = cid; stack.append((ny, nx))
+            stats.append((x0, y0, x1, y1, area))
+        return lab, stats
+
+    sk_lab, sk_stats = _label(skin); dk_lab, dk_stats = _label(dark)
+    touch: dict[int, set[int]] = {}
+    ys, xs = np.nonzero(dk_lab)
+    for cy, cx in zip(ys.tolist(), xs.tolist()):
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < gh and 0 <= nx < gw and sk_lab[ny, nx]:
+                touch.setdefault(int(sk_lab[ny, nx]), set()).add(int(dk_lab[cy, cx]))
+    faces = []
+    for i, (x0, y0, x1, y1, area) in enumerate(sk_stats, 1):
+        fx0, fy0, fx1, fy1 = x0 * step, y0 * step, min(w, (x1 + 1) * step), min(h, (y1 + 1) * step)
+        fw, fh = fx1 - fx0, fy1 - fy0
+        if fw < 0.10 * w or fh < 0.12 * h or ((fx0 <= 0) + (fy0 <= 0) + (fx1 >= w) + (fy1 >= h)) >= 3: continue
+        for j in touch.get(i, ()):
+            dx0, dy0, dx1, dy1, _ = dk_stats[j - 1]
+            bx0, by0, bx1, by1 = dx0 * step, dy0 * step, min(w, (dx1 + 1) * step), min(h, (dy1 + 1) * step)
+            if ((bx1 - bx0) <= 0.90 * fw and (by1 - by0) <= 0.40 * fh
+                    and fx0 <= 0.5 * (bx0 + bx1) <= fx1 and fy0 <= 0.5 * (by0 + by1) <= fy1):
+                faces.append((area, fx0, fy0, fx1, fy1)); break
+    if faces:
+        _, fx0, fy0, fx1, fy1 = max(faces); fw, fh = fx1 - fx0, fy1 - fy0
+        return _clamp_box((round(fx0 + 0.14 * fw), round(fy0 + 0.26 * fh),
+                           round(fx0 + 0.86 * fw), round(fy0 + 0.44 * fh)), h, w, (0.32, 0.28, 0.68, 0.44))
+    for x0, y0, x1, y1, _ in dk_stats:
+        bx0, by0, bx1, by1 = x0 * step, y0 * step, min(w, (x1 + 1) * step), min(h, (y1 + 1) * step)
+        bw, bh = bx1 - bx0, by1 - by0; cx, cy = 0.5 * (bx0 + bx1) / w, 0.5 * (by0 + by1) / h
+        if (bw >= max(8, int(0.10 * w)) and bw <= 0.80 * w and bh <= 0.30 * h
+                and bw >= 1.2 * max(1, bh) and 0.32 <= cx <= 0.68 and 0.10 <= cy <= 0.75):
+            return _clamp_box((bx0, by0, bx1, by1), h, w, (0.32, 0.28, 0.68, 0.44))
+    return None
+
+
 def render_liveportrait_silent_clip(
     source_frame_rgb: Any,
     frame_count: int,
@@ -151,12 +196,23 @@ def render_liveportrait_silent_clip(
     base = np.clip(src[..., :3].astype(np.float32) * (255.0 if (src.dtype != np.uint8 and float(np.max(src)) <= 1.5) else 1.0), 0.0, 255.0).astype(np.uint8)
     h, w, _ = base.shape
     fc = int(spec["frame_count"])
-    ex0, ey0, ex1, ey1 = _clamp_box(eye_roi, h, w, (0.32, 0.28, 0.68, 0.44))
+    eye_box = _clamp_box(eye_roi, h, w, (0.32, 0.28, 0.68, 0.44)) if eye_roi is not None else _locate_face_eye_roi(base, np)
     cx0, cy0, cx1, cy1 = _clamp_box(chest_roi, h, w, (0.20, 0.60, 0.80, 0.96))
+    if eye_box is not None:
+        ex0, ey0, ex1, ey1 = eye_box
+        eh, ew = ey1 - ey0, ex1 - ex0
+        ny = (np.arange(eh, dtype=np.float32) + 0.5) / max(1, eh) * 2.0 - 1.0
+        nx = (np.arange(ew, dtype=np.float32) + 0.5) / max(1, ew) * 2.0 - 1.0
+        rr = np.sqrt(np.minimum(1.0, ny[:, None] ** 2 + nx[None, :] ** 2))
+        feather = (0.5 * (1.0 + np.cos(np.pi * rr))).astype(np.float32)
+        above = base[max(0, ey0 - 2) : max(1, ey0), ex0:ex1].astype(np.float32)
+        col_lid = np.median(above, axis=0)
+        pad = np.pad(col_lid, ((1, 1), (0, 0)), mode="edge")
+        col_lid = (pad[:-2] + pad[1:-1] + pad[2:]) / 3.0
+        lid_luma = 0.299 * col_lid[:, 0] + 0.587 * col_lid[:, 1] + 0.114 * col_lid[:, 2]
 
     # Blink window placed deterministically inside middle third of clip.
-    blink_center = max(2, min(fc - 2, fc // 2))
-    blink_half = 1 if fc < 16 else 2
+    blink_center = max(2, min(fc - 2, fc // 2)); blink_half = 1 if fc < 16 else 2
     frames: list[Any] = []
     blink_applied_frames = 0
     for i in range(fc):
@@ -173,19 +229,21 @@ def render_liveportrait_silent_clip(
             else:
                 f[cy1 + dy : cy1, cx0:cx1] = region[-1:]
         # 2. Eye-lead saccade (tiny lateral 1px shift on early beat, damped settle).
-        dx = 1 if (fc >= 6 and (fc // 6) <= i < (fc // 3)) else 0
-        if dx != 0:
+        if eye_box is not None and fc >= 6 and (fc // 6) <= i < (fc // 3):
             eye_reg = f[ey0:ey1, ex0:ex1].copy()
-            eye_s = np.roll(eye_reg, shift=dx, axis=1)
+            eye_s = np.roll(eye_reg, shift=1, axis=1)
             eye_s[:, 0] = eye_reg[:, 0]
             f[ey0:ey1, ex0:ex1] = eye_s
-        # 3. Blink bridge (2-3 frame crisp soft lid close & reopen).
+        # 3. Blink bridge: soft-feathered, darkness-gated eyelid blend (no flat color bar).
         dist = abs(i - blink_center)
-        if fc >= 6 and dist <= blink_half:
-            lid_frac = 1.0 - (float(dist) / float(blink_half + 1))
-            lid_h = max(1, int(round((ey1 - ey0) * 0.45 * lid_frac)))
-            lid_color = np.median(base[max(0, ey0 - 2) : ey0 + 1, ex0:ex1], axis=(0, 1)).astype(np.uint8)
-            f[ey0 : ey0 + lid_h, ex0:ex1] = lid_color
+        if eye_box is not None and fc >= 6 and dist <= blink_half:
+            lid_frac = 1.0 - float(dist) / float(blink_half + 1)
+            patch = f[ey0:ey1, ex0:ex1].astype(np.float32)
+            pluma = 0.299 * patch[..., 0] + 0.587 * patch[..., 1] + 0.114 * patch[..., 2]
+            gate = np.clip((lid_luma[None, :] - pluma - 12.0) / 48.0, 0.0, 1.0)
+            alpha = (feather * gate * lid_frac)[..., None]
+            out = patch * (1.0 - alpha) + col_lid[None, :, :] * alpha
+            f[ey0:ey1, ex0:ex1] = np.clip(np.rint(out), 0, 255).astype(np.uint8)
             blink_applied_frames += 1
         frames.append(f)
 
@@ -212,10 +270,5 @@ def render_liveportrait_silent_clip(
     }
 
 
-__all__ = [
-    "DEFAULT_ROOM_TONE_DBFS",
-    "DEFAULT_SAMPLE_RATE_HZ",
-    "assert_no_insightface",
-    "build_liveportrait_silent_spec",
-    "render_liveportrait_silent_clip",
-]
+__all__ = ["DEFAULT_ROOM_TONE_DBFS", "DEFAULT_SAMPLE_RATE_HZ", "assert_no_insightface",
+           "build_liveportrait_silent_spec", "render_liveportrait_silent_clip"]

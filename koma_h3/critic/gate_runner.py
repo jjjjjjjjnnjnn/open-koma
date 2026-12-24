@@ -94,14 +94,19 @@ def _compute_frame_pixel_stats(
     cy0, cy1 = h // 4, max(h // 4 + 1, (3 * h) // 4)
     cx0, cx1 = w // 4, max(w // 4 + 1, (3 * w) // 4)
     c_means = np.mean(luma_255[:, cy0:cy1, cx0:cx1], axis=(1, 2))
+    outer_mask = np.ones((h, w), dtype=bool)
+    outer_mask[cy0:cy1, cx0:cx1] = False
+    o_means = np.mean(luma_255[:, outer_mask], axis=1) if np.any(outer_mask) else f_means
     max_jump = float(np.max(np.abs(f_means[1:] - f_means[:-1]))) if f_means.shape[0] >= 2 else 0.0
     c_pop = float(np.max(np.abs(c_means[1:] - c_means[:-1]))) if f_means.shape[0] >= 2 else 0.0
+    o_jump = float(np.max(np.abs(o_means[1:] - o_means[:-1]))) if o_means.shape[0] >= 2 else 0.0
     return {
         "mean_luma_255": round(float(np.mean(luma_255)), 3),
         "border_luma_255": round(float(np.mean(luma_255[:, border])), 3),
         "p95_luma_255": round(float(np.percentile(luma_255, 95)), 3),
         "max_frame_luma_jump_255": round(max_jump, 3),
         "center_roi_lighting_pop_255": round(c_pop, 3),
+        "outer_bg_luma_jump_255": round(o_jump, 3),
         "estimated_eff_dps": estimate_eff_dps_from_frames(arr, fps=expected_fps, planned_hold_windows=planned_hold_windows),
     }
 
@@ -386,7 +391,12 @@ def evaluate_sequence_gates(
         sr = int(bundle.get("audio_sr", bundle.get("sr", 48000)))
         has_dialogue = bool(bundle.get("has_dialogue", False) or bundle.get("speaking", False))
         holds = bundle.get("planned_hold_windows") or ()
+        shot_kind = str(bundle.get("shot_kind") or "").strip().lower()
+        backend_id = str(bundle.get("backend_id") or "").strip().lower()
+        is_action_burst_shot = bool(bundle.get("allow_action_highlight_burst", False)) or shot_kind == "dynamic_action_insert" or backend_id == "minimax_h3_a3"
         pop_255 = 0.0
+        outer_jump = 0.0
+        exempt_reason: str | None = None
         eff_dps = float(bundle.get("eff_dps", 0.0) or 0.0)
         dur_s = float(bundle.get("duration_s", 0.0) or 0.0)
         shot_defects: list[str] = []
@@ -394,12 +404,16 @@ def evaluate_sequence_gates(
         if frames is not None:
             pstats = _compute_frame_pixel_stats(frames, expected_fps=fps_f, planned_hold_windows=holds)
             pop_255 = float(pstats["center_roi_lighting_pop_255"])
+            outer_jump = float(pstats["outer_bg_luma_jump_255"])
             eff_dps = float(pstats["estimated_eff_dps"])
             if dur_s <= 0.0:
                 dur_s = float(np.asarray(frames).shape[0]) / max(1e-6, fps_f)
             if pop_255 > max_pop:
-                shot_defects.append("lighting_pop_discontinuity")
-                defects.append({"shot_id": sid, "defect_code": "lighting_pop_discontinuity", "observed": pop_255, "threshold": max_pop})
+                if is_action_burst_shot and outer_jump <= max_pop and float(pstats["max_frame_luma_jump_255"]) <= float(thr["max_frame_luma_jump_255"]):
+                    exempt_reason = "dynamic_action_insert_local_burst"
+                else:
+                    shot_defects.append("lighting_pop_discontinuity")
+                    defects.append({"shot_id": sid, "defect_code": "lighting_pop_discontinuity", "observed": pop_255, "threshold": max_pop})
 
         lip_report: dict[str, Any] | None = None
         if has_dialogue and frames is not None and audio is not None:
@@ -434,6 +448,8 @@ def evaluate_sequence_gates(
             "shot_id": sid,
             "duration_s": round(dur_s, 3),
             "lighting_pop_255": round(pop_255, 3),
+            "outer_bg_luma_jump_255": round(outer_jump, 3),
+            "lighting_pop_exempt_reason": exempt_reason,
             "eff_dps": round(eff_dps, 3),
             "has_dialogue": has_dialogue,
             "lip_report": lip_report,

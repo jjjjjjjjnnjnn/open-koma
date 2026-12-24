@@ -17,6 +17,7 @@ from typing import Any
 from koma_h3.v3.engines.code_hyperframes import build_code_scene_manifest, render_code_scene_frames
 from koma_h3.v3.engines.liveportrait_adapter import assert_no_insightface, build_liveportrait_silent_spec
 from koma_h3.v3.ir.capabilities import assert_backend_allowed
+from koma_h3.v3.ir.continuity_state import lint_keyframe_instant_prompt, lint_motion_process_prompt
 from koma_h3.v3.ir.shot_graph_v3 import (
     ShotGraphV3,
     ShotNodeV3,
@@ -39,7 +40,8 @@ def _compute_timeline_audio_spans(graph: ShotGraphV3) -> list[dict[str, Any]]:
     cursor_ms = 0.0
     spans: list[dict[str, Any]] = []
     for shot in graph.shots:
-        vis_dur_ms = (float(shot.frame_count) / fps) * 1000.0
+        net_frames = shot.net_frame_count
+        vis_dur_ms = (float(net_frames) / fps) * 1000.0
         vis_start_ms = cursor_ms
         vis_end_ms = cursor_ms + vis_dur_ms
         in_off = int(shot.audio_in_offset_ms)
@@ -57,6 +59,11 @@ def _compute_timeline_audio_spans(graph: ShotGraphV3) -> list[dict[str, Any]]:
             "j_cut_prelap": bool(in_off < 0),
             "l_cut_tail": bool(out_tail > 0),
             "has_dialogue": bool(shot.has_dialogue),
+            "raw_frame_count": shot.frame_count,
+            "trim_head_frames": shot.trim_head_frames,
+            "trim_tail_frames": shot.trim_tail_frames,
+            "net_frame_count": net_frames,
+            "continuity_ambient_bed": shot.continuity_ambient_bed,
         })
         cursor_ms = vis_end_ms
     return spans
@@ -225,7 +232,11 @@ class HybridShotGraphCompiler:
         for sid in render_order:
             shot = shot_by_id[sid]
             cap = assert_backend_allowed(shot.backend_id, eff_policy, eff_region)
-            lint_issues = lint_clean_visual_prompt(shot.clean_visual_prompt)
+            lint_issues = list(lint_clean_visual_prompt(shot.clean_visual_prompt))
+            if shot.keyframe_instant_prompt:
+                lint_issues.extend(lint_keyframe_instant_prompt(shot.keyframe_instant_prompt))
+            if shot.motion_process_prompt:
+                lint_issues.extend(lint_motion_process_prompt(shot.motion_process_prompt))
             prompt_lint[sid] = lint_issues
             if lint_issues:
                 raise ValueError(f"Prompt lint failed for shot {sid!r}: {lint_issues}")

@@ -330,7 +330,7 @@ class WishToVideoPipeline:
         eff_passes = resolve_real_cugan_passes("auto", input_height=720, target_height=th)
 
         def _evaluate(outputs: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
-            bundles = [{"shot_id": s["shot_id"], "duration_s": s["duration_s"], "has_dialogue": s["has_dialogue"], **outputs[s["shot_id"]]} for s in shot_plans]
+            bundles = [{"shot_id": s["shot_id"], "duration_s": s["duration_s"], "has_dialogue": s["has_dialogue"], "shot_kind": s.get("shot_kind", ""), **outputs[s["shot_id"]]} for s in shot_plans]
             if self.gate_adapter is not None:
                 return self.gate_adapter(bundles)
             return {"overall_status": "PASS", "overall_pass": True, "shot_count": len(bundles), "defects": [], "defect_codes": []}

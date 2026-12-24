@@ -214,7 +214,14 @@ def run_g2_scalar_checks(
     scalar_pop = chk("lighting_pop_delta_255", "lighting_pop_discontinuity", "lighting_pop_delta")
     pixel_pop = pixel_stats["center_roi_lighting_pop_255"] if (pixel_stats is not None and pixel_stats["max_frame_luma_jump_255"] <= float(thr["max_frame_luma_jump_255"])) else None
     eff_pop = max(scalar_pop, pixel_pop) if (scalar_pop is not None and pixel_pop is not None) else (scalar_pop if scalar_pop is not None else pixel_pop)
-    if eff_pop is not None and eff_pop > float(thr["max_lighting_pop_delta_255"]):
+    shot_kind = str(m.get("shot_kind") or "").strip().lower()
+    action_burst = shot_kind == "dynamic_action_insert" or bool(m.get("allow_action_highlight_burst", False))
+    burst_exempt = bool(
+        action_burst and pixel_stats is not None
+        and float(pixel_stats.get("outer_bg_luma_jump_255", 999.0)) <= float(thr["max_lighting_pop_delta_255"])
+        and float(pixel_stats["max_frame_luma_jump_255"]) <= float(thr["max_frame_luma_jump_255"])
+    )
+    if eff_pop is not None and eff_pop > float(thr["max_lighting_pop_delta_255"]) and not burst_exempt:
         defects.append(DefectTrace(defect_code="lighting_pop_discontinuity", gate="G2_visual_physics", subcode="lighting_pop_shadow_jump", severity="high", metric_name="lighting_pop_delta_255", observed=round(eff_pop, 3), threshold=float(thr["max_lighting_pop_delta_255"]), message=f"ROI lighting/shadow pop delta {eff_pop:.2f} exceeds {thr['max_lighting_pop_delta_255']}", block_id=bid))
 
     sec_frozen = chk("secondary_actor_frozen_ratio", "static_secondary_actor")

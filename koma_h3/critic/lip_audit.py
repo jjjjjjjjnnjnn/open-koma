@@ -118,10 +118,8 @@ def estimate_mouth_roi_heuristic(
         skin[y_cap:, :] = False
 
     # Dark ink / eye-brow-lash edge energy map for upper-face verification.
-    gx_abs = np.zeros_like(luma)
-    gy_abs = np.zeros_like(luma)
-    gx_abs[:, 1:] = np.abs(luma[:, 1:] - luma[:, :-1])
-    gy_abs[1:, :] = np.abs(luma[1:, :] - luma[:-1, :])
+    gx_abs = np.abs(np.diff(luma, axis=1, prepend=luma[:, :1]))
+    gy_abs = np.abs(np.diff(luma, axis=0, prepend=luma[:1, :]))
     dark_ink_edge = ((luma < 90.0) & ((gx_abs + gy_abs) > 35.0)).astype(np.float32)
 
     gx_n, gy_n = 12, 8
@@ -138,20 +136,15 @@ def estimate_mouth_roi_heuristic(
             skin_density = float(np.mean(skin[y0_c:y1_c, x0_c:x1_c]))
             if skin_density < 0.08:
                 continue
-            xc = (0.5 * (x0_c + x1_c)) / float(w)
-            if xc < 0.14 or xc > 0.86:
-                central_prior = 0.15
-            elif 0.28 <= xc <= 0.72:
-                central_prior = 1.0 - 0.35 * abs(xc - 0.50) / 0.22
-            else:
-                central_prior = 0.55 - 0.40 * (abs(xc - 0.50) - 0.22) / 0.14
+            ax = abs((0.5 * (x0_c + x1_c)) / float(w) - 0.50)
+            central_prior = 0.15 if ax > 0.36 else 1.0 - 0.35 * ax / 0.36
             # Check dark ink eye/brow features directly in/above this candidate face cell.
             ey0 = max(0, y0_c - ch)
             ey1 = min(y_cap, y0_c + max(1, int(round(ch * 1.1))))
             ex0, ex1 = max(0, x0_c - cw // 2), min(w, x1_c + cw // 2)
             eye_contrast = float(np.mean(dark_ink_edge[ey0:ey1, ex0:ex1]))
             # Reward interior ink paired with non-lantern skin; avoid zeroing faint-lineart faces.
-            sc = skin_density * (0.04 + eye_contrast) * central_prior
+            sc = skin_density * (0.02 + 1.5 * eye_contrast) * central_prior
             if sc > best_score:
                 best_score, best_rc = sc, (gy, gx)
     if best_score > 0.0:
@@ -204,6 +197,64 @@ def _longest_frozen_speech_run(
     return float(max_run_frames) / fps_f
 
 
+def _silent_twitch_rate(silent_mask: np.ndarray, speech_mask: np.ndarray, ref_delta: np.ndarray, f2f_delta: np.ndarray, active_delta_thresh: float) -> float:
+    t_len, n_speech = int(silent_mask.shape[0]), int(np.sum(speech_mask))
+    audited = silent_mask.copy()
+    if n_speech > 0:  # Ignore 1-frame co-articulation lip transition directly touching audible speech.
+        adjacent = np.zeros(t_len, dtype=bool)
+        adjacent[1:] |= speech_mask[:-1]
+        adjacent[:-1] |= speech_mask[1:]
+        audited &= ~adjacent
+    n_silent, thr = int(np.sum(audited)), float(active_delta_thresh)
+    hits = sum(1 for i in range(t_len) if audited[i] and ((i > 0 and bool(audited[i - 1]) and float(f2f_delta[i]) >= thr) or (n_speech > 0 and float(ref_delta[i]) >= thr)))
+    return 0.0 if n_silent == 0 else float(hits) / float(n_silent)
+
+
+def _compensate_head_rigid_motion(arr_f: np.ndarray, x0: int, y0: int, x1: int, y1: int, ref_idx: int, max_shift: int = 6) -> tuple[np.ndarray, bool, float]:
+    """Estimate global rigid head shift on a ring around mouth_roi and return aligned crops."""
+    t_len, h, w, c = arr_f.shape
+    mw, mh = max(1, x1 - x0), max(1, y1 - y0)
+    px, pu, pd = max(6, mw // 2), max(8, mh * 2), max(4, mh // 2)
+    rx0, rx1, ry0, ry1 = max(0, x0 - px), min(w, x1 + px), max(0, y0 - pu), min(h, y1 + pd)
+    luma = arr_f[..., 0] if c == 1 else 0.2126 * arr_f[..., 0] + 0.7152 * arr_f[..., 1] + 0.0722 * arr_f[..., 2]
+    reg, rh, rw = luma[:, ry0:ry1, rx0:rx1], ry1 - ry0, rx1 - rx0
+    mask = np.ones((rh, rw), dtype=bool)
+    ix0, iy0, ix1, iy1 = max(0, x0 - rx0), max(0, y0 - ry0), min(rw, x1 - rx0), min(rh, y1 - ry0)
+    mask[iy0:iy1, ix0:ix1] = False
+    s = max(0, min(int(max_shift), (rw - 1) // 2, (rh - 1) // 2))
+    dxs, dys = np.zeros(t_len, dtype=np.int32), np.zeros(t_len, dtype=np.int32)
+    if s > 0 and np.any(mask):
+        core, cm = reg[:, s : rh - s, s : rw - s], mask[s : rh - s, s : rw - s]
+        if np.any(cm) and float(np.std(core[int(ref_idx)][cm])) >= 0.015:
+            ref_v = core[int(ref_idx)][cm]
+            (ri, ci), ti = np.nonzero(cm), np.arange(t_len)[:, None]
+            unshifted = best = np.mean(np.abs(core[:, cm] - ref_v[None, :]), axis=1)
+            def _eval(dy: np.ndarray, dx: np.ndarray) -> np.ndarray:
+                return np.mean(np.abs(reg[ti, s + dy[:, None] + ri[None, :], s + dx[:, None] + ci[None, :]] - ref_v[None, :]), axis=1)
+            step = 2 if s >= 2 else 1
+            for dy in range(-s, s + 1, step):
+                for dx in range(-s, s + 1, step):
+                    err = _eval(np.full(t_len, dy), np.full(t_len, dx))
+                    upd = err < best - 1e-12
+                    best, dxs, dys = np.where(upd, err, best), np.where(upd, dx, dxs).astype(np.int32), np.where(upd, dy, dys).astype(np.int32)
+            cdx, cdy = dxs.copy(), dys.copy()
+            for oy in (-1, 0, 1):
+                for ox in (-1, 0, 1):
+                    ndx, ndy = np.clip(cdx + ox, -s, s), np.clip(cdy + oy, -s, s)
+                    err = _eval(ndy, ndx)
+                    upd = err < best - 1e-12
+                    best, dxs, dys = np.where(upd, err, best), np.where(upd, ndx, dxs).astype(np.int32), np.where(upd, ndy, dys).astype(np.int32)
+            keep = (best < 0.90 * unshifted) & (unshifted > 1e-9)
+            dxs, dys = np.where(keep, dxs, 0).astype(np.int32), np.where(keep, dys, 0).astype(np.int32)
+    ch, cw = y1 - y0, x1 - x0
+    aligned = np.empty((t_len, ch, cw, c), dtype=arr_f.dtype)
+    for t in range(t_len):
+        oy, ox = max(0, min(h - ch, y0 + int(dys[t]))), max(0, min(w - cw, x0 + int(dxs[t])))
+        aligned[t] = arr_f[t, oy : oy + ch, ox : ox + cw, :]
+    max_shift_px = float(max(int(np.max(np.abs(dxs))), int(np.max(np.abs(dys)))))
+    return aligned, bool(max_shift_px > 0.0), max_shift_px
+
+
 def audit_talking_lip_activity(
     frames: Any,
     audio_samples: Any,
@@ -252,7 +303,11 @@ def audit_talking_lip_activity(
     speech_mask = rms_dbfs > float(speech_gate_dbfs)
     silent_mask = ~speech_mask
     n_speech, n_silent = int(np.sum(speech_mask)), int(np.sum(silent_mask))
-    ref_crop = np.median(crop[silent_mask], axis=0) if n_silent > 0 else crop[int(np.argmin(rms_env))]
+    ref_idx = int(np.argmin(rms_env))
+    ref_crop = np.median(crop[silent_mask], axis=0) if n_silent > 0 else crop[ref_idx]
+    if n_silent > 0:
+        sil_idx = np.flatnonzero(silent_mask)
+        ref_idx = int(sil_idx[int(np.argmin(np.mean(np.abs(crop[sil_idx] - ref_crop[None, ...]), axis=(1, 2, 3))))])
     ref_delta = np.mean(np.abs(crop - ref_crop[None, ...]), axis=(1, 2, 3))
     f2f_delta = np.zeros((t_len,), dtype=np.float64)
     f2f_delta[1:] = np.mean(np.abs(crop[1:] - crop[:-1]), axis=(1, 2, 3))
@@ -261,19 +316,15 @@ def audit_talking_lip_activity(
     an, en = float(np.sqrt(np.sum(ac * ac))), float(np.sqrt(np.sum(ec * ec)))
     av_corr = 0.0 if (an < 1e-9 or en < 1e-9) else max(-1.0, min(1.0, float(np.sum(ac * ec) / (an * en))))
 
-    if n_silent == 0:
-        silent_twitch_score = 0.0
-    else:
-        hits = sum(
-            1
-            for i in range(t_len)
-            if silent_mask[i]
-            and (
-                (i > 0 and bool(silent_mask[i - 1]) and f2f_delta[i] >= float(active_delta_thresh))
-                or (n_speech > 0 and ref_delta[i] >= float(active_delta_thresh))
-            )
-        )
-        silent_twitch_score = float(hits) / float(n_silent)
+    silent_twitch_score = _silent_twitch_rate(silent_mask, speech_mask, ref_delta, f2f_delta, active_delta_thresh)
+    raw_silent_twitch_score = silent_twitch_score
+    aligned_crop, head_motion_compensated, max_head_shift_px = _compensate_head_rigid_motion(arr_f, x0, y0, x1, y1, ref_idx)
+    if head_motion_compensated:
+        comp_ref_crop = np.median(aligned_crop[silent_mask], axis=0) if n_silent > 0 else aligned_crop[ref_idx]
+        comp_ref_delta = np.mean(np.abs(aligned_crop - comp_ref_crop[None, ...]), axis=(1, 2, 3))
+        comp_f2f_delta = np.zeros((t_len,), dtype=np.float64)
+        comp_f2f_delta[1:] = np.mean(np.abs(aligned_crop[1:] - aligned_crop[:-1]), axis=(1, 2, 3))
+        silent_twitch_score = _silent_twitch_rate(silent_mask, speech_mask, comp_ref_delta, comp_f2f_delta, active_delta_thresh)
 
     max_frozen_run_s = _longest_frozen_speech_run(
         speech_mask, f2f_delta, ref_delta, fps_f, closed_ref_thresh=float(active_delta_thresh),
@@ -293,6 +344,8 @@ def audit_talking_lip_activity(
         "passed": len(defect_codes) == 0, "defect_codes": defect_codes,
         "visible_speaking_face": bool(visible_speaking_face), "av_energy_corr": round(av_corr, 5),
         "active_mouth_ratio": round(active_mouth_ratio, 5), "silent_mouth_twitch_score": round(silent_twitch_score, 5),
+        "raw_silent_mouth_twitch_score": round(raw_silent_twitch_score, 5),
+        "head_motion_compensated": bool(head_motion_compensated), "max_head_shift_px": round(float(max_head_shift_px), 3),
         "max_frozen_speech_run_s": round(max_frozen_run_s, 4),
         "lag_shift_frames": av_lag["lag_shift_frames"],
         "lag_shift_ms": av_lag["lag_shift_ms"],
@@ -390,10 +443,6 @@ def audit_face_stiffness_and_sticker_mouth(
 
 
 __all__ = [
-    "DEFAULT_ACTIVE_DELTA_THRESH",
-    "DEFAULT_SPEECH_GATE_DBFS",
-    "_clamp_roi_xyxy",
-    "audit_face_stiffness_and_sticker_mouth",
-    "audit_talking_lip_activity",
-    "estimate_mouth_roi_heuristic",
+    "DEFAULT_ACTIVE_DELTA_THRESH", "DEFAULT_SPEECH_GATE_DBFS", "_clamp_roi_xyxy",
+    "audit_face_stiffness_and_sticker_mouth", "audit_talking_lip_activity", "estimate_mouth_roi_heuristic",
 ]

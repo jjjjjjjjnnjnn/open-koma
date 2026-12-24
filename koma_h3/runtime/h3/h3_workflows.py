@@ -129,6 +129,7 @@ def build_fl2va_workflow(
     sampler_name: str = "euler", scheduler: str = "simple", use_turbo: bool = True, turbo_strength: float = 1.0,
     use_taehv_draft: bool = False, portable_gguf: bool = False, filename_prefix: str = "koma_h3/fl2va",
     save_audio_flac: bool = True, negative_prompt: str = "", video_crf: float = 18.0,
+    extra_loras: Sequence[tuple[str, float]] = (),
 ) -> dict[str, dict[str, Any]]:
     """Build a ComfyUI MiniMaxH3ImageToVideo (t2va/fl2va) workflow dict."""
     w, h = align_h3_canvas(width, height)
@@ -136,7 +137,7 @@ def build_fl2va_workflow(
     sv, sa = resolve_h3_sigma_shifts(manifest, shift_video=shift_video, shift_audio=shift_audio, profile=shift_profile)
     loaders = resolve_manifest_loaders(manifest, portable_gguf=portable_gguf)
     gb = _GraphBuilder()
-    ids = _add_model_loaders(gb, loaders, use_turbo=use_turbo, turbo_strength=turbo_strength, shift_video=sv, shift_audio=sa, use_taehv_draft=use_taehv_draft, steps=int(steps), cfg=cfg)
+    ids = _add_model_loaders(gb, loaders, use_turbo=use_turbo, turbo_strength=turbo_strength, shift_video=sv, shift_audio=sa, use_taehv_draft=use_taehv_draft, steps=int(steps), cfg=cfg, extra_loras=extra_loras)
     i2v_inputs: dict[str, Any] = {"clip": [ids["clip"], 0], "vae": [ids["video_vae"], 0], "prompt": str(prompt), "width": w, "height": h, "length": frames}
     if first_frame:
         i2v_inputs["first_frame"] = [gb.add("LoadImage", {"image": str(first_frame)}, title="First Frame"), 0]
