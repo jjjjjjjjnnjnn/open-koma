@@ -66,6 +66,29 @@ class TestV21AceStepAndUpscaleAuto(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_real_cugan_passes("invalid", input_height=720, target_height=2160)
 
+    def test_real_cugan_fails_fast_when_use_gpu_true_without_cuda(self) -> None:
+        import subprocess
+        import tempfile
+        from unittest import mock
+        from koma_h3._compat.io_utils import find_ffmpeg
+        from koma_h3.satsuei.canonical_upscale import upscale_video_real_cugan_streaming
+
+        ffmpeg = find_ffmpeg()
+        if ffmpeg is None:
+            self.skipTest("ffmpeg unavailable")
+        fake_torch = mock.MagicMock()
+        fake_torch.cuda.is_available.return_value = False
+        with tempfile.TemporaryDirectory() as td:
+            src, dst, wt = Path(td) / "s.mp4", Path(td) / "d.mp4", Path(td) / "w.safetensors"
+            wt.write_bytes(b"weights")
+            subprocess.run(
+                [str(ffmpeg), "-y", "-f", "lavfi", "-i", "testsrc=size=96x64:rate=24", "-t", "0.15", "-pix_fmt", "yuv420p", str(src)],
+                capture_output=True, check=True,
+            )
+            with mock.patch.dict(sys.modules, {"torch": fake_torch}):
+                with self.assertRaisesRegex(RuntimeError, "refusing silent CPU float16 stall"):
+                    upscale_video_real_cugan_streaming(src, dst, model_path=wt, target_width=192, target_height=128, use_gpu=True)
+
 
 if __name__ == "__main__":
     unittest.main()

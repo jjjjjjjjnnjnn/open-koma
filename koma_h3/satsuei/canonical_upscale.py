@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -220,9 +221,15 @@ def upscale_video_real_cugan_streaming(
         fallback_reason = "gpu_disabled"
     else:
         import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError(
+                f"Real-CUGAN requested use_gpu=True but torch.cuda.is_available() is False "
+                f"(CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES')!r}); "
+                "refusing silent CPU float16 stall. Clear CUDA_VISIBLE_DEVICES or pass use_gpu=False."
+            )
         from spandrel import ModelLoader
 
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = torch.device("cuda")
         compute_dtype_name = resolve_upscale_torch_dtype(device.type, prefer_dtype)
         t_dtype = getattr(torch, compute_dtype_name)
         try:
