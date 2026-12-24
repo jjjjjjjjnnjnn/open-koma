@@ -64,13 +64,13 @@ class _LiveJsonWriter:
 
 
 class TestP0StoryAndVersion(unittest.TestCase):
-    def test_version_reset_to_0_5_0_dev0_and_alpha_classifier(self) -> None:
-        self.assertEqual(koma_h3.__version__, "0.5.0.dev0")
+    def test_version_reset_to_0_5_x_dev0_and_alpha_classifier(self) -> None:
+        self.assertRegex(koma_h3.__version__, r"^0\.5\.\d+\.dev0$")
         pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
         self.assertIsNotNone(m)
         assert m is not None
-        self.assertEqual(m.group(1), "0.5.0.dev0")
+        self.assertEqual(m.group(1), koma_h3.__version__)
         self.assertIn("Development Status :: 3 - Alpha", pyproject)
 
     def test_ramen_bluff_wish_not_optical_mystery_and_speaker_guard(self) -> None:
