@@ -1,25 +1,40 @@
-# open-koma Session Handoff (`0.5.4.dev0` -> Phase 4 / Fusion Backlog)
+# open-koma Session Handoff (`0.5.5.dev0` Fusion Wave 1 -> Phase 4 `0.6.0-alpha`)
 
-> **Updated**: `2026-12-24` | **Base Code Commit**: `18fee8b` (Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.4.dev0` (`Development Status :: 3 - Alpha`)
+> **Updated**: `2026-12-25` | **Base Code Commit**: `21ca931`+ (Phase 2B/3: `18fee8b`, Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.5.dev0` (`Development Status :: 3 - Alpha`)
 > **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until new cross-genre 4K renders pass human review.
 
 ## 1. Current Verified State
 
-- **Strict Audits (`18fee8b`, `0.5.4.dev0`)**:
-  - `610/610` offline unit tests PASS.
-  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=262`, `configs=6`, `total_loc=59238`, `over550=2`, `active_errors=0`).
-  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=4806`, `legacy_loc=51192`, `adoption=0.0858`, `facades=30`, `islands=0`, `violations=0`; budgets `v3_loc<=6500`, `max_file=437<=450`, `legacy_loc<=51200`).
-  - `scripts/oss_preflight_audit.py`: `PASS` (`error_count=0`, `AWE=0.0`, `exploits=25/25`, `torch_loaded=false`, `curated=14.352 MiB`; `--skip-tests` precheck also `PASS` with `error_count=0` and `curated=14.352 MiB`).
-  - `R27-p2b-dual-genre-colab`: dual-genre 4K E2E render on Colab NVIDIA L4 (`22 GB`) with two net-new unhardcoded genres (`woodblock_fable` under `DE->EU --apache-only` and `matte_cel_tv` under `CN` hybrid engines).
+- **Strict Audits (`0.5.5.dev0`, Fusion Wave 1)**:
+  - `631/631` offline unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`, incl. `21` new tests in `tests/test_fusion_wave1.py`).
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=268`, `configs=6`, `total_loc=60739`, `over550=2`, `active_errors=0`).
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=6320<=6500`, `legacy_loc=51179<=51200` net `-13` LOC, `adoption=0.1099`, `facades=30`, `islands=0`, `violations=0`, `max_file=437<=450`, zero v3 top-level heavy deps).
+  - `scripts/oss_preflight_audit.py`: `PASS` (`error_count=0`, `AWE=0.0`, `false_rejects=0`, `exploits=25/25`, `torch_loaded=false`, `curated=14.352 MiB`, `file_count=455`).
+  - `R28-fusion-wave1-colab` (`overall_pass=True`, `12/12` gates PASS): Colab NVIDIA L4 (`22 GB`, runtime `runtimes/koma-fusion-w1-l4` **deleted immediately after download, `remaining_runtimes=[]`**) verified all 4 H3 vertical complementary enhancements end-to-end at 4K `3840x2160` (`266f`, `11.08s`, `18.56 MiB`, `-16.0 LUFS / -2.0 dBTP`).
+  - **R28 Direct `< 80 KB` JPEG Look-Review (`76,434 B`)**:
+    - `CharacterPortraitRegistry` (`front`/`side`/`back`) locked jet-black hair and charcoal vest across all shots (`hair_delta_e=0.0`, eliminating R27 Genre B hair-color drift);
+    - `VoxCPM2` 4 guardrails (`0 clones`, `[breath]`/`[sigh]` stripped, per-frame VAD tail `-42.82 / -43.21 dBFS < -42.0`) + `AddGuide [0, 51/52, -1]` + `hysts_hrnetv2_28pt` landmark ROI (`0.85–1.00` conf, zero `insightface`) pushed lip sync to `S03 av=+0.624 (twitch=0.0, -41.7 ms BT.1359)` and `S05 av=+0.727 (twitch=0.0, 0.0 ms BT.1359)` (up from R27 `S05 av=0.276`);
+    - `S02 fl2va + Anime-Motion-LoRA` `frozen_ratio=0.0000`, `flow_px=0.3548`; `ATAS GVC` committed 5/5 passing shots and rejected 4 failing/synthetic attempts without mutating state;
+    - `S04 liveportrait_silent` driven by `hysts` 28-pt `eye_roi_provider` (`eye_roi_source="roi_provider"`, 5 blink frames, pixel-exact eye box);
+    - `S01` HyperFrames `window.__hf={duration,seek}` + `window.renderAt(timeMs)` dual contract native 4K (`0 VRAM`); `S03` oblique 4-corner Homography wooden plaque + linear Satsuei (`border_clean=True`, zero faux-text); MCP `Video Receipt` + async job + JianYing draft manifest verified.
+    - **Honest minor visual note**: on `S03`, the oblique plaque's right edge (`x1=0.41`) slightly kisses the character's top-left hair silhouette; future templates should keep upper-left plaque `x1 <= 0.33` for clear breathing room.
 - **License & Clean-Room Boundaries**:
-  - `open-koma` kernel is strictly `Apache-2.0`; zero bundled weights; zero `insightface` (recursive guard hardened for `buffalo_l`, collections and nested depths).
-  - `minimax_h3_*` remain opt-in (`regional_community_opt_in`) and blocked under `--apache-only` and `EU/DE/UK/US/KR` exclusions; unknown/empty regions now fail closed for community licenses.
-  - External non-commercial prompt packs or tutorials must never be copied, quoted, or paraphrased into this repository. Only original clean-room data structures and filmmaking engineering contracts belong in `koma_h3/v3/`.
+  - `open-koma` kernel is strictly `Apache-2.0`; zero bundled weights; zero `insightface` (verified absent on L4 too: `find_spec("insightface") is None`).
+  - `minimax_h3_*` remain opt-in (`regional_community_opt_in`) and blocked under `--apache-only` and `EU/DE/UK/US/KR` exclusions; unknown/empty regions fail closed for community licenses.
+  - External non-commercial prompt packs or tutorials must never be copied, quoted, or paraphrased into this repository. Protected 42 homepage files (`README*.md`, `docs/images/*`, `promo_video/*`) remain strictly untouched.
 
-## 2. `0.5.4.dev0` v3 Module Inventory (`koma_h3/v3/`, `21` modules, `4,806 LOC`)
+## 2. `0.5.5.dev0` v3 Module Inventory (`koma_h3/v3/`, `27` modules, `6,320 LOC`)
 
 | Path | LOC | Role |
 | --- | ---: | --- |
+| `koma_h3/v3/engines/h3_tail_lock.py` | 224 | Fusion W1: per-frame `<-42 dBFS` VAD tail trim, `MiniMaxH3AddGuide` closure builder, `VoxCPM2` 4 guardrails |
+| `koma_h3/v3/continuity/portrait_registry.py` | 232 | Fusion W1: ViMax-style 3-view `CharacterPortraitRegistry` (`<=9` Ref2VA selector) + ATAS fail-closed `GatedWorldStateStore` |
+| `koma_h3/v3/continuity/anime_roi_plugin.py` | 223 | Fusion W1: zero-`insightface` MIT `hysts/anime-face-detector-hrnetv2` 28-pt anime ROI plugin + pure-NumPy fallback |
+| `koma_h3/v3/satsuei/homography_satsuei.py` | 233 | Fusion W1: 8-DOF premultiplied-alpha 4-corner Homography warp + IEC 61966-2-1 linear-light 3-scale Satsuei |
+| `koma_h3/v3/mcp_receipt.py` | 197 | Fusion W1: PII-redacted `VideoReceipt` + bounded `AsyncJobStore` |
+| `koma_h3/v3/nle_jianying.py` | 133 | Fusion W1: Apache-2.0 `pyJianYingDraft` lazy exporter + offline JSON draft spec |
+
+*(Plus all 21 Phase 1–3 v3 modules listed below, with `h3_adapter.py`, `anime_vfx_overlay.py`, `code_hyperframes.py`, `mcp_server.py`, `surgical_repair_v3.py`, and `liveportrait_adapter.py` upgraded in-place inside `<= 450 LOC`.)*
 | `koma_h3/v3/__init__.py` | 87 | Public v3 package exports (IR, engines, compiler, brain, continuity, funnel, profiles, MCP) |
 | `koma_h3/v3/brain/__init__.py` | 22 | Brain package exports (`QDCreativeBrain`, `PlayableLintReport`) |
 | `koma_h3/v3/brain/playable_linter.py` | 213 | Playable-script linter rejecting unfilmable abstract-psychology verbs; `ShotGraphV3` playability, callback and duration CV audit |

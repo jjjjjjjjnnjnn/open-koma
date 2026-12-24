@@ -152,7 +152,15 @@ def trim_guide_audio_tail_vad(
         if floor <= -90.0:
             processed[cut_sample:] = 0.0
         else:
-            processed[cut_sample:] = _synthesize_room_tone(tail_shape, sr, floor - 1.5, int(seed))
+            tail_sig = _synthesize_room_tone(tail_shape, sr, floor - 3.5, int(seed))
+            spf = max(1, int(round(sr / fps_val)))
+            cap_rms = 10.0 ** ((floor - 0.5) / 20.0)
+            for pos in range(0, tail_len, spf):
+                seg = tail_sig[pos : pos + spf]
+                s_rms = math.sqrt(float(np.mean(seg * seg)))
+                if s_rms > cap_rms:
+                    tail_sig[pos : pos + spf] = seg * (cap_rms / s_rms)
+            processed[cut_sample:] = tail_sig
 
     tail_view = processed[cut_sample:]
     tail_rms_db = (

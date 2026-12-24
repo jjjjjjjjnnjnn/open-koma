@@ -2,6 +2,26 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.5.dev0] - 2026-12-25 (Fusion Wave 1: MiniMax-H3 Vertical Complementary Stack & R28 4K 12/12 `overall_pass=True`)
+
+> Local dev commits only (no remote push, no PyPI upload). Hero video backbone locked to `MiniMax-H3` under permitted licensing; `--apache-only` and `EU/DE/UK/US/KR` (plus unknown region fail-closed) gates remain 100% green offline.
+
+### Added
+- **H3 Sampling-Time Tail-Closure `AddGuide` + VAD Trim + `VoxCPM2` 4 Guardrails (`koma_h3/v3/engines/h3_tail_lock.py`, 224 LOC)**: `trim_guide_audio_tail_vad` locks post-speech tails (`+60–83 ms` hold) per-frame below `-42.0 dBFS`, `build_h3_tail_closure_guides` chains validated `MiniMaxH3AddGuide` nodes at `speech_end_frame` and `-1`, and `sanitize_voxcpm2_line_for_h3` / `build_voxcpm2_guardrail_kwargs` enforce `trim_silence_vad=True`, `retry_badcase=True`, `reference_wav_path`-only lock (rejecting `prompt_wav_path`/`prompt_text` tail leakage), and trailing `[breath]`/`[sigh]` stripping; wired into `h3_adapter.py`, `voxcpm2_worker.py`, and `voxcpm2_plan.py` (net legacy LOC `-13`).
+- **ViMax-Style `CharacterPortraitRegistry` + ATAS `GatedWorldStateStore` (`koma_h3/v3/continuity/portrait_registry.py`, 232 LOC)**: Persists relative-URI `front`/`side`/`back` views with SHA-256 and locked hair/costume descriptors, selects at most one view per character for `Ref2VA` (`<= 9` Autogrow cap), and enforces fail-closed ATAS world-state commits (rejected shots never mutate committed state).
+- **Zero-`insightface` 28-Point Anime ROI Plugin (`koma_h3/v3/continuity/anime_roi_plugin.py`, 223 LOC)**: Optional lazy MIT `hysts/anime-face-detector-hrnetv2` (`38.9 MB`) landmark extractor (`extract_rois_from_28_landmarks`, `HystsAnimeLandmarkDetector`, `create_anime_landmark_roi_provider`, `describe_anime_roi_plugin`) with BGR channel conversion, `assert_no_insightface` guard, and pure-NumPy heuristic fallback; wired into `estimate_mouth_roi_heuristic`, `surgical_repair_v3.py`, and `liveportrait_adapter.py`.
+- **4-Corner Homography Signage + Linear Satsuei + `HyperFrames` `window.__hf` Dual Contract + MCP `Video Receipt` & Async Jobs + JianYing NLE (`koma_h3/v3/satsuei/homography_satsuei.py`, `koma_h3/v3/mcp_receipt.py`, `koma_h3/v3/nle_jianying.py`)**: 8-DOF premultiplied-alpha perspective warp (`order_quad_corners`, `solve_homography_4pt`, `warp_rgba_homography`, `composite_warped_signage` with luma modulation & occlusion mask), IEC 61966-2-1 linear-light 3-scale Tokako bloom/halation (`apply_linear_satsuei_grade`), dual-contract `window.__hf={duration,seek}` + `window.renderAt(timeMs)` + `data-composition-id` + `.clip` + `mulberry32` in `code_hyperframes.py`, PII-redacted `Video Receipt` + bounded `AsyncJobStore` (`koma_job_submit`, `koma_job_status`) in `mcp_server.py`, and optional Apache-2.0 `pyJianYingDraft` exporter.
+- **Fusion Wave 1 Offline Test Suite**: `tests/test_fusion_wave1.py` (435 LOC, 21 tests covering all 4 vertical enhancements, red-team path/license/insightface boundaries, and clean subprocess import isolation).
+
+### Verified
+- **Offline strict gates (all PASS)**:
+  - `631/631` unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`).
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS (files=268, configs=6, total_loc=60739, active_errors=0)`.
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS (v3_loc=6320<=6500, max_file=437<=450, legacy_loc=51179<=51200, islands=0, violations=0, top_level_heavy_imports=[])`.
+  - `scripts/oss_preflight_audit.py`: `PASS (error_count=0, AWE=0.0, exploits=25/25, torch_loaded=false, curated=14.352 MiB)`.
+- **Colab L4 H3 Complementary Stack 4K E2E (`R28-fusion-wave1-colab`, `overall_pass=True`, `12/12` gates)**:
+  - `3840x2160`, `266f`, `11.08s`, `18.56 MiB`, `-16.0 LUFS / -2.0 dBTP`; `VoxCPM2` 48 kHz (`0 clones`, `[breath]`/`[sigh]` stripped, VAD tail max `-42.82 / -43.21 dBFS < -42.0`); `AddGuide [0, 51/52, -1]` + `hysts_hrnetv2_28pt` ROI (`0.85–1.00` conf, zero `insightface`) lifted `S03 av=+0.624 (twitch=0.0, -41.7 ms BT.1359)` and `S05 av=+0.727 (twitch=0.0, 0.0 ms BT.1359, up from R27 0.276)`; `S02 fl2va` `frozen_ratio=0.000, flow_px=0.355`; `CharacterPortraitRegistry` 3-view lock yielded `hair_delta_e=0.0`; `ATAS GVC` committed 5/5 passing shots and rejected 4 failing/synthetic attempts; `S03` oblique 4-corner Homography wooden plaque + linear Satsuei border clean; `S01` HyperFrames dual-contract 4K `0 VRAM`; Colab L4 runtime immediately deleted (`remaining_runtimes=[]`).
+
 ## [0.5.4.dev0] - 2026-12-24 (Phase 2B + Phase 3: QD Brain, Layered Surgical Repair, Mode A Funnel, stdio MCP, 4 Apache-2.0 Templates, LOC Ratchet & 4-Way Full Audit)
 
 > Local dev commits only (no remote push, no PyPI upload).
