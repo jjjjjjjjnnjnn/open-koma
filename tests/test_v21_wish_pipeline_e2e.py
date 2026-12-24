@@ -105,6 +105,36 @@ class TestV21WishPipelineE2E(unittest.TestCase):
                 self.assertNotIn("llama_cpp", sys.modules)
                 self.assertEqual(res_dry.native_writer_kind, "deterministic_offline_creative")
 
+    def test_run_story_room_unloads_owned_writer_in_finally(self) -> None:
+        from unittest import mock
+        from koma_h3.wish_brain.intent_parser import parse_wish
+        from koma_h3.wish_brain.story_room import run_story_room
+
+        class _FakeOwnedWriter:
+            writer_kind = "native_llama_cpp"
+            gguf_path = Path("fake_qwen.gguf")
+            def __init__(self, fail: bool = False) -> None:
+                self.unloaded = 0
+                self._fail = fail
+            def draft_creative_treatment(self, wish_text: str, **kwargs) -> str:
+                if self._fail:
+                    raise RuntimeError("boom")
+                return "【标题】拉面谜局\n【主题】反转\n【冲突】嘴硬\n【伏笔】碗\n【反转】早看穿了\n【台词】你先吃吧\n【台词】凉了可别怪谁"
+            def unload(self) -> None:
+                self.unloaded += 1
+
+        spec = parse_wish("15秒深夜拉面馆识破谎言反转短片", block_count_override=4)
+        w_ok = _FakeOwnedWriter(fail=False)
+        with mock.patch("koma_h3.runtime.native_llm.NativeLocalCreativeWriter", return_value=w_ok):
+            run_story_room(spec, offline_story=False)
+        self.assertEqual(w_ok.unloaded, 1)
+
+        w_err = _FakeOwnedWriter(fail=True)
+        with mock.patch("koma_h3.runtime.native_llm.NativeLocalCreativeWriter", return_value=w_err):
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                run_story_room(spec, offline_story=False)
+        self.assertEqual(w_err.unloaded, 1)
+
     def test_zero_heavy_imports_in_fresh_subprocess(self) -> None:
         code = (
             "import sys;"

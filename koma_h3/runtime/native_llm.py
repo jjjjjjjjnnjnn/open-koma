@@ -365,6 +365,12 @@ class NativeLocalCreativeWriter:
         """Release any loaded in-process model handle and flush CUDA cache if active."""
         had_handle = self._handle is not None or self._tokenizer is not None
         prev_kind = self.writer_kind
+        close_fn = getattr(self._handle, "close", None)
+        if callable(close_fn):
+            try:
+                close_fn()
+            except Exception:
+                pass
         self._handle = None
         self._tokenizer = None
         self._active_backend = "deterministic"

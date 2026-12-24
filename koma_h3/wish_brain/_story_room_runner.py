@@ -145,102 +145,102 @@ def run_story_room(
                 raw_treatment = active_writer.draft_creative_treatment(wish_text, archetype_hint=archetype)
         writer_kind = str(getattr(active_writer, "writer_kind", writer_kind))
 
-    parsed = parse_freeform_creative_draft(raw_treatment)
-    subject, setting, default_prop = _pick_wish_focus(wish_text, language=lang)
-    active_props = tuple(dict.fromkeys([default_prop, *(p for p in parsed["props"] if p)]))[:4]
-    title = parsed["title"] or (f"{subject}と{default_prop}" if lang == "ja" else (f"{subject} und {default_prop}" if lang == "de" else (f"{subject}与{default_prop}" if is_zh else f"{subject} and {default_prop}")))
-    theme_thesis = parsed["theme_thesis"] or (f"围绕{subject}与{default_prop}的克制反转。" if is_zh else f"A restrained reversal anchored in {subject} and {default_prop}.")
-    conflict = parsed["conflict"] or (f"{subject}在{setting}面对{default_prop}带来的错位。" if is_zh else f"{subject} faces a sharp misalignment over {default_prop} at {setting}.")
-    logline = parsed["logline"] or conflict
+        parsed = parse_freeform_creative_draft(raw_treatment)
+        subject, setting, default_prop = _pick_wish_focus(wish_text, language=lang)
+        active_props = tuple(dict.fromkeys([default_prop, *(p for p in parsed["props"] if p)]))[:4]
+        title = parsed["title"] or (f"{subject}と{default_prop}" if lang == "ja" else (f"{subject} und {default_prop}" if lang == "de" else (f"{subject}与{default_prop}" if is_zh else f"{subject} and {default_prop}")))
+        theme_thesis = parsed["theme_thesis"] or (f"围绕{subject}与{default_prop}的克制反转。" if is_zh else f"A restrained reversal anchored in {subject} and {default_prop}.")
+        conflict = parsed["conflict"] or (f"{subject}在{setting}面对{default_prop}带来的错位。" if is_zh else f"{subject} faces a sharp misalignment over {default_prop} at {setting}.")
+        logline = parsed["logline"] or conflict
 
-    roles = _roles_for_count(block_count, archetype)
-    climax_candidates = [i for i, r in enumerate(roles) if r == "climax"]
-    double_climax = len(climax_candidates) > 1
-    single_climax_idx = climax_candidates[0] if climax_candidates else max(0, block_count - 1)
-    planted_block, payoff_block = 0, (min(block_count - 1, max(1, single_climax_idx)) if block_count >= 2 else 0)
-    setup_text = (parsed["setups"][0] if parsed["setups"] else "") or (f"开场将{default_prop}放入前景焦点并留出空间线索" if is_zh else f"Plant {default_prop} in foreground focus with an edge spatial cue")
-    payoff_text = parsed["climax"] or parsed["reversal"] or (f"后段回收{default_prop}，完成认知翻面" if is_zh else f"Pay off {default_prop} to invert the opening expectation")
-    causality_pair = (f"B{planted_block}:{setup_text[:48]}", f"B{payoff_block}:{payoff_text[:48]}")
-    # Build multi-prop SetupPayoffLink edges when multiple props exist.
-    sp_links = tuple(
-        SetupPayoffLink(
-            link_id=f"sp_{i + 1:02d}", prop_or_cue=prop,
-            planted_block=planted_block if i == 0 else min(block_count - 1, i),
-            payoff_block=payoff_block, planted_detail=setup_text if i == 0 else f"Introduce {prop} detail.",
-            payoff_detail=payoff_text if i == 0 else f"Resolve {prop} at payoff.",
+        roles = _roles_for_count(block_count, archetype)
+        climax_candidates = [i for i, r in enumerate(roles) if r == "climax"]
+        double_climax = len(climax_candidates) > 1
+        single_climax_idx = climax_candidates[0] if climax_candidates else max(0, block_count - 1)
+        planted_block, payoff_block = 0, (min(block_count - 1, max(1, single_climax_idx)) if block_count >= 2 else 0)
+        setup_text = (parsed["setups"][0] if parsed["setups"] else "") or (f"开场将{default_prop}放入前景焦点并留出空间线索" if is_zh else f"Plant {default_prop} in foreground focus with an edge spatial cue")
+        payoff_text = parsed["climax"] or parsed["reversal"] or (f"后段回收{default_prop}，完成认知翻面" if is_zh else f"Pay off {default_prop} to invert the opening expectation")
+        causality_pair = (f"B{planted_block}:{setup_text[:48]}", f"B{payoff_block}:{payoff_text[:48]}")
+        # Build multi-prop SetupPayoffLink edges when multiple props exist.
+        sp_links = tuple(
+            SetupPayoffLink(
+                link_id=f"sp_{i + 1:02d}", prop_or_cue=prop,
+                planted_block=planted_block if i == 0 else min(block_count - 1, i),
+                payoff_block=payoff_block, planted_detail=setup_text if i == 0 else f"Introduce {prop} detail.",
+                payoff_detail=payoff_text if i == 0 else f"Resolve {prop} at payoff.",
+            )
+            for i, prop in enumerate(active_props[:3] or (default_prop,))
         )
-        for i, prop in enumerate(active_props[:3] or (default_prop,))
-    )
 
-    raw_lines = [ln for ln in parsed["dialogue_lines"] if ln] or (["先看手里这个。", "刚才那一下，不算。", "我早留着位置呢。"] if is_zh else ["Keep eyes on this.", "Wait, check that corner.", "I saved this spot for it."])
-    sub_bank = _subtext_bank(archetype, is_zh)
-    turn_count = min(max(2 if block_count >= 2 else 1, len(raw_lines)), max(2, block_count))
-    dialogue_turns: list[DialogueTurn] = []
-    for t_idx in range(turn_count):
-        blk_idx = min(block_count - 1, int(round(t_idx * (block_count - 1) / max(1, turn_count - 1)))) if turn_count > 1 else 0
-        surface = raw_lines[t_idx % len(raw_lines)].strip().strip("「」\"'“”")
-        subtext, emotion, cue, cut_mode, prelap = sub_bank[t_idx % len(sub_bank)]
-        if subtext.strip() == surface.strip():
-            subtext = "压住真实反应，借动作转移焦点。" if is_zh else "Masks true reaction behind a small prop gesture."
-        dialogue_turns.append(DialogueTurn(blk_idx, subject if t_idx % 2 == 0 else ("对方" if is_zh else "counterpart"), surface, subtext, emotion, cue, cut_mode, prelap))
+        raw_lines = [ln for ln in parsed["dialogue_lines"] if ln] or (["先看手里这个。", "刚才那一下，不算。", "我早留着位置呢。"] if is_zh else ["Keep eyes on this.", "Wait, check that corner.", "I saved this spot for it."])
+        sub_bank = _subtext_bank(archetype, is_zh)
+        turn_count = min(max(2 if block_count >= 2 else 1, len(raw_lines)), max(2, block_count))
+        dialogue_turns: list[DialogueTurn] = []
+        for t_idx in range(turn_count):
+            blk_idx = min(block_count - 1, int(round(t_idx * (block_count - 1) / max(1, turn_count - 1)))) if turn_count > 1 else 0
+            surface = raw_lines[t_idx % len(raw_lines)].strip().strip("「」\"'“”")
+            subtext, emotion, cue, cut_mode, prelap = sub_bank[t_idx % len(sub_bank)]
+            if subtext.strip() == surface.strip():
+                subtext = "压住真实反应，借动作转移焦点。" if is_zh else "Masks true reaction behind a small prop gesture."
+            dialogue_turns.append(DialogueTurn(blk_idx, subject if t_idx % 2 == 0 else ("对方" if is_zh else "counterpart"), surface, subtext, emotion, cue, cut_mode, prelap))
 
-    ending_tail = (dialogue_turns[-1].surface_text if dialogue_turns else parsed["ending"]).strip()
-    ending_form = "question" if ending_tail.endswith(("?", "？")) else "statement"
-    unsayable_core = theme_thesis[:72]
-    turn_by_blk = {dt.block_index: dt for dt in dialogue_turns}
-    parsed_beats = list(parsed["beats"])
-    beats: list[CognitiveBeat] = []
-    open_loop_hook = ""
-    for idx in range(block_count):
-        role = roles[idx]
-        raw_b = (parsed_beats[idx] if idx < len(parsed_beats) else "").strip() or (
-            (parsed["climax"] or f"{subject}在{setting}揭开{default_prop}的真正意图。") if (role == "climax" and is_zh)
-            else ((parsed["reversal"] or f"局面围绕{default_prop}陡然翻转。") if (role == "reversal" and is_zh)
-                  else (f"{subject}在{setting}摆正{default_prop}。" if is_zh else f"{subject} positions {default_prop} inside {setting}."))
-        )
-        if idx == 0:
-            open_loop_hook = raw_b[:72]
-        dt = turn_by_blk.get(idx) or dialogue_turns[min(len(dialogue_turns) - 1, idx)]
-        vturn = ("+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +") if role == "climax" else ("+ -> -" if role in ("cold_open", "setup", "title_drop", "escalation") else "- -> +")
-        beats.append(CognitiveBeat(idx, idx, role, _cognitive_stage_for_role(role), raw_b, f"{subject}与{default_prop}在{setting}完成「{role}」动作节拍" if is_zh else f"{subject} acts on {default_prop} inside {setting} for the {role} beat", setting, round(block_durations[idx], 3), (idx == single_climax_idx), active_props[:2], vturn, {"said": dt.surface_text, "unsaid": dt.subtext, "unsayable": unsayable_core}, default_prop, ending_form if idx == block_count - 1 else "statement", causality_pair if idx in (planted_block, payoff_block) else ("", ""), open_loop_hook if idx == 0 else ""))
+        ending_tail = (dialogue_turns[-1].surface_text if dialogue_turns else parsed["ending"]).strip()
+        ending_form = "question" if ending_tail.endswith(("?", "？")) else "statement"
+        unsayable_core = theme_thesis[:72]
+        turn_by_blk = {dt.block_index: dt for dt in dialogue_turns}
+        parsed_beats = list(parsed["beats"])
+        beats: list[CognitiveBeat] = []
+        open_loop_hook = ""
+        for idx in range(block_count):
+            role = roles[idx]
+            raw_b = (parsed_beats[idx] if idx < len(parsed_beats) else "").strip() or (
+                (parsed["climax"] or f"{subject}在{setting}揭开{default_prop}的真正意图。") if (role == "climax" and is_zh)
+                else ((parsed["reversal"] or f"局面围绕{default_prop}陡然翻转。") if (role == "reversal" and is_zh)
+                      else (f"{subject}在{setting}摆正{default_prop}。" if is_zh else f"{subject} positions {default_prop} inside {setting}."))
+            )
+            if idx == 0:
+                open_loop_hook = raw_b[:72]
+            dt = turn_by_blk.get(idx) or dialogue_turns[min(len(dialogue_turns) - 1, idx)]
+            vturn = ("+ -> -" if archetype in ("folklore_irony_satire", "optical_mystery_reversal") else "- -> +") if role == "climax" else ("+ -> -" if role in ("cold_open", "setup", "title_drop", "escalation") else "- -> +")
+            beats.append(CognitiveBeat(idx, idx, role, _cognitive_stage_for_role(role), raw_b, f"{subject}与{default_prop}在{setting}完成「{role}」动作节拍" if is_zh else f"{subject} acts on {default_prop} inside {setting} for the {role} beat", setting, round(block_durations[idx], 3), (idx == single_climax_idx), active_props[:2], vturn, {"said": dt.surface_text, "unsaid": dt.subtext, "unsayable": unsayable_core}, default_prop, ending_form if idx == block_count - 1 else "statement", causality_pair if idx in (planted_block, payoff_block) else ("", ""), open_loop_hook if idx == 0 else ""))
 
-    compressed_brief, constraint_density = _build_compressed_brief(title, archetype, single_climax_idx, active_props, len(raw_treatment), is_zh)
-    anti_ai_hits = _safe_lint(title, layer="narration", field_name="story.title") + _safe_lint(theme_thesis, layer="narration", field_name="story.theme_thesis") + _safe_lint(compressed_brief, layer="narration", field_name="story.compressed_brief")
-    for dt in dialogue_turns:
-        anti_ai_hits.extend(_safe_lint(dt.surface_text, layer="dialogue", field_name=f"story.dialogue[{dt.block_index}]"))
-    dropoff_risks = (["missing_cold_open_hook"] if (not beats or not beats[0].summary.strip()) else [])
-    if not _wish_allows_rain(wish_text) and _RAIN_LEAK_RE.search(" ".join([title, logline, theme_thesis, *(b.summary for b in beats), *(d.surface_text for d in dialogue_turns)])):
-        dropoff_risks.append("unprompted_weather_boilerplate_leakage")
-    exposition_flags = (["explicit_theme_exposition"] if (_EXPOSITION_RE.search(logline) or any(_EXPOSITION_RE.search(d.surface_text) for d in dialogue_turns)) else [])
-    if any(not d.subtext.strip() or d.subtext.strip() == d.surface_text.strip() for d in dialogue_turns):
-        exposition_flags.append("flat_subtext_echo")
-    mp_ratio = round(sum(1 for b in beats if b.cognitive_stage in ("expectation", "anomaly")) / float(max(1, sum(1 for b in beats if b.cognitive_stage in ("reframe", "payoff")))), 3)
-    if double_climax:
-        dropoff_risks.append("double_climax_detected")
-    if mp_ratio > 3.0:
-        dropoff_risks.append("mystery_payoff_ratio_exceeded")
-    # Enforce >= 1 emotional polarity shift (Setup -> Misdirection/Tension -> Payoff) across multi-line scripts.
-    polarity_report = audit_emotional_polarity_shift(dialogue_turns, beats)
-    if len(dialogue_turns) >= 2 and polarity_report["shift_count"] < 1:
-        dialogue_turns = _ensure_emotional_polarity_shift(dialogue_turns, archetype, is_zh)
+        compressed_brief, constraint_density = _build_compressed_brief(title, archetype, single_climax_idx, active_props, len(raw_treatment), is_zh)
+        anti_ai_hits = _safe_lint(title, layer="narration", field_name="story.title") + _safe_lint(theme_thesis, layer="narration", field_name="story.theme_thesis") + _safe_lint(compressed_brief, layer="narration", field_name="story.compressed_brief")
+        for dt in dialogue_turns:
+            anti_ai_hits.extend(_safe_lint(dt.surface_text, layer="dialogue", field_name=f"story.dialogue[{dt.block_index}]"))
+        dropoff_risks = (["missing_cold_open_hook"] if (not beats or not beats[0].summary.strip()) else [])
+        if not _wish_allows_rain(wish_text) and _RAIN_LEAK_RE.search(" ".join([title, logline, theme_thesis, *(b.summary for b in beats), *(d.surface_text for d in dialogue_turns)])):
+            dropoff_risks.append("unprompted_weather_boilerplate_leakage")
+        exposition_flags = (["explicit_theme_exposition"] if (_EXPOSITION_RE.search(logline) or any(_EXPOSITION_RE.search(d.surface_text) for d in dialogue_turns)) else [])
+        if any(not d.subtext.strip() or d.subtext.strip() == d.surface_text.strip() for d in dialogue_turns):
+            exposition_flags.append("flat_subtext_echo")
+        mp_ratio = round(sum(1 for b in beats if b.cognitive_stage in ("expectation", "anomaly")) / float(max(1, sum(1 for b in beats if b.cognitive_stage in ("reframe", "payoff")))), 3)
+        if double_climax:
+            dropoff_risks.append("double_climax_detected")
+        if mp_ratio > 3.0:
+            dropoff_risks.append("mystery_payoff_ratio_exceeded")
+        # Enforce >= 1 emotional polarity shift (Setup -> Misdirection/Tension -> Payoff) across multi-line scripts.
         polarity_report = audit_emotional_polarity_shift(dialogue_turns, beats)
-        if polarity_report["shift_count"] < 1:
-            dropoff_risks.append("missing_emotional_polarity_shift")
-    score = round(max(0.0, 100.0 - len(dropoff_risks) * 18.0 - len(exposition_flags) * 12.0 - len(anti_ai_hits) * 10.0 - (20.0 if double_climax else 0.0) - (10.0 if constraint_density > 0.30 else 0.0)), 2)
-    notes = [*(["dropoff=" + ",".join(dropoff_risks)] if dropoff_risks else []), *(["exposition=" + ",".join(exposition_flags)] if exposition_flags else []), *([f"anti_ai_hits={len(anti_ai_hits)}"] if anti_ai_hits else []), *(["collapse_to_single_climax"] if double_climax else []), *(["balance_mystery_to_payoff_ratio<=3.0"] if mp_ratio > 3.0 else [])]
-    audit = EditorialAuditReport(tuple(dropoff_risks), tuple(exposition_flags), double_climax, mp_ratio, tuple(anti_ai_hits), constraint_density, score, "; ".join(notes), int(polarity_report["shift_count"]))
+        if len(dialogue_turns) >= 2 and polarity_report["shift_count"] < 1:
+            dialogue_turns = _ensure_emotional_polarity_shift(dialogue_turns, archetype, is_zh)
+            polarity_report = audit_emotional_polarity_shift(dialogue_turns, beats)
+            if polarity_report["shift_count"] < 1:
+                dropoff_risks.append("missing_emotional_polarity_shift")
+        score = round(max(0.0, 100.0 - len(dropoff_risks) * 18.0 - len(exposition_flags) * 12.0 - len(anti_ai_hits) * 10.0 - (20.0 if double_climax else 0.0) - (10.0 if constraint_density > 0.30 else 0.0)), 2)
+        notes = [*(["dropoff=" + ",".join(dropoff_risks)] if dropoff_risks else []), *(["exposition=" + ",".join(exposition_flags)] if exposition_flags else []), *([f"anti_ai_hits={len(anti_ai_hits)}"] if anti_ai_hits else []), *(["collapse_to_single_climax"] if double_climax else []), *(["balance_mystery_to_payoff_ratio<=3.0"] if mp_ratio > 3.0 else [])]
+        audit = EditorialAuditReport(tuple(dropoff_risks), tuple(exposition_flags), double_climax, mp_ratio, tuple(anti_ai_hits), constraint_density, score, "; ".join(notes), int(polarity_report["shift_count"]))
 
-    live_foley, live_ma, details_src = (), (), "deterministic_offline"
-    eff_kind = str(getattr(active_writer, "writer_kind", "") or "").strip().lower()
-    if (not offline_story) and active_writer is not None and (eff_kind not in _NON_LIVE_WRITER_KINDS or callable(getattr(active_writer, "_ensure_loaded", None))):
-        craft = request_live_scene_craft_payload(active_writer, wish_text, block_count=block_count, total_duration_s=sum(block_durations), speaker_id=subject, setting=setting, props=active_props, language=lang)
-        if craft.get("source") == "live_local_writer" and craft.get("dialogue_lines"):
-            from koma_h3.wish_brain.intent_parser import resolve_speaker_role_alignment
-            dialogue_turns = [
-                DialogueTurn(int(e.get("block_index", min(block_count - 1, i))), resolve_speaker_role_alignment(str(e.get("speaker") or subject), wish_text)["speaker_id"] or subject, str(e["text"]).strip(), (str(e.get("subtext") or "").strip() if str(e.get("subtext") or "").strip() != str(e["text"]).strip() else sub_bank[i % len(sub_bank)][0]), str(e.get("emotion") or sub_bank[i % len(sub_bank)][1]).strip(), sub_bank[i % len(sub_bank)][2], sub_bank[i % len(sub_bank)][3], sub_bank[i % len(sub_bank)][4])
-                for i, e in enumerate(craft["dialogue_lines"])
-            ]
-            live_foley, live_ma, details_src = tuple(craft.get("foley_cues") or ()), tuple(craft.get("ma_pockets") or ()), "live_local_writer"
+        live_foley, live_ma, details_src = (), (), "deterministic_offline"
+        eff_kind = str(getattr(active_writer, "writer_kind", "") or "").strip().lower()
+        if (not offline_story) and active_writer is not None and (eff_kind not in _NON_LIVE_WRITER_KINDS or callable(getattr(active_writer, "_ensure_loaded", None))):
+            craft = request_live_scene_craft_payload(active_writer, wish_text, block_count=block_count, total_duration_s=sum(block_durations), speaker_id=subject, setting=setting, props=active_props, language=lang)
+            if craft.get("source") == "live_local_writer" and craft.get("dialogue_lines"):
+                from koma_h3.wish_brain.intent_parser import resolve_speaker_role_alignment
+                dialogue_turns = [
+                    DialogueTurn(int(e.get("block_index", min(block_count - 1, i))), resolve_speaker_role_alignment(str(e.get("speaker") or subject), wish_text)["speaker_id"] or subject, str(e["text"]).strip(), (str(e.get("subtext") or "").strip() if str(e.get("subtext") or "").strip() != str(e["text"]).strip() else sub_bank[i % len(sub_bank)][0]), str(e.get("emotion") or sub_bank[i % len(sub_bank)][1]).strip(), sub_bank[i % len(sub_bank)][2], sub_bank[i % len(sub_bank)][3], sub_bank[i % len(sub_bank)][4])
+                    for i, e in enumerate(craft["dialogue_lines"])
+                ]
+                live_foley, live_ma, details_src = tuple(craft.get("foley_cues") or ()), tuple(craft.get("ma_pockets") or ()), "live_local_writer"
     finally:
         if owned_writer is not None and callable(getattr(owned_writer, "unload", None)):
             owned_writer.unload()

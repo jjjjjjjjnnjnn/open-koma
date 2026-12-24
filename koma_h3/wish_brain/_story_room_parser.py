@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from koma_h3.wish_brain._story_room_craft import _strip_think_reasoning_blocks
 from koma_h3.wish_brain._story_room_models import _RAIN_LEAK_RE, _detect_story_lang, select_story_archetype
 
 _BRACKET_SECTION_RE = re.compile(r"^\s*【\s*([^】]{1,20})\s*】\s*[:：]?\s*(.*)$")
@@ -61,7 +62,8 @@ def _split_list_items(text: str) -> list[str]:
 
 def parse_freeform_creative_draft(raw_text: str) -> dict[str, Any]:
     """Tolerantly parse unconstrained prose with `【...】`, Markdown, or bullet labels."""
-    text = str(raw_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    cleaned_raw, _ = _strip_think_reasoning_blocks(raw_text)
+    text = cleaned_raw.replace("\r\n", "\n").replace("\r", "\n").strip()
     buckets: dict[str, list[str]] = {}
     parsed_sections: list[str] = []
     current_key: str | None = None
