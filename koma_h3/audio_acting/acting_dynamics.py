@@ -387,13 +387,20 @@ def audit_dramatic_arc_contrast(
     return result
 
 
+from koma_h3.audio_acting.arc_contrast import (
+    build_high_contrast_line_prompts,
+    select_arc_contrast_winning_takes,
+)
+
 __all__ = [
     "ACTING_BUCKET_PROFILES",
     "ActingBucketProfile",
     "audit_dramatic_arc_contrast",
+    "build_high_contrast_line_prompts",
     "classify_emotion_bucket",
     "compile_per_line_acting_directive",
     "detect_leading_breath_artifact",
     "emotion_bucket_arousal",
+    "select_arc_contrast_winning_takes",
     "trim_leading_breath_artifact",
 ]

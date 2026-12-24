@@ -14,7 +14,10 @@ from koma_h3.wish_brain._shot_director_plans import (
     _SCALE_FOCAL_MM,
 )
 from koma_h3.wish_brain._shot_director_types import (
+    ALTERNATING_DIALOGUE_SCALES,
+    CLEAN_UNADORNED_SIGNAGE_GUARD,
     FLAT_2D_UNSAFE_MOVES,
+    HIGH_MOTION_HOOK_MOVES,
     STUDIO_CLEAN_MAX_REFERENCES,
     VALID_SHOT_MODES,
     VALID_SHOT_SCALES,
@@ -24,6 +27,7 @@ from koma_h3.wish_brain._shot_director_types import (
     StagingPlanes,
     _AXIS_BRIDGE_SCALES,
     _FLAT_2D_SAFE_REMAP,
+    _STATIC_HOOK_MOVES,
     resolve_studio_clean_profile,
     sanitize_negative_space_prompt,
 )
@@ -182,12 +186,16 @@ def plan_directorial_shots(
     n = len(beats)
     for idx, beat in enumerate(beats):
         shot_scale = scale_plan[min(len(scale_plan) - 1, idx)]
-        if arch != "intimate_pov_micro_acting" and len(shots) >= 2 and shots[-1].shot_scale == shot_scale and shots[-2].shot_scale == shot_scale:
-            shot_scale = next((alt for alt in VALID_SHOT_SCALES if alt != shot_scale), shot_scale)
+        # Enforce alternating close/medium scales (`ECU/MCU/OTS/CU`) across adjacent beats.
+        if arch != "intimate_pov_micro_acting" and shots and shots[-1].shot_scale == shot_scale:
+            shot_scale = next((alt for alt in ALTERNATING_DIALOGUE_SCALES if alt != shot_scale), shot_scale)
         focal_mm = _SCALE_FOCAL_MM.get(shot_scale, 40)
         cam_slug = _resolve_camera_slug(lex, cam_plan[idx % len(cam_plan)])
         if flat_2d and (cam_slug in FLAT_2D_UNSAFE_MOVES or cam_slug in _FLAT_2D_SAFE_REMAP):
-            cam_slug = _resolve_camera_slug(lex, _FLAT_2D_SAFE_REMAP.get(cam_slug, ("pan", "locked-off-shot")), fallback="pan")
+            cam_slug = _resolve_camera_slug(lex, _FLAT_2D_SAFE_REMAP.get(cam_slug, ("pan", "dolly-in")), fallback="pan")
+        # Enforce 0-2s high-motion opening hook (never a static/locked-off opener in narrative mode).
+        if idx == 0 and cam_slug in _STATIC_HOOK_MOVES:
+            cam_slug = _resolve_camera_slug(lex, HIGH_MOTION_HOOK_MOVES, fallback="dolly-in")
         if beat.role == "title_drop" and len(color_plan) >= 2:
             color_cue = color_plan[1]
         elif arch == "absurd_workplace_inversion":
@@ -204,6 +212,7 @@ def plan_directorial_shots(
         eyeline_axis = "direct_lens_pov" if arch == "intimate_pov_micro_acting" else ("ots_locked_180" if shot_scale == "OTS" else "left_to_right_180")
         cut_mode, prelap_s = dialogue_by_block[beat.block_index] if beat.block_index in dialogue_by_block else _semantic_audio_cut(beat.role, cam_slug)
         micro_acting = _build_micro_acting_beats(arch, beat.role, beat.is_climax)
+        signage_guard = CLEAN_UNADORNED_SIGNAGE_GUARD if flat_2d else ""
         shots.append(ShotDesign(
             block_index=beat.block_index, beat_role=beat.role, shot_scale=shot_scale, focal_mm=focal_mm,
             camera_move_slug=cam_slug, camera_motivation=f"motivate {beat.role} ({beat.cognitive_stage}) via {shot_scale} {focal_mm}mm {cam_slug}",
@@ -214,5 +223,6 @@ def plan_directorial_shots(
             rhythm_template=_select_rhythm_template(arch, beat.role, beat.is_climax),
             blocking_boxes=_build_blocking_boxes(eyeline_axis, shot_scale),
             depth_parallax=plan_depth_parallax_spec(shot_scale, cam_slug, is_opening=(idx == 0)),
+            clean_signage_guard=signage_guard,
         ))
     return tuple(shots)

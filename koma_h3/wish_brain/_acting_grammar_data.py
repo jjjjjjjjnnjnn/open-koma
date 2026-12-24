@@ -89,6 +89,20 @@ PAINTED_2D_ANTI_CGI_GUARD = (
     "hand-drawn flat 2D cel animation, painted matte 2D backgrounds, crisp colored-ink linework, "
     "limited-fps held-frame timing"
 )
+CLEAN_UNADORNED_SIGNAGE_GUARD = "blank unadorned paper lanterns and plain clean cedar woodwork"
+DEFAULT_FORBIDDEN_STATIC_CAMERA_PHRASES: tuple[str, ...] = (
+    "locked camera",
+    "locked steady camera",
+    "static tripod shot",
+)
+DEFAULT_KINETIC_MOTION_VERBS: tuple[str, ...] = (
+    "push-in",
+    "whip-pan",
+    "snap-zoom",
+    "dolly-track",
+    "shoulder-shift",
+    "lantern-sway",
+)
 
 VISIBLE_MICRO_ACTING_MAP: dict[str, dict[str, Any]] = {
     "happy": {"physical_cues": ("outer eye corners crinkle slightly", "cheeks lift while breath opens through relaxed lips", "shoulders drop 1cm into easy posture"), "reads_min_hold_s": 0.45, "living_hold_bounds": {"breath_pct": 2.0, "blink_interval_s": 3.3, "snap_hold_frames": 2}},

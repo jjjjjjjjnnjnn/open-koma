@@ -126,15 +126,25 @@ def match_block_audio_rms(
     peak_ceiling_dbtp: float = -2.0,
     pre_aac_headroom_db: float = 0.5,
     silence_rms_floor: float = 1e-7,
+    block_roles: Any = None,
+    dialogue_rms_floor_dbfs: float = -38.0,
+    ambient_target_dbfs: float = -36.0,
+    ambient_max_gain_db: float = 6.0,
 ) -> tuple[list[Any], dict[str, Any]]:
-    """Normalize per-block PCM RMS toward a peak-feasible chain target with pre-AAC headroom."""
+    """Normalize per-block PCM RMS toward a role-aware peak-feasible chain target.
+
+    Only dialogue blocks (`role == "dialogue"`, or when `block_roles is None`,
+    blocks with `cur_db >= dialogue_rms_floor_dbfs`) enter `feasible_rms_list` so
+    quiet ambient/foley shots never drag down the dialogue chain target.
+    """
     import numpy as np
 
     tgt, gain_cap, ceil_db, headroom, floor = (
         float(target_dbfs), abs(float(max_gain_db)), float(peak_ceiling_dbtp),
         float(pre_aac_headroom_db), float(silence_rms_floor),
     )
-    if not all(math.isfinite(x) for x in (tgt, gain_cap, ceil_db, headroom, floor)):
+    dlg_floor, amb_tgt, amb_cap = float(dialogue_rms_floor_dbfs), float(ambient_target_dbfs), abs(float(ambient_max_gain_db))
+    if not all(math.isfinite(x) for x in (tgt, gain_cap, ceil_db, headroom, floor, dlg_floor, amb_tgt, amb_cap)):
         raise ValueError("match_block_audio_rms parameters must be finite")
     if ceil_db > 0.0:
         raise ValueError(f"peak_ceiling_dbtp must be <= 0.0, got {ceil_db}")
@@ -146,12 +156,21 @@ def match_block_audio_rms(
     effective_peak_ceiling_db = ceil_db - headroom
     peak_lin_ceil = float(10.0 ** (effective_peak_ceiling_db / 20.0))
 
+    raw_blocks = list(wav_blocks)
+    if block_roles is not None:
+        roles_norm = [str(r or "dialogue").strip().lower() for r in block_roles]
+        if len(roles_norm) != len(raw_blocks):
+            raise ValueError(f"block_roles length ({len(roles_norm)}) must match wav_blocks ({len(raw_blocks)})")
+    else:
+        roles_norm = None
+
     decoded_blocks: list[Any] = []
     block_stats: list[tuple[float, float] | None] = []
+    resolved_roles: list[str] = []
     feasible_rms_list: list[float] = []
     silent_indices: list[int] = []
 
-    for idx, raw_blk in enumerate(wav_blocks):
+    for idx, raw_blk in enumerate(raw_blocks):
         arr = np.asarray(raw_blk)
         if np.issubdtype(arr.dtype, np.integer):
             info = np.iinfo(arr.dtype)
@@ -161,6 +180,7 @@ def match_block_audio_rms(
         if pcm.size == 0:
             decoded_blocks.append(pcm)
             block_stats.append(None)
+            resolved_roles.append(roles_norm[idx] if roles_norm is not None else "silent")
             silent_indices.append(idx)
             continue
         if not np.all(np.isfinite(pcm)):
@@ -169,13 +189,17 @@ def match_block_audio_rms(
         if rms_before <= floor:
             decoded_blocks.append(pcm)
             block_stats.append(None)
+            resolved_roles.append(roles_norm[idx] if roles_norm is not None else "silent")
             silent_indices.append(idx)
             continue
         cur_db = 20.0 * math.log10(rms_before)
         peak_db = 20.0 * math.log10(max(floor, float(np.max(np.abs(pcm)))))
+        role = roles_norm[idx] if roles_norm is not None else ("dialogue" if cur_db >= dlg_floor else "ambient")
         decoded_blocks.append(pcm)
         block_stats.append((cur_db, peak_db))
-        feasible_rms_list.append(cur_db + min(gain_cap, effective_peak_ceiling_db - peak_db))
+        resolved_roles.append(role)
+        if role == "dialogue":
+            feasible_rms_list.append(cur_db + min(gain_cap, effective_peak_ceiling_db - peak_db))
 
     chain_target_db: float | None = min(tgt, min(feasible_rms_list)) if feasible_rms_list else None
     matched: list[Any] = []
@@ -184,15 +208,20 @@ def match_block_audio_rms(
     applied_gains_db: list[float] = []
     peak_limited_indices: list[int] = []
 
-    for idx, (pcm, stats) in enumerate(zip(decoded_blocks, block_stats)):
-        if stats is None or chain_target_db is None:
+    for idx, (pcm, stats, role) in enumerate(zip(decoded_blocks, block_stats, resolved_roles)):
+        if stats is None:
             matched.append(pcm)
             before_dbfs.append(None)
             after_dbfs.append(None)
             applied_gains_db.append(0.0)
             continue
         cur_db, _peak_db = stats
-        gain_db = max(-gain_cap, min(gain_cap, chain_target_db - cur_db))
+        if role == "dialogue" and chain_target_db is not None:
+            gain_db = max(-gain_cap, min(gain_cap, chain_target_db - cur_db))
+        elif role == "dialogue":
+            gain_db = 0.0
+        else:
+            gain_db = max(-amb_cap, min(amb_cap, amb_tgt - cur_db))
         gain_lin = float(10.0 ** (gain_db / 20.0))
         out = pcm * gain_lin
         peak_after = float(np.max(np.abs(out)))
@@ -213,6 +242,8 @@ def match_block_audio_rms(
             return 0.0
         return round(max(abs(active[i + 1] - active[i]) for i in range(len(active) - 1)), 4)
 
+    dialogue_indices = [i for i, r in enumerate(resolved_roles) if r == "dialogue" and block_stats[i] is not None]
+    ambient_indices = [i for i, r in enumerate(resolved_roles) if r != "dialogue" and block_stats[i] is not None]
     return matched, {
         "target_dbfs": tgt,
         "chain_target_rms_dbfs": None if chain_target_db is None else round(chain_target_db, 4),
@@ -221,6 +252,12 @@ def match_block_audio_rms(
         "pre_aac_headroom_db": headroom,
         "effective_peak_ceiling_dbfs": round(effective_peak_ceiling_db, 4),
         "block_count": len(matched),
+        "block_roles": resolved_roles,
+        "dialogue_block_indices": dialogue_indices,
+        "ambient_block_indices": ambient_indices,
+        "dialogue_rms_floor_dbfs": dlg_floor,
+        "ambient_target_dbfs": amb_tgt,
+        "ambient_max_gain_db": amb_cap,
         "before_rms_dbfs": before_dbfs,
         "after_rms_dbfs": after_dbfs,
         "applied_gains_db": applied_gains_db,

@@ -124,8 +124,9 @@ class TestNativeEngineIsolation(unittest.TestCase):
                 fp.write_bytes(b"GGUF")
 
             ranked = discover_local_gguf_models(search_dirs=[llm_dir])
-            self.assertGreaterEqual(len(ranked), 3)
+            self.assertEqual(len(ranked), 2)
             self.assertEqual(ranked[0].name, "Qwen3.5-9B-Writer-Author-Q4_K_M.gguf")
+            self.assertNotIn("nomic-embed-text.gguf", [p.name for p in ranked])
 
             writer = NativeLocalCreativeWriter(gguf_path=writer_gguf, backend="deterministic")
             self.assertIsInstance(writer, StoryWriterProtocol)

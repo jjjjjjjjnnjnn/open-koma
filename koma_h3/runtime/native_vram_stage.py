@@ -63,6 +63,7 @@ class VRAMStageGuard:
         self._stage_device_used_peak_mib: float | None = None
         self._stage_private_peak_mib: float | None = None
         self._guard_counter_source: str = "cpu_fallback"
+        self._cuda_context_warmed: bool = False
 
     @property
     def active_stage(self) -> str | None:
@@ -207,6 +208,7 @@ class VRAMStageGuard:
         v_before, src_before = self._probe_vram_with_source()
         if src_before != "cpu_fallback":
             self._guard_counter_source = src_before
+        torch_alloc_before = _lazy_cuda_allocated_mib()
         v_peak = v_before
         rss_before, rss_os_peak = self._probe_rss_mib()
         self._update_stage_rss_peak(rss_before, rss_os_peak)
@@ -241,6 +243,8 @@ class VRAMStageGuard:
             v_after, src_after = self._probe_vram_with_source()
             if src_after != "cpu_fallback":
                 self._guard_counter_source = src_after
+            torch_alloc_after = _lazy_cuda_allocated_mib()
+            warmup_mib = 0.0
             rss_after, _ = self._probe_rss_mib()
             if (
                 unload_ok
@@ -249,7 +253,28 @@ class VRAMStageGuard:
                 and v_after is not None
                 and v_after > v_before + self._residual_tolerance_mib
             ):
-                unload_ok = False
+                # Distinguish one-time Windows CUDA context warmup from real tensor leaks.
+                no_tensor_leak = (torch_alloc_after is None) or (
+                    torch_alloc_before is not None and torch_alloc_after <= torch_alloc_before + 16.0
+                )
+                is_first_warmup = (
+                    (not self._cuda_context_warmed)
+                    and (torch_alloc_before is not None and torch_alloc_before <= 16.0)
+                    and no_tensor_leak
+                )
+                if is_first_warmup:
+                    warmup_mib = round(v_after - v_before, 2)
+                    self._cuda_context_warmed = True
+                else:
+                    unload_ok = False
+            elif (
+                not self._cuda_context_warmed
+                and torch_alloc_before is not None
+                and torch_alloc_before <= 16.0
+            ):
+                if v_before is not None and v_after is not None and v_after > v_before:
+                    warmup_mib = round(v_after - v_before, 2)
+                self._cuda_context_warmed = True
             exited = time.time()
             self.records.append(
                 StageLifecycleRecord(
@@ -270,6 +295,7 @@ class VRAMStageGuard:
                     device_used_peak_mib=self._stage_device_used_peak_mib,
                     host_private_bytes_mib=self._stage_private_peak_mib,
                     guard_counter_source=self._guard_counter_source,
+                    cuda_context_warmup_mib=warmup_mib,
                 )
             )
             self._active_stage = None

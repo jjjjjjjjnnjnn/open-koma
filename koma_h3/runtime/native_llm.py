@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import gc
+import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -24,7 +25,40 @@ from koma_h3.wish_brain.story_room import (
 STUDIO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCAL_LLM_DIR = STUDIO_ROOT / "models" / "llm"
 
+EXCLUDED_GGUF_NAME_SUBSTRINGS: tuple[str, ...] = (
+    "mmproj-", "qwen-image", "image-", "flux", "sdxl", "wan", "minimax",
+    "decision", "hy-mt", "translate", "embed", "rerank", "clip", "siglip",
+)
+
 _VALID_BACKENDS = ("auto", "llama_cpp", "ctransformers", "transformers", "deterministic")
+
+
+def is_creative_text_gguf(path: Path | str) -> bool:
+    """Return True only for creative text LLMs (excludes vision/image/video/embed/translate GGUFs)."""
+    name = Path(path).name.lower()
+    if not name.endswith(".gguf"):
+        return False
+    return not any(tok in name for tok in EXCLUDED_GGUF_NAME_SUBSTRINGS)
+
+
+def default_local_llm_search_dirs() -> list[Path]:
+    """Return default local GGUF directories including LM Studio & `KOMA_LOCAL_LLM_DIRS`."""
+    candidates: list[Path] = [
+        DEFAULT_LOCAL_LLM_DIR,
+        Path.home() / ".lmstudio" / "models",
+        Path.home() / ".cache" / "lm-studio" / "models",
+    ]
+    env_dirs = os.environ.get("KOMA_LOCAL_LLM_DIRS", "").strip()
+    if env_dirs:
+        candidates.extend(Path(part.strip()) for part in env_dirs.split(os.pathsep) if part.strip())
+    deduped: list[Path] = []
+    seen: set[str] = set()
+    for d in candidates:
+        key = str(d).lower()
+        if key not in seen:
+            seen.add(key)
+            deduped.append(d)
+    return deduped
 
 
 def _lazy_cuda_empty_cache() -> None:
@@ -43,9 +77,11 @@ def discover_local_gguf_models(
     search_dirs: Sequence[Path | str] | None = None,
     *,
     profile: CreativeModelProfile | None = None,
+    include_default_dirs: bool | None = None,
 ) -> list[Path]:
-    """Scan local directories for `.gguf` models ranked for creative storytelling."""
-    dirs: list[Path] = [DEFAULT_LOCAL_LLM_DIR]
+    """Scan local directories for creative-text `.gguf` models ranked for storytelling."""
+    use_defaults = (search_dirs is None) if include_default_dirs is None else bool(include_default_dirs)
+    dirs: list[Path] = default_local_llm_search_dirs() if use_defaults else []
     if search_dirs:
         dirs.extend(Path(d) for d in search_dirs)
 
@@ -54,7 +90,7 @@ def discover_local_gguf_models(
         if not directory.is_dir():
             continue
         for candidate in sorted(directory.rglob("*.gguf")):
-            if not candidate.is_file():
+            if not candidate.is_file() or not is_creative_text_gguf(candidate):
                 continue
             try:
                 key = str(candidate.resolve())
@@ -99,6 +135,7 @@ class NativeLocalCreativeWriter:
         backend: str = "auto",
         fallback_writer: Any | None = None,
         n_ctx: int = 8192,
+        allow_auto_discovery: bool = True,
     ) -> None:
         self.policy = policy if policy is not None else NativeExecutionPolicy()
         self.profile = profile if profile is not None else CreativeModelProfile()
@@ -117,9 +154,11 @@ class NativeLocalCreativeWriter:
             raw_path = str(gguf_path).strip()
             self.policy.assert_no_external_url(raw_path)
             self._gguf_path: Path | None = Path(raw_path)
-        else:
+        elif b_mode != "deterministic" and allow_auto_discovery:
             discovered = discover_local_gguf_models(search_dirs=search_dirs, profile=self.profile)
             self._gguf_path = discovered[0] if discovered else None
+        else:
+            self._gguf_path = None
 
     @property
     def gguf_path(self) -> Path | None:
@@ -341,6 +380,9 @@ class NativeLocalCreativeWriter:
 
 __all__ = [
     "DEFAULT_LOCAL_LLM_DIR",
+    "EXCLUDED_GGUF_NAME_SUBSTRINGS",
     "NativeLocalCreativeWriter",
+    "default_local_llm_search_dirs",
     "discover_local_gguf_models",
+    "is_creative_text_gguf",
 ]

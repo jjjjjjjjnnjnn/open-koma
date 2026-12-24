@@ -5,7 +5,10 @@ from __future__ import annotations
 
 from koma_h3.wish_brain._acting_grammar_data import (
     ATOMIC_SUBSHOT_S_RANGE,
+    CLEAN_UNADORNED_SIGNAGE_GUARD,
     COMBAT_CHOREOGRAPHY_TAGS,
+    DEFAULT_FORBIDDEN_STATIC_CAMERA_PHRASES,
+    DEFAULT_KINETIC_MOTION_VERBS,
     EFF_DPS_TARGET_BAND,
     MAX_UNBROKEN_AI_SHOT_S,
     MICRO_ACTING_BEAT_LIBRARY,
@@ -17,7 +20,9 @@ from koma_h3.wish_brain._acting_grammar_ops import (
     AtomicSubShot,
     MultiViewSheetSpec,
     SilenceStingerSpec,
+    ViralPacingContract,
     audit_no_abstract_emotion_labels,
+    audit_viral_pacing_contract,
     build_colored_ink_lineart_directive,
     build_combat_anti_slop_directive,
     build_h3_actor_casting_line,
@@ -30,12 +35,16 @@ from koma_h3.wish_brain._acting_grammar_ops import (
     evaluate_cadence_against_gt,
     plan_motion_density_budget,
     sanitize_soundscape_no_speech,
+    strip_static_camera_locks,
 )
 
 __all__ = [
     "ATOMIC_SUBSHOT_S_RANGE",
     "AtomicSubShot",
+    "CLEAN_UNADORNED_SIGNAGE_GUARD",
     "COMBAT_CHOREOGRAPHY_TAGS",
+    "DEFAULT_FORBIDDEN_STATIC_CAMERA_PHRASES",
+    "DEFAULT_KINETIC_MOTION_VERBS",
     "EFF_DPS_TARGET_BAND",
     "MAX_UNBROKEN_AI_SHOT_S",
     "MICRO_ACTING_BEAT_LIBRARY",
@@ -44,7 +53,9 @@ __all__ = [
     "REAL_ANIME_GT_TARGETS",
     "SilenceStingerSpec",
     "VISIBLE_MICRO_ACTING_MAP",
+    "ViralPacingContract",
     "audit_no_abstract_emotion_labels",
+    "audit_viral_pacing_contract",
     "build_colored_ink_lineart_directive",
     "build_combat_anti_slop_directive",
     "build_h3_actor_casting_line",
@@ -57,4 +68,5 @@ __all__ = [
     "evaluate_cadence_against_gt",
     "plan_motion_density_budget",
     "sanitize_soundscape_no_speech",
+    "strip_static_camera_locks",
 ]

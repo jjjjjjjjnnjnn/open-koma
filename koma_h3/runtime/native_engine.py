@@ -154,7 +154,8 @@ class NativeFilmEngine:
         temporal_grid = backend_spec.temporal_grid()
         guard = VRAMStageGuard(policy=self.policy, vram_probe_fn=self._vram_probe_fn)
 
-        writer = NativeLocalCreativeWriter(gguf_path=gguf_path, policy=self.policy)
+        writer_backend = "deterministic" if ((dry_run or offline_story) and gguf_path is None) else "auto"
+        writer = NativeLocalCreativeWriter(gguf_path=gguf_path, policy=self.policy, backend=writer_backend)
         stage0_state: dict[str, Any] = {}
 
         def _run_stage_0() -> StageExecutionReport:

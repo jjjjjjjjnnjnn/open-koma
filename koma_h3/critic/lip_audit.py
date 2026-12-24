@@ -14,6 +14,33 @@ import numpy as np
 
 DEFAULT_SPEECH_GATE_DBFS = -42.0
 DEFAULT_ACTIVE_DELTA_THRESH = 0.015
+# ITU-R BT.1359 asymmetric audio-relative-to-video perceptibility thresholds (ms).
+BT1359_AUDIO_EARLY_MS = -45.0
+BT1359_AUDIO_LATE_MS = 125.0
+
+
+def _compute_signed_av_lag(ref_delta: np.ndarray, rms_env: np.ndarray, fps_f: float, max_lag_frames: int = 8) -> dict[str, Any]:
+    """Compute signed lag shift (positive = audio lags video) against BT.1359 bounds."""
+    n = int(ref_delta.shape[0])
+    a, e = ref_delta - float(np.mean(ref_delta)), rms_env - float(np.mean(rms_env))
+    an, en = float(np.sqrt(np.sum(a * a))), float(np.sqrt(np.sum(e * e)))
+    if n < 4 or an < 1e-9 or en < 1e-9:
+        return {"lag_shift_frames": 0, "lag_shift_ms": 0.0, "bt1359_within_bounds": True}
+    best_lag, best_c = 0, -2.0
+    lim = min(int(max_lag_frames), max(1, n // 3))
+    for lag in range(-lim, lim + 1):
+        v_seg = a[lag:] if lag >= 0 else a[: n + lag]
+        e_seg = e[: n - lag] if lag >= 0 else e[-lag:]
+        denom = float(np.sqrt(np.sum(v_seg * v_seg) * np.sum(e_seg * e_seg)))
+        c = 0.0 if denom < 1e-9 else float(np.sum(v_seg * e_seg) / denom)
+        if c > best_c or (abs(c - best_c) < 1e-9 and abs(lag) < abs(best_lag)):
+            best_c, best_lag = c, lag
+    lag_ms = (float(best_lag) * 1000.0) / fps_f
+    return {
+        "lag_shift_frames": int(best_lag),
+        "lag_shift_ms": round(lag_ms, 2),
+        "bt1359_within_bounds": bool(BT1359_AUDIO_EARLY_MS <= lag_ms <= BT1359_AUDIO_LATE_MS),
+    }
 
 
 def _clamp_roi_xyxy(roi: Sequence[int | float], h: int, w: int) -> tuple[int, int, int, int]:
@@ -43,6 +70,94 @@ def _normalize_frames_t_h_w_c(frames: Any) -> np.ndarray:
     return np.clip(arr_f, 0.0, 1.0)
 
 
+def estimate_mouth_roi_heuristic(frame_rgb: Any) -> tuple[int, int, int, int]:
+    """Estimate a lightweight lower-face mouth ROI `(x0, y0, x1, y1)` without heavy detectors.
+
+    Pure NumPy (zero `insightface`, zero `torch`). Uses coarse spatial density peaking
+    over bright anime skin-tone pixels inside the upper 68% of the frame so wide warm
+    wooden counters/backgrounds do not pull off-center rule-of-thirds faces off target.
+    """
+    arr = np.asarray(frame_rgb)
+    if arr.ndim == 4:
+        arr = arr[0]
+    if arr.ndim == 2:
+        h, w = arr.shape
+        return (int(round(w * 0.40)), int(round(h * 0.42)), int(round(w * 0.60)), int(round(h * 0.56)))
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        raise ValueError(f"frame_rgb must have shape [H, W, 3], got {tuple(arr.shape)}")
+    h, w, _ = arr.shape
+    rgb = arr[..., :3].astype(np.float32)
+    if arr.dtype != np.uint8 and float(np.max(rgb)) <= 1.5:
+        rgb = rgb * 255.0
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    # Bright fair anime skin band (excludes dark warm wood/amber counters) restricted to upper 68%.
+    skin = (r > 165.0) & (g > 125.0) & (b > 100.0) & (r >= g) & (g >= b - 8.0) & ((r - b) >= 8.0) & ((r - b) <= 105.0)
+    skin[int(h * 0.68) :, :] = False
+    # Coarse 12x8 grid peak search picks the densest compact face blob (works off-center).
+    gx_n, gy_n = 12, 8
+    ch, cw = max(1, h // gy_n), max(1, w // gx_n)
+    best_score, best_rc = 0.0, (2, 5)
+    for gy in range(gy_n):
+        y0_c, y1_c = gy * ch, min(int(h * 0.68), (gy + 1) * ch)
+        if y1_c <= y0_c:
+            continue
+        for gx in range(gx_n):
+            x0_c, x1_c = gx * cw, min(w, (gx + 1) * cw)
+            if x1_c <= x0_c:
+                continue
+            sc = float(np.mean(skin[y0_c:y1_c, x0_c:x1_c]))
+            if sc > best_score:
+                best_score, best_rc = sc, (gy, gx)
+    if best_score >= 0.12:
+        py, px = best_rc
+        wy0, wy1 = max(0, (py - 1) * ch), min(int(h * 0.68), (py + 4) * ch)
+        wx0, wx1 = max(0, (px - 1) * cw), min(w, (px + 2) * cw)
+        ys, xs = np.where(skin[wy0:wy1, wx0:wx1])
+        if ys.size >= 16:
+            fy0, fy1 = wy0 + int(np.percentile(ys, 10)), wy0 + int(np.percentile(ys, 90))
+            fx0, fx1 = wx0 + int(np.percentile(xs, 15)), wx0 + int(np.percentile(xs, 85))
+            fw, fh = max(8, fx1 - fx0), max(8, fy1 - fy0)
+            mx0 = max(0, int(round(fx0 + 0.25 * fw)))
+            mx1 = min(w, max(mx0 + 4, int(round(fx0 + 0.75 * fw))))
+            my0 = max(0, int(round(fy0 + 0.60 * fh)))
+            my1 = min(h, max(my0 + 4, int(round(fy0 + 0.88 * fh))))
+            return (mx0, my0, mx1, my1)
+    mx0, mx1 = max(0, int(round(w * 0.38))), min(w, max(4, int(round(w * 0.62))))
+    my0, my1 = max(0, int(round(h * 0.42))), min(h, max(4, int(round(h * 0.58))))
+    return (mx0, my0, mx1, my1)
+
+
+def _longest_frozen_speech_run(
+    speech_mask: np.ndarray,
+    f2f_delta: np.ndarray,
+    ref_delta: np.ndarray,
+    fps_f: float,
+    *,
+    f2f_thresh: float = 0.004,
+    std_thresh: float = 0.008,
+    closed_ref_thresh: float = DEFAULT_ACTIVE_DELTA_THRESH,
+) -> float:
+    max_run_frames = 0
+    cur_start: int | None = None
+    t_len = int(speech_mask.shape[0])
+    for i in range(t_len):
+        is_frozen_speech = bool(speech_mask[i]) and (float(f2f_delta[i]) < float(f2f_thresh)) and (float(ref_delta[i]) < float(closed_ref_thresh))
+        if is_frozen_speech:
+            if cur_start is None:
+                cur_start = i
+        else:
+            if cur_start is not None:
+                run_len = i - cur_start
+                if run_len >= 2 and float(np.std(ref_delta[cur_start:i])) < float(std_thresh):
+                    max_run_frames = max(max_run_frames, run_len)
+                cur_start = None
+    if cur_start is not None:
+        run_len = t_len - cur_start
+        if run_len >= 2 and float(np.std(ref_delta[cur_start:t_len])) < float(std_thresh):
+            max_run_frames = max(max_run_frames, run_len)
+    return float(max_run_frames) / fps_f
+
+
 def audit_talking_lip_activity(
     frames: Any,
     audio_samples: Any,
@@ -56,6 +171,7 @@ def audit_talking_lip_activity(
     max_silent_twitch: float = 0.15,
     speech_gate_dbfs: float = DEFAULT_SPEECH_GATE_DBFS,
     active_delta_thresh: float = DEFAULT_ACTIVE_DELTA_THRESH,
+    max_frozen_speech_run_s: float = 0.80,
 ) -> dict[str, Any]:
     """Audit mouth-ROI talking activity vs audio RMS envelope (pure NumPy)."""
     sr_i, fps_f = int(sr), float(fps)
@@ -113,10 +229,17 @@ def audit_talking_lip_activity(
         )
         silent_twitch_score = float(hits) / float(n_silent)
 
+    max_frozen_run_s = _longest_frozen_speech_run(
+        speech_mask, f2f_delta, ref_delta, fps_f, closed_ref_thresh=float(active_delta_thresh),
+    )
+    av_lag = _compute_signed_av_lag(ref_delta, rms_env, fps_f)
+
     defect_codes: list[str] = []
     if visible_speaking_face:
         if n_speech >= 2 and (active_mouth_ratio < float(min_active_mouth_ratio) or (n_silent >= 2 and av_corr < float(min_av_corr))):
             defect_codes.append("frozen_mouth_during_speech")
+        if max_frozen_run_s > 0.0 and max_frozen_run_s >= float(max_frozen_speech_run_s):
+            defect_codes.append("mid_utterance_mouth_freeze")
         if n_silent >= 2 and silent_twitch_score > float(max_silent_twitch):
             defect_codes.append("silent_mouth_twitch")
 
@@ -124,6 +247,10 @@ def audit_talking_lip_activity(
         "passed": len(defect_codes) == 0, "defect_codes": defect_codes,
         "visible_speaking_face": bool(visible_speaking_face), "av_energy_corr": round(av_corr, 5),
         "active_mouth_ratio": round(active_mouth_ratio, 5), "silent_mouth_twitch_score": round(silent_twitch_score, 5),
+        "max_frozen_speech_run_s": round(max_frozen_run_s, 4),
+        "lag_shift_frames": av_lag["lag_shift_frames"],
+        "lag_shift_ms": av_lag["lag_shift_ms"],
+        "bt1359_within_bounds": av_lag["bt1359_within_bounds"],
         "mouth_roi_mean_delta": round(float(np.mean(ref_delta)), 5), "speech_frame_count": n_speech,
         "silent_frame_count": n_silent, "mouth_roi": [x0, y0, x1, y1], "fps": fps_f,
     }
@@ -222,4 +349,5 @@ __all__ = [
     "_clamp_roi_xyxy",
     "audit_face_stiffness_and_sticker_mouth",
     "audit_talking_lip_activity",
+    "estimate_mouth_roi_heuristic",
 ]

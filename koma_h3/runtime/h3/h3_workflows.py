@@ -16,9 +16,10 @@ from typing import Any
 
 from koma_h3.runtime.h3.h3_loaders import (
     _GraphBuilder, _add_guides_chain, _add_model_loaders, _add_sampling_and_save,
-    resolve_h3_sigma_shifts, resolve_manifest_loaders,
+    resolve_h3_sigma_shifts, resolve_h3_turbo_profile, resolve_manifest_loaders,
 )
 from koma_h3.runtime.h3.h3_prompt import align_h3_canvas, align_h3_frames
+from koma_h3.runtime.h3.h3_shot_router import deduplicate_ref_and_guide_audios
 
 
 def _build_ref_conditioning_inputs(
@@ -90,19 +91,29 @@ def build_ref2va_with_frame0_guide_workflow(
     portable_gguf: bool = False, dit_loader_override: str | None = None, extra_guides: list[dict[str, Any]] | None = None,
     filename_prefix: str = "koma_h3/ref2va_f0", save_audio_flac: bool = True, negative_prompt: str = "",
     video_crf: float = 18.0, extra_loras: Sequence[tuple[str, float]] = (),
+    deduplicate_audio_guide: bool = True, audio_bind_mode: str = "guide_only",
 ) -> dict[str, dict[str, Any]]:
     """Build Ref2VA workflow anchored with Frame-0 MiniMaxH3AddGuide lighting/pose lock."""
     if not str(frame0_image or "").strip():
         raise ValueError("build_ref2va_with_frame0_guide_workflow requires frame0_image")
+    eff_ref_audios, eff_guide_audio = deduplicate_ref_and_guide_audios(
+        ref_audios, frame0_audio,
+        audio_bind_mode=audio_bind_mode,
+        deduplicate_audio_guide=deduplicate_audio_guide,
+    )
     guides: list[dict[str, Any]] = [{"frame_idx": 0, "image": str(frame0_image)}]
-    if frame0_audio:
-        guides[0]["audio"] = str(frame0_audio)
+    if eff_guide_audio:
+        guides[0]["audio"] = eff_guide_audio
     guides.extend(extra_guides or [])
     auto_turbo = (int(steps) < 12 or allow_turbo_at_12) if use_turbo is None else bool(use_turbo)
+    eff_sv, eff_sa = shift_video, shift_audio
+    if auto_turbo and 10 <= int(steps) <= 12 and shift_profile is None and eff_sv is None and eff_sa is None:
+        tp = resolve_h3_turbo_profile(int(steps))
+        eff_sv, eff_sa = float(tp["shift_video"]), float(tp["shift_audio"])
     return build_ref2va_workflow(
         manifest, prompt, width=width, height=height, length=length, steps=steps, seed=seed, cfg=cfg,
-        shift_video=shift_video, shift_audio=shift_audio, shift_profile=shift_profile, sampler_name=sampler_name,
-        scheduler=scheduler, ref_images=ref_images, ref_audios=ref_audios, ref_image_size=ref_image_size,
+        shift_video=eff_sv, shift_audio=eff_sa, shift_profile=shift_profile, sampler_name=sampler_name,
+        scheduler=scheduler, ref_images=ref_images, ref_audios=eff_ref_audios or None, ref_image_size=ref_image_size,
         use_turbo=auto_turbo, turbo_strength=turbo_strength, allow_turbo_at_12=allow_turbo_at_12,
         prefer_dynamic_vram_dit=prefer_dynamic_vram_dit, portable_gguf=portable_gguf,
         dit_loader_override=dit_loader_override, filename_prefix=filename_prefix,

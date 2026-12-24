@@ -7,9 +7,11 @@ All logic now lives in cohesive atomic modules: `voice_bible`, `scene_audio_prof
 from __future__ import annotations
 
 from koma_h3.audio_acting.acting_dynamics import (
+    build_high_contrast_line_prompts,
     classify_emotion_bucket,
     compile_per_line_acting_directive,
     emotion_bucket_arousal,
+    select_arc_contrast_winning_takes,
     trim_leading_breath_artifact,
 )
 from koma_h3.audio_acting.audition_scorer import (
@@ -41,6 +43,7 @@ __all__ = [
     "AutonomousAudioDesigner",
     "SUPPORTED_CHINESE_DIALECTS",
     "audit_speech_intelligibility",
+    "build_high_contrast_line_prompts",
     "build_prosody_regression_matrix",
     "build_voxcpm2_design_then_lock_plan",
     "classify_emotion_bucket",
@@ -55,6 +58,7 @@ __all__ = [
     "sanitize_positive_voice_prompt",
     "score_cross_line_naturalness",
     "score_ssr_audition_take",
+    "select_arc_contrast_winning_takes",
     "smooth_emotion_arc",
     "synthesize_scene_acoustic_preset",
     "trim_leading_breath_artifact",

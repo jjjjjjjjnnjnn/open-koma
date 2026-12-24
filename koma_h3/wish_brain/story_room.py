@@ -34,6 +34,7 @@ from koma_h3.wish_brain._story_room_parser import (
 )
 from koma_h3.wish_brain._story_room_runner import (
     audit_chinese_spoken_craft,
+    audit_emotional_polarity_shift,
     run_story_room,
     validate_keep_yours_separation,
     validate_subject_swap_adapt,
@@ -56,6 +57,7 @@ __all__ = [
     "_repair_minor_json_text",
     "_strip_think_reasoning_blocks",
     "audit_chinese_spoken_craft",
+    "audit_emotional_polarity_shift",
     "discover_local_creative_endpoint",
     "extract_wish_anchors",
     "parse_freeform_creative_draft",

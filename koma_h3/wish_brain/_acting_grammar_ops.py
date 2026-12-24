@@ -11,7 +11,10 @@ from typing import Any
 
 from koma_h3.wish_brain._acting_grammar_data import (
     ATOMIC_SUBSHOT_S_RANGE,
+    CLEAN_UNADORNED_SIGNAGE_GUARD,
     COMBAT_CHOREOGRAPHY_TAGS,
+    DEFAULT_FORBIDDEN_STATIC_CAMERA_PHRASES,
+    DEFAULT_KINETIC_MOTION_VERBS,
     EFF_DPS_TARGET_BAND,
     MAX_UNBROKEN_AI_SHOT_S,
     MICRO_ACTING_BEAT_LIBRARY,
@@ -24,6 +27,11 @@ from koma_h3.wish_brain._acting_grammar_data import (
     _SECONDARY_MOTION_RE,
     _SOUNDSCAPE_SPEECH_RE,
     _STATIC_CAM_RE,
+)
+from koma_h3.wish_brain._viral_pacing import (
+    ViralPacingContract,
+    audit_viral_pacing_contract,
+    strip_static_camera_locks,
 )
 
 

@@ -29,6 +29,7 @@ from koma_h3.critic.gate_checks import (
 from koma_h3.critic.lip_audit import (
     audit_face_stiffness_and_sticker_mouth,
     audit_talking_lip_activity,
+    estimate_mouth_roi_heuristic,
 )
 from koma_h3.critic.temporal_audit import (
     audit_hf_flicker_boil,
@@ -357,8 +358,104 @@ def evaluate_intrinsic_faithfulness(metrics: Mapping[str, Any]) -> dict[str, Any
     return result
 
 
+def evaluate_sequence_gates(
+    shot_bundles: Sequence[Mapping[str, Any]],
+    *,
+    thresholds: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Evaluate a multi-shot sequence without cross-cut lighting-pop false positives.
+
+    Checks `lighting_pop_discontinuity` strictly inside each individual shot, runs
+    `audit_talking_lip_activity()` per speaking shot (auto-estimating `mouth_roi`
+    via heuristic when absent), and aggregates global `eff_dps`, `mean_shot_dur_s`,
+    and `hook_0_2s` pacing metrics.
+    """
+    thr = {**DEFAULT_GATE_THRESHOLDS, **({str(k): v for k, v in thresholds.items()} if thresholds else {})}
+    fps_f = float(thr["expected_fps"])
+    max_pop = float(thr["max_lighting_pop_delta_255"])
+    shot_results: list[dict[str, Any]] = []
+    defects: list[dict[str, Any]] = []
+    durs: list[float] = []
+    weighted_dps = 0.0
+    total_weight = 0.0
+
+    for idx, bundle in enumerate(shot_bundles):
+        sid = str(bundle.get("shot_id") or bundle.get("block_id") or f"shot_{idx:02d}")
+        frames = bundle.get("frames_thwc") if bundle.get("frames_thwc") is not None else bundle.get("frames")
+        audio = bundle.get("audio_samples")
+        sr = int(bundle.get("audio_sr", bundle.get("sr", 48000)))
+        has_dialogue = bool(bundle.get("has_dialogue", False) or bundle.get("speaking", False))
+        holds = bundle.get("planned_hold_windows") or ()
+        pop_255 = 0.0
+        eff_dps = float(bundle.get("eff_dps", 0.0) or 0.0)
+        dur_s = float(bundle.get("duration_s", 0.0) or 0.0)
+        shot_defects: list[str] = []
+
+        if frames is not None:
+            pstats = _compute_frame_pixel_stats(frames, expected_fps=fps_f, planned_hold_windows=holds)
+            pop_255 = float(pstats["center_roi_lighting_pop_255"])
+            eff_dps = float(pstats["estimated_eff_dps"])
+            if dur_s <= 0.0:
+                dur_s = float(np.asarray(frames).shape[0]) / max(1e-6, fps_f)
+            if pop_255 > max_pop:
+                shot_defects.append("lighting_pop_discontinuity")
+                defects.append({"shot_id": sid, "defect_code": "lighting_pop_discontinuity", "observed": pop_255, "threshold": max_pop})
+
+        lip_report: dict[str, Any] | None = None
+        if has_dialogue and frames is not None and audio is not None:
+            roi = bundle.get("mouth_roi")
+            if roi is None:
+                roi = estimate_mouth_roi_heuristic(frames)
+            lip_report = audit_talking_lip_activity(
+                frames, audio, sr, mouth_roi=roi, fps=fps_f,
+                visible_speaking_face=bool(bundle.get("visible_speaking_face", True)),
+            )
+            for code in lip_report["defect_codes"]:
+                shot_defects.append(code)
+                defects.append({"shot_id": sid, "defect_code": code, "observed": lip_report["max_frozen_speech_run_s"], "threshold": 0.80})
+
+        durs.append(max(0.0, dur_s))
+        w = max(0.1, dur_s)
+        weighted_dps += eff_dps * w
+        total_weight += w
+        shot_results.append({
+            "shot_id": sid,
+            "duration_s": round(dur_s, 3),
+            "lighting_pop_255": round(pop_255, 3),
+            "eff_dps": round(eff_dps, 3),
+            "has_dialogue": has_dialogue,
+            "lip_report": lip_report,
+            "defects": shot_defects,
+            "passed": not shot_defects,
+        })
+
+    mean_dur = (sum(durs) / len(durs)) if durs else 0.0
+    total_dur = sum(durs)
+    global_dps = (weighted_dps / total_weight) if total_weight > 0.0 else 0.0
+    hook_ok = bool(durs) and (0.0 < durs[0] <= 2.0 + 1e-3) and shot_results[0]["passed"]
+    if durs and durs[0] > 2.0 + 1e-3:
+        defects.append({"shot_id": shot_results[0]["shot_id"], "defect_code": "hook_0_2s_exceeded", "observed": round(durs[0], 3), "threshold": 2.0})
+    overall = "NOT_RUN" if not shot_bundles else ("FAIL" if defects else "PASS")
+    result = {
+        "schema_version": "2.1",
+        "overall_status": overall,
+        "overall_pass": overall == "PASS",
+        "shot_count": len(shot_results),
+        "total_duration_s": round(total_dur, 3),
+        "mean_shot_dur_s": round(mean_dur, 3),
+        "eff_dps": round(global_dps, 3),
+        "hook_0_2s": {"passed": hook_ok, "first_shot_dur_s": round(durs[0] if durs else 0.0, 3), "window_s": [0.0, 2.0]},
+        "defects": defects,
+        "defect_codes": sorted({d["defect_code"] for d in defects}),
+        "shots": shot_results,
+    }
+    json.dumps(result, allow_nan=False)
+    return result
+
+
 __all__ = [
     "evaluate_block_gates",
     "evaluate_gate_status_strict",
     "evaluate_intrinsic_faithfulness",
+    "evaluate_sequence_gates",
 ]

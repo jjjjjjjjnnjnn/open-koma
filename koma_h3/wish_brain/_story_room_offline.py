@@ -4,9 +4,27 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import hashlib
+import re
 
 from koma_h3.wish_brain._story_room_models import STORY_ARCHETYPES, _detect_story_lang, select_story_archetype
 from koma_h3.wish_brain._story_room_parser import _pick_wish_focus, extract_wish_anchors, parse_freeform_creative_draft
+
+_ZH_ACTION_WORDS = ("摔", "推", "拉", "敲", "眨", "笑", "藏", "夺", "翻", "挡", "揭", "撒谎", "识破", "追", "跳", "倒", "递", "拍", "瞪", "顿")
+_EN_ACTION_RE = re.compile(r"\b(slam|push|pull|hide|grab|reveal|bluff|smirk|freeze|chase|leap|pour|tap|drop|catch|whisper|laugh|glare|turn|reach)\b", re.IGNORECASE)
+
+
+def _extract_wish_nuances(wish_text: str, lang: str, prop: str) -> tuple[str, str, int]:
+    raw = str(wish_text or "").strip()
+    h = int(hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8], 16)
+    if lang == "zh":
+        verb = next((w for w in _ZH_ACTION_WORDS if w in raw), "按住")
+        mood = "急转" if any(k in raw for k in ("反转", "识破", "谎言", "骗", "悬疑")) else ("俏皮" if any(k in raw for k in ("搞笑", "可爱", "猫", "摸鱼", "逗")) else "克制")
+    else:
+        m = _EN_ACTION_RE.search(raw)
+        verb = m.group(1).lower() if m else "steadies"
+        mood = "sharp twist" if any(k in raw.lower() for k in ("twist", "bluff", "lie", "mystery")) else ("playful" if any(k in raw.lower() for k in ("cat", "comedy", "cute", "funny")) else "restrained")
+    return verb, mood, h
 
 _ZH_SCENES: dict[str, dict[str, object]] = {
     "folklore_irony_satire": {
@@ -124,16 +142,39 @@ class DeterministicCreativeWriter:
             out = _pack(("Title", "Theme", "Conflict", "Props", "Setup", "Reversal", "Climax", "Dialogue", "Beats", "Ending"), {"title": t_map.get(arch, f"{s} und {p}"), "theme": f"Ein kleiner Bruch rund um {p} kippt die Rolle von {s}.", "conflict": f"In {l} hält {s} an {p} fest, bis ein beiläufiges Detail alles dreht.", "props": f"{p}, {a_tag}", "setup": f"Setze {p} früh in den Vordergrund und halte einen ruhigen Randhinweis bereit.", "reversal": "Gerade als die Szene geordnet wirkt, dreht ein trockener Blick die Erwartung um.", "climax": f"Nach einem kurzen Stillstand zeigt {s} ohne Pathos die eigentliche Pointe.", "lines": ("Passt der Ton so?", "Lass das ruhig noch kurz stehen.", "Schau mal an den Rand.", "Gut, genau diese Einstellung behalten."), "beats": beats, "ending": f"Ruhiges Bild auf {p}."})
         elif lang == "zh":
             sc = _ZH_SCENES.get(arch, _ZH_SCENES["tactile_object_subtext"])
+            verb, mood, h = _extract_wish_nuances(wish_text, lang, p)
             fmt = lambda x: str(x).format(s=s, l=l, p=p)
+            base_lines = list(sc["lines"])  # type: ignore[arg-type]
+            wish_tag = anchors[0] if (anchors and anchors[0] not in (s, l, p)) else p
+            rot = h % max(1, len(base_lines))
+            varied_lines = [
+                f"{wish_tag}，刚才你{verb}的时候我就看见了。",
+                base_lines[(rot + 1) % len(base_lines)],
+                f"这股{mood}劲儿，倒挺合{l}的。",
+                base_lines[(rot + 3) % len(base_lines)],
+            ]
             beats = [fmt(b) for b in sc["beats"]][:n]  # type: ignore[index]
+            if beats:
+                beats[0] = f"高能钩子：{s}在{l}{verb}{p}，{wish_tag}细节瞬间抢占视线。"
             beats += [f"衔接拍点：{s}握着{p}在{l}换了个站位，留出呼吸余白。"] * max(0, n - len(beats))
-            out = _pack(("标题", "主题", "冲突", "道具", "伏笔", "反转", "高潮", "台词", "节拍", "结局"), {"title": fmt(sc["title"]), "theme": fmt(sc["theme"]), "conflict": fmt(sc["conflict"]), "props": f"{p}, {a_tag}", "setup": fmt(sc["setups"]), "reversal": fmt(sc["reversal"]), "climax": fmt(sc["climax"]), "lines": sc["lines"], "beats": beats, "ending": fmt(sc["ending"])})
+            title_zh = f"{wish_tag}·{fmt(sc['title'])}" if wish_tag != p else fmt(sc["title"])
+            out = _pack(("标题", "主题", "冲突", "道具", "伏笔", "反转", "高潮", "台词", "节拍", "结局"), {"title": title_zh, "theme": fmt(sc["theme"]), "conflict": fmt(sc["conflict"]), "props": f"{p}, {a_tag}", "setup": fmt(sc["setups"]), "reversal": fmt(sc["reversal"]), "climax": fmt(sc["climax"]), "lines": tuple(varied_lines), "beats": beats, "ending": fmt(sc["ending"])})
         else:
             title_t, theme_t, conf_t, set_t, rev_t, cli_t, lines = _EN_SCENES.get(arch, _EN_SCENES["tactile_object_subtext"])
+            verb, mood, h = _extract_wish_nuances(wish_text, lang, p)
             fmt = lambda x: x.format(s=s, l=l, p=p)
-            beats = [f"Cold open at {l}: {s} holds {p} with an immediate physical hook.", f"Setup: {fmt(set_t)}", f"Pressure turn: {fmt(conf_t)}", f"Reversal: {fmt(rev_t)}", f"Single climax: {fmt(cli_t)}", f"Button beat: quiet follow-through resting on {p} ({a_tag})."][:n]
+            wish_tag = anchors[0] if (anchors and anchors[0] not in (s, l, p)) else p
+            rot = h % max(1, len(lines))
+            varied_lines = [
+                f"Wait—when you {verb} {p}, {wish_tag} gave it away.",
+                lines[(rot + 1) % len(lines)],
+                f"Not bad for a {mood} bluff at {l}.",
+                lines[(rot + 3) % len(lines)],
+            ]
+            beats = [f"Cold open at {l}: {s} {verb} {p} in a kinetic hook revealing {wish_tag}.", f"Setup: {fmt(set_t)}", f"Pressure turn: {fmt(conf_t)}", f"Reversal: {fmt(rev_t)}", f"Single climax: {fmt(cli_t)}", f"Button beat: quiet follow-through resting on {p} ({a_tag})."][:n]
             beats += [f"Transition beat: {s} repositions {p} across {l} for breathing room."] * max(0, n - len(beats))
-            out = _pack(("Title", "Theme", "Conflict", "Props", "Setup", "Reversal", "Climax", "Dialogue", "Beats", "Ending"), {"title": fmt(title_t), "theme": fmt(theme_t), "conflict": fmt(conf_t), "props": f"{p}, {a_tag}", "setup": fmt(set_t), "reversal": fmt(rev_t), "climax": fmt(cli_t), "lines": lines, "beats": beats, "ending": f"Clean visual rest holding on {p}."})
+            title_en = f"{fmt(title_t)} ({wish_tag})" if wish_tag != p else fmt(title_t)
+            out = _pack(("Title", "Theme", "Conflict", "Props", "Setup", "Reversal", "Climax", "Dialogue", "Beats", "Ending"), {"title": title_en, "theme": fmt(theme_t), "conflict": fmt(conf_t), "props": f"{p}, {a_tag}", "setup": fmt(set_t), "reversal": fmt(rev_t), "climax": fmt(cli_t), "lines": tuple(varied_lines), "beats": beats, "ending": f"Clean visual rest holding on {p}."})
         if reflection_notes and "wish_fidelity" in reflection_notes and anchors:
             out = out.replace("【主题】", f"【主题】围绕「{anchors[0]}」的")
         return out

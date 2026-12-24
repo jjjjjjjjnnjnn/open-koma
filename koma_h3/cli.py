@@ -39,13 +39,7 @@ DOCTOR_OPTIONAL_DEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("onnxruntime", ("onnxruntime", "onnxruntime-gpu")),
 )
 
-DOCTOR_LOCAL_MODEL_TARGETS: tuple[str, ...] = (
-    "MiniMax-H3",
-    "Wan2.2-TI2V-5B",
-    "VoxCPM2",
-    "Qwen3-TTS",
-    "Qwen3.5",
-)
+DOCTOR_LOCAL_MODEL_TARGETS: tuple[str, ...] = ("MiniMax-H3", "Wan2.2-TI2V-5B", "VoxCPM2", "Qwen3-TTS", "Qwen3.5")
 
 
 def _default_out_dir(wish: str) -> Path:
@@ -266,30 +260,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cast", default="auto", help="Comma-separated cast IDs or 'auto'.")
     ap.add_argument("--resolution", default="auto", choices=("auto", "480p", "720p", "768p", "1080p", "4k"), help="Target output resolution tier.")
     ap.add_argument("--upscaler", default="auto", choices=("auto", "seedvr2", "real_cugan"), help="4K/HD upscaler selection.")
-    ap.add_argument("--blocks", type=int, default=None, help="Optional explicit narrative block count override (1-6).")
-    ap.add_argument("--steps", type=int, default=None, choices=(4, 8, 12), help="Sampling step count (4=turbo4, 8=turbo8, 12=base).")
-    ap.add_argument(
-        "--backend",
-        default="auto",
-        choices=(
-            "auto",
-            "minimax_h3",
-            "pi_h3_dwd",
-            "h3_prefix_stream",
-            "wan22_apache",
-            "longlive_v2_apache",
-            "ltx_video",
-            "ltx_2_5",
-            "h3_ncnn_vulkan",
-            "tela_cpp",
-            "code_render_spec",
-        ),
-        help="Video backend selection.",
-    )
+    ap.add_argument("--blocks", type=int, default=None, help="Optional explicit narrative block count override (1-8).")
+    ap.add_argument("--steps", type=int, default=None, choices=(4, 6, 8, 10, 12, 20), help="Sampling step count (4, 6, 8, 10, 12, 20).")
+    ap.add_argument("--backend", default="auto", choices=("auto", "minimax_h3", "pi_h3_dwd", "h3_prefix_stream", "wan22_apache", "longlive_v2_apache", "ltx_video", "ltx_2_5", "h3_ncnn_vulkan", "tela_cpp", "code_render_spec"), help="Video backend selection.")
     ap.add_argument("--apache-only", action="store_true", help="Restrict video backend selection to Apache-2.0 weights only.")
     ap.add_argument("--frame0-guide", default="on", choices=("on", "off"), help="Enable Frame-0 AddGuide lighting lock.")
     ap.add_argument("--dry-run", action="store_true", help="Run deterministic offline CPU simulation (zero GPU).")
     ap.add_argument("--animatic-only", action="store_true", help="Run Stage-1.5 animatic gate & NLE export, stopping before Stage-2 diffusion.")
+    ap.add_argument("--render-e2e", action="store_true", help="Run the 5-stage WishToVideoPipeline orchestrator end-to-end.")
     ap.add_argument("--autonomous", action="store_true", help="Enable autonomous repair loop without interactive pauses.")
     ap.add_argument(
         "--execution-mode",
@@ -386,6 +364,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     out_dir = args.out_dir if args.out_dir is not None else _default_out_dir(args.wish)
+    if args.render_e2e:
+        from koma_h3.runtime.wish_pipeline import WishToVideoPipeline
+        rep = WishToVideoPipeline().run(
+            args.wish, out_dir=out_dir, resolution=args.resolution, apache_only=bool(args.apache_only),
+            steps=int(args.steps or 10), blocks=args.blocks, seed=int(args.seed), dry_run=bool(args.dry_run),
+        )
+        print(json.dumps(rep, ensure_ascii=False, indent=2, allow_nan=False) if args.json else f"[wish-e2e] pass={rep['overall_pass']} shots={rep['shot_count']} report={_mask_home(rep['report_path'])}")
+        return 0 if rep["overall_pass"] else 1
     from koma_h3.harness.anytime_director import AnytimeDirector
 
     director = AnytimeDirector(studio_root=resolve_studio_root())

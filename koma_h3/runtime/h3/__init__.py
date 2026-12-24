@@ -52,6 +52,16 @@ from koma_h3.runtime.h3.h3_prompt import (
     to_affirmative_prompt,
     video_latent_t,
 )
+from koma_h3.runtime.h3.h3_shot_router import (
+    DEFAULT_ACTION_MOTION_VERBS,
+    DEFAULT_ANIME_ACTION_LORA,
+    DEFAULT_SILENT_SOUNDSCAPE,
+    H3ShotRoute,
+    VALID_AUDIO_BIND_MODES,
+    VALID_SHOT_KINDS,
+    deduplicate_ref_and_guide_audios,
+    route_h3_shot_profile,
+)
 from koma_h3.runtime.h3.h3_workflows import (
     LatentUpscaleRefineSpec,
     build_add_guide_bridge_workflow,
@@ -65,8 +75,12 @@ from koma_h3.runtime.h3.h3_workflows import (
 )
 
 __all__ = [
+    "DEFAULT_ACTION_MOTION_VERBS",
+    "DEFAULT_ANIME_ACTION_LORA",
+    "DEFAULT_SILENT_SOUNDSCAPE",
     "FRAME_PER_TOKEN",
     "FRAME_RESCALE",
+    "H3ShotRoute",
     "H3_AUDIO_LATENT_FPS",
     "H3_BASE_SHORT_EDGE",
     "H3_CANVAS_MULTIPLE",
@@ -82,6 +96,8 @@ __all__ = [
     "REF2VA_SECTIONS",
     "TRUE_PEAK_LIMIT_DBFS",
     "TRUE_PEAK_LIMIT_LINEAR",
+    "VALID_AUDIO_BIND_MODES",
+    "VALID_SHOT_KINDS",
     "align_h3_canvas",
     "align_h3_frames",
     "apply_true_peak_limiter",
@@ -92,6 +108,7 @@ __all__ = [
     "build_ref2va_with_frame0_guide_workflow",
     "build_ref2va_workflow",
     "compile_h3_ref2va_prompt",
+    "deduplicate_ref_and_guide_audios",
     "find_negative_prohibition_terms",
     "find_soundscape_speech_terms",
     "format_dialogue_utterance",
@@ -105,6 +122,7 @@ __all__ = [
     "resolve_h3_turbo_profile",
     "resolve_manifest_loaders",
     "resolve_portable_gguf_loader",
+    "route_h3_shot_profile",
     "sanitize_soundscape_no_speech",
     "select_turbo_lora_for_steps",
     "to_affirmative_prompt",

@@ -141,6 +141,7 @@ class EditorialAuditReport:
     constraint_density_ratio: float = 0.24
     score_0_100: float = 90.0
     reflection_delta: str = ""
+    emotional_polarity_shifts: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -148,6 +149,7 @@ class EditorialAuditReport:
             "double_climax_detected": self.double_climax_detected, "mystery_payoff_ratio": round(self.mystery_payoff_ratio, 3),
             "anti_ai_hits": [dict(h) for h in self.anti_ai_hits], "constraint_density_ratio": round(self.constraint_density_ratio, 3),
             "score_0_100": round(self.score_0_100, 2), "reflection_delta": self.reflection_delta,
+            "emotional_polarity_shifts": int(self.emotional_polarity_shifts),
         }
 
 

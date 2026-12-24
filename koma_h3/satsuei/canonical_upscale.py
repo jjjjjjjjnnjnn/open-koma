@@ -172,10 +172,21 @@ def _estimate_max_frame_offset(src_thumbs: list[Any], out_thumbs: list[Any], *, 
     return int(max_off)
 
 
+def resolve_real_cugan_passes(passes: int | str = "auto", *, input_height: int, target_height: int = 2160) -> int:
+    """Resolve `passes='auto'` -> `1` when `input_height >= 720` and `target_height <= 2160`, else `2`."""
+    if isinstance(passes, str):
+        if passes.strip().lower() == "auto":
+            return 1 if (int(input_height) >= 720 and int(target_height) <= 2160) else 2
+        raise ValueError(f"Unsupported passes string {passes!r}; expected 'auto' or an int >= 1.")
+    if isinstance(passes, bool) or not isinstance(passes, int) or passes < 1:
+        raise ValueError(f"passes must be 'auto' or an int >= 1, got {passes!r}")
+    return int(passes)
+
+
 def upscale_video_real_cugan_streaming(
     input_mp4: str | Path, output_mp4: str | Path, *,
     model_path: str | Path | None = None, target_width: int = 3840, target_height: int = 2160,
-    tile: int = 512, overlap: int = 32, passes: int = 2, satsuei_polish: bool = True,
+    tile: int = 512, overlap: int = 32, passes: int | str = "auto", satsuei_polish: bool = True,
     audio_limit_dbfs: float = DEFAULT_TRUE_PEAK_LIMIT_DBFS, crf: int = 16,
     use_gpu: bool = True, prefer_dtype: str = "auto", lanczos_detail_blend: float = 0.0,
 ) -> dict[str, Any]:
@@ -197,8 +208,11 @@ def upscale_video_real_cugan_streaming(
         raise RuntimeError("ffmpeg not found")
 
     t0 = time.monotonic()
-    neural_mode, fallback_severity, fallback_reason, compute_dtype_name = "lanczos_fallback", "warning_degraded_lanczos", "", "none"
-    upscale_fn = None
+    cap = cv2.VideoCapture(str(src))
+    if not cap.isOpened():
+        raise RuntimeError(f"Failed to open video: {src.name}")
+    eff_passes = resolve_real_cugan_passes(passes, input_height=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0), target_height=int(target_height))
+    neural_mode, fallback_severity, fallback_reason, compute_dtype_name, upscale_fn = "lanczos_fallback", "warning_degraded_lanczos", "", "none", None
 
     if model_path is None or not Path(model_path).is_file():
         fallback_reason = "weights_missing"
@@ -218,13 +232,13 @@ def upscale_video_real_cugan_streaming(
             sd = torch.load(str(model_path), map_location="cpu", weights_only=True)
         desc = ModelLoader().load_from_state_dict(sd).eval().to(device=device, dtype=t_dtype)
         scale = int(getattr(desc, "scale", 2))
-        neural_mode = f"spandrel_{type(desc.model).__name__}_x{scale}_p{passes}_{compute_dtype_name}"
+        neural_mode = f"spandrel_{type(desc.model).__name__}_x{scale}_p{eff_passes}_{compute_dtype_name}"
         fallback_severity, fallback_reason = "none", ""
 
         def _tiled_run(rgb_u8: Any) -> Any:
             x = torch.from_numpy(rgb_u8).to(device=device, dtype=t_dtype).permute(2, 0, 1).unsqueeze(0) / 255.0
             with torch.inference_mode():
-                for _ in range(max(1, int(passes))):
+                for _ in range(eff_passes):
                     _, c, hh, ww = x.shape
                     if hh * ww <= tile * tile:
                         x = desc(x).clamp(0.0, 1.0)
@@ -245,9 +259,6 @@ def upscale_video_real_cugan_streaming(
 
         upscale_fn = _tiled_run
 
-    cap = cv2.VideoCapture(str(src))
-    if not cap.isOpened():
-        raise RuntimeError(f"Failed to open video: {src.name}")
     fps = float(cap.get(cv2.CAP_PROP_FPS) or 24.0)
     dst.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -306,6 +317,7 @@ def upscale_video_real_cugan_streaming(
             out_cap.release()
     res = {
         "mode": neural_mode, "compute_dtype": compute_dtype_name,
+        "passes_requested": passes, "resolved_passes": int(eff_passes),
         "fallback_severity": fallback_severity, "fallback_reason": fallback_reason,
         "output_mp4": dst.name, "frame_count": count, "decoded_output_frame_count": out_frame_count,
         "frame_count_exact": out_frame_count == count,
@@ -402,6 +414,6 @@ __all__ = [
     "RESOLUTION_TIERS", "_estimate_max_frame_offset", "apply_satsuei_4k_polish_frame",
     "blend_upscaled_with_lanczos", "build_4k_crop_ab_sheet", "build_lossless_poster_prepend_plan",
     "build_real_cugan_upscale_workflow", "build_seedvr2_upscale_workflow",
-    "resolve_target_resolution", "resolve_upscale_torch_dtype", "upscale_to_target",
+    "resolve_real_cugan_passes", "resolve_target_resolution", "resolve_upscale_torch_dtype", "upscale_to_target",
     "upscale_video_real_cugan_streaming",
 ]

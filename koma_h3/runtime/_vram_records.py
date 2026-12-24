@@ -124,6 +124,7 @@ class StageLifecycleRecord:
     device_used_peak_mib: float | None = None
     host_private_bytes_mib: float | None = None
     guard_counter_source: str = "cpu_fallback"
+    cuda_context_warmup_mib: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         def _r(val: float | None) -> float | None:
@@ -147,6 +148,7 @@ class StageLifecycleRecord:
             "device_used_peak_mib": _r(self.device_used_peak_mib),
             "host_private_bytes_mib": _r(self.host_private_bytes_mib),
             "guard_counter_source": str(self.guard_counter_source or "cpu_fallback"),
+            "cuda_context_warmup_mib": round(float(self.cuda_context_warmup_mib), 2),
         }
         json.dumps(payload, allow_nan=False)
         return payload

@@ -4,8 +4,16 @@ from __future__ import annotations
 
 from koma_h3.audio_acting.acting_dynamics import (
     audit_dramatic_arc_contrast,
+    build_high_contrast_line_prompts,
     compile_per_line_acting_directive,
+    select_arc_contrast_winning_takes,
     trim_leading_breath_artifact,
+)
+from koma_h3.audio_acting.bgm_acestep import (
+    ACESTEP15_DEFAULT_CKPT,
+    ACESTEP15_EMPTY_LATENT_NODE,
+    ACESTEP15_TEXT_ENCODE_NODE,
+    build_acestep15_bgm_workflow,
 )
 from koma_h3.audio_acting.acting_router import (
     ActingRouteDecision,
@@ -43,8 +51,10 @@ from koma_h3.audio_acting.scene_acoustic_mixer import (
     FROZEN_BACKGROUND_BEDS,
     FourBedStemManifest,
     apply_acoustic_preset_to_array,
+    apply_layered_ma_pocket,
     apply_ma_silence_pockets,
     apply_vacuum_blast_transition,
+    blend_native_h3_foley_stem,
     build_four_bed_manifest,
     extract_clean_ambience_bed,
     mix_anime_adr_stems,
@@ -86,6 +96,9 @@ from koma_h3.audio_acting.voice_designer import (
 )
 
 __all__ = [
+    "ACESTEP15_DEFAULT_CKPT",
+    "ACESTEP15_EMPTY_LATENT_NODE",
+    "ACESTEP15_TEXT_ENCODE_NODE",
     "ACOUSTIC_PRESETS",
     "ACTING_BUCKET_PROFILES",
     "ActingBucket",
@@ -104,6 +117,7 @@ __all__ = [
     "VoiceCastSpec",
     "VoiceTakeVariant",
     "apply_acoustic_preset_to_array",
+    "apply_layered_ma_pocket",
     "apply_ma_silence_pockets",
     "apply_vacuum_blast_transition",
     "assert_audio_stream_present",
@@ -112,8 +126,11 @@ __all__ = [
     "audit_speech_intelligibility",
     "audit_wav_bytes",
     "audit_wav_file",
+    "blend_native_h3_foley_stem",
+    "build_acestep15_bgm_workflow",
     "build_casting_variants",
     "build_four_bed_manifest",
+    "build_high_contrast_line_prompts",
     "build_human_scratch_vc_plan",
     "build_prosody_regression_matrix",
     "build_voxcpm2_design_then_lock_plan",
@@ -145,6 +162,7 @@ __all__ = [
     "score_cross_line_naturalness",
     "score_ssr_audition_take",
     "score_voice_take_against_anime_gt",
+    "select_arc_contrast_winning_takes",
     "smooth_emotion_arc",
     "synthesize_adaptive_scene_beds",
     "synthesize_scene_acoustic_preset",

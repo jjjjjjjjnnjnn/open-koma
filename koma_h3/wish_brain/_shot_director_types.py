@@ -9,8 +9,12 @@ import re
 from typing import Any
 
 from koma_h3.contracts import DepthPlaneParallaxSpec
+from koma_h3.wish_brain._acting_grammar_data import CLEAN_UNADORNED_SIGNAGE_GUARD
 
 VALID_SHOT_SCALES: tuple[str, ...] = ("EWS", "WS", "MS", "MCU", "OTS", "CU", "ECU")
+ALTERNATING_DIALOGUE_SCALES: tuple[str, ...] = ("ECU", "MCU", "OTS", "CU")
+HIGH_MOTION_HOOK_MOVES: tuple[str, ...] = ("dolly-in", "whip-pan", "tracking-shot", "pan")
+_STATIC_HOOK_MOVES: frozenset[str] = frozenset({"locked-off-shot", "static", "tripod", "freeze-frame"})
 
 FLAT_2D_UNSAFE_MOVES: frozenset[str] = frozenset({
     "orbit",
@@ -149,6 +153,7 @@ class ShotDesign:
     shot_mode: str = "narrative"
     skip_action_lora: bool = False
     reference_sheets: tuple[str, ...] = ()
+    clean_signage_guard: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -163,4 +168,6 @@ class ShotDesign:
             payload["depth_parallax"] = self.depth_parallax.to_dict()
         if self.shot_mode != "narrative" or self.skip_action_lora or self.reference_sheets:
             payload.update({"shot_mode": self.shot_mode, "skip_action_lora": self.skip_action_lora, "reference_sheets": list(self.reference_sheets)})
+        if self.clean_signage_guard:
+            payload["clean_signage_guard"] = self.clean_signage_guard
         return payload

@@ -43,6 +43,8 @@ _LAZY_EXPORTS: dict[str, str] = {
     "evaluate_block_gates": "koma_h3.critic.gate_runner",
     "evaluate_gate_status_strict": "koma_h3.critic.gate_runner",
     "evaluate_intrinsic_faithfulness": "koma_h3.critic.gate_runner",
+    "evaluate_sequence_gates": "koma_h3.critic.gate_runner",
+    "estimate_mouth_roi_heuristic": "koma_h3.critic.lip_audit",
     "evaluate_story_and_directing": "koma_h3.critic.story_critic",
     "compute_scope_digest": "koma_h3.critic.story_critic",
     "run_autonomous_story_loop": "koma_h3.critic.story_critic",

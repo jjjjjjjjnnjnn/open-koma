@@ -170,6 +170,7 @@ class AnytimeDirector:
         offline_story: bool,
         native_llm_gguf: Path | str | None,
         allow_external_daemon: bool,
+        dry_run: bool = False,
     ) -> tuple[Any, int]:
         if eff_execution_mode in ("native_in_process", "plan_only") and eff_ext_url and not allow_external_daemon:
             raise ExternalServiceForbiddenError(
@@ -192,6 +193,8 @@ class AnytimeDirector:
                 chosen_model = creative_llm_model or select_creative_model(model_ids)
                 if chosen_model:
                     return OpenAICompatibleCreativeWriter(base_url=base_url, model=chosen_model), 1
+            return DeterministicCreativeWriter(), 0
+        if eff_execution_mode == "plan_only" or ((offline_story or dry_run) and native_llm_gguf is None):
             return DeterministicCreativeWriter(), 0
         return NativeLocalCreativeWriter(gguf_path=native_llm_gguf), 0
 
@@ -285,6 +288,7 @@ class AnytimeDirector:
             eff_execution_mode=eff_mode, writer=writer, eff_ext_url=(external_llm_url or creative_llm_url),
             creative_llm_model=creative_llm_model, offline_story=offline_story,
             native_llm_gguf=native_llm_gguf, allow_external_daemon=allow_external_daemon,
+            dry_run=dry_run,
         )
         native_writer_kind = str(getattr(eff_writer, "writer_kind", type(eff_writer).__name__))
         cast_anchors = eff_ledger.resolve_anchors(spec.cast_ids, include_worlds=True)

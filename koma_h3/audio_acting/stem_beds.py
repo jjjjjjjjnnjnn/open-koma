@@ -354,8 +354,76 @@ def apply_vacuum_blast_transition(
     return out, report
 
 
+def apply_layered_ma_pocket(
+    dx: Any, mx: Any, fx: Any, amx: Any, sr: int,
+    pockets: Sequence[Mapping[str, Any] | Sequence[float]], *,
+    dx_mx_floor_db: float = -54.0, amx_floor_db: float = -48.0, fade_ms: float = 25.0,
+) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    """Duck DX/MX/FX deeply (`-54 dB`) while preserving warm AMX room tone (`-48 dB`) inside Ma pockets."""
+    sr_i = int(sr)
+    if sr_i <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sr!r}")
+    dx_o, dx_r = apply_ma_silence_pockets(dx, sr_i, pockets, fade_ms=fade_ms, floor_db=dx_mx_floor_db)
+    mx_o, _ = apply_ma_silence_pockets(mx, sr_i, pockets, fade_ms=fade_ms, floor_db=dx_mx_floor_db)
+    fx_o, _ = apply_ma_silence_pockets(fx, sr_i, pockets, fade_ms=fade_ms, floor_db=dx_mx_floor_db)
+    amx_o, amx_r = apply_ma_silence_pockets(amx, sr_i, pockets, fade_ms=fade_ms, floor_db=amx_floor_db)
+    return (
+        {"dx": dx_o, "mx": mx_o, "fx": fx_o, "amx": amx_o},
+        {
+            "sample_rate": sr_i,
+            "dx_mx_floor_db": float(dx_mx_floor_db),
+            "amx_floor_db": float(amx_floor_db),
+            "fade_ms": float(fade_ms),
+            "pockets_applied": int(dx_r["pockets_applied"]),
+            "amx_pockets_applied": int(amx_r["pockets_applied"]),
+        },
+    )
+
+
+def blend_native_h3_foley_stem(
+    native_foley_stereo: Any, sr: int, *,
+    highpass_hz: float = 80.0, target_dbfs: float = -30.0, max_gain_db: float = 12.0,
+    true_peak_dbtp: float = -1.5,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """High-pass filter (`80 Hz`) and level-match native MiniMax-H3 foley into the FX stem."""
+    sr_i = int(sr)
+    if sr_i <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sr!r}")
+    arr = to_stereo_f64(native_foley_stereo)
+    nyq = 0.5 * float(sr_i)
+    hp_hz = max(10.0, min(float(highpass_hz), nyq * 0.85))
+    hp_applied = False
+    if arr.shape[0] >= 16:
+        sos = signal.butter(2, hp_hz / nyq, btype="highpass", output="sos")
+        arr = np.stack([signal.sosfilt(sos, arr[:, 0]), signal.sosfilt(sos, arr[:, 1])], axis=1)
+        hp_applied = True
+    rms_before = float(np.sqrt(np.mean(np.square(arr)))) if arr.size else 0.0
+    before_db = 20.0 * math.log10(max(1e-7, rms_before))
+    gain_db = 0.0
+    if rms_before > 1e-7:
+        raw_gain = float(target_dbfs) - before_db
+        gain_db = max(-abs(float(max_gain_db)), min(abs(float(max_gain_db)), raw_gain))
+        arr = arr * float(10.0 ** (gain_db / 20.0))
+    arr = apply_true_peak_ceiling(arr, limit_dbfs=float(true_peak_dbtp), sample_rate_hz=sr_i)
+    rms_after = float(np.sqrt(np.mean(np.square(arr)))) if arr.size else 0.0
+    after_db = 20.0 * math.log10(max(1e-7, rms_after))
+    report = {
+        "sample_rate": sr_i,
+        "highpass_hz": round(hp_hz, 2),
+        "highpass_applied": hp_applied,
+        "target_dbfs": float(target_dbfs),
+        "before_rms_dbfs": round(before_db, 3),
+        "after_rms_dbfs": round(after_db, 3),
+        "applied_gain_db": round(gain_db, 3),
+        "output_stats": measure_stereo_stats(arr),
+    }
+    json.dumps(report, ensure_ascii=False, allow_nan=False)
+    return arr.astype(np.float32), report
+
+
 __all__ = [
     "FORBIDDEN_FOLEY_EVENTS", "FROZEN_BACKGROUND_BEDS", "FourBedStemManifest",
-    "apply_ma_silence_pockets", "apply_vacuum_blast_transition", "build_four_bed_manifest",
+    "apply_layered_ma_pocket", "apply_ma_silence_pockets", "apply_vacuum_blast_transition",
+    "blend_native_h3_foley_stem", "build_four_bed_manifest",
     "synthesize_adaptive_scene_beds", "validate_contact_only_foley", "verify_frozen_stem_immutability",
 ]

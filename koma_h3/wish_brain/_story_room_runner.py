@@ -106,7 +106,17 @@ def run_story_room(
         block_count = len(block_durations)
 
     archetype = archetype_hint if archetype_hint in STORY_ARCHETYPES else select_story_archetype(wish_text)
-    active_writer: Any = writer if writer is not None else DeterministicCreativeWriter()
+    if writer is not None:
+        active_writer: Any = writer
+    elif not offline_story:
+        try:
+            from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
+            cand = NativeLocalCreativeWriter()
+            active_writer = cand if cand.gguf_path is not None else DeterministicCreativeWriter()
+        except Exception:
+            active_writer = DeterministicCreativeWriter()
+    else:
+        active_writer = DeterministicCreativeWriter()
     writer_kind = str(getattr(active_writer, "writer_kind", "custom_writer"))
     if reflection_notes.strip():
         try:
@@ -193,9 +203,16 @@ def run_story_room(
         dropoff_risks.append("double_climax_detected")
     if mp_ratio > 3.0:
         dropoff_risks.append("mystery_payoff_ratio_exceeded")
+    # Enforce >= 1 emotional polarity shift (Setup -> Misdirection/Tension -> Payoff) across multi-line scripts.
+    polarity_report = audit_emotional_polarity_shift(dialogue_turns, beats)
+    if len(dialogue_turns) >= 2 and polarity_report["shift_count"] < 1:
+        dialogue_turns = _ensure_emotional_polarity_shift(dialogue_turns, archetype, is_zh)
+        polarity_report = audit_emotional_polarity_shift(dialogue_turns, beats)
+        if polarity_report["shift_count"] < 1:
+            dropoff_risks.append("missing_emotional_polarity_shift")
     score = round(max(0.0, 100.0 - len(dropoff_risks) * 18.0 - len(exposition_flags) * 12.0 - len(anti_ai_hits) * 10.0 - (20.0 if double_climax else 0.0) - (10.0 if constraint_density > 0.30 else 0.0)), 2)
     notes = [*(["dropoff=" + ",".join(dropoff_risks)] if dropoff_risks else []), *(["exposition=" + ",".join(exposition_flags)] if exposition_flags else []), *([f"anti_ai_hits={len(anti_ai_hits)}"] if anti_ai_hits else []), *(["collapse_to_single_climax"] if double_climax else []), *(["balance_mystery_to_payoff_ratio<=3.0"] if mp_ratio > 3.0 else [])]
-    audit = EditorialAuditReport(tuple(dropoff_risks), tuple(exposition_flags), double_climax, mp_ratio, tuple(anti_ai_hits), constraint_density, score, "; ".join(notes))
+    audit = EditorialAuditReport(tuple(dropoff_risks), tuple(exposition_flags), double_climax, mp_ratio, tuple(anti_ai_hits), constraint_density, score, "; ".join(notes), int(polarity_report["shift_count"]))
 
     live_foley, live_ma, details_src = (), (), "deterministic_offline"
     eff_kind = str(getattr(active_writer, "writer_kind", "") or "").strip().lower()
@@ -290,3 +307,41 @@ def audit_chinese_spoken_craft(text: str, protected_lines: Sequence[str] = ()) -
     if len(para_lens) >= 3 and mean_l > 0 and (para_std < 2.5 or (para_std / mean_l) < 0.08):
         issues.append(f"flat_paragraph_variance:std={para_std:.2f}")
     return {"valid": not issues, "passed": not issues, "issues": issues, "shi_bushi_count": shi_count, "announcer_hits": announcers, "paragraph_lengths": para_lens, "paragraph_length_std": round(para_std, 3), "protected_skipped": protected_skipped}
+
+
+def _emotion_polarity(emotion: str) -> str:
+    low = str(emotion or "").strip().lower()
+    if any(k in low for k in ("wary", "guard", "alert", "tense", "panic", "shock", "angry", "whisper", "fluster", "sad")):
+        return "tension"
+    if any(k in low for k in ("triumph", "smug", "warm", "playful", "amused", "teas", "resolve", "iron", "happy", "casual")):
+        return "payoff"
+    return "setup"
+
+
+def _ensure_emotional_polarity_shift(turns: Sequence[DialogueTurn], archetype: str, is_zh: bool) -> list[DialogueTurn]:
+    if len(turns) < 2:
+        return list(turns)
+    bank = _subtext_bank(archetype, is_zh)
+    arc = ("polite_sly", "wary_flat", "deadpan_triumph") if is_zh else ("dry_curious", "guarded_alert", "composed_irony")
+    out: list[DialogueTurn] = []
+    for i, t in enumerate(turns):
+        emo = arc[0] if i == 0 else (arc[2] if i == len(turns) - 1 else arc[1])
+        cue = bank[min(len(bank) - 1, i)][2]
+        out.append(DialogueTurn(t.block_index, t.speaker, t.surface_text, t.subtext, emo, cue, t.audio_cut_mode, t.prelap_s))
+    return out
+
+
+def audit_emotional_polarity_shift(
+    dialogue_turns: Sequence[DialogueTurn | Mapping[str, Any]],
+    beats: Sequence[CognitiveBeat | Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Verify multi-line scripts contain >=1 emotional polarity shift (Setup -> Tension -> Payoff)."""
+    g = lambda o, k, d="": o.get(k, d) if isinstance(o, Mapping) else getattr(o, k, d)
+    polarities = [_emotion_polarity(str(g(t, "emotion"))) for t in dialogue_turns]
+    shifts = sum(1 for i in range(1, len(polarities)) if polarities[i] != polarities[i - 1])
+    beat_turns = [str(g(b, "value_turn")).strip() for b in beats if str(g(b, "value_turn")).strip()]
+    passed = (len(polarities) < 2) or (shifts >= 1)
+    return {
+        "passed": passed, "shift_count": shifts, "polarities": polarities,
+        "distinct_polarities": sorted(set(polarities)), "beat_value_turn_count": len(beat_turns),
+    }
