@@ -18,7 +18,7 @@
     - **Unbroken 8.87s `PrefixStream` 39f Masked AV Latent Relay (`S03_cont` 122f -> `S04_cont` 85f, `seam_mae=3.41/255`) + Visual Evidence**: `S02_v2` (`passed=True`, `defects=[]`, `eff_dps=7.2`, `max_freeze=0.167s`, `ken_burns=False`) shows razor-sharp `4:17` dial + red-gold offset scratch past 4 o'clock + reaching dark fingertip; `S03_cont -> S04_cont` keeps warm brass lamp strictly **`screen-left`** (`spatial_continuity_and_axis: PASS []`, zero 180° flip, zero green bottle, `hist_similarity=0.742/0.937`, `highlight_jump=0.0146/0.0133`) with continuous full-body acting (`S03 frz=0.125s last70%=1.80`, `S04 tail=3.60`) culminating in the suspect's smudged open palm under the `screen-left` brass lamp.
     - **Unified Wooden-Workshop Acoustic Space (`audio_gravity_and_space: PASS []`, `audio_mood_and_layers: PASS []`)**: Native H3 joint AV Mandarin dialogue (transcribed 100% verbatim by `Qwen2.5-Omni-7B`!) + 250 Hz `light_prop` HPF foley convolved through ONE shared wooden-workshop room IR (`t60=0.38s, wet=0.22`, `dialogue_side_minus_mid_db=-7.092 dB`) + flat-dynamic `75 Hz` HPF dark cello drone (`centroid=179.1 Hz`, max `20-120 Hz` across entire film `-27.5 dBFS`, zero sub-bass booms) + smooth `-54.38 dBFS` fade-out.
     - **Honest Micro-Note**: Base MiniMax-H3 naturally draws 2D cel anime on classic Japanese `on-2s` cadence (`13.0–14.1 eff_dps`), which still triggers strict `stutter_2frame_judder` (`3.5x` threshold) on `S03_cont`/`S04_cont` even though `max_freeze_run_s=0.125s`, `last70%=1.80–3.60`, and `Qwen2.5-Omni-7B` rated `freeze_and_stutter: passed=True`. Reported transparently without relaxing the gate.
-  - *(Prior R29 Wave 2 and R28 Wave 1 runs remain archived in `video_studio/research/runs/` as empirical falsification baselines.)*
+  - *(Prior R29 Wave 2 and R28 Wave 1 runs remain archived in local research runs as empirical falsification baselines.)*
 - **License & Clean-Room Boundaries**:
   - `open-koma` kernel is strictly `Apache-2.0`; zero bundled weights; zero `insightface` (verified absent on L4 too: `find_spec("insightface") is None`).
   - `minimax_h3_*` remain opt-in (`regional_community_opt_in`) and blocked under `--apache-only` and `EU/DE/UK/US/KR` exclusions; unknown/empty regions fail closed for community licenses.
@@ -108,7 +108,7 @@ Colab NVIDIA L4 (`22 GB`), two net-new unhardcoded genres through the v3 Mode A 
 ### Next-Session Brief: `Wave 4 (0.5.8.dev0)` + `R31` Brand-New Original Short
 - **New Theme & Aesthetic (Clean-Room Original — Zero Copyrighted IP Copying)**:
   - **Target Vibe**: ***Call of the Night* (`《彻夜之歌》`) × *There's No Freaking Way I'll Be Your Lover! Unless...* (`《恋人不行》`)**.
-  - **Visual Style**: Midnight-indigo / neon-magenta / violet-amber urban night street or convenience-store/vending-machine glow (`video_studio/style/ANIME_STYLE_BIBLE.json` `yofukashi_night` quantitative anchors: flat matte cel color planes, rich colored night shadows, wide breathing negative space, crisp colored lineart `色トレス`, selective neon halation) paired with expressive, high-energy romcom micro-acting (`on-2s`/`on-3s` comedic timing + sudden deadpan `tome` holds + luminous tender close-ups).
+  - **Visual Style**: Midnight-indigo / neon-magenta / violet-amber urban night street or convenience-store/vending-machine glow (`yofukashi_night` quantitative anchors in the studio style bible: flat matte cel color planes, rich colored night shadows, wide breathing negative space, crisp colored lineart `色トレス`, selective neon halation) paired with expressive, high-energy romcom micro-acting (`on-2s`/`on-3s` comedic timing + sudden deadpan `tome` holds + luminous tender close-ups).
   - **Story & Format (`26–32s`, 5–6 varied shots, 2 distinct fully-faced characters, 4–6 banter turns)**:
     - Two-character push-pull romantic-comedy / psychological banter under midnight neon (嘴硬心软 / 表面拒绝拉扯 vs 突然破防反转), grounded in KB `WritingRef` (`潜台词设计.yaml`, `对话功能分类与应用.yaml`, `描写密度控制.yaml`).
     - Zero stiff AI exposition/epigrams; natural spoken Mandarin with sharp subtext (`嘴上说的 - 心里想的`), contrasting character voices & cadences, `缓和试探 -> 抢话反击 -> 0.25s 静默 Ma -> 轻声破防反转`.
@@ -121,7 +121,7 @@ Colab NVIDIA L4 (`22 GB`), two net-new unhardcoded genres through the v3 Mode A 
   - **Colab L4**: currently shut down (`remaining_runtimes: []`); never leave L4 idle; always `--reserve-vram 1.5 --fast fp16_accumulation` (never `--highvram`/`--normalvram`); split cells `<= 3 min` / 1 H3 shot per cell.
   - **Hero Video Backbone**: Keep `MiniMax-H3` (`w6a8` + `PrefixStream` + `Ref2VA`) as sole Hero video engine under permitted licensing; never waste GPU benchmarking weaker video DiTs.
   - **Zero Remote Push / Protected Files**: NO `git push`, NO PyPI/HF release until human sign-off; NEVER touch `README*.md`, `docs/images/*`, `promo_video/*`, `browse` tab `179738184`, or desktop non-commercial directory.
-  - **Triple-Repo Sync**: `open-koma` (kernel) <-> `video_studio` (`262/262` `.py` SHA-256 parity, `REMOTES=0`) <-> `C:\Users\rongj\Desktop\本地知识库` (AgentBus unique source of truth).
+  - **Triple-Repo Sync**: `open-koma` (kernel) <-> local studio mirror (`264/264` `.py` SHA-256 parity, `REMOTES=0`) <-> local KB AgentBus.
 
 ## 5. Prior Baselines (Historical)
 

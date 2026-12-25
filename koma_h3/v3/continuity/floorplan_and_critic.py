@@ -10,6 +10,8 @@ VALID_LIGHT_SIDES: tuple[str, ...] = ("screen-left", "screen-right", "center")
 PROP_MASS_HPF_HZ: dict[str, float] = {"light_prop": 250.0, "medium_prop": 100.0, "heavy_impact": 35.0}
 CRITIC_PATCH_WHITELIST: tuple[str, ...] = ("frame_count", "clean_visual_prompt", "keyframe_instant_prompt", "motion_process_prompt", "dialogue_text", "emotion_arc_tag", "cadence_mode", "trim_head_frames", "trim_tail_frames", "audio_in_offset_ms", "audio_out_tail_ms", "listener_silent_action", "end_state_ongoing_motion", "continuity_ambient_bed", "director_rationale")
 CRITIC_AXES: tuple[str, ...] = ("freeze_and_stutter", "spatial_and_prop_continuity", "blocking_and_dialogue_alignment", "audio_gravity_and_space")
+DIRECTOR_CRITIC_AXES: tuple[str, ...] = ("story_turn_and_stakes", "dialogue_subtext_and_voice", "cinematography_and_pacing", "acting_business_and_reaction")
+ALL_CRITIC_AXES: tuple[str, ...] = CRITIC_AXES + DIRECTOR_CRITIC_AXES
 def _reject_nonfinite(tok: str) -> Any: raise ValueError(f"Non-RFC8259 JSON constant rejected: {tok}")
 def _strict_json_value(obj: Any) -> Any:
     try: raw = json.dumps(obj, ensure_ascii=False, allow_nan=False)
@@ -166,7 +168,7 @@ class SceneFloorplanLock:
         sid = _clean_frag(shot_id)
         segments = [(f"Shot {sid} " if sid else "The ") + f"camera stays on the {axis} side of the 180-degree axis", f"the practical light from {anchor} glows from {self.practical_light_side}"]
         if prop_bits: segments.append("prop continuity keeps " + " and ".join(prop_bits))
-        segments.append("the workbench surface stays a clean uncluttered wooden workbench background with open breathing room")
+        segments.append("the setting stays clean and uncluttered with open breathing room")
         return ", ".join(segments) + "."
     def audit_shot_script_evidence(self, shots: Sequence[Any]) -> dict[str, Any]:
         """Audit shot visual/motion prompts for required evidence and dialogue-command blocking."""
@@ -218,8 +220,8 @@ def _strip_json_fences(raw: str) -> str:
         if lines and lines[-1].strip() == "```": lines = lines[:-1]
         text = "\n".join(lines).strip()
     return text
-def parse_multimodal_critic_response(raw: str | Mapping[str, Any], *, critic_backend: str = "qwen25_omni_7b", draft_uri: str = "") -> MultimodalCriticVerdict:
-    """Strict fail-closed parser for multimodal critic JSON responses."""
+def parse_multimodal_critic_response(raw: str | Mapping[str, Any], *, critic_backend: str = "qwen25_omni_7b", draft_uri: str = "", require_director_axes: bool = False) -> MultimodalCriticVerdict:
+    """Strict fail-closed parser for 4-axis technical or 8-axis director+technical critic JSON responses."""
     if isinstance(raw, Mapping): payload = _strict_json_value(dict(raw))
     elif isinstance(raw, str):
         text = _strip_json_fences(raw)
@@ -232,8 +234,10 @@ def parse_multimodal_critic_response(raw: str | Mapping[str, Any], *, critic_bac
     if not isinstance(overall_raw, bool): raise ValueError("critic response requires boolean overall_pass")
     axes_raw = payload.get("axis_scores")
     if not isinstance(axes_raw, Mapping): raise ValueError("critic response requires axis_scores object")
+    check_director = bool(require_director_axes or any(a in axes_raw for a in DIRECTOR_CRITIC_AXES))
+    req_axes = ALL_CRITIC_AXES if check_director else CRITIC_AXES
     axis_scores: dict[str, dict[str, Any]] = {}
-    for axis in CRITIC_AXES:
+    for axis in req_axes:
         entry = axes_raw.get(axis)
         if not isinstance(entry, Mapping): raise ValueError(f"critic response missing axis {axis!r}")
         if not isinstance(entry.get("passed"), bool): raise ValueError(f"critic axis {axis!r} requires boolean passed")
@@ -244,15 +248,15 @@ def parse_multimodal_critic_response(raw: str | Mapping[str, Any], *, critic_bac
     if not isinstance(ops_raw, list): raise ValueError("critic response targeted_patch_ops must be a list")
     ops = [_validate_patch_op(op, idx) for idx, op in enumerate(ops_raw)]
     defects = tuple(d.strip() for d in defects_raw)
-    overall = bool(overall_raw and all(axis_scores[a]["passed"] is True for a in CRITIC_AXES) and not defects)
+    overall = bool(overall_raw and all(axis_scores[a]["passed"] is True for a in req_axes) and not defects)
     backend = str(critic_backend or payload.get("critic_backend") or "qwen25_omni_7b").strip() or "qwen25_omni_7b"
     uri = str(draft_uri or payload.get("draft_uri") or "").strip()
     if uri: uri = _validate_uri(uri, "draft_uri")
     summary = payload.get("summary", "")
     if not isinstance(summary, str): raise ValueError("critic response summary must be a string")
     return MultimodalCriticVerdict(overall, axis_scores, defects, tuple(ops), backend, uri, summary)
-def build_qwen_omni_critic_prompt(graph_dict: Mapping[str, Any], floorplan: SceneFloorplanLock | Mapping[str, Any] | None = None, physics_report: Mapping[str, Any] | None = None) -> str:
-    """Build the director-critic prompt instructing Qwen2.5-Omni-7B / host VLM to watch and listen."""
+def build_qwen_omni_critic_prompt(graph_dict: Mapping[str, Any], floorplan: SceneFloorplanLock | Mapping[str, Any] | None = None, physics_report: Mapping[str, Any] | None = None, *, include_director_axes: bool = True, drama_bible: Mapping[str, Any] | None = None, cinema_plan: Sequence[Mapping[str, Any]] | None = None) -> str:
+    """Build the 4- or 8-axis director-critic prompt instructing Qwen2.5-Omni-7B / host VLM to watch and listen."""
     g = graph_dict.to_dict() if hasattr(graph_dict, "to_dict") else dict(graph_dict)
     keys = ("shot_id", "beat_role", "frame_count", "cadence_mode", "has_dialogue", "speaker_id", "dialogue_text", "clean_visual_prompt", "keyframe_instant_prompt", "motion_process_prompt", "blocking_geometry", "practical_light_source", "continuity_ambient_bed")
     shots = [{k: (str(s.get(k, ""))[:400] if isinstance(s.get(k, ""), str) else s.get(k)) for k in keys} for s in (g.get("shots") or []) if isinstance(s, Mapping)]
@@ -263,18 +267,28 @@ def build_qwen_omni_critic_prompt(graph_dict: Mapping[str, Any], floorplan: Scen
     if physics_report is None: pr: Any = None
     elif isinstance(physics_report, Mapping): pr = _strict_json_value(dict(physics_report))
     else: raise ValueError("physics_report must be a mapping or None")
-    context = {"graph": {"graph_id": g.get("graph_id", ""), "title": g.get("title", ""), "contract_hash": g.get("contract_hash", ""), "fps": g.get("fps"), "shots": shots}, "floorplan": fp, "physics_report": pr}
+    context: dict[str, Any] = {"graph": {"graph_id": g.get("graph_id", ""), "title": g.get("title", ""), "contract_hash": g.get("contract_hash", ""), "fps": g.get("fps"), "shots": shots}, "floorplan": fp, "physics_report": pr}
+    if drama_bible is not None: context["drama_bible"] = _strict_json_value(dict(drama_bible))
+    if cinema_plan is not None: context["cinema_plan"] = _strict_json_value([dict(p) for p in cinema_plan])
+    req_axes = ALL_CRITIC_AXES if include_director_axes else CRITIC_AXES
     axis_guide = (
         "1. freeze_and_stutter: watch for frozen mouth/eyes during speech, dead freeze frames, looped or stuttering motion, cadence hold_ma abuse.\n"
-        "2. spatial_and_prop_continuity: verify 180-degree camera side, practical light anchor/side, locked prop state machine, clean background, depth handover.\n"
-        "3. blocking_and_dialogue_alignment: match lip-sync/dialogue timing, listener silent action, and command/reaction blocking such as raising a hand or revealing evidence.\n"
-        "4. audio_gravity_and_space: listen directly for room T60/wet unity across dialogue and foley, prop mass weight, grounded contact foley, pan, intelligibility, clipping/true-peak.\n"
+        "2. spatial_and_prop_continuity: verify 180-degree camera side, practical light anchor/side, locked prop state machine, clean background, depth handover, zero double fixtures/rubbery hands.\n"
+        "3. blocking_and_dialogue_alignment: match lip-sync/dialogue timing, listener silent action, and command/reaction blocking without self-contradictions.\n"
+        "4. audio_gravity_and_space: listen directly for room T60/wet unity across dialogue and foley, prop mass weight, grounded contact foley, pan, intelligibility, clipping/true-peak, and Ma silence pocket.\n"
     )
-    schema = {"overall_pass": False, "axis_scores": {a: {"passed": False, "timestamps_s": [0.0], "evidence": ["..."], "notes": ""} for a in CRITIC_AXES}, "defects": ["axis_or_shot@timestamp: concrete defect"], "targeted_patch_ops": [{"shot_id": "S01", "clean_visual_prompt": "..."}], "summary": "..."}
+    if include_director_axes:
+        axis_guide += (
+            "5. story_turn_and_stakes: verify clear setup, escalating push-pull tension, and an earned polarity reversal/reveal.\n"
+            "6. dialogue_subtext_and_voice: judge natural spoken Mandarin, subtext gap (surface vs hidden want), zero AI epigrams, and distinct character age/pitch contrast.\n"
+            "7. cinematography_and_pacing: verify varied shot scales (WS/MS -> OTS-A/OTS-B -> INSERT -> ECU), J/L-cut or match-on-action bridges, no slam-cuts, and closing slow push-in micro-motion.\n"
+            "8. acting_business_and_reaction: verify concrete physical prop business and readable listener (Uke) micro-reactions matching spoken beats.\n"
+        )
+    schema = {"overall_pass": False, "axis_scores": {a: {"passed": False, "timestamps_s": [0.0], "evidence": ["..."], "notes": ""} for a in req_axes}, "defects": ["axis_or_shot@timestamp: concrete defect"], "targeted_patch_ops": [{"shot_id": "S01", "clean_visual_prompt": "..."}], "summary": "..."}
     return (
-        "You are the open-koma Wave 3 director-critic (Qwen2.5-Omni-7B or MCP host multimodal model).\n"
+        "You are the open-koma Wave 4 director-critic (Qwen2.5-Omni-7B or MCP host multimodal model).\n"
         "WATCH the draft video directly and LISTEN to the draft audio track directly. Base every axis verdict on concrete observed timestamps and visual/audio evidence, not on prompt text alone.\n"
-        "Judge all four mandatory axes independently:\n" + axis_guide +
+        f"Judge all {len(req_axes)} mandatory axes independently:\n" + axis_guide +
         "overall_pass is true ONLY when every axis passed is true and defects is empty.\n"
         "Return ONLY one strict RFC-8259 JSON object (no markdown fences, no NaN/Infinity) with keys overall_pass, axis_scores, defects, targeted_patch_ops, summary.\n"
         "Schema example:\n" + json.dumps(schema, ensure_ascii=False, allow_nan=False) + "\n"
@@ -282,7 +296,7 @@ def build_qwen_omni_critic_prompt(graph_dict: Mapping[str, Any], floorplan: Scen
         "Never propose backend_id, license_policy, engine_tier, speaker_id, or any field outside the whitelist.\n"
         "REVIEW CONTEXT (strict JSON):\n" + json.dumps(context, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     )
-def build_draft_review_packet(graph: Any, *, draft_video_uri: str, physics_report: Mapping[str, Any], floorplan: SceneFloorplanLock | Mapping[str, Any] | None = None, review_strip_uris: Sequence[str] = ()) -> dict[str, Any]:
+def build_draft_review_packet(graph: Any, *, draft_video_uri: str, physics_report: Mapping[str, Any], floorplan: SceneFloorplanLock | Mapping[str, Any] | None = None, review_strip_uris: Sequence[str] = (), drama_bible: Mapping[str, Any] | None = None, cinema_plan: Sequence[Mapping[str, Any]] | None = None, include_director_axes: bool = True) -> dict[str, Any]:
     """Build a strict RFC-8259 JSON review bundle for a multimodal critic."""
     g = graph.to_dict() if hasattr(graph, "to_dict") else _strict_json_value(dict(graph))
     if not isinstance(g, Mapping): raise ValueError("graph must serialize to a mapping")
@@ -297,7 +311,7 @@ def build_draft_review_packet(graph: Any, *, draft_video_uri: str, physics_repor
         else: raise ValueError("floorplan must be SceneFloorplanLock, mapping, or None")
     if not isinstance(physics_report, Mapping): raise ValueError("physics_report must be a mapping")
     clean_phys = _strict_json_value(dict(physics_report))
-    packet = {"graph_id": graph_id, "contract_hash": contract_hash, "draft_video_uri": video_uri, "review_strip_uris": strips, "floorplan": fp_lock.to_dict() if fp_lock is not None else None, "physics_report": clean_phys, "critic_prompt": build_qwen_omni_critic_prompt(g, floorplan=fp_lock, physics_report=clean_phys), "patch_whitelist": list(CRITIC_PATCH_WHITELIST)}
+    packet = {"graph_id": graph_id, "contract_hash": contract_hash, "draft_video_uri": video_uri, "review_strip_uris": strips, "floorplan": fp_lock.to_dict() if fp_lock is not None else None, "physics_report": clean_phys, "critic_prompt": build_qwen_omni_critic_prompt(g, floorplan=fp_lock, physics_report=clean_phys, include_director_axes=include_director_axes, drama_bible=drama_bible, cinema_plan=cinema_plan), "patch_whitelist": list(CRITIC_PATCH_WHITELIST), "critic_axes": list(ALL_CRITIC_AXES if include_director_axes else CRITIC_AXES)}
     json.dumps(packet, ensure_ascii=False, allow_nan=False); return packet
 def apply_critic_patches_to_graph(graph: Any, verdict: MultimodalCriticVerdict | Mapping[str, Any]) -> tuple[Any, dict[str, Any]]:
     """Apply whitelist-validated critic patch ops to a ShotGraphV3 via immutable replaces."""
@@ -339,4 +353,4 @@ def apply_unified_room_acoustics_plan(dx_stereo: Any, fx_stereo: Any, sr: int, *
     dx_out, fx_out = np.asarray(dx_room, dtype=np.float32), np.asarray(fx_room, dtype=np.float32)
     report = {"space_name": space_name, "room_t60_s": t60_s, "room_wet_mix": wet_mix, "prop_mass_class": prop_mass_class, "prop_highpass_hz": PROP_MASS_HPF_HZ[prop_mass_class], "speaker_cx": round(float(speaker_cx), 4), "dx_pan": round(pan, 4), "fx_pan": fx_pan, "preset": {"name": preset.name, "peaking_hz": preset.peaking_hz, "peaking_db": preset.peaking_db, "peaking_q": preset.peaking_q, "high_shelf_hz": preset.high_shelf_hz, "high_shelf_db": preset.high_shelf_db, "early_taps_ms": [[t, a] for t, a in preset.early_taps_ms], "t60_s": preset.t60_s, "bandpass_hz": list(preset.bandpass_hz), "wet_mix": preset.wet_mix, "default_pan": preset.default_pan}, "shared_room_preset_for_dx_and_fx": True, "dx_report": dx_report, "fx_highpass_report": fx_hp_report, "fx_room_report": fx_room_report, "dx_samples": int(dx_out.shape[0]), "fx_samples": int(fx_out.shape[0])}
     json.dumps(report, ensure_ascii=False, allow_nan=False); return dx_out, fx_out, report
-__all__ = ["CRITIC_AXES", "CRITIC_PATCH_WHITELIST", "PROP_MASS_HPF_HZ", "VALID_LIGHT_SIDES", "MultimodalCriticProtocol", "MultimodalCriticVerdict", "SceneFloorplanLock", "apply_critic_patches_to_graph", "apply_unified_room_acoustics_plan", "build_draft_review_packet", "build_qwen_omni_critic_prompt", "parse_multimodal_critic_response"]
+__all__ = ["ALL_CRITIC_AXES", "CRITIC_AXES", "CRITIC_PATCH_WHITELIST", "DIRECTOR_CRITIC_AXES", "PROP_MASS_HPF_HZ", "VALID_LIGHT_SIDES", "MultimodalCriticProtocol", "MultimodalCriticVerdict", "SceneFloorplanLock", "apply_critic_patches_to_graph", "apply_unified_room_acoustics_plan", "build_draft_review_packet", "build_qwen_omni_critic_prompt", "parse_multimodal_critic_response"]

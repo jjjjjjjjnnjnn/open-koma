@@ -309,8 +309,8 @@ def audit_audio_gravity_and_space(audio_pcm: Any, sr: int, *, prop_mass_spans: S
                 if "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
     return _dump({"passed": not defects, "defects": defects, "prop_checks": checks, "dialogue_side_minus_mid_db": None if side_minus_mid is None else round(side_minus_mid, 3)})
 
-def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Fail-closed whole-film release aggregator across acting, sharpness authenticity, audio, consistency, spatial/audio physics, and multimodal critic gates."""
+def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """Fail-closed whole-film release aggregator across acting, sharpness, audio, consistency, spatial/audio physics, critic & Wave 4 craft gates."""
     failed: list[str] = []; shot_count = len(shot_acting_reports) if isinstance(shot_acting_reports, Mapping) else 0
     if not isinstance(shot_acting_reports, Mapping): failed.append("shot_acting:invalid")
     elif not shot_acting_reports: failed.append("shot_acting:empty")
@@ -322,4 +322,8 @@ def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, A
     if spatial_continuity_report is not None and (not isinstance(spatial_continuity_report, Mapping) or spatial_continuity_report.get("passed") is not True): failed.append("spatial_continuity_and_axis")
     if audio_gravity_report is not None and (not isinstance(audio_gravity_report, Mapping) or audio_gravity_report.get("passed") is not True): failed.append("audio_gravity_and_space")
     if multimodal_critic_report is not None and (not isinstance(multimodal_critic_report, Mapping) or multimodal_critic_report.get("overall_pass") is not True): failed.append("multimodal_av_critic")
+    if director_craft_report is not None and (not isinstance(director_craft_report, Mapping) or director_craft_report.get("passed") is not True): failed.append("director_craft_grammar")
+    if ma_silence_report is not None and (not isinstance(ma_silence_report, Mapping) or ma_silence_report.get("passed") is not True): failed.append("ma_silence_pocket")
+    if isinstance(cut_smoothness_reports, (str, bytes)) or not isinstance(cut_smoothness_reports, Sequence): failed.append("cut_smoothness:invalid")
+    else: failed.extend(f"cut_smoothness:{i}" for i, rep in enumerate(cut_smoothness_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
     return _dump({"overall_pass": not failed, "failed_gates": failed, "shot_count": shot_count})

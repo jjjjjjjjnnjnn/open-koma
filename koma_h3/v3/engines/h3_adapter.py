@@ -150,6 +150,7 @@ def compile_h3_shot_request(
     shift_video: float | None = None,
     shift_audio: float | None = None,
     use_turbo: bool | None = None,
+    cinema_shot_plan: Any | None = None,
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
@@ -210,12 +211,21 @@ def compile_h3_shot_request(
 
     # Clean-room diffusion prompt body: zero file paths and zero internal scaffold labels.
     floorplan_clause = _floorplan_lock_clause(floorplan, shot.shot_id)
+    cinema_clause = ""
+    if cinema_shot_plan is not None:
+        cp_fn = getattr(cinema_shot_plan, "to_prompt_clause", None)
+        if callable(cp_fn):
+            cinema_clause = _as_sentence(str(cp_fn() or ""))
+        elif isinstance(cinema_shot_plan, Mapping):
+            cinema_clause = _as_sentence(", ".join(str(cinema_shot_plan.get(k) or "").strip() for k in ("scale", "camera_move", "acting_business", "listener_uke_reaction", "closing_micro_motion") if str(cinema_shot_plan.get(k) or "").strip()))
     beats = (temporal_beats,) if isinstance(temporal_beats, str) else tuple(temporal_beats or ())
     beat_clauses = [sent for sent in (_as_sentence(str(b)) for b in beats if str(b).strip()) if sent]
     beat_count = len([b for b in beats if str(b).strip()])
     det_parts: list[str] = [style_str]
     if floorplan_clause:
         det_parts.append(floorplan_clause)
+    if cinema_clause:
+        det_parts.append(cinema_clause)
     for phrase in (shot.practical_light_source, shot.blocking_geometry):
         sent = _as_sentence(phrase)
         if sent:
@@ -386,6 +396,7 @@ def compile_h3_shot_request(
         "content_hash": shot.content_hash,
         "prefix_stream_enabled": eff_prefix_stream,
         "floorplan_locked": bool(floorplan is not None),
+        "cinema_plan_applied": bool(cinema_clause),
         "temporal_beat_count": beat_count,
     }
     voice_identity = shot.voice_identity
