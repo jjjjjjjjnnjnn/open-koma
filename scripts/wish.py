@@ -76,6 +76,30 @@ def _validate_requested_backend(backend: str, *, apache_only: bool, region: str)
     return mapped
 
 
+def _make_backend_override_brain(resolved_backend: str) -> Any:
+    """Wrap QDCreativeBrain so matching-tier shots honor the CLI-requested backend_id."""
+    from dataclasses import replace
+    from koma_h3.v3.brain import QDCreativeBrain, lint_shot_graph_playability
+    from koma_h3.v3.ir.capabilities import ENGINE_CAPABILITY_REGISTRY
+
+    target_tier = str(ENGINE_CAPABILITY_REGISTRY[resolved_backend]["engine_tier"])
+    base = QDCreativeBrain(llm_writer=None)
+
+    class _BackendOverrideBrain:
+        def plan(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            planned = base.plan(*args, **kwargs)
+            graph = planned.graph
+            new_shots = tuple(
+                replace(s, backend_id=resolved_backend) if s.engine_tier == target_tier else s
+                for s in graph.shots
+            )
+            patched_graph = replace(graph, shots=new_shots)
+            report = lint_shot_graph_playability(patched_graph)
+            return {"graph": patched_graph, "playability_report": report}
+
+    return _BackendOverrideBrain()
+
+
 def _run_v3(raw_argv: Sequence[str]) -> int:
     from koma_h3.v3.funnel import ModeAFunnelRunner, rehearse_shot_graph_pacing
 
@@ -87,7 +111,8 @@ def _run_v3(raw_argv: Sequence[str]) -> int:
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[wish-v3] ERROR: {exc}", file=sys.stderr)
         return 1
 
-    runner = ModeAFunnelRunner()
+    brain_factory = (lambda: _make_backend_override_brain(resolved_backend)) if resolved_backend != "auto" else None
+    runner = ModeAFunnelRunner(brain_factory=brain_factory)
     pause = bool(args.pause_after_draft or (args.draft and not args.hero))
     res = runner.run(
         str(args.wish).strip(),

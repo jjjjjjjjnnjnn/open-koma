@@ -1,6 +1,7 @@
 ---
 name: open-koma-qa
-description: Offline, pure-stdlib validator for open-koma ShotGraphV3 JSONs, VideoDesignCapsule recipes, and declarative preset packs. Zero GPU, zero weights, Apache-2.0.
+version: 0.6.0a0
+description: Offline, pure-stdlib validator for open-koma 0.6.0a0 ShotGraphV3 JSONs, VideoDesignCapsule recipes, and declarative preset packs. Zero GPU, zero weights, Apache-2.0.
 ---
 
 # open-koma-qa

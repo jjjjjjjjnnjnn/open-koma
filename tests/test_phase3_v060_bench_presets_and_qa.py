@@ -139,6 +139,24 @@ class TestPhase3V060(unittest.TestCase):
             self.assertEqual(leg_data["backend"], "wan22_apache")
             self.assertTrue(leg_data["verified_pass"])
 
+        # Explicit non-Apache backend in permitted region aligns backends_used with backend_resolved.
+        h3_cn = _run_py(
+            str(REPO_ROOT / "scripts" / "wish.py"),
+            "--wish",
+            "做一个零AI味、赛璐璐手绘感、20秒雨夜反转日漫短片",
+            "--backend",
+            "minimax_h3_prefix_stream",
+            "--region",
+            "CN",
+            "--dry-run",
+            "--json",
+        )
+        self.assertEqual(h3_cn.returncode, 0, h3_cn.stderr or h3_cn.stdout)
+        h3_data = json.loads(h3_cn.stdout, parse_constant=_reject_nonfinite)
+        self.assertEqual(h3_data["backend_resolved"], "minimax_h3_prefix_stream")
+        self.assertIn("minimax_h3_prefix_stream", h3_data["backends_used"])
+        self.assertNotIn("wan22_ti2v_5b", h3_data["backends_used"])
+
     def test_koma_bench_catches_all_6_defects_with_zero_false_rejects(self) -> None:
         proc = _run_py(str(REPO_ROOT / "scripts" / "run_koma_bench.py"), "--json")
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
@@ -227,12 +245,44 @@ class TestPhase3V060(unittest.TestCase):
             nan_proc = _run_py(qa_script, "--preset", str(bad_nan), "--json")
             self.assertEqual(nan_proc.returncode, 1)
 
-            # Fail closed on PII home path leak and missing file.
+            # Fail closed on PII home path leak (both backslash and forward-slash) and missing file.
             bad_pii = td_path / "bad_cap.json"
             pii_tok = "C:" + "\\\\" + "Users" + "\\\\" + "alice\\\\secret"
             bad_pii.write_bytes(('{"capsule_id":"' + pii_tok + '","display_name":"d","mood_axis":"m"}\n').encode("utf-8"))
             pii_proc = _run_py(qa_script, "--capsule", str(bad_pii), "--json")
             self.assertEqual(pii_proc.returncode, 1)
+            bad_pii_fwd = td_path / "bad_cap_fwd.json"
+            pii_fwd = "C:" + "/Users/" + "example/secret"
+            bad_pii_fwd.write_bytes(('{"capsule_id":"' + pii_fwd + '","display_name":"d","mood_axis":"m"}\n').encode("utf-8"))
+            pii_fwd_proc = _run_py(qa_script, "--capsule", str(bad_pii_fwd), "--json")
+            self.assertEqual(pii_fwd_proc.returncode, 1)
+            self.assertIn("pii_home_path_leak", json.loads(pii_fwd_proc.stdout)["checks"][0]["errors"])
+
+            # Fail closed on non-numeric cost_usd, out-of-range CPS, non-wan22 default backend, and empty RTX VRAM table.
+            base_preset = json.loads((REPO_ROOT / _PRESETS[0]).read_text(encoding="utf-8"))
+
+            def _check_bad_preset(mutator: object, *extra_args: str) -> dict[str, object]:
+                bad_p = json.loads(json.dumps(base_preset, allow_nan=False))
+                mutator(bad_p)  # type: ignore[operator]
+                fp = td_path / "mut_preset.json"
+                fp.write_bytes((json.dumps(bad_p, allow_nan=False) + "\n").encode("utf-8"))
+                pr = _run_py(qa_script, "--preset", str(fp), *extra_args, "--json")
+                self.assertEqual(pr.returncode, 1, pr.stderr or pr.stdout)
+                self.assertEqual(pr.stderr.strip(), "")
+                return json.loads(pr.stdout, parse_constant=_reject_nonfinite)
+
+            r_cost = _check_bad_preset(lambda d: d["pacing_rehearsal"].update({"cost_usd": "free"}))
+            self.assertIn("preset_pacing_cost_usd_must_be_zero", r_cost["checks"][0]["errors"])  # type: ignore[index]
+            r_cps = _check_bad_preset(lambda d: d["pacing_rehearsal"].update({"target_cps_max": 100.0, "hard_cps_max": 200.0}))
+            self.assertIn("preset_target_cps_max_out_of_range", r_cps["checks"][0]["errors"])  # type: ignore[index]
+            r_bk = _check_bad_preset(
+                lambda d: d["comfyui_compiler_options"].update({"apache_only_default": False, "default_backend_apache": "minimax_h3_a3"}),
+                "--apache-only",
+            )
+            self.assertIn("preset_default_backend_apache_must_be_wan22", r_bk["checks"][0]["errors"])  # type: ignore[index]
+            r_vram = _check_bad_preset(lambda d: d["hardware_vram_tables"].update({"rtx_5060_sm120_8gb": {}}))
+            self.assertIn("preset_missing_or_empty_rtx_5060_sm120_8gb_table", r_vram["checks"][0]["errors"])  # type: ignore[index]
+
             miss_proc = _run_py(qa_script, "--graph", str(td_path / "nope.json"), "--json")
             self.assertEqual(miss_proc.returncode, 1)
 

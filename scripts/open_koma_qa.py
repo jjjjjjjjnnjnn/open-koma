@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -16,10 +17,17 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 _HOME_PATH_RE = re.compile(
-    r"(?:[A-Za-z]:\\+" + "Users" + r"\\+[A-Za-z0-9_.\-]|"
+    r"(?:[A-Za-z]:[\\/]+" + "Users" + r"[\\/]+[A-Za-z0-9_.\-]|"
     + "file" + ":///|/" + "home" + r"/[A-Za-z0-9_.\-]|/" + "Users" + r"/[A-Za-z0-9_.\-])"
 )
 _BANNED_BIOMETRIC_RE = re.compile("insightface" + "_det|det_10g|2d106det", re.IGNORECASE)
+
+
+def _finite_num(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    fval = float(value)
+    return fval if math.isfinite(fval) else None
 
 
 def _reject_const(token: str) -> Any:
@@ -98,7 +106,7 @@ def _validate_capsule(path: Path) -> dict[str, Any]:
     return {"kind": "capsule", "target": path.name, "passed": not errors, "errors": errors}
 
 
-def _validate_preset(path: Path) -> dict[str, Any]:
+def _validate_preset(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
     from koma_h3.v3.design.capsule_recipe import VideoDesignCapsule
 
     data, errors = _load_strict_json(path)
@@ -116,8 +124,18 @@ def _validate_preset(path: Path) -> dict[str, Any]:
         errors.append("preset_must_bundle_zero_weights_frames_fonts")
 
     rehearsal = data.get("pacing_rehearsal")
-    if not isinstance(rehearsal, dict) or float(rehearsal.get("cost_usd", -1)) != 0.0:
+    if not isinstance(rehearsal, dict):
         errors.append("preset_pacing_rehearsal_invalid")
+    else:
+        cost = _finite_num(rehearsal.get("cost_usd"))
+        if cost is None or cost != 0.0:
+            errors.append("preset_pacing_cost_usd_must_be_zero")
+        target_cps = _finite_num(rehearsal.get("target_cps_max"))
+        hard_cps = _finite_num(rehearsal.get("hard_cps_max"))
+        if target_cps is None or not (0.0 < target_cps <= 8.0):
+            errors.append("preset_target_cps_max_out_of_range")
+        if hard_cps is None or not (0.0 < hard_cps <= 8.0) or (target_cps is not None and hard_cps < target_cps):
+            errors.append("preset_hard_cps_max_out_of_range")
 
     compiler = data.get("comfyui_compiler_options")
     if not isinstance(compiler, dict):
@@ -126,15 +144,26 @@ def _validate_preset(path: Path) -> dict[str, Any]:
         allowed = compiler.get("allowed_apache_prefixes")
         if allowed != ["wan22"]:
             errors.append("preset_allowed_apache_prefixes_must_be_wan22")
+        ap_default = compiler.get("apache_only_default")
+        if not isinstance(ap_default, bool):
+            errors.append("preset_apache_only_default_must_be_bool")
+        elif apache_only and not ap_default:
+            errors.append("preset_apache_only_default_must_be_true")
+        if apache_only or ap_default is True:
+            default_bid = compiler.get("default_backend_apache")
+            if not isinstance(default_bid, str) or not default_bid.strip().lower().startswith("wan22"):
+                errors.append("preset_default_backend_apache_must_be_wan22")
 
     vram = data.get("hardware_vram_tables")
     if not isinstance(vram, dict):
         errors.append("preset_missing_hardware_vram_tables")
     else:
-        if not isinstance(vram.get("rtx_5060_sm120_8gb"), dict):
-            errors.append("preset_missing_rtx_5060_sm120_8gb_table")
-        if not isinstance(vram.get("colab_l4_22gb"), dict):
-            errors.append("preset_missing_colab_l4_22gb_table")
+        rtx = vram.get("rtx_5060_sm120_8gb")
+        l4 = vram.get("colab_l4_22gb")
+        if not isinstance(rtx, dict) or not rtx:
+            errors.append("preset_missing_or_empty_rtx_5060_sm120_8gb_table")
+        if not isinstance(l4, dict) or not l4:
+            errors.append("preset_missing_or_empty_colab_l4_22gb_table")
 
     return {"kind": "preset", "target": path.name, "passed": not errors, "errors": errors}
 
@@ -154,7 +183,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.capsule is not None:
         checks.append(_validate_capsule(args.capsule))
     if args.preset is not None:
-        checks.append(_validate_preset(args.preset))
+        checks.append(_validate_preset(args.preset, apache_only=bool(args.apache_only)))
 
     if not checks:
         err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, or --preset."}
