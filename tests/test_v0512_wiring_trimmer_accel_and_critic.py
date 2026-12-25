@@ -457,6 +457,11 @@ class TestStructuredCriticAndWiring(unittest.TestCase):
         benign_txt = json.dumps({"overall_pass": True, "findings": [{"shot_id": "S01", "severity": "info", "axis": "lip_sync", "issue": "I cannot see lips behind mask during turn.", "fix_hint": "Verify occlusion window."}], "summary": "Occluded turn passed."})
         benign_rep = parse_and_validate_critic_response(benign_txt, ids)
         self.assertTrue(benign_rep["valid"] and benign_rep["overall_pass"], benign_rep)
+        # Assistant refusal starting with "I cannot evaluate" in summary must be rejected.
+        refusal_sum = json.dumps({"overall_pass": True, "findings": [], "summary": "I cannot evaluate this video as an AI."})
+        refusal_rep = parse_and_validate_critic_response(refusal_sum, ids)
+        self.assertFalse(refusal_rep["valid"] or refusal_rep["overall_pass"])
+        self.assertIn("trailing_loop_or_refusal", refusal_rep["defects"])
 
         # Trimmer guards: float/bool target_out_frame and trim_out_frames without total_frames.
         frames = np.zeros((8, 4, 4, 3), dtype=np.uint8)

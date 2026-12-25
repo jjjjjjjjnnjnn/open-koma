@@ -24,7 +24,7 @@ _FINDING_KEYS = frozenset({"shot_id", "severity", "axis", "issue", "fix_hint"})
 _THINK_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
 _REFUSAL_RE = re.compile(r"\b(?:i\s+cannot|i\s+am\s+unable|as\s+an\s+ai|sorry,\s+i\s+can't|cannot\s+comply)\b", re.IGNORECASE)
 _ASSISTANT_REFUSAL_PREFIX_RE = re.compile(
-    r"^\s*(?:as\s+an\s+ai\b|sorry,\s*i\s+can'?t\b|i\s+am\s+unable\s+to\s+(?:comply|assist|evaluate|review)\b|i\s+cannot\s+(?:comply|assist|fulfill)\b|cannot\s+comply\b)",
+    r"^\s*(?:as\s+an\s+ai\b|sorry,\s*i\s+can'?t\b|i\s+am\s+unable\s+to\s+(?:comply|assist|evaluate|review)\b|i\s+cannot\s+(?:comply|assist|fulfill|evaluate)\b|cannot\s+comply\b)",
     re.IGNORECASE,
 )
 

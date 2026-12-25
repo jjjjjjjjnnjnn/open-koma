@@ -21,19 +21,19 @@ pipeline_tag: text-to-video
 
 <p align="center">
   <strong>Local Wish-to-Video &amp; Video Design harness for 8 GB GPUs.</strong><br/>
-  Pure-stdlib shot graph, 6-stage Video Design contracts, 8-tool MCP server, and adversarial critics. Apache-2.0, zero bundled weights, zero API rent.
+  Pure-stdlib shot graph, 6-stage Video Design contracts, 8-tool MCP server, and fail-closed critics. Apache-2.0, zero bundled weights, zero API rent.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.10-dev0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.12-dev0">
     <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.10-dev0"><img src="https://img.shields.io/badge/release-v0.5.10--dev0-a65d37?style=flat-square" alt="Release v0.5.10-dev0"/></a>
-  <a href="#verified-benchmarks-and-ci"><img src="https://img.shields.io/badge/CPU%20tests-682%2F682%20PASS-567846?style=flat-square" alt="CPU tests: 682/682 PASS"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.12-dev0"><img src="https://img.shields.io/badge/release-v0.5.12--dev0-a65d37?style=flat-square" alt="Release v0.5.12-dev0"/></a>
+  <a href="#verified-benchmarks-and-ci"><img src="https://img.shields.io/badge/CPU%20tests-705%2F705%20PASS-567846?style=flat-square" alt="CPU tests: 705/705 PASS"/></a>
   <a href="#verified-benchmarks-and-ci"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/THIRD_PARTY_LICENSES.md"><img src="https://img.shields.io/badge/insightface-zero-2f5d50?style=flat-square" alt="Zero InsightFace"/></a>
 </p>
@@ -49,19 +49,19 @@ pipeline_tag: text-to-video
   <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K sunset smile close-up" width="24%"/>
 </p>
 
-## What Is New in `v0.5.10-dev0`
+## What Changed in `v0.5.12-dev0` (includes `v0.5.11-dev0`)
 
 <p align="center">
   <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/method.webp" alt="open-koma end-to-end architecture diagram" width="100%"/>
 </p>
 
-- **Clean-room Video Design Layer (`koma_h3/v3/design/`)**: zero top-level heavy imports (`numpy` loaded lazily).
-  - `lighting_and_cel.py`: `RefSheetAntiHaloSpec`, `DirectionalLightingSpec`, neutral flat-lit model-sheet prompt compiler, 360-degree magenta rim-halo detector, and HSV P90 saturation / speckle / flatness audits.
-  - `composition_and_acting.py`: `CompositionDesignSpec` (3-plane depth, foreground over-shoulder framing, negative space), `ActingChoreographySpec` (Chekhov micro-prop ban such as `"tiny pebble"` + shot-duration CV), and `EndingBreathSpec` (`0.8-1.2s` fade-to-black).
-  - `prop_ledger.py`: `PropConservationLedger` catching count overflows, unacquired objects, and exclusive-quantifier contradictions (`"last can"` followed by a second copy).
-  - `capsule_recipe.py`: strict JSON `VideoDesignCapsule` (`allow_nan=False`) and calibrated `YOFUKASHI_NIGHT_CAPSULE`.
-- **Pure-NumPy Cel Satsuei v3 (`koma_h3/v3/satsuei/cel_satsuei_v3.py`)**: flat-plane speckle scrub, soft-knee HSV saturation cap, subtle colored lineart (`irotresu`), directional shadow falloff (`para`), and cosine fade-to-black.
-- **Cross-Platform CI Fixes (`51774731661`)**: added `.gitattributes` LF normalization, Python 3.10-safe `tomllib` fallback in tests, deterministic O(N) JSON nesting-depth guard (`MAX_JSON_DEPTH = 128`) in `koma_h3/v3/mcp_server.py` (`448 <= 450 LOC`), and `setuptools>=68.0` in `[project.optional-dependencies].dev`.
+All new `koma_h3/v3/` modules keep zero top-level heavy imports (`numpy`, `torch`, `cv2`, `PIL`, `scipy`, `onnxruntime`, `insightface`).
+
+- **Anti-slop design gates (`0.5.11.dev0`)**: `koma_h3/v3/design/anti_slop_gates.py`, `consistency_gates.py`, and `cadence_and_seam.py` add tail-braking detection (`last_1s / peak_1s < 0.55`, `intentional_ma_tome=True` exempt) plus `17k+5` grid overrun, prop subtraction, pure-black outline ratio cap (`<= 0.035`), centered-portrait bbox check, typed `MicroFeatureSpec`, `diff_bible_vs_storyboard()`, fail-closed `audit_keyframe_anchor_binding()`, compound-morph two-cut splitting, `classify_on_twos_cadence()`, and `audit_seam_sharpness_step()`. `release_audit_v3.py` closes the rigid cutout scale-drift loophole (`|fg-bg| >= 0.045`).
+- **Executable trimmer & satsuei wiring (`0.5.12.dev0`)**: `koma_h3/v3/satsuei/clip_trimmer_v3.py` provides lazy-NumPy `trim_frames_numpy()`, `compute_movie_timescale()` (`lcm(48000, fps)`), and dry-run-default FFmpeg builders (`-protocol_whitelist file,pipe`, `-bf 0`, `-c copy` numeric concat). `nle_jianying.py` honors `trim_in_frames` / `trim_out_frames` and head/tail trim fallbacks. `cel_satsuei_v3.py` adds `compose_bg_rife_char_hold()`, `build_halo_free_sharpen_filter()`, `apply_low_strength_color_match(<=0.30)`, and `audit_ycbcr_color_burn()`.
+- **Asset sheets, axis anchors & graph preflight**: `koma_h3/v3/design/asset_sheets.py` and `_pixel_common.py` add `BlockingSketchSpec` (rejects color-ref bleed), hero-only `ExpressionSheet2x3Spec`, standalone 16:9 neutral-gray `PropCardSpec`, non-overwrite `allocate_versioned_asset_id()`, and `ShotAxisAnchorSpec` (`hflip_recommended`). `SubtextDialogueTurn.target_cps_max` defaults to `5.0` (hard `8.0`). `run_graph_design_preflight()` is wired into `compiler.py`, `funnel.py`, and `mcp_server.py`, with MCP take contracts `koma_select_scene_take` and `koma_retry_scene` (`render=False`).
+- **License-gated ComfyUI accel patcher**: `koma_h3/v3/engines/graph_accel_nodes.py` patches workflow JSON with `LiteCa bf16` (`K1`/`K3`), `FirstBlockCache` (`steps > 8`, skipped on `pi_h3_dwd`), `RefMod`, `H3_REF_IMAGE_SHORT_EDGE=768`, and `wan22_ti2v_5b` `NVFP4`. Under `--apache-only`, only `wan22*` is allowed. `h3_adapter.py` enforces `audio_exclusion_lock=True` while preserving `continuity_ambient_bed`.
+- **Grammar-locked critic & GPU lease guard**: `koma_h3/v3/continuity/structured_critic_v3.py` emits strict JSON Schema (`additionalProperties: false`) and GBNF grammar locking `shot_id` to IR IDs, VRAM-tiered `select_critic_profile()` (`enable_thinking=False`, `mmproj_dtype="f16"`), fail-closed `parse_and_validate_critic_response()` (rejects `<think>` leaks, refusal prefixes including `"I cannot evaluate..."`, repetition loops, `null` types, and length overflows), and `ExclusiveGpuLeaseSpec` (single-engine lock, LLM VRAM yield/CPU fallback, Windows Shared GPU Memory spill guard). Adds `sm120_8gb_safe` and `l4_22gb_hero` runtime profiles.
 
 <table>
   <tr>
@@ -94,13 +94,23 @@ pipeline_tag: text-to-video
 
 | Check | Result |
 | :--- | :--- |
-| **`v0.5.10-dev0` offline CPU suite** | **`682/682` PASS** (`135.1s`, `CUDA_VISIBLE_DEVICES=-1`), `zero_trust --strict PASS` (`files=280, active_errors=0`), `loc_ratchet --strict PASS` (`v3=9,512<=9,800`, `legacy=51,180<=51,200`, `islands=0`), `oss_preflight PASS` (`error_count=0`, `14.352 MiB`), `critic_fuzz AWE=0.0` (`25/25`, `wave_d=9/9`, `false_rejects=0`) |
-| **`R32` Wave 5 (`v0.5.9-dev0`, Colab L4)** | `1920x1080`, `695f`, `28.958s`, `-15.5 LUFS / -1.4 dBTP`, `ref_binding 6/6`, `Qwen2.5-Omni-7B` veto `6/6` (headcount `2/2/2/1/2/2`), `sleeve_bleed_s06=0.0463`, `cuts 5/5`, `cons 4/4`, `frz=0.0s`, `47.0 Hz` synthetic F0 gap; 4 visual defects reproduced and gated by `test_video_design_layer.py` (`15/15`) |
+| **`v0.5.12-dev0` offline CPU suite** | **`705/705` PASS** (`100.653s`, `CUDA_VISIBLE_DEVICES=-1`), `zero_trust --strict PASS` (`files=288, configs=6, total_loc=66396, active_errors=0`), `loc_ratchet --strict PASS` (`v3=11975<=12050, legacy=51180<=51200, islands=0, violations=0`), `oss_preflight PASS` (`file_count=484, error_count=0, 14.352 MiB`), `critic_fuzz AWE=0.0` (`25/25`, `wave_d=9/9`, `false_rejects=0`) |
+| **RTX 5060 `sm_120` 8 GB local** | `ring3_sync`: `749.08 ms/step` (**`3.05x`** vs naive `2,284.90 ms`, `1.62x` vs exact, **`12.26 GiB`** peak WDDM RSS, `-34.9%` vs `full_pin_2slot`, `bitwise_equal=True`). `int8_convrot_fused` Video VAE (36-blk ViT): `116.54 ms/tile` median (**`2.83x`** vs `fp16_dequant`, **`-48.4%`** peak VRAM alloc at `2,471.86 MiB`, `62.02 dB` PSNR vs tensor peak). `LiteCa K3 bf16`: **`-93.73%`** history-cache VRAM (`541.5` vs `8,640.0 MiB`, `15.96x`, `cos=0.99503`). `BG-RIFE 2x + CharHold on-2s`: preserved **`0.250`** inner-character unique-step ratio at `48 fps`. |
+| **`R32` Wave 5 (`v0.5.9-dev0`, Colab L4)** | `1920x1080`, `695f`, `28.958s`, `-15.5 LUFS / -1.4 dBTP`, `ref_binding 6/6`, `Qwen2.5-Omni-7B` veto `6/6` (headcount `2/2/2/1/2/2`), `sleeve_bleed_s06=0.0463`, `cuts 5/5`, `cons 4/4`, `frz=0.0s`, `47.0 Hz` synthetic F0 gap |
 | **`R30` Wave 3 (`0.5.7.dev0`, Colab L4)** | Same-seed freeze cut `-95%` (`2.458s -> 0.125s`), `PrefixStream 39f` `seam_mae=3.41`, `1920x1080` `13.04s` |
 | **`R28` Fusion W1 (`0.5.5.dev0`, Colab L4)** | `3840x2160` 4K, `266f`, `12/12` PASS (`S03 av=+0.624`, `S05 av=+0.727`, `hair_delta_e=0.0`) |
-| **`R21-R23` local 8 GB (`RTX 5060`)** | `Wan2.2-TI2V-5B` GGUF (`5,558-7,108 MiB`, `2.004x` step cache), `Real-CUGAN 4K`, `Qwen3-TTS` (`92.63`), `R23` Kuchipaku (`av_corr=0.690-0.778`) |
+
+## Scope and Offline Check
+
+- Out of the box (CPU, `numpy>=1.24` only): shot-graph planning, design preflight, trim/concat command builders, grammar-locked critic parsing, and MCP `stdio` server.
+- Local GPU generation requires a separate ComfyUI/PyTorch runtime and user-supplied weights. `open-koma` ships zero model weights.
+
+```bash
+CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests
+python -X utf8 -B scripts/loc_ratchet_audit.py --strict
+```
 
 ## License and Region Policy
 
-- **Code, configs, schemas, tests, CC0 plates**: `Apache-2.0`. Zero bundled weights. Zero `insightface` runtime usage (anime ROI uses MIT `hysts/anime-face-detector-hrnetv2`).
+- **Code, configs, schemas, tests, CC0 plates**: `Apache-2.0`. Zero `insightface` runtime usage (anime ROI uses MIT `hysts/anime-face-detector-hrnetv2`).
 - **Opt-in community backends**: `minimax_h3_*` is blocked under `--apache-only` and excluded for `EU/DE/UK/US/KR` and unknown/empty regions. See [THIRD_PARTY_LICENSES.md](https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/THIRD_PARTY_LICENSES.md).
