@@ -7,10 +7,15 @@ from collections.abc import Sequence
 import re
 from typing import Any
 
-from koma_h3.contracts import TemporalGrid
+from koma_h3.contracts_types import TemporalGrid
 from koma_h3.wish_brain._director_ir_prompts import _strip_packaging_terms
 from koma_h3.wish_brain._director_ir_types import FORBIDDEN_NEG_PROMPT_TOKENS, DirectorIR, NarrativeBlock
-from koma_h3.wish_brain.intent_parser import MAX_BLOCK_SECONDS, MAX_NARRATIVE_BLOCKS, MIN_BLOCK_SECONDS, MIN_NARRATIVE_BLOCKS
+from koma_h3.wish_brain._intent_rules import (
+    MAX_BLOCK_SECONDS,
+    MAX_NARRATIVE_BLOCKS,
+    MIN_BLOCK_SECONDS,
+    MIN_NARRATIVE_BLOCKS,
+)
 
 _SEEDANCE_NEG_LEAK_RE = re.compile(r"\b(?:don't|do\s+not|no\s+change|never\s+change)\b", re.IGNORECASE)
 _DIALOGUE_TAG_RE = re.compile(r"<d>.*?</d>", re.DOTALL | re.IGNORECASE)

@@ -23,8 +23,8 @@ from koma_h3.audio_acting.audio_common import (
     MASTER_SAMPLE_RATE_HZ,
     sanitize_ascii_audition_slug,
 )
-from koma_h3.audio_acting.voice_designer import AutonomousAudioDesigner
-from koma_h3.contracts import StageExecutionReport
+from koma_h3.audio_acting.voice_bible import AutonomousAudioDesigner
+from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.runtime.executors.voice_helpers import (
     discover_local_voxcpm2_model,
     extract_block_acting_fields,

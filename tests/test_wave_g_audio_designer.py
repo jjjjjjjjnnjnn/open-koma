@@ -24,16 +24,12 @@ from koma_h3.audio_acting import (
     synthesize_adaptive_scene_beds,
     synthesize_scene_acoustic_preset,
 )
-from koma_h3.contracts import (
-    CharacterVoiceBible,
-    FORBIDDEN_BIOMETRIC_ANCHOR_TAGS,
-    SceneAudioBlueprint,
-)
-from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.contracts_types import CharacterVoiceBible, FORBIDDEN_BIOMETRIC_ANCHOR_TAGS, SceneAudioBlueprint
+from koma_h3.runtime.executors.voice_executor import NativeVoiceSynthesisExecutor
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 
 def _make_sample_ir(wish: str = "黄鼠狼讨封成财神导致雷公多了四百个同行，国风怪谈讽刺动画"):
@@ -379,11 +375,11 @@ class TestWaveGAudioDesigner(unittest.TestCase):
     def test_zero_top_level_heavy_imports_and_allow_nan_false(self) -> None:
         banned = {"torch", "diffusers", "qwen_tts", "soundfile", "onnxruntime", "cv2"}
         targets = [
-            REPO_ROOT / "koma_h3" / "contracts.py",
-            REPO_ROOT / "koma_h3" / "audio_acting" / "voice_designer.py",
-            REPO_ROOT / "koma_h3" / "audio_acting" / "scene_acoustic_mixer.py",
+            REPO_ROOT / "koma_h3" / "contracts_types" / "__init__.py",
+            REPO_ROOT / "koma_h3" / "audio_acting" / "acting_dynamics.py",
+            REPO_ROOT / "koma_h3" / "audio_acting" / "stem_beds.py",
             REPO_ROOT / "koma_h3" / "audio_acting" / "__init__.py",
-            REPO_ROOT / "koma_h3" / "runtime" / "native_executors.py",
+            REPO_ROOT / "koma_h3" / "runtime" / "executors" / "__init__.py",
         ]
         for path in targets:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

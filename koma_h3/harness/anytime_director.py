@@ -18,7 +18,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-from koma_h3.contracts import ClipCriticProtocol, MasterClock, RepairRouterProtocol, SeedPrunerProtocol, StyleContract
+from koma_h3.contracts_types import (
+    ClipCriticProtocol,
+    MasterClock,
+    RepairRouterProtocol,
+    SeedPrunerProtocol,
+    StyleContract,
+)
 from koma_h3.core.paths import resolve_studio_root
 from koma_h3.harness._director_adapters import (
     ConformalPrunerAdapter,
@@ -40,17 +46,20 @@ from koma_h3.runtime.native_engine import RENDER_STATUS_PLAN_ONLY, RENDER_STATUS
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError
 from koma_h3.wish_brain.cast_world_vault import CastWorldVault
-from koma_h3.wish_brain.concept_divergent import DivergentSelectionResult, generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import DirectorIR, NarrativeBlock, compile_director_ir, validate_director_ir
-from koma_h3.wish_brain.intent_parser import WishSpec, parse_wish
+from koma_h3.wish_brain._concept_engine import DivergentSelectionResult, generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import validate_director_ir
+from koma_h3.wish_brain._director_ir_types import DirectorIR, NarrativeBlock
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._intent_spec import WishSpec
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive, SelfResearcher
-from koma_h3.wish_brain.story_room import (
-    DeterministicCreativeWriter,
+from koma_h3.wish_brain._story_room_llm import (
     OpenAICompatibleCreativeWriter,
     discover_local_creative_endpoint,
     select_creative_model,
 )
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.wish_brain._story_room_offline import DeterministicCreativeWriter
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 STUDIO_ROOT = resolve_studio_root()
 

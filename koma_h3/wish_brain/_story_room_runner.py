@@ -249,7 +249,7 @@ def run_story_room(
         if (not offline_story) and active_writer is not None and (eff_kind not in _NON_LIVE_WRITER_KINDS or callable(getattr(active_writer, "_ensure_loaded", None))):
             craft = request_live_scene_craft_payload(active_writer, wish_text, block_count=block_count, total_duration_s=sum(block_durations), speaker_id=subject, setting=setting, props=active_props, language=lang)
             if craft.get("source") == "live_local_writer" and craft.get("dialogue_lines"):
-                from koma_h3.wish_brain.intent_parser import resolve_speaker_role_alignment
+                from koma_h3.wish_brain._intent_roles import resolve_speaker_role_alignment
                 dialogue_turns = [
                     DialogueTurn(int(e.get("block_index", min(block_count - 1, i))), resolve_speaker_role_alignment(str(e.get("speaker") or subject), wish_text)["speaker_id"] or subject, str(e["text"]).strip(), (str(e.get("subtext") or "").strip() if str(e.get("subtext") or "").strip() != str(e["text"]).strip() else sub_bank[i % len(sub_bank)][0]), str(e.get("emotion") or sub_bank[i % len(sub_bank)][1]).strip(), sub_bank[i % len(sub_bank)][2], sub_bank[i % len(sub_bank)][3], sub_bank[i % len(sub_bank)][4])
                     for i, e in enumerate(craft["dialogue_lines"])

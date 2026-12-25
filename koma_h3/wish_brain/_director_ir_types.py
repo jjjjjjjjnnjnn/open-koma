@@ -6,8 +6,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from koma_h3.contracts import MasterClock, StyleContract
-from koma_h3.wish_brain.anime_acting_grammar import EFF_DPS_TARGET_BAND, AtomicSubShot
+from koma_h3.contracts_types import MasterClock, StyleContract
+from koma_h3.wish_brain._acting_grammar_data import EFF_DPS_TARGET_BAND
+from koma_h3.wish_brain._acting_grammar_ops import AtomicSubShot
 
 FORBIDDEN_NEG_PROMPT_TOKENS = ("black bars", "dark vignette", "muddy shadows")
 

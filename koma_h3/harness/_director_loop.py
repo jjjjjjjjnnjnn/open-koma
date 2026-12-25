@@ -8,8 +8,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from koma_h3.audio_acting.acting_router import route_acting_audio
-from koma_h3.contracts import ClipCriticProtocol, OPTICS_DEFECT_CODES, RepairRouterProtocol, SeedPrunerProtocol
-from koma_h3.critic.motion_qa import parse_freezedetect_log
+from koma_h3.contracts_types import (
+    ClipCriticProtocol,
+    OPTICS_DEFECT_CODES,
+    RepairRouterProtocol,
+    SeedPrunerProtocol,
+)
+from koma_h3.critic.temporal_audit import parse_freezedetect_log
 from koma_h3.harness._director_render import RendererCallback
 from koma_h3.harness.repair_dag import (
     RepairBlackboardDAG,
@@ -22,7 +27,7 @@ from koma_h3.harness.surgical_repair import (
     check_monotonic_no_longer_cut,
 )
 from koma_h3.runtime.native_engine import RENDER_STATUS_PLAN_ONLY
-from koma_h3.wish_brain.director_ir import DirectorIR, NarrativeBlock
+from koma_h3.wish_brain._director_ir_types import DirectorIR, NarrativeBlock
 
 _AUDIO_ESCALATE_DEFECTS = frozenset({
     "audio_flat_or_lip_drift",

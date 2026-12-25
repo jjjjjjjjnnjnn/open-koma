@@ -438,7 +438,7 @@ def _read_pyproject_version(path: Path) -> str:
 
 class TestVersionConsistency(unittest.TestCase):
     def test_package_version_matches_pyproject(self) -> None:
-        self.assertRegex(koma_h3.__version__, r"^0\.5\.\d+\.dev0$")
+        self.assertRegex(koma_h3.__version__, r"^(?:0\.5\.\d+\.dev0|0\.6\.0a\d+)$")
         self.assertEqual(_read_pyproject_version(REPO_ROOT / "pyproject.toml"), koma_h3.__version__)
 
 

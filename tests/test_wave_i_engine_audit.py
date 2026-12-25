@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.critic.critic_gates import audit_step_cache_lipsync_drift
+from koma_h3.critic.alignment_audit import audit_step_cache_lipsync_drift
 from koma_h3.critic.eval_flywheel import (
     cohens_kappa_with_ci95,
     gate_judge_by_defect_type,
@@ -30,12 +30,9 @@ from koma_h3.critic.eval_flywheel import (
 )
 from koma_h3.harness import conformal_calibrator
 from koma_h3.runtime.backend_registry import DEFAULT_BACKEND_REGISTRY, select_backend
-from koma_h3.runtime.native_av_diffusion import (
-    NativeDiffusersAVExecutor,
-    _write_video_frames_png_strip,
-)
+from koma_h3.runtime.av_diffusion import NativeDiffusersAVExecutor, _write_video_frames_png_strip
 from koma_h3.runtime.native_av_ops import MultiShotNarrativeRoPE
-from koma_h3.runtime.native_executors import resolve_ffmpeg_executable
+from koma_h3.runtime.executors.voice_helpers import resolve_ffmpeg_executable
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy, VRAMStageGuard
 from koma_h3.runtime.pi_h3_graph import (
     PI_H3_DWD_DECODE_NODE,
@@ -58,12 +55,12 @@ _BANNED_TOP_LEVEL = frozenset({
 _WAVE_I_FILES: tuple[str, ...] = (
     "koma_h3/runtime/native_vram_stage.py",
     "koma_h3/runtime/step_cache.py",
-    "koma_h3/runtime/native_av_diffusion.py",
-    "koma_h3/runtime/native_executors.py",
+    "koma_h3/runtime/av_diffusion/__init__.py",
+    "koma_h3/runtime/executors/__init__.py",
     "koma_h3/runtime/backend_registry.py",
     "koma_h3/runtime/native_av_ops.py",
     "koma_h3/runtime/pi_h3_graph.py",
-    "koma_h3/critic/critic_gates.py",
+    "koma_h3/critic/gate_runner.py",
     "koma_h3/critic/eval_flywheel.py",
     "koma_h3/harness/conformal_calibrator.py",
     "tests/test_wave_i_engine_audit.py",
@@ -231,7 +228,7 @@ class TestNativeDiffusersWan22Recipe(unittest.TestCase):
             (diff_snap / "model_index.json").write_text("{}", encoding="utf-8")
 
             with mock.patch.dict(os.environ, {"HF_HOME": td, "HF_HUB_CACHE": str(hub)}):
-                with mock.patch("koma_h3.runtime.native_av_diffusion._module_available", return_value=False):
+                with mock.patch("koma_h3.runtime.av_diffusion.utils._module_available", return_value=False):
                     found = NativeDiffusersAVExecutor().discover_local_video_models()
 
             paths = {Path(item["path"]).name for item in found}
@@ -338,7 +335,7 @@ class TestNativeDiffusersWan22Recipe(unittest.TestCase):
                     return types.SimpleNamespace(frames="LATENT_SENTINEL")
 
             ex_png = NativeDiffusersAVExecutor(_pipeline_factory=lambda **kw: _SimplePipe())
-            with mock.patch("koma_h3.runtime.native_executors.resolve_ffmpeg_executable", return_value=None):
+            with mock.patch("koma_h3.runtime.executors.voice_helpers.resolve_ffmpeg_executable", return_value=None):
                 rep = ex_png.execute_diffusion(_stub_ir(), out_dir=Path(td) / "out", dry_run=False, model_path=gguf)
             self.assertEqual(rep.status, "executed_in_process")
             self.assertEqual(rep.artifacts["export_format"], "png_strip")
@@ -476,7 +473,7 @@ class TestNativeDiffusersWan22Recipe(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             gguf = Path(td) / "Wan2.2-TI2V-5B-Q4_K_M.gguf"
             gguf.write_bytes(b"GGUF")
-            with mock.patch("koma_h3.runtime.native_av_diffusion._module_available", return_value=False):
+            with mock.patch("koma_h3.runtime.av_diffusion.utils._module_available", return_value=False):
                 ex = NativeDiffusersAVExecutor(
                     _pipeline_factory=lambda **kw: pipe_obj,
                     _video_writer_fn=lambda f, out_p, fps=24.0: (out_p.write_bytes(b"MP4"), len(f))[1],
@@ -493,7 +490,7 @@ class TestNativeDiffusersWan22Recipe(unittest.TestCase):
         json.dumps(rep.to_dict(), allow_nan=False)
 
     def test_5d_video_frames_unwrap_and_broken_pipe_surfaces_stderr(self) -> None:
-        from koma_h3.runtime.native_av_diffusion import _unwrap_video_frames, _write_video_frames_mp4
+        from koma_h3.runtime.av_diffusion import _unwrap_video_frames, _write_video_frames_mp4
 
         batch_5d = np.zeros((1, 5, 16, 24, 3), dtype=np.float32)
         unwrapped = _unwrap_video_frames(batch_5d)
@@ -525,7 +522,7 @@ class TestNativeDiffusersWan22Recipe(unittest.TestCase):
             fake_ffmpeg = Path(td) / "ffmpeg.exe"
             fake_ffmpeg.write_bytes(b"MZ")
             with (
-                mock.patch("koma_h3.runtime.native_executors.resolve_ffmpeg_executable", return_value=fake_ffmpeg),
+                mock.patch("koma_h3.runtime.executors.resolve_ffmpeg_executable", return_value=fake_ffmpeg),
                 mock.patch("subprocess.Popen", _FakeProc),
             ):
                 with self.assertRaisesRegex(RuntimeError, "fake_ffmpeg_codec_error"):
@@ -764,9 +761,9 @@ class TestWaveIHygiene(unittest.TestCase):
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
             "import koma_h3.runtime.native_vram_stage, koma_h3.runtime.step_cache, "
-            "koma_h3.runtime.native_av_diffusion, koma_h3.runtime.native_executors, "
+            "koma_h3.runtime.av_diffusion, koma_h3.runtime.executors, "
             "koma_h3.runtime.backend_registry, koma_h3.runtime.native_av_ops, "
-            "koma_h3.runtime.pi_h3_graph, koma_h3.critic.critic_gates, "
+            "koma_h3.runtime.pi_h3_graph, koma_h3.critic.gate_runner, "
             "koma_h3.critic.eval_flywheel, koma_h3.harness.conformal_calibrator; "
             "banned = ('torch', 'diffusers', 'PIL', 'qwen_tts', 'soundfile', 'cv2', 'transformers', 'onnxruntime'); "
             "bad = [m for m in banned if m in sys.modules]; "
@@ -781,7 +778,7 @@ class TestWaveIHygiene(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
         self.assertIn("WAVE_I_CLEAN_OK", proc.stdout)
 
-        src = (REPO_ROOT / "koma_h3/runtime/native_av_diffusion.py").read_text(encoding="utf-8")
+        src = (REPO_ROOT / "koma_h3/runtime/av_diffusion/__init__.py").read_text(encoding="utf-8")
         for token in ("urllib", "requests", "http.client", "socket", "8188"):
             self.assertNotIn(token, src, token)
 

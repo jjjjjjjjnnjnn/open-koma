@@ -31,8 +31,12 @@ from koma_h3.wish_brain._shot_director_types import (
     resolve_studio_clean_profile,
     sanitize_negative_space_prompt,
 )
-from koma_h3.wish_brain.motion_lexicon import MotionLexicon, get_default_motion_lexicon, suggest_audio_cut_binding
-from koma_h3.wish_brain.story_room import StoryScript
+from koma_h3.wish_brain._motion_lexicon_core import (
+    MotionLexicon,
+    get_default_motion_lexicon,
+    suggest_audio_cut_binding,
+)
+from koma_h3.wish_brain._story_room_models import StoryScript
 
 
 def _resolve_camera_slug(lex: MotionLexicon, candidates: Sequence[str], fallback: str = "pan") -> str:

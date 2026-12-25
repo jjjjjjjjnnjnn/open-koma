@@ -24,26 +24,21 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.critic.critic_gates import (
-    audit_hidden_letterbox_bars,
-    compute_still_triage_funnel_stats,
-)
+from koma_h3.critic.optics_audit import audit_hidden_letterbox_bars, compute_still_triage_funnel_stats
 from koma_h3.harness.surgical_repair import (
     BoundedRepairExecutor,
     DEFECT_TO_REPAIR_ACTION,
     diagnose_three_second_kill_layer,
 )
-from koma_h3.runtime.h3_graph import (
+from koma_h3.runtime.h3 import (
     LatentUpscaleRefineSpec,
     plan_latent_upscale_refine_schedule,
     plan_reference_token_pruning,
 )
-from koma_h3.runtime.native_av_diffusion import upsample_video_latent_numpy_or_torch
-from koma_h3.runtime.native_executors import (
-    NativeVoiceSynthesisExecutor,
-    discover_local_voxcpm2_model,
-)
-from koma_h3.runtime.upscale_4k import build_lossless_poster_prepend_plan
+from koma_h3.runtime.av_diffusion import upsample_video_latent_numpy_or_torch
+from koma_h3.runtime.executors.voice_executor import NativeVoiceSynthesisExecutor
+from koma_h3.runtime.executors.voice_helpers import discover_local_voxcpm2_model
+from koma_h3.satsuei.canonical_upscale import build_lossless_poster_prepend_plan
 
 _BANNED_TOP_LEVEL = frozenset({
     "torch",
@@ -58,11 +53,11 @@ _BANNED_TOP_LEVEL = frozenset({
 })
 
 _WAVE_I5_FILES: tuple[str, ...] = (
-    "koma_h3/runtime/native_executors.py",
-    "koma_h3/runtime/native_av_diffusion.py",
-    "koma_h3/runtime/h3_graph.py",
-    "koma_h3/runtime/upscale_4k.py",
-    "koma_h3/critic/critic_gates.py",
+    "koma_h3/runtime/executors/__init__.py",
+    "koma_h3/runtime/av_diffusion/__init__.py",
+    "koma_h3/runtime/h3/__init__.py",
+    "koma_h3/satsuei/canonical_upscale.py",
+    "koma_h3/critic/gate_runner.py",
     "koma_h3/harness/surgical_repair.py",
     "tests/test_wave_i5_latent_sr_and_gates.py",
 )
@@ -303,9 +298,9 @@ class TestWaveI5Hygiene(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.runtime.native_executors, koma_h3.runtime.native_av_diffusion, "
-            "koma_h3.runtime.h3_graph, koma_h3.runtime.upscale_4k, "
-            "koma_h3.critic.critic_gates, koma_h3.harness.surgical_repair; "
+            "import koma_h3.runtime.executors, koma_h3.runtime.av_diffusion, "
+            "koma_h3.runtime.h3, koma_h3.satsuei.canonical_upscale, "
+            "koma_h3.critic.gate_runner, koma_h3.harness.surgical_repair; "
             "banned = ('torch', 'diffusers', 'voxcpm', 'PIL', 'qwen_tts', 'soundfile', 'cv2', 'transformers', 'onnxruntime'); "
             "bad = [m for m in banned if m in sys.modules]; "
             "assert not bad, bad; print('WAVE_I5_CLEAN_OK')"

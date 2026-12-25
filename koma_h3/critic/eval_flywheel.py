@@ -12,7 +12,7 @@ import math
 import random
 from typing import Any
 
-from koma_h3.contracts import DefectTrace, VALID_DEFECT_CODES, VALID_SEVERITY_RANKS
+from koma_h3.contracts_types import DefectTrace, VALID_DEFECT_CODES, VALID_SEVERITY_RANKS
 
 _Z_95 = 1.959964
 _NON_HUMAN_LABEL_SOURCES: frozenset[str] = frozenset({

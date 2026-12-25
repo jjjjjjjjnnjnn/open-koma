@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import OPTICS_DEFECT_CODES, VALID_DEFECT_CODES
+from koma_h3.contracts_types import OPTICS_DEFECT_CODES, VALID_DEFECT_CODES
 from koma_h3.core.paths import find_ffmpeg, probe_cuda_runtime, resolve_studio_root
 from koma_h3.harness.anytime_director import AnytimeDirector, SurgicalRepairAdapter
 from koma_h3.harness.conformal_seed_pruner import AuditedStoppingGate, clopper_pearson_ucb

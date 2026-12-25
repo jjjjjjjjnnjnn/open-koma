@@ -17,14 +17,16 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from koma_h3.runtime.chain_bridge import (  # noqa: E402
-    align_guide_clip_length,
-    build_chain_segment_plan,
+from koma_h3.timing.seam_normalize import (
     compute_luminance_match_params,
     compute_rms_match_gain_db,
-    compute_tail_audio_window,
     normalize_seam_audio_rms,
     normalize_seam_frames_luma,
+)
+from koma_h3.timing.temporal_grid import (
+    align_guide_clip_length,
+    build_chain_segment_plan,
+    compute_tail_audio_window,
     resolve_add_guide_frame_index,
 )
 from koma_h3.runtime.guidance_anti_slop import (  # noqa: E402
@@ -34,7 +36,7 @@ from koma_h3.runtime.guidance_anti_slop import (  # noqa: E402
     select_noise_tree_survivors,
     validate_guidance_for_mode,
 )
-from koma_h3.runtime.h3_graph import (  # noqa: E402
+from koma_h3.runtime.h3 import (
     align_h3_canvas,
     align_h3_frames,
     apply_true_peak_limiter,
@@ -89,11 +91,11 @@ class TestKomaH3Runtime(unittest.TestCase):
             "import sys; "
             "import koma_h3; "
             "import koma_h3.runtime; "
-            "import koma_h3.runtime.h3_graph; "
+            "import koma_h3.runtime.h3; "
             "import koma_h3.runtime.memory_orchestrator; "
             "import koma_h3.runtime.speed_patches; "
             "import koma_h3.runtime.guidance_anti_slop; "
-            "import koma_h3.runtime.chain_bridge; "
+            "import koma_h3.timing.temporal_grid; "
             "assert 'torch' not in sys.modules, 'torch leaked!'"
         )
         env = dict(os.environ)
@@ -404,13 +406,11 @@ class TestKomaH3Runtime(unittest.TestCase):
 
     def test_wave_a1_r12_001_rms_peak_feasible_and_contracts(self) -> None:
         from koma_h3.audio_acting.acting_router import route_acting_audio
-        from koma_h3.contracts import CreativeModelProfile, StoryWriterProtocol
-        from koma_h3.runtime.chain_bridge import match_block_audio_rms
-        from koma_h3.wish_brain.anime_acting_grammar import (
-            MICRO_ACTING_BEAT_LIBRARY,
-            build_silence_stinger_spec,
-        )
-        from koma_h3.wish_brain.world_state_ledger import WorldStateLedger, WorldStateSnapshot
+        from koma_h3.contracts_types import CreativeModelProfile, StoryWriterProtocol
+        from koma_h3.timing.seam_normalize import match_block_audio_rms
+        from koma_h3.wish_brain._acting_grammar_data import MICRO_ACTING_BEAT_LIBRARY
+        from koma_h3.wish_brain._acting_grammar_ops import build_silence_stinger_spec
+        from koma_h3.memory.world_ledger import WorldStateLedger, WorldStateSnapshot
 
         def _synth_rms_peak(n: int, target_rms_db: float, target_peak_db: float) -> np.ndarray:
             target_rms = float(10.0 ** (target_rms_db / 20.0))

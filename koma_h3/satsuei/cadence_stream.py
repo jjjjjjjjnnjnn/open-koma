@@ -287,7 +287,7 @@ def apply_anime_cadence_streaming(
     import cv2
     import numpy as np
     from koma_h3._compat.io_utils import find_ffmpeg
-    from koma_h3.runtime.h3_graph import build_audio_limiter_ffmpeg_filter
+    from koma_h3.runtime.h3 import build_audio_limiter_ffmpeg_filter
 
     src, dst = Path(input_mp4), Path(output_mp4)
     if not src.is_file():

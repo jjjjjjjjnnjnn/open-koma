@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import DefectTrace, TemporalGrid, WorldMemoryProtocol
+from koma_h3.contracts_types import DefectTrace, TemporalGrid, WorldMemoryProtocol
 from koma_h3.ir import (
     AssetRef,
     CameraOpticsRig,
@@ -35,7 +35,7 @@ from koma_h3.ir import (
     shot_graph_json_schema,
     validate_shot_graph,
 )
-from koma_h3.runtime import chain_bridge
+from koma_h3.timing import temporal_grid as chain_bridge
 from koma_h3.runtime.h3 import h3_prompt
 from koma_h3.timing import (
     align_h3_frames as timing_align_h3_frames,
@@ -52,17 +52,17 @@ from koma_h3.wish_brain import (
     decompose_atomic_subshots,
     enrich_prompt_with_acting_grammar,
     generate_divergent_concepts,
-    intent_parser,
+    _intent_parser_core as intent_parser,
     parse_wish,
     plan_directorial_shots,
     run_story_room,
-    shot_director,
+    _shot_director_planner as shot_director,
 )
-from koma_h3.wish_brain.anime_acting_grammar import build_combat_anti_slop_directive
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.wish_brain._acting_grammar_ops import build_combat_anti_slop_directive
+from koma_h3.memory.world_ledger import WorldStateLedger
 from koma_h3.wish_brain._acting_grammar_data import PAINTED_2D_ANTI_CGI_GUARD
 from koma_h3.wish_brain._shot_director_plans import _ARCHETYPE_CAMERA_PLANS
-from koma_h3.wish_brain.shot_director import FLAT_2D_UNSAFE_MOVES
+from koma_h3.wish_brain._shot_director_types import FLAT_2D_UNSAFE_MOVES
 
 
 def _make_click_track(bpm: float, duration_s: float = 12.0, sr: int = 24000, offset_s: float = 0.12) -> tuple[np.ndarray, list[float]]:
@@ -262,7 +262,7 @@ class TestPhase1WishBrainFixesAndHygiene(unittest.TestCase):
             DefectTrace(defect_code="local_visual_defect", gate="G1", subcode="x", severity="high", metric_name="m", observed=0, threshold=1, message="bad", frame_range=(20, 10))
         self.assertIsInstance(WorldStateLedger(), WorldMemoryProtocol)
 
-        style_path = REPO_ROOT / "koma_h3" / "models" / "style_lora_recipe.py"
+        style_path = REPO_ROOT / "koma_h3" / "models" / "_lora_recipe.py"
         tree = ast.parse(style_path.read_text(encoding="utf-8"))
         for node in tree.body:
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "PIL":
@@ -270,26 +270,26 @@ class TestPhase1WishBrainFixesAndHygiene(unittest.TestCase):
             if isinstance(node, ast.Import):
                 for a in node.names:
                     self.assertNotEqual(a.name.split(".")[0], "PIL")
-        probe = f"import sys; sys.path.insert(0, {str(REPO_ROOT)!r}); import koma_h3.models.style_lora_recipe; assert 'PIL' not in sys.modules; print('NO_PIL')"
+        probe = f"import sys; sys.path.insert(0, {str(REPO_ROOT)!r}); import koma_h3.models._lora_recipe; assert 'PIL' not in sys.modules; print('NO_PIL')"
         proc = subprocess.run([sys.executable, "-X", "utf8", "-B", "-c", probe], capture_output=True, text=True, encoding="utf-8", check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         self.assertIn("NO_PIL", proc.stdout)
 
     def test_facade_loc_budgets(self) -> None:
-        facades = [
-            ("koma_h3/contracts.py", 250),
-            ("koma_h3/runtime/chain_bridge.py", 220),
-            ("koma_h3/wish_brain/story_room.py", 250),
-            ("koma_h3/wish_brain/shot_director.py", 250),
-            ("koma_h3/wish_brain/director_ir.py", 250),
-            ("koma_h3/wish_brain/intent_parser.py", 250),
-            ("koma_h3/wish_brain/anime_acting_grammar.py", 250),
-            ("koma_h3/wish_brain/concept_divergent.py", 250),
-            ("koma_h3/wish_brain/motion_lexicon.py", 250),
+        canonical = [
+            ("koma_h3/contracts_types/__init__.py", 250),
+            ("koma_h3/timing/temporal_grid.py", 480),
+            ("koma_h3/wish_brain/_story_room_runner.py", 480),
+            ("koma_h3/wish_brain/_shot_director_planner.py", 480),
+            ("koma_h3/wish_brain/_director_ir_compiler.py", 480),
+            ("koma_h3/wish_brain/_intent_parser_core.py", 480),
+            ("koma_h3/wish_brain/_acting_grammar_ops.py", 480),
+            ("koma_h3/wish_brain/_concept_engine.py", 480),
+            ("koma_h3/wish_brain/_motion_lexicon_core.py", 480),
         ]
-        for rel, cap in facades:
+        for rel, cap in canonical:
             loc = len((REPO_ROOT / rel).read_text(encoding="utf-8").splitlines())
-            self.assertLessEqual(loc, cap, f"{rel} exceeded facade cap: {loc} > {cap}")
+            self.assertLessEqual(loc, cap, f"{rel} exceeded cap: {loc} > {cap}")
 
 
 if __name__ == "__main__":

@@ -22,30 +22,26 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.audio_acting.voice_designer import audit_speech_intelligibility
-from koma_h3.reverse.video_probe import export_video_md_blueprint
-from koma_h3.wish_brain.concept_divergent import (
+from koma_h3.audio_acting.audition_scorer import audit_speech_intelligibility
+from koma_h3.reverse._probe_blueprint import export_video_md_blueprint
+from koma_h3.wish_brain._concept_engine import (
     FIRST_PRINCIPLES_OPERATORS,
     apply_first_principles_operator,
     generate_divergent_concepts,
 )
-from koma_h3.wish_brain.director_ir import (
-    build_act2cut_three_layer_spec,
-    compile_director_ir,
-    validate_director_ir,
-)
-from koma_h3.wish_brain.intent_parser import (
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import validate_director_ir
+from koma_h3.wish_brain._director_ir_prompts import build_act2cut_three_layer_spec
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._intent_roles import (
     build_character_trait_lock,
-    parse_wish,
     prune_plastic_prompt_tokens,
     resolve_speaker_role_alignment,
 )
-from koma_h3.wish_brain.shot_director import (
-    EnvironmentPanoramaSpec,
-    compile_kinetic_action_beats,
-)
-from koma_h3.wish_brain.story_room import request_live_scene_craft_payload
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.wish_brain._shot_director_action import compile_kinetic_action_beats
+from koma_h3.wish_brain._shot_director_optics import EnvironmentPanoramaSpec
+from koma_h3.wish_brain._story_room_craft import request_live_scene_craft_payload
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 
 class _MockGGUFWriter:
@@ -497,13 +493,13 @@ class TestWaveIDirectorCraft(unittest.TestCase):
     def test_ast_hygiene_and_zero_heavy_imports(self) -> None:
         banned = {"torch", "diffusers", "qwen_tts", "soundfile", "onnxruntime", "cv2"}
         targets = [
-            REPO_ROOT / "koma_h3" / "wish_brain" / "concept_divergent.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "intent_parser.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "story_room.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "director_ir.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "shot_director.py",
-            REPO_ROOT / "koma_h3" / "audio_acting" / "voice_designer.py",
-            REPO_ROOT / "koma_h3" / "reverse" / "video_probe.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_concept_engine.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_intent_parser_core.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_story_room_runner.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_director_ir_compiler.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_shot_director_planner.py",
+            REPO_ROOT / "koma_h3" / "audio_acting" / "acting_dynamics.py",
+            REPO_ROOT / "koma_h3" / "reverse" / "_probe_commands.py",
             REPO_ROOT / "tests" / "test_wave_i_director_craft.py",
         ]
         for path in targets:

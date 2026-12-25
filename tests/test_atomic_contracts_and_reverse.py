@@ -23,7 +23,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from koma_h3 import critic as critic_pkg
 from koma_h3.audio_acting.acting_router import route_acting_audio
-from koma_h3.contracts import (
+from koma_h3.contracts_types import (
     BackendCompilerProtocol,
     ClipCriticProtocol,
     MasterClock,
@@ -33,12 +33,10 @@ from koma_h3.contracts import (
     TemporalGrid,
     WorldMemoryProtocol,
 )
-from koma_h3.critic.motion_qa import (
-    check_action_gag_diversity,
-    check_first_frame_cleanliness,
-    compute_motion_curve,
+from koma_h3.critic.alignment_audit import check_action_gag_diversity, check_first_frame_cleanliness
+from koma_h3.critic.temporal_audit import compute_motion_curve, parse_freezedetect_log
+from koma_h3.critic.voice_eval_plugins import (
     evaluate_motion_qa_bundle,
-    parse_freezedetect_log,
     verify_cross_block_rms_continuity,
     verify_post_aac_audio_peaks,
 )
@@ -54,9 +52,9 @@ from koma_h3.reverse import (
     parse_volumedetect_silencedetect,
     render_video_md_scaffold,
 )
-from koma_h3.reverse.video_probe import main as video_probe_main
+from koma_h3.reverse._probe_cli import main as video_probe_main
 from koma_h3.runtime.backend_registry import DEFAULT_BACKEND_REGISTRY
-from koma_h3.runtime.chain_bridge import match_block_audio_rms
+from koma_h3.timing.seam_normalize import match_block_audio_rms
 from koma_h3.runtime.code_render_spec import (
     CODE_RENDER_DOMAIN,
     build_code_render_workflow,
@@ -80,17 +78,17 @@ from koma_h3.runtime.prefix_stream_graph import (
     prefix_stream_runtime_metadata,
 )
 from koma_h3.wish_brain.cast_world_vault import CastWorldVault
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir, validate_director_ir
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.motion_lexicon import (
-    DEFAULT_LEXICON_PATH,
-    EXCLUDED_WEB_PACKS,
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import validate_director_ir
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._motion_lexicon_core import (
     MotionLexicon,
     format_optical_directive,
     match_wish_motion_terms,
 )
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger, WorldStateSnapshot
+from koma_h3.wish_brain._motion_lexicon_data import DEFAULT_LEXICON_PATH, EXCLUDED_WEB_PACKS
+from koma_h3.memory.world_ledger import WorldStateLedger, WorldStateSnapshot
 
 
 def _fake_win_path() -> str:
@@ -798,15 +796,15 @@ class TestAtomicContractsAndBackends(unittest.TestCase):
     def test_zero_top_level_torch_import_invariant(self) -> None:
         targets = [
             REPO_ROOT / "koma_h3" / "reverse" / "__init__.py",
-            REPO_ROOT / "koma_h3" / "reverse" / "video_probe.py",
-            REPO_ROOT / "koma_h3" / "critic" / "motion_qa.py",
+            REPO_ROOT / "koma_h3" / "reverse" / "_probe_commands.py",
+            REPO_ROOT / "koma_h3" / "critic" / "temporal_audit.py",
             REPO_ROOT / "koma_h3" / "critic" / "__init__.py",
-            REPO_ROOT / "koma_h3" / "contracts.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "world_state_ledger.py",
+            REPO_ROOT / "koma_h3" / "contracts_types" / "__init__.py",
+            REPO_ROOT / "koma_h3" / "memory" / "world_ledger.py",
             REPO_ROOT / "koma_h3" / "runtime" / "pi_h3_graph.py",
             REPO_ROOT / "koma_h3" / "runtime" / "prefix_stream_graph.py",
             REPO_ROOT / "koma_h3" / "runtime" / "code_render_spec.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "motion_lexicon.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_motion_lexicon_core.py",
         ]
         for path in targets:
             raw = path.read_bytes()
@@ -832,8 +830,8 @@ class TestAtomicContractsAndBackends(unittest.TestCase):
         email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
         owned = [
             REPO_ROOT / "koma_h3" / "reverse" / "__init__.py",
-            REPO_ROOT / "koma_h3" / "reverse" / "video_probe.py",
-            REPO_ROOT / "koma_h3" / "critic" / "motion_qa.py",
+            REPO_ROOT / "koma_h3" / "reverse" / "_probe_commands.py",
+            REPO_ROOT / "koma_h3" / "critic" / "temporal_audit.py",
         ]
         for path in owned:
             txt = path.read_text(encoding="utf-8")

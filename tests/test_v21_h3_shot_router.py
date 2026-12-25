@@ -14,7 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.runtime import h3_graph
+from koma_h3.runtime import h3 as h3_graph
 from koma_h3.runtime.h3 import (
     H3ShotRoute,
     build_ref2va_with_frame0_guide_workflow,

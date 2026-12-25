@@ -16,7 +16,7 @@ import math
 import os
 from typing import Any
 
-from koma_h3.runtime.h3_graph import H3_AUDIO_LATENT_FPS, H3_FPS
+from koma_h3.runtime.h3 import H3_AUDIO_LATENT_FPS, H3_FPS
 
 
 class SinkFrameRoPEPhaseShift:

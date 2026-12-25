@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Standalone pluggable validator for open-koma ShotGraphV3, VideoDesignCapsule, and preset packs."""
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+_HOME_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:\\+" + "Users" + r"\\+[A-Za-z0-9_.\-]|"
+    + "file" + ":///|/" + "home" + r"/[A-Za-z0-9_.\-]|/" + "Users" + r"/[A-Za-z0-9_.\-])"
+)
+_BANNED_BIOMETRIC_RE = re.compile("insightface" + "_det|det_10g|2d106det", re.IGNORECASE)
+
+
+def _reject_const(token: str) -> Any:
+    raise ValueError(f"Non-RFC-8259 JSON constant rejected: {token}")
+
+
+def _load_strict_json(path: Path) -> tuple[dict[str, Any] | None, list[str]]:
+    errors: list[str] = []
+    if not path.is_file():
+        return None, [f"missing_file:{path.name}"]
+    raw = path.read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        errors.append("utf8_bom_forbidden")
+    if b"\r" in raw:
+        errors.append("crlf_forbidden")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return None, errors + [f"utf8_decode_error:{exc}"]
+    if _HOME_PATH_RE.search(text):
+        errors.append("pii_home_path_leak")
+    if _BANNED_BIOMETRIC_RE.search(text):
+        errors.append("banned_biometric_token")
+    try:
+        data = json.loads(text, parse_constant=_reject_const)
+    except ValueError as exc:
+        return None, errors + [f"invalid_json:{exc}"]
+    if not isinstance(data, dict):
+        return None, errors + ["json_root_must_be_object"]
+    return data, errors
+
+
+def _validate_graph(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
+    from koma_h3.v3.design.asset_sheets import run_graph_design_preflight
+    from koma_h3.v3.funnel import rehearse_shot_graph_pacing, shot_graph_v3_from_dict
+    from koma_h3.v3.ir.capabilities import assert_backend_allowed
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "graph", "target": path.name, "passed": False, "errors": errors}
+    try:
+        graph = shot_graph_v3_from_dict(data)
+        if not graph.shots:
+            errors.append("graph_has_no_shots")
+        if apache_only:
+            for shot in graph.shots:
+                assert_backend_allowed(shot.backend_id, "apache_only", graph.region)
+                bid = shot.backend_id.lower()
+                if not (bid.startswith("wan22") or bid in ("hyperframes_html", "svg_canvas_2d", "liveportrait_silent")):
+                    errors.append(f"non_apache_backend:{shot.backend_id}")
+        preflight = run_graph_design_preflight(graph)
+        pacing = rehearse_shot_graph_pacing(graph)
+        if not preflight.get("passed", False):
+            errors.extend(f"preflight:{d}" for d in (preflight.get("defects") or ()))
+        if not pacing.get("passed", False):
+            errors.extend(f"pacing:{d}" for d in (pacing.get("defects") or ()))
+    except (PermissionError, ValueError, TypeError) as exc:
+        errors.append(f"graph_validation_error:{exc}")
+    return {"kind": "graph", "target": path.name, "passed": not errors, "errors": errors}
+
+
+def _validate_capsule(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.design.capsule_recipe import VideoDesignCapsule
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "capsule", "target": path.name, "passed": False, "errors": errors}
+    try:
+        cap = VideoDesignCapsule.from_dict(data)
+        if not cap.display_name.strip():
+            errors.append("capsule_missing_display_name")
+        if not cap.mood_axis.strip():
+            errors.append("capsule_missing_mood_axis")
+    except (ValueError, TypeError) as exc:
+        errors.append(f"capsule_validation_error:{exc}")
+    return {"kind": "capsule", "target": path.name, "passed": not errors, "errors": errors}
+
+
+def _validate_preset(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.design.capsule_recipe import VideoDesignCapsule
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "preset", "target": path.name, "passed": False, "errors": errors}
+    try:
+        cap = VideoDesignCapsule.from_dict(data)
+        if not cap.display_name.strip() or not cap.mood_axis.strip():
+            errors.append("preset_capsule_incomplete")
+    except (ValueError, TypeError) as exc:
+        errors.append(f"preset_capsule_error:{exc}")
+
+    assets = data.get("assets_bundled")
+    if not isinstance(assets, dict) or assets.get("weights_bytes") != 0 or assets.get("copyrighted_frames") != 0 or assets.get("fonts_bytes") != 0:
+        errors.append("preset_must_bundle_zero_weights_frames_fonts")
+
+    rehearsal = data.get("pacing_rehearsal")
+    if not isinstance(rehearsal, dict) or float(rehearsal.get("cost_usd", -1)) != 0.0:
+        errors.append("preset_pacing_rehearsal_invalid")
+
+    compiler = data.get("comfyui_compiler_options")
+    if not isinstance(compiler, dict):
+        errors.append("preset_missing_comfyui_compiler_options")
+    else:
+        allowed = compiler.get("allowed_apache_prefixes")
+        if allowed != ["wan22"]:
+            errors.append("preset_allowed_apache_prefixes_must_be_wan22")
+
+    vram = data.get("hardware_vram_tables")
+    if not isinstance(vram, dict):
+        errors.append("preset_missing_hardware_vram_tables")
+    else:
+        if not isinstance(vram.get("rtx_5060_sm120_8gb"), dict):
+            errors.append("preset_missing_rtx_5060_sm120_8gb_table")
+        if not isinstance(vram.get("colab_l4_22gb"), dict):
+            errors.append("preset_missing_colab_l4_22gb_table")
+
+    return {"kind": "preset", "target": path.name, "passed": not errors, "errors": errors}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, and preset packs offline.")
+    ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
+    ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
+    ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
+    ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
+    ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
+    args = ap.parse_args(list(argv) if argv is not None else None)
+
+    checks: list[dict[str, Any]] = []
+    if args.graph is not None:
+        checks.append(_validate_graph(args.graph, apache_only=bool(args.apache_only)))
+    if args.capsule is not None:
+        checks.append(_validate_capsule(args.capsule))
+    if args.preset is not None:
+        checks.append(_validate_preset(args.preset))
+
+    if not checks:
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, or --preset."}
+        print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
+        return 1
+
+    passed = all(c["passed"] for c in checks)
+    report = {"schema_version": "1.0", "passed": passed, "checks": checks}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+    else:
+        for c in checks:
+            tag = "PASS" if c["passed"] else f"FAIL ({', '.join(c['errors'])})"
+            print(f"[open-koma-qa] {c['kind']} {c['target']}: {tag}")
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

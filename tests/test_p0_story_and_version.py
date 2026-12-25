@@ -17,9 +17,11 @@ if str(REPO_ROOT) not in sys.path:
 
 import koma_h3
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
-from koma_h3.wish_brain.anime_acting_grammar import CLEAN_UNADORNED_SIGNAGE_GUARD
-from koma_h3.wish_brain.intent_parser import infer_speaking_protagonist, parse_wish, resolve_speaker_role_alignment
-from koma_h3.wish_brain.story_room import run_story_room, select_story_archetype
+from koma_h3.wish_brain._acting_grammar_data import CLEAN_UNADORNED_SIGNAGE_GUARD
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._intent_roles import infer_speaking_protagonist, resolve_speaker_role_alignment
+from koma_h3.wish_brain._story_room_models import select_story_archetype
+from koma_h3.wish_brain._story_room_runner import run_story_room
 
 
 class _MetaTitleFailingWriter:
@@ -65,7 +67,7 @@ class _LiveJsonWriter:
 
 class TestP0StoryAndVersion(unittest.TestCase):
     def test_version_reset_to_0_5_x_dev0_and_alpha_classifier(self) -> None:
-        self.assertRegex(koma_h3.__version__, r"^0\.5\.\d+\.dev0$")
+        self.assertRegex(koma_h3.__version__, r"^(?:0\.5\.\d+\.dev0|0\.6\.0a\d+)$")
         pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
         self.assertIsNotNone(m)

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
-from koma_h3.contracts import DepthPlaneParallaxSpec
+from koma_h3.contracts_types import DepthPlaneParallaxSpec
 from koma_h3.wish_brain._acting_grammar_data import CLEAN_UNADORNED_SIGNAGE_GUARD
 
 VALID_SHOT_SCALES: tuple[str, ...] = ("EWS", "WS", "MS", "MCU", "OTS", "CU", "ECU")

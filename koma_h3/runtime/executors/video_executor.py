@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from koma_h3.contracts import StageExecutionReport
+from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.runtime.native_av_ops import (
     LayerStreamBudgetPlanner,
     MOSAICacheScheduler,

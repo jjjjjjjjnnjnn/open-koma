@@ -32,7 +32,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from koma_h3._compat.io_utils import find_ffmpeg  # noqa: E402
 from koma_h3.runtime.guidance_anti_slop import validate_guidance_for_mode  # noqa: E402
-from koma_h3.runtime.h3_graph import (  # noqa: E402
+from koma_h3.runtime.h3 import (
     H3_FPS,
     TRUE_PEAK_LIMIT_DBFS,
     align_h3_canvas,
@@ -56,7 +56,7 @@ from koma_h3.runtime.memory_orchestrator import (  # noqa: E402
     probe_host_ram,
 )
 from koma_h3.runtime.speed_patches import build_speed_patch_bundle  # noqa: E402
-from koma_h3.runtime.upscale_4k import RESOLUTION_TIERS, resolve_target_resolution  # noqa: E402
+from koma_h3.satsuei.canonical_upscale import RESOLUTION_TIERS, resolve_target_resolution  # noqa: E402
 
 DEFAULT_ANCHORS = {
     "akira_png": "demo_assets/akira_demo_anchor.png",

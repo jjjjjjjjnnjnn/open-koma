@@ -18,7 +18,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from koma_h3.harness.anytime_director import AnytimeDirector
 from koma_h3.harness.conformal_calibrator import calibrate_from_jsonl
-from koma_h3.wish_brain.intent_parser import parse_wish
+from koma_h3.wish_brain._intent_parser_core import parse_wish
 
 
 class TestMultilangIntentParser(unittest.TestCase):
@@ -182,6 +182,7 @@ class TestBackendSelectionAndCLI(unittest.TestCase):
             proc = subprocess.run(
                 [
                     sys.executable, "-X", "utf8", "-B", str(cli),
+                    "--legacy",
                     "--wish", "40 Sekunden Cel-Anime ohne KI-Look",
                     "--backend", "auto",
                     "--apache-only",
@@ -205,7 +206,7 @@ class TestBackendSelectionAndCLI(unittest.TestCase):
         probe = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.wish_brain.intent_parser; "
+            "import koma_h3.wish_brain._intent_parser_core; "
             "import koma_h3.harness.conformal_calibrator; "
             "import koma_h3.harness.anytime_director; "
             "import scripts.wish; "

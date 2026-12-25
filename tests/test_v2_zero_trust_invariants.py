@@ -25,7 +25,8 @@ def _write_clean_repo(root: Path) -> None:
     (root / "pyproject.toml").write_bytes(b'[project]\nname = "demo"\n')
     (root / "koma_h3" / "__init__.py").write_bytes(b'"""pkg"""\n')
     (root / "koma_h3" / "cli.py").write_bytes(b'"""cli"""\n')
-    (root / "koma_h3" / "contracts.py").write_bytes(
+    (root / "koma_h3" / "contracts_types").mkdir(parents=True, exist_ok=True)
+    (root / "koma_h3" / "contracts_types" / "defect_types.py").write_bytes(
         b'OPTICS_DEFECT_CODES: frozenset[str] = frozenset({"DEFECT_FAKE_DOLLY_ZOOM_COLLAPSE"})\n'
     )
     (root / "koma_h3" / "harness" / "surgical_repair.py").write_bytes(

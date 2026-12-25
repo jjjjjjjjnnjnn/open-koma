@@ -14,7 +14,7 @@ import json
 import math
 from typing import Any
 
-from koma_h3.contracts import BeatGridSpec, CameraOpticsSpec, CutFramePlan
+from koma_h3.contracts_types import BeatGridSpec, CameraOpticsSpec, CutFramePlan
 
 H3_FPS = 24
 H3_AUDIO_LATENT_FPS = 40

@@ -20,7 +20,7 @@ def run_upscale_job(job_path: Path | str) -> dict[str, Any]:
         sys.path.insert(0, repo_root)
 
     import torch  # type: ignore[import-not-found]
-    from koma_h3.runtime.upscale_4k import upscale_video_real_cugan_streaming
+    from koma_h3.satsuei.canonical_upscale import upscale_video_real_cugan_streaming
 
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()

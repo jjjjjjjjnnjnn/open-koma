@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from koma_h3.runtime.chain_bridge import compute_timeline_duration_ledger
-from koma_h3.runtime.compositor_fx import (
+from koma_h3.timing.timeline_ledger import compute_timeline_duration_ledger
+from koma_h3.runtime._fx_packaging_contrast import (
     PackagingOverlayItem,
     PackagingTimelineSpec,
     validate_packaging_readability,

@@ -15,7 +15,7 @@ import json
 import math
 from typing import Any
 
-from koma_h3.runtime.h3_graph import _GraphBuilder, _entry_filename, _entry_loader, _extract_entry
+from koma_h3.runtime.h3 import _GraphBuilder, _entry_filename, _entry_loader, _extract_entry
 
 LTX_FRAME_STRIDE = 8
 LTX_CANVAS_MULTIPLE = 32

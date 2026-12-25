@@ -16,7 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import (
+from koma_h3.contracts_types import (
     AVDiffusionExecutorProtocol,
     DefectTrace,
     KeyframeExecutorProtocol,
@@ -32,19 +32,17 @@ from koma_h3.harness.surgical_repair import (
     DefectTrace as ReexportedDefectTrace,
 )
 from koma_h3.runtime.native_engine import NativeFilmEngine
-from koma_h3.runtime.native_executors import (
-    NativeVideoFinishExecutor,
-    NativeVoiceSynthesisExecutor,
-    PlanOnlyAVDiffusionExecutor,
-    PlanOnlyKeyframeExecutor,
-)
+from koma_h3.runtime.executors.keyframe_executor import PlanOnlyKeyframeExecutor
+from koma_h3.runtime.executors.upscale_executor import NativeVideoFinishExecutor
+from koma_h3.runtime.executors.video_executor import PlanOnlyAVDiffusionExecutor
+from koma_h3.runtime.executors.voice_executor import NativeVoiceSynthesisExecutor
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError
-from koma_h3.wish_brain.anime_acting_grammar import plan_motion_density_budget
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.wish_brain._acting_grammar_ops import plan_motion_density_budget
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 
 def _make_sample_ir(wish: str = "黄鼠狼讨封成财神导致雷公多了四百个同行，国风怪谈讽刺动画"):
@@ -162,7 +160,7 @@ class TestWaveE2AtomicExecutors(unittest.TestCase):
         self.assertTrue(all(DEFECT_TO_REPAIR_ACTION[c] == "rerender_camera_rig" for c in OPTICS_DEFECT_CODES))
         self.assertTrue(set(OPTICS_DEFECT_CODES) <= set(VALID_DEFECT_CODES))
 
-        critic_path = REPO_ROOT / "koma_h3" / "critic" / "critic_gates.py"
+        critic_path = REPO_ROOT / "koma_h3" / "critic" / "gate_runner.py"
         tree = ast.parse(critic_path.read_text(encoding="utf-8"), filename=str(critic_path))
         harness_imports: list[str] = []
         for node in ast.walk(tree):
@@ -319,14 +317,14 @@ class TestWaveE2AtomicExecutors(unittest.TestCase):
     def test_depth_parallax_wcag_contrast_and_eval_flywheel(self) -> None:
         import numpy as np
 
-        from koma_h3.contracts import DepthPlaneParallaxSpec
+        from koma_h3.contracts_types import DepthPlaneParallaxSpec
         from koma_h3.critic import cluster_defect_traces, compute_autorater_agreement
-        from koma_h3.runtime.compositor_fx import (
+        from koma_h3.runtime._fx_packaging_contrast import (
             audit_overlay_pixel_contrast,
             wcag_contrast_ratio,
             wcag_relative_luminance,
         )
-        from koma_h3.wish_brain.shot_director import plan_depth_parallax_spec
+        from koma_h3.wish_brain._shot_director_optics import plan_depth_parallax_spec
 
         # 1. DepthPlaneParallaxSpec contract + ShotDirector integration
         with self.assertRaises(ValueError):

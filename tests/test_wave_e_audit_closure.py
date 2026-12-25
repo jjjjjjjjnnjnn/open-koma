@@ -126,6 +126,7 @@ class TestWaveEAuditClosure(unittest.TestCase):
                     "utf8",
                     "-B",
                     str(REPO_ROOT / "scripts" / "wish.py"),
+                    "--legacy",
                     "--wish",
                     wish_text,
                     "--backend",

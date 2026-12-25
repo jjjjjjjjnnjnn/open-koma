@@ -1,6 +1,6 @@
 """Lightweight MiniMax-H3 runtime helpers (zero top-level torch imports)."""
 
-from koma_h3.runtime.anime_cadence_engine import (
+from koma_h3.satsuei.cadence_stream import (
     EFF_DPS_TARGET_MAX,
     EFF_DPS_TARGET_MIN,
     REAL_ANIME_BENCHMARKS,
@@ -16,22 +16,23 @@ from koma_h3.runtime.backend_registry import (
     build_backend_workflow,
     select_backend,
 )
-from koma_h3.runtime.chain_bridge import (
+from koma_h3.timing.audio_beat_tracker import estimate_wav_bpm_pure_numpy
+from koma_h3.timing.seam_normalize import (
+    compute_luminance_match_params,
+    compute_rms_match_gain_db,
+    normalize_seam_audio_rms,
+    normalize_seam_frames_luma,
+)
+from koma_h3.timing.temporal_grid import (
     align_guide_clip_length,
     build_chain_segment_plan,
     build_choreography_timeline,
-    compile_op_blueprint_timeline,
-    compute_luminance_match_params,
-    compute_rms_match_gain_db,
     compute_tail_audio_window,
-    compute_timeline_duration_ledger,
-    estimate_wav_bpm_pure_numpy,
-    normalize_seam_audio_rms,
-    normalize_seam_frames_luma,
     plan_bpm_cuts,
     plan_cuts,
     resolve_add_guide_frame_index,
 )
+from koma_h3.timing.timeline_ledger import compile_op_blueprint_timeline, compute_timeline_duration_ledger
 from koma_h3.runtime.ltx_graph import (
     align_ltx_canvas,
     align_ltx_frames,
@@ -39,16 +40,18 @@ from koma_h3.runtime.ltx_graph import (
     ltx_latent_t,
     validate_ltx_decoded_frames,
 )
-from koma_h3.runtime.native_depth_parallax import NativeDepthParallaxAnimator
+from koma_h3.runtime._parallax_render import NativeDepthParallaxAnimator
 from koma_h3.runtime.step_cache import FixedScheduleStepCache, StepCacheConfig
-from koma_h3.runtime.compositor_fx import (
+from koma_h3.runtime._fx_core import (
     MAX_BORDER_LUMA,
     SUPPORTED_FX_KINDS,
     FXLayerSpec,
-    PackagingOverlayItem,
-    PackagingTimelineSpec,
     compose_fx_stack,
     compute_border_mean_luma,
+)
+from koma_h3.runtime._fx_packaging_contrast import (
+    PackagingOverlayItem,
+    PackagingTimelineSpec,
     validate_packaging_readability,
 )
 from koma_h3.runtime.guidance_anti_slop import (
@@ -60,7 +63,7 @@ from koma_h3.runtime.guidance_anti_slop import (
     select_noise_tree_survivors,
     validate_guidance_for_mode,
 )
-from koma_h3.runtime.h3_graph import (
+from koma_h3.runtime.h3 import (
     H3_AUDIO_LATENT_FPS,
     H3_CANVAS_MULTIPLE,
     H3_FPS,
@@ -101,7 +104,7 @@ from koma_h3.runtime.memory_orchestrator import (
     probe_host_ram,
     render_wish_block,
 )
-from koma_h3.runtime.upscale_4k import (
+from koma_h3.satsuei.canonical_upscale import (
     RESOLUTION_TIERS,
     apply_satsuei_4k_polish_frame,
     blend_upscaled_with_lanczos,
@@ -112,7 +115,7 @@ from koma_h3.runtime.upscale_4k import (
     upscale_to_target,
     upscale_video_real_cugan_streaming,
 )
-from koma_h3.runtime.wan_graph import (
+from koma_h3.runtime.wan import (
     DEFAULT_WAN22_5B_VAE,
     WAN_5B_FPS,
     WAN_CANVAS_MULTIPLE,
@@ -142,7 +145,7 @@ from koma_h3.runtime.native_vram_stage import (
     host_available_memory_mib,
     host_process_rss_mib,
 )
-from koma_h3.runtime.native_av_diffusion import NativeDiffusersAVExecutor
+from koma_h3.runtime.av_diffusion import NativeDiffusersAVExecutor
 from koma_h3.runtime.native_av_ops import (
     LayerStreamBudgetPlanner,
     MOSAICacheScheduler,
@@ -151,8 +154,8 @@ from koma_h3.runtime.native_av_ops import (
     SinkFrameRoPEPhaseShift,
     WindowPromptSpanPlanner,
 )
-from koma_h3.runtime.native_executors import sanitize_ascii_audition_slug
-from koma_h3.runtime.native_keyframe import NativeDiffusersKeyframeExecutor
+from koma_h3.audio_acting.audio_common import sanitize_ascii_audition_slug
+from koma_h3.runtime._keyframe_executor import NativeDiffusersKeyframeExecutor
 from koma_h3.runtime.native_llm import (
     NativeLocalCreativeWriter,
     discover_local_gguf_models,

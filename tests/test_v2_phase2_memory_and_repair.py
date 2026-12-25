@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import OPTICS_DEFECT_CODES, WorldMemoryProtocol
+from koma_h3.contracts_types import OPTICS_DEFECT_CODES, WorldMemoryProtocol
 from koma_h3.harness.anytime_director import (
     AnytimeDirector,
     ConformalPrunerAdapter,
@@ -52,16 +52,12 @@ from koma_h3.memory import (
     detect_turn_away_reset_hints,
     order_shots_groundshot,
 )
-from koma_h3.wish_brain.world_state_ledger import (
-    WorldStateLedger,
-    WorldStateSnapshot as FacadeSnapshot,
-)
+from koma_h3.memory.world_ledger import WorldStateLedger, WorldStateSnapshot as FacadeSnapshot
 
 _OWNED_CAPS: dict[str, int] = {
     "koma_h3/memory/__init__.py": 120,
     "koma_h3/memory/world_ledger.py": 420,
     "koma_h3/memory/gvc_scheduler.py": 340,
-    "koma_h3/wish_brain/world_state_ledger.py": 200,
     "koma_h3/harness/repair_dag.py": 420,
     "koma_h3/harness/video_blackboard.py": 500,
     "koma_h3/harness/_director_adapters.py": 300,
@@ -424,7 +420,7 @@ class TestPhase2HygieneAndLOC(unittest.TestCase):
             "banned = ('torch', 'scipy', 'cv2', 'PIL', 'onnxruntime', 'diffusers', 'transformers', 'numpy'); "
             "leaked = [m for m in banned if m in sys.modules]; "
             "assert not leaked, f'memory_leaked={leaked}'; "
-            "import koma_h3.wish_brain.world_state_ledger; "
+            "import koma_h3.memory.world_ledger; "
             "import koma_h3.harness.repair_dag; "
             "import koma_h3.harness.video_blackboard; "
             "import koma_h3.harness.surgical_repair; "

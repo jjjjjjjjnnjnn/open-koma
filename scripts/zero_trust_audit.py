@@ -37,11 +37,7 @@ _PHASE1_SPINE_PREFIXES = (
     "koma_h3/ir/", "koma_h3/timing/", "koma_h3/contracts_types/",
     "koma_h3/wish_brain/", "koma_h3/critic/", "koma_h3/_compat/",
 )
-_PHASE1_SPINE_FILES = frozenset({
-    "koma_h3/runtime/native_executors.py",
-    "koma_h3/runtime/chain_bridge.py",
-    "koma_h3/contracts.py",
-})
+_PHASE1_SPINE_FILES: frozenset[str] = frozenset()
 
 
 def _is_phase1_spine(rel: str) -> bool:
@@ -188,11 +184,11 @@ def _check_backend_registry(path: Path, rel: str) -> dict[str, list[dict[str, An
 
 
 def _check_optics_mapping(root: Path) -> list[dict[str, Any]]:
-    cp, rp = root / "koma_h3" / "contracts.py", root / "koma_h3" / "harness" / "surgical_repair.py"
+    cp, rp = root / "koma_h3" / "contracts_types" / "defect_types.py", root / "koma_h3" / "harness" / "surgical_repair.py"
     if not (cp.is_file() and rp.is_file()):
         return []
     try:
-        ctree = ast.parse(cp.read_text(encoding="utf-8"), "contracts.py")
+        ctree = ast.parse(cp.read_text(encoding="utf-8"), "defect_types.py")
         rtree = ast.parse(rp.read_text(encoding="utf-8"), "surgical_repair.py")
     except (SyntaxError, UnicodeDecodeError):
         return []

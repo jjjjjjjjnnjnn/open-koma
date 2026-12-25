@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import (
+from koma_h3.contracts_types import (
     VALID_CAMERA_MOVEMENTS,
     VALID_DEFECT_CODES,
     BeatGridSpec,
@@ -40,17 +40,13 @@ from koma_h3.contracts import (
     StageExecutionReport,
     TemporalGrid,
 )
-from koma_h3.critic.critic_gates import audit_camera_optics_parallax
-from koma_h3.models.style_lora_recipe import audit_style_dataset
+from koma_h3.critic.optics_audit import audit_camera_optics_parallax
+from koma_h3.models._lora_dataset_audit import audit_style_dataset
 from koma_h3.runtime.backend_registry import DEFAULT_BACKEND_REGISTRY, build_backend_workflow, select_backend
-from koma_h3.runtime.chain_bridge import (
-    build_choreography_timeline,
-    compile_op_blueprint_timeline,
-    estimate_wav_bpm_pure_numpy,
-    plan_bpm_cuts,
-    plan_cuts,
-)
-from koma_h3.runtime.h3_graph import validate_workflow_json
+from koma_h3.timing.audio_beat_tracker import estimate_wav_bpm_pure_numpy
+from koma_h3.timing.temporal_grid import build_choreography_timeline, plan_bpm_cuts, plan_cuts
+from koma_h3.timing.timeline_ledger import compile_op_blueprint_timeline
+from koma_h3.runtime.h3 import validate_workflow_json
 from koma_h3.runtime.ltx_graph import (
     align_ltx_canvas,
     align_ltx_frames,
@@ -59,10 +55,10 @@ from koma_h3.runtime.ltx_graph import (
     ltx_runtime_metadata,
     validate_ltx_decoded_frames,
 )
-from koma_h3.runtime.native_depth_parallax import NativeDepthParallaxAnimator
+from koma_h3.runtime._parallax_render import NativeDepthParallaxAnimator
 from koma_h3.runtime.native_vram_stage import VRAMStageGuard
 from koma_h3.runtime.step_cache import FixedScheduleStepCache, StepCacheConfig
-from koma_h3.runtime.wan_graph import (
+from koma_h3.runtime.wan import (
     DEFAULT_WAN22_5B_VAE,
     DEFAULT_WAN_VIDEO_VAE,
     WAN_5B_FPS,
@@ -70,27 +66,27 @@ from koma_h3.runtime.wan_graph import (
     build_wan_i2v_workflow,
     resolve_wan_loaders,
 )
-from koma_h3.wish_brain.shot_director import compile_optics_prompt_clause, compile_reference_sheet_guard
+from koma_h3.wish_brain._shot_director_optics import compile_optics_prompt_clause, compile_reference_sheet_guard
 
 _HAS_CV2 = importlib.util.find_spec("cv2") is not None
 
 _BANNED_TOP_LEVEL = frozenset({"torch", "onnxruntime", "cv2", "diffusers", "transformers"})
 
 _WAVE_F_FILES: tuple[str, ...] = (
-    "koma_h3/contracts.py",
+    "koma_h3/contracts_types/__init__.py",
     "koma_h3/critic/__init__.py",
-    "koma_h3/critic/critic_gates.py",
-    "koma_h3/models/style_lora_recipe.py",
-    "koma_h3/wish_brain/shot_director.py",
+    "koma_h3/critic/gate_runner.py",
+    "koma_h3/models/_lora_recipe.py",
+    "koma_h3/wish_brain/_shot_director_planner.py",
     "koma_h3/runtime/__init__.py",
     "koma_h3/runtime/backend_registry.py",
-    "koma_h3/runtime/chain_bridge.py",
+    "koma_h3/timing/temporal_grid.py",
     "koma_h3/runtime/ltx_graph.py",
-    "koma_h3/runtime/native_depth_parallax.py",
+    "koma_h3/runtime/_parallax_render.py",
     "koma_h3/runtime/native_vram_stage.py",
     "koma_h3/runtime/step_cache.py",
-    "koma_h3/runtime/upscale_4k.py",
-    "koma_h3/runtime/wan_graph.py",
+    "koma_h3/satsuei/canonical_upscale.py",
+    "koma_h3/runtime/wan/__init__.py",
 )
 
 
@@ -448,7 +444,7 @@ class TestVramTelemetryAndUpscaleSummary(unittest.TestCase):
         json.dumps(rec.to_dict(), allow_nan=False)
 
     def test_upscale_summary_declares_canvases_statically(self) -> None:
-        src = (REPO_ROOT / "koma_h3" / "runtime" / "upscale_4k.py").read_text(encoding="utf-8")
+        src = (REPO_ROOT / "koma_h3" / "satsuei" / "canonical_upscale.py").read_text(encoding="utf-8")
         tree = ast.parse(src)
         fn = next(
             n
@@ -465,7 +461,7 @@ class TestVramTelemetryAndUpscaleSummary(unittest.TestCase):
     @unittest.skipUnless(_HAS_CV2, "OpenCV unavailable")
     def test_upscale_summary_runtime(self) -> None:
         from koma_h3._compat.io_utils import find_ffmpeg
-        from koma_h3.runtime.upscale_4k import upscale_video_real_cugan_streaming
+        from koma_h3.satsuei.canonical_upscale import upscale_video_real_cugan_streaming
 
         ffmpeg = find_ffmpeg()
         if ffmpeg is None:
@@ -609,7 +605,7 @@ class TestNativeDepthParallax(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.runtime.native_depth_parallax, koma_h3.runtime.step_cache, "
+            "import koma_h3.runtime._parallax_render, koma_h3.runtime.step_cache, "
             "koma_h3.runtime.ltx_graph, koma_h3.runtime; "
             "bad = [m for m in ('torch', 'onnxruntime', 'cv2') if m in sys.modules]; "
             "assert not bad, bad; print('LIGHT_IMPORT_OK')"
@@ -1224,7 +1220,7 @@ class TestWaveFHygiene(unittest.TestCase):
                     self.assertTrue(guarded, f"{rel}:{node.lineno} json.{node.func.attr} lacks allow_nan=False")
 
     def test_new_modules_make_no_http_calls(self) -> None:
-        for rel in ("koma_h3/runtime/ltx_graph.py", "koma_h3/runtime/step_cache.py", "koma_h3/runtime/native_depth_parallax.py"):
+        for rel in ("koma_h3/runtime/ltx_graph.py", "koma_h3/runtime/step_cache.py", "koma_h3/runtime/_parallax_render.py"):
             text = (REPO_ROOT / rel).read_text(encoding="utf-8")
             for token in ("urllib", "requests", "http.client", "socket", "8188"):
                 self.assertNotIn(token, text, f"{token} in {rel}")

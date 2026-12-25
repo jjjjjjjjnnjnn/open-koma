@@ -1,6 +1,6 @@
 """Autonomous Design-Then-Lock synthetic character voice bible designer (Apache-2.0).
 
-Pure stdlib + `koma_h3.contracts`; zero heavy top-level imports.
+Pure stdlib + `koma_h3.contracts_types`; zero heavy top-level imports.
 """
 
 from __future__ import annotations
@@ -18,11 +18,7 @@ from koma_h3.audio_acting.scene_audio_profile import (
     synthesize_scene_acoustic_preset,
 )
 from koma_h3.audio_acting.spoken_delivery import rewrite_line_for_spoken_delivery
-from koma_h3.contracts import (
-    CharacterVoiceBible,
-    FORBIDDEN_BIOMETRIC_ANCHOR_TAGS,
-    SceneAudioBlueprint,
-)
+from koma_h3.contracts_types import CharacterVoiceBible, FORBIDDEN_BIOMETRIC_ANCHOR_TAGS, SceneAudioBlueprint
 
 _SYNTH_ANCHOR_KIND = "self_designed_synthetic_qwen3_vd"
 
@@ -304,7 +300,7 @@ class AutonomousAudioDesigner:
     ) -> CharacterVoiceBible:
         effective_sid, effective_role = str(speaker_id or ""), str(role_hint or "")
         if align_speaker_role and not effective_role.strip():
-            from koma_h3.wish_brain.intent_parser import resolve_speaker_role_alignment
+            from koma_h3.wish_brain._intent_roles import resolve_speaker_role_alignment
 
             aligned = resolve_speaker_role_alignment(
                 effective_sid, wish_text, role_hint=effective_role,

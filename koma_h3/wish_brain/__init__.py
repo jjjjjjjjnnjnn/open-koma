@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from koma_h3.wish_brain.anime_acting_grammar import (
+from koma_h3.wish_brain._acting_grammar_data import (
     ATOMIC_SUBSHOT_S_RANGE,
     EFF_DPS_TARGET_BAND,
     MICRO_ACTING_BEAT_LIBRARY,
     REAL_ANIME_GT_TARGETS,
     VISIBLE_MICRO_ACTING_MAP,
+)
+from koma_h3.wish_brain._acting_grammar_ops import (
     AtomicSubShot,
     SilenceStingerSpec,
     audit_no_abstract_emotion_labels,
@@ -24,59 +26,51 @@ from koma_h3.wish_brain.cast_world_vault import (
     TurnaroundSheetSpec,
     validate_turnaround_sheet,
 )
-from koma_h3.wish_brain.concept_divergent import (
+from koma_h3.wish_brain._concept_engine import (
     ConceptTreatment,
     DivergentSelectionResult,
     generate_divergent_concepts,
 )
-from koma_h3.wish_brain.director_ir import (
-    DirectorIR,
-    H3PromptSections,
-    NarrativeBlock,
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import (
     compile_block_prompt_dialect,
-    compile_director_ir,
     group_generation_units,
     validate_director_ir,
 )
-from koma_h3.wish_brain.intent_parser import (
-    HookSpec,
-    OpticalCraftSpec,
-    WishSpec,
-    align_h3_frames,
-    load_taste_cliche_rules,
-    parse_wish,
-)
-from koma_h3.wish_brain.motion_lexicon import (
-    MURCH_CUT_PRIORITIES,
+from koma_h3.wish_brain._director_ir_types import DirectorIR, H3PromptSections, NarrativeBlock
+from koma_h3.wish_brain._intent_parser_core import align_h3_frames, parse_wish
+from koma_h3.wish_brain._intent_rules import load_taste_cliche_rules
+from koma_h3.wish_brain._intent_spec import HookSpec, OpticalCraftSpec, WishSpec
+from koma_h3.wish_brain._motion_lexicon_core import (
     MotionLexicon,
     MotionLexiconEntry,
     MotionLexiconMatch,
     match_wish_motion_terms,
     suggest_audio_cut_binding,
 )
+from koma_h3.wish_brain._motion_lexicon_data import MURCH_CUT_PRIORITIES
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive, SelfResearcher
-from koma_h3.wish_brain.shot_director import (
+from koma_h3.wish_brain._shot_director_optics import export_planned_hold_windows
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots, validate_axis_180_continuity
+from koma_h3.wish_brain._shot_director_types import (
     FLAT_2D_UNSAFE_MOVES,
     RHYTHM_TEMPLATES,
     ActorBlockingBox,
     ColorScriptCue,
     ShotDesign,
     StagingPlanes,
-    export_planned_hold_windows,
-    plan_directorial_shots,
-    validate_axis_180_continuity,
 )
-from koma_h3.wish_brain.story_room import (
-    DeterministicCreativeWriter,
+from koma_h3.wish_brain._story_room_llm import (
     OpenAICompatibleCreativeWriter,
-    StoryBeat,
-    StoryScript,
-    audit_chinese_spoken_craft,
     discover_local_creative_endpoint,
-    parse_freeform_creative_draft,
-    run_story_room,
     select_creative_model,
-    select_story_archetype,
+)
+from koma_h3.wish_brain._story_room_models import StoryBeat, StoryScript, select_story_archetype
+from koma_h3.wish_brain._story_room_offline import DeterministicCreativeWriter
+from koma_h3.wish_brain._story_room_parser import parse_freeform_creative_draft
+from koma_h3.wish_brain._story_room_runner import (
+    audit_chinese_spoken_craft,
+    run_story_room,
     validate_keep_yours_separation,
     validate_subject_swap_adapt,
 )

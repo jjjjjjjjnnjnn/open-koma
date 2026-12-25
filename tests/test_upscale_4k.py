@@ -1,4 +1,4 @@
-"""Offline CPU tests for koma_h3.runtime.anime_cadence_engine & upscale_4k."""
+"""Offline CPU tests for koma_h3.satsuei.cadence_stream & upscale_4k."""
 
 from __future__ import annotations
 
@@ -18,15 +18,15 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from koma_h3.runtime.anime_cadence_engine import (  # noqa: E402
+from koma_h3.satsuei.cadence_stream import (
     REAL_ANIME_BENCHMARKS,
     apply_anime_cadence,
     compare_cadence_to_benchmarks,
     compute_cadence_telemetry,
     plan_cadence_indices,
 )
-from koma_h3.runtime.h3_graph import validate_workflow_json  # noqa: E402
-from koma_h3.runtime.upscale_4k import (  # noqa: E402
+from koma_h3.runtime.h3 import validate_workflow_json  # noqa: E402
+from koma_h3.satsuei.canonical_upscale import (
     RESOLUTION_TIERS,
     apply_satsuei_4k_polish_frame,
     build_4k_crop_ab_sheet,
@@ -88,8 +88,8 @@ class TestUpscale4KAndCadence(unittest.TestCase):
     def test_zero_top_level_torch_import_subprocess(self) -> None:
         code = (
             "import sys; "
-            "import koma_h3.runtime.anime_cadence_engine; "
-            "import koma_h3.runtime.upscale_4k; "
+            "import koma_h3.satsuei.cadence_stream; "
+            "import koma_h3.satsuei.canonical_upscale; "
             "assert 'torch' not in sys.modules, 'torch leaked!'"
         )
         env = dict(os.environ)

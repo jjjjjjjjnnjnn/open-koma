@@ -12,7 +12,7 @@ import json
 import math
 from typing import Any
 
-from koma_h3.contracts import DefectTrace, VALID_DEFECT_CODES, VALID_SEVERITY_RANKS
+from koma_h3.contracts_types import DefectTrace, VALID_DEFECT_CODES, VALID_SEVERITY_RANKS
 
 _DRAFT_LEAK_KEYS: frozenset[str] = frozenset({
     "draft_id", "draft_artifact_id", "draft_preview",

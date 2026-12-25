@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from koma_h3.critic._mv import GUARDRAIL_METRICS, score_video_clip
-from koma_h3.contracts import DefectTrace
+from koma_h3.contracts_types import DefectTrace
 from koma_h3.critic.freshness_audit import (
     audit_character_and_env_coherence,
     audit_cross_shot_style_and_freshness,

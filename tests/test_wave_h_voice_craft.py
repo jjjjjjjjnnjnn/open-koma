@@ -34,16 +34,14 @@ from koma_h3.audio_acting import (
     score_ssr_audition_take,
     smooth_emotion_arc,
 )
-from koma_h3.contracts import CharacterVoiceBible
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir
-from koma_h3.wish_brain.intent_parser import (
-    infer_speaking_protagonist,
-    parse_wish,
-    resolve_speaker_role_alignment,
-)
-from koma_h3.wish_brain.story_room import request_live_scene_craft_payload, run_story_room
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.contracts_types import CharacterVoiceBible
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._intent_roles import infer_speaking_protagonist, resolve_speaker_role_alignment
+from koma_h3.wish_brain._story_room_craft import request_live_scene_craft_payload
+from koma_h3.wish_brain._story_room_runner import run_story_room
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 
 def _synth_syllabic_voice(
@@ -446,11 +444,11 @@ class TestWaveHVoiceCraft(unittest.TestCase):
     def test_ast_hygiene_heavy_imports_and_allow_nan_false(self) -> None:
         banned = {"torch", "diffusers", "qwen_tts", "soundfile", "onnxruntime", "cv2"}
         targets = [
-            REPO_ROOT / "koma_h3" / "audio_acting" / "voice_designer.py",
+            REPO_ROOT / "koma_h3" / "audio_acting" / "acting_dynamics.py",
             REPO_ROOT / "koma_h3" / "audio_acting" / "__init__.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "intent_parser.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "story_room.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "director_ir.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_intent_parser_core.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_story_room_runner.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_director_ir_compiler.py",
             REPO_ROOT / "tests" / "test_wave_h_voice_craft.py",
         ]
         for path in targets:

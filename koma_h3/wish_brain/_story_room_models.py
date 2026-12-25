@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import re
 from typing import Any
 
-from koma_h3.contracts import CreativeModelProfile, StoryWriterProtocol
+from koma_h3.contracts_types import CreativeModelProfile, StoryWriterProtocol
 
 STORY_ARCHETYPES: tuple[str, ...] = (
     "folklore_irony_satire",

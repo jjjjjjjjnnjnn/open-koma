@@ -14,7 +14,7 @@ import json
 import math
 from typing import Any
 
-from koma_h3.contracts import OPTICS_DEFECT_CODES, VALID_DEFECT_CODES
+from koma_h3.contracts_types import OPTICS_DEFECT_CODES, VALID_DEFECT_CODES
 from koma_h3.harness.video_blackboard import VideoBlackboardDAG, VideoBlackboardNode
 
 VALID_PIPELINE_STAGES: tuple[str, ...] = ("stage_1_keyframe", "stage_2_av_diffusion", "stage_3_finish")

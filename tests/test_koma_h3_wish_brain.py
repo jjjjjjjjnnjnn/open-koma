@@ -34,9 +34,11 @@ from koma_h3.harness.flywheel_exporter import (
     normalize_wish_hash,
 )
 from koma_h3.wish_brain.cast_world_vault import CastWorldAnchor, CastWorldVault
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir, validate_director_ir
-from koma_h3.wish_brain.intent_parser import align_h3_frames, load_taste_cliche_rules, parse_wish
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import validate_director_ir
+from koma_h3.wish_brain._intent_parser_core import align_h3_frames, parse_wish
+from koma_h3.wish_brain._intent_rules import load_taste_cliche_rules
 from koma_h3.wish_brain.self_researcher import SelfResearcher
 
 
@@ -410,6 +412,7 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
                         "utf8",
                         "-B",
                         str(cli_script),
+                        "--legacy",
                         "--wish",
                         wish_text,
                         "--dry-run",
@@ -480,7 +483,7 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
         self.assertEqual(calls[1], ("block_01", 1, "tighten_luma_ceiling"))
         self.assertEqual(res.sibling_backends["blackboard"], "koma_h3.harness.video_blackboard")
         self.assertEqual(res.sibling_backends["conformal_pruner"], "koma_h3.harness.conformal_seed_pruner")
-        self.assertEqual(res.sibling_backends["critic_gates"], "koma_h3.critic.critic_gates")
+        self.assertEqual(res.sibling_backends["critic_gates"], "koma_h3.critic.gate_runner")
         self.assertEqual(res.sibling_backends["surgical_repair"], "koma_h3.harness.surgical_repair")
         self.assertEqual(res.wish_spec.taste_rules_source, "config/taste_cliche_rules.json")
         # Run zero-torch check in a fresh subprocess so earlier test modules in `unittest discover` cannot pollute sys.modules.
@@ -490,11 +493,11 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
             "import sys; "
             f"sys.path.insert(0, {str(STUDIO_ROOT)!r}); "
             "import koma_h3.wish_brain; "
-            "import koma_h3.wish_brain.anime_acting_grammar; "
-            "import koma_h3.wish_brain.intent_parser; "
+            "import koma_h3.wish_brain._acting_grammar_ops; "
+            "import koma_h3.wish_brain._intent_parser_core; "
             "import koma_h3.wish_brain.self_researcher; "
-            "import koma_h3.wish_brain.concept_divergent; "
-            "import koma_h3.wish_brain.director_ir; "
+            "import koma_h3.wish_brain._concept_engine; "
+            "import koma_h3.wish_brain._director_ir_compiler; "
             "import koma_h3.wish_brain.cast_world_vault; "
             "import koma_h3.audio_acting; "
             "import koma_h3.audio_acting.acting_router; "
@@ -564,6 +567,7 @@ class TestAnytimeDirectorCLIAndFlywheel(unittest.TestCase):
                     "utf8",
                     "-B",
                     str(cli_script),
+                    "--legacy",
                     "--wish",
                     "做一个像世界渲染大赛一样有创新性、零AI味的日漫雨夜短片",
                     "--resolution",

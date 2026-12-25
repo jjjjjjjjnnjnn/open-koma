@@ -25,24 +25,17 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import (
-    CameraOpticsSpec,
-    KeyframeExecutorProtocol,
-    StageExecutionReport,
-)
-from koma_h3.critic.critic_gates import audit_camera_optics_parallax
+from koma_h3.contracts_types import CameraOpticsSpec, KeyframeExecutorProtocol, StageExecutionReport
+from koma_h3.critic.optics_audit import audit_camera_optics_parallax
 from koma_h3.runtime import NativeDiffusersKeyframeExecutor, NativeFilmEngine
 from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError
-from koma_h3.wish_brain.shot_director import (
-    compile_optics_prompt_clause,
-    compile_reference_sheet_guard,
-)
+from koma_h3.wish_brain._shot_director_optics import compile_optics_prompt_clause, compile_reference_sheet_guard
 
 _BANNED_TOP_LEVEL = frozenset({"torch", "diffusers", "transformers", "PIL", "cv2", "onnxruntime"})
 
 _STAGE1_FILES: tuple[str, ...] = (
-    "koma_h3/critic/critic_gates.py",
-    "koma_h3/runtime/native_keyframe.py",
+    "koma_h3/critic/gate_runner.py",
+    "koma_h3/runtime/_keyframe_executor.py",
     "koma_h3/runtime/native_engine.py",
     "koma_h3/runtime/__init__.py",
     "tests/test_wave_g_native_stage1.py",
@@ -142,7 +135,7 @@ class TestResolutionRelativeOpticsThreshold(unittest.TestCase):
             {"scale": 1.04, "dx": 1.3301 / factor, "dy": 0.0, "ok": True},
             {"scale": 1.04, "dx": 0.0, "dy": 0.0, "ok": True},
         ]
-        with mock.patch("koma_h3.critic.critic_gates._optics_masked_fit", side_effect=fits):
+        with mock.patch("koma_h3.critic.optics_audit._optics_masked_fit", side_effect=fits):
             res = audit_camera_optics_parallax(frames, mask, zoom)
         self.assertTrue(res["measurement_ok"])
         self.assertTrue(res["passed"], res)
@@ -159,7 +152,7 @@ class TestResolutionRelativeOpticsThreshold(unittest.TestCase):
             {"scale": 1.06, "dx": 4.5 / factor, "dy": 0.0, "ok": True},
             {"scale": 1.04, "dx": 0.0, "dy": 0.0, "ok": True},
         ]
-        with mock.patch("koma_h3.critic.critic_gates._optics_masked_fit", side_effect=fits):
+        with mock.patch("koma_h3.critic.optics_audit._optics_masked_fit", side_effect=fits):
             res = audit_camera_optics_parallax(frames, mask, zoom)
         self.assertFalse(res["passed"])
         self.assertEqual(res["defect_code"], "DEFECT_ZOOM_PERSPECTIVE_WARP")
@@ -175,7 +168,7 @@ class TestResolutionRelativeOpticsThreshold(unittest.TestCase):
                 {"scale": 1.0, "dx": 1.33 / factor, "dy": 0.0, "ok": True},
                 {"scale": 1.0, "dx": 0.0, "dy": 0.0, "ok": True},
             ]
-            with mock.patch("koma_h3.critic.critic_gates._optics_masked_fit", side_effect=fits):
+            with mock.patch("koma_h3.critic.optics_audit._optics_masked_fit", side_effect=fits):
                 res = audit_camera_optics_parallax(frames, mask, zoom)
             self.assertEqual(res["effective_max_zoom_differential_px"], 1.2)
             self.assertFalse(res["passed"])
@@ -189,7 +182,7 @@ class TestResolutionRelativeOpticsThreshold(unittest.TestCase):
             {"scale": 1.0, "dx": 1.3301 / factor, "dy": 0.0, "ok": True},
             {"scale": 1.0, "dx": 0.0, "dy": 0.0, "ok": True},
         ]
-        with mock.patch("koma_h3.critic.critic_gates._optics_masked_fit", side_effect=fits_fail):
+        with mock.patch("koma_h3.critic.optics_audit._optics_masked_fit", side_effect=fits_fail):
             strict = audit_camera_optics_parallax(frames, mask, zoom, max_zoom_differential_px=1.0)
         self.assertEqual(strict["effective_max_zoom_differential_px"], 1.0)
         self.assertFalse(strict["passed"])
@@ -199,7 +192,7 @@ class TestResolutionRelativeOpticsThreshold(unittest.TestCase):
             {"scale": 1.0, "dx": 4.0 / factor, "dy": 0.0, "ok": True},
             {"scale": 1.0, "dx": 0.0, "dy": 0.0, "ok": True},
         ]
-        with mock.patch("koma_h3.critic.critic_gates._optics_masked_fit", side_effect=fits_pass):
+        with mock.patch("koma_h3.critic.optics_audit._optics_masked_fit", side_effect=fits_pass):
             relaxed = audit_camera_optics_parallax(frames, mask, zoom, max_zoom_differential_px=5.0)
         self.assertEqual(relaxed["effective_max_zoom_differential_px"], 5.0)
         self.assertTrue(relaxed["passed"])
@@ -415,7 +408,7 @@ class TestWaveGStage1Hygiene(unittest.TestCase):
                     self.assertTrue(guarded, f"{rel}:{node.lineno} json.{node.func.attr} lacks allow_nan=False")
 
     def test_native_keyframe_has_no_http_tokens(self) -> None:
-        text = (REPO_ROOT / "koma_h3/runtime/native_keyframe.py").read_text(encoding="utf-8")
+        text = (REPO_ROOT / "koma_h3/runtime/_keyframe_executor.py").read_text(encoding="utf-8")
         for token in ("urllib", "requests", "http.client", "socket", "8188"):
             self.assertNotIn(token, text, token)
 

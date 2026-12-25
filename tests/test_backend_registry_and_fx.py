@@ -24,14 +24,9 @@ from koma_h3.runtime.backend_registry import (  # noqa: E402
     build_backend_workflow,
     select_backend,
 )
-from koma_h3.runtime.compositor_fx import (  # noqa: E402
-    MAX_BORDER_LUMA,
-    FXLayerSpec,
-    compose_fx_stack,
-    compute_border_mean_luma,
-)
-from koma_h3.runtime.h3_graph import validate_workflow_json  # noqa: E402
-from koma_h3.runtime.wan_graph import (  # noqa: E402
+from koma_h3.runtime._fx_core import MAX_BORDER_LUMA, FXLayerSpec, compose_fx_stack, compute_border_mean_luma
+from koma_h3.runtime.h3 import validate_workflow_json  # noqa: E402
+from koma_h3.runtime.wan import (
     WAN_DEFAULT_SHIFT,
     align_wan_canvas,
     align_wan_frames,
@@ -73,8 +68,8 @@ class TestBackendRegistryAndWanGraph(unittest.TestCase):
             "import sys; "
             "import koma_h3.runtime; "
             "import koma_h3.runtime.backend_registry; "
-            "import koma_h3.runtime.wan_graph; "
-            "import koma_h3.runtime.compositor_fx; "
+            "import koma_h3.runtime.wan; "
+            "import koma_h3.runtime._fx_core; "
             "assert 'torch' not in sys.modules, 'torch leaked!'; "
             "assert 'cv2' not in sys.modules, 'cv2 leaked!'"
         )

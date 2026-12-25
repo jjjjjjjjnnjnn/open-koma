@@ -10,7 +10,7 @@ from pathlib import Path
 import tempfile
 from typing import Any
 
-from koma_h3.contracts import StageExecutionReport
+from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.runtime._keyframe_prompts import (
     _extract_shot0_entries,
     _infer_model_family,

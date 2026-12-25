@@ -184,7 +184,7 @@ def _render_dense_tiles_cli(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for ``python -m koma_h3.reverse.video_probe``."""
+    """CLI entrypoint for ``python -m koma_h3.reverse._probe_cli``."""
     parser = argparse.ArgumentParser(
         description="Clean-room VIDEO.md probe generating storyboard, shot strips, shots_manifest.json, and VIDEO.md."
     )

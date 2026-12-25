@@ -6,8 +6,9 @@ from collections.abc import Mapping, Sequence
 import re
 from typing import Any
 
-from koma_h3.wish_brain.shot_director import ShotDesign
-from koma_h3.wish_brain.story_room import StoryScript, audit_chinese_spoken_craft
+from koma_h3.wish_brain._shot_director_types import ShotDesign
+from koma_h3.wish_brain._story_room_models import StoryScript
+from koma_h3.wish_brain._story_room_runner import audit_chinese_spoken_craft
 
 _SOUNDSCAPE_SPEECH_LEAK_RE = re.compile(
     r"(?:target\s+voice\s+level|true-peak|dbfs|<d>|</d>|\bgasp\b|\bspeech\b|\bdialogue\b|\bwhispered\s+words\b)",
@@ -30,8 +31,8 @@ def extract_block_prompt_sections(block: Any) -> dict[str, str]:
 
 
 def check_axis_180_fallback(shot_designs: Sequence[ShotDesign]) -> dict[str, Any]:
-    """Check eyeline axis flips safely whether or not shot_director exposes validator."""
-    from koma_h3.wish_brain import shot_director as sd_mod
+    """Check eyeline axis flips safely whether or not planner exposes validator."""
+    from koma_h3.wish_brain import _shot_director_planner as sd_mod
 
     fn = getattr(sd_mod, "validate_axis_180_continuity", None)
     if callable(fn):

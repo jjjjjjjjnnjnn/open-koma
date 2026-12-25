@@ -45,23 +45,27 @@ from koma_h3.audio_acting.prosody_audit import (
     compute_adaptive_silence_threshold,
     tag_sound_source_prior,
 )
-from koma_h3.audio_acting.scene_acoustic_mixer import (
+from koma_h3.audio_acting.adr_dsp import (
     ACOUSTIC_PRESETS,
     DEFAULT_ACOUSTIC_PRESET,
+    apply_acoustic_preset_to_array,
+    extract_clean_ambience_bed,
+    mix_scene_audio_array,
+)
+from koma_h3.audio_acting.adr_remux import (
+    mix_anime_adr_stems,
+    mix_scene_audio_wav,
+    remux_video_with_adr_stems,
+    remux_video_with_scene_audio,
+)
+from koma_h3.audio_acting.stem_beds import (
     FROZEN_BACKGROUND_BEDS,
     FourBedStemManifest,
-    apply_acoustic_preset_to_array,
     apply_layered_ma_pocket,
     apply_ma_silence_pockets,
     apply_vacuum_blast_transition,
     blend_native_h3_foley_stem,
     build_four_bed_manifest,
-    extract_clean_ambience_bed,
-    mix_anime_adr_stems,
-    mix_scene_audio_array,
-    mix_scene_audio_wav,
-    remux_video_with_adr_stems,
-    remux_video_with_scene_audio,
     synthesize_adaptive_scene_beds,
     validate_contact_only_foley,
     verify_frozen_stem_immutability,
@@ -77,23 +81,23 @@ from koma_h3.audio_acting.voice_caster import (
     pad_vocal_to_shot_timeline,
     score_voice_take_against_anime_gt,
 )
-from koma_h3.audio_acting.voice_designer import (
-    AutonomousAudioDesigner,
-    SUPPORTED_CHINESE_DIALECTS,
+from koma_h3.audio_acting.audition_scorer import (
     audit_speech_intelligibility,
     build_prosody_regression_matrix,
+    rank_ssr_audition_pool,
+    run_prosody_regression_matrix,
+    score_cross_line_naturalness,
+    score_ssr_audition_take,
+)
+from koma_h3.audio_acting.scene_audio_profile import synthesize_scene_acoustic_preset
+from koma_h3.audio_acting.spoken_delivery import rewrite_line_for_spoken_delivery, smooth_emotion_arc
+from koma_h3.audio_acting.voice_bible import AutonomousAudioDesigner, sanitize_positive_voice_prompt
+from koma_h3.audio_acting.voxcpm2_plan import (
+    SUPPORTED_CHINESE_DIALECTS,
     build_voxcpm2_design_then_lock_plan,
     extract_dialect_hint_from_wish,
     format_voxcpm2_controllable_lock_text,
     format_voxcpm2_voice_design_text,
-    rank_ssr_audition_pool,
-    rewrite_line_for_spoken_delivery,
-    run_prosody_regression_matrix,
-    sanitize_positive_voice_prompt,
-    score_cross_line_naturalness,
-    score_ssr_audition_take,
-    smooth_emotion_arc,
-    synthesize_scene_acoustic_preset,
 )
 
 __all__ = [

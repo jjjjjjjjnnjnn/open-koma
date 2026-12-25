@@ -47,7 +47,7 @@ OWNED_FILES: tuple[str, ...] = (
     "koma_h3/harness/engram_vault.py",
     "koma_h3/harness/surgical_repair.py",
     "koma_h3/critic/__init__.py",
-    "koma_h3/critic/critic_gates.py",
+    "koma_h3/critic/gate_runner.py",
     "koma_h3/critic/verifier_fuzzer.py",
     "tests/test_koma_h3_harness.py",
 )
@@ -76,7 +76,7 @@ class TestCleanRoomAndHygiene(unittest.TestCase):
             "import koma_h3.harness.engram_vault; "
             "import koma_h3.harness.surgical_repair; "
             "import koma_h3.critic; "
-            "import koma_h3.critic.critic_gates; "
+            "import koma_h3.critic.gate_runner; "
             "import koma_h3.critic.verifier_fuzzer; "
             "assert 'torch' not in sys.modules, 'torch leaked into sys.modules'"
         )

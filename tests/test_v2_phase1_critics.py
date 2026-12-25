@@ -24,9 +24,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import koma_h3._compat.metric_verifier as mv_facade
+import koma_h3.critic._mv as mv_facade
 import koma_h3.critic as critic_pkg
-import koma_h3.critic.critic_gates as cg_facade
+import koma_h3.critic.gate_runner as cg_facade
 from koma_h3.critic.defect_evidence import (
     DefectEvidence,
     GauntletIsolationContract,
@@ -37,8 +37,10 @@ from koma_h3.critic.eval_flywheel import (
     evaluate_judge_promotion_guard,
     gate_judge_by_defect_type,
 )
-import koma_h3.critic.lip_and_freshness_audit as lf_facade
-import koma_h3.critic.motion_qa as mq_facade
+from koma_h3.critic import alignment_audit as aa_mod
+from koma_h3.critic import freshness_audit as lf_facade
+from koma_h3.critic import temporal_audit as mq_facade
+from koma_h3.critic import voice_eval_plugins as ve_mod
 from koma_h3.critic.story_critic import evaluate_story_and_directing, run_autonomous_story_loop
 from koma_h3.critic.thresholds import (
     CANONICAL_HF_BOIL_MAX_RATIO,
@@ -50,9 +52,10 @@ from koma_h3.critic.thresholds import (
 )
 from koma_h3.critic.verifier_fuzzer import run_critic_fuzz_gate
 from koma_h3.critic.verifier_fuzzer_fixtures import _make_base_benign_metrics, _make_local_motion_clip
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.shot_director import FLAT_2D_UNSAFE_MOVES, plan_directorial_shots
-from koma_h3.wish_brain.story_room import run_story_room
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+from koma_h3.wish_brain._shot_director_types import FLAT_2D_UNSAFE_MOVES
+from koma_h3.wish_brain._story_room_runner import run_story_room
 
 _HEAVY_MODS = ("torch", "scipy", "cv2", "PIL", "onnxruntime", "diffusers", "transformers")
 
@@ -109,7 +112,7 @@ class TestCanonicalThresholdsAndHygiene(unittest.TestCase):
                     if isinstance(node.type, ast.Name) and node.type.id == "FileNotFoundError":
                         self.fail(f"FileNotFoundError handler in {path}:{node.lineno}")
 
-        mv_path = REPO_ROOT / "koma_h3" / "_compat" / "metric_verifier.py"
+        mv_path = REPO_ROOT / "koma_h3" / "critic" / "_mv" / "__init__.py"
         mv_loc = len(mv_path.read_text(encoding="utf-8").splitlines())
         self.assertLessEqual(mv_loc, 250)
 
@@ -117,8 +120,8 @@ class TestCanonicalThresholdsAndHygiene(unittest.TestCase):
         code = (
             "import sys;"
             f"sys.path.insert(0, {str(REPO_ROOT)!r});"
-            "import koma_h3.critic, koma_h3.critic.critic_gates, koma_h3.critic.motion_qa, "
-            "koma_h3.critic.lip_and_freshness_audit, koma_h3._compat.metric_verifier, "
+            "import koma_h3.critic, koma_h3.critic.gate_runner, koma_h3.critic.temporal_audit, "
+            "koma_h3.critic.freshness_audit, koma_h3.critic._mv, "
             "koma_h3.critic.defect_evidence, koma_h3.critic.story_critic, koma_h3.critic.eval_flywheel;"
             f"bad = [m for m in {_HEAVY_MODS!r} if m in sys.modules];"
             "assert not bad, bad"
@@ -237,14 +240,14 @@ class TestFailClosedGatesAndTemporalAudits(unittest.TestCase):
 
     def test_text_clutter_stroke_cc_proxy_avoids_rain_and_foliage_fp(self) -> None:
         flat = np.full((64, 64, 3), 128, dtype=np.uint8)
-        self.assertTrue(mq_facade.check_pixel_frame_text_clutter(flat)["passed"])
+        self.assertTrue(aa_mod.check_pixel_frame_text_clutter(flat)["passed"])
 
         # Sparse diagonal rain streaks -> PASS (no false positive!)
         rain = np.full((64, 64, 3), 40, dtype=np.uint8)
         for k in range(0, 64, 16):
             for r in range(64):
                 rain[r, (k + r // 2) % 64] = (200, 210, 230)
-        self.assertTrue(mq_facade.check_pixel_frame_text_clutter(rain)["passed"])
+        self.assertTrue(aa_mod.check_pixel_frame_text_clutter(rain)["passed"])
 
         # Organic irregular foliage blobs -> PASS (high stroke-width CV!)
         rng = np.random.default_rng(7)
@@ -253,13 +256,13 @@ class TestFailClosedGatesAndTemporalAudits(unittest.TestCase):
             y0, x0 = int(rng.integers(0, 50)), int(rng.integers(0, 48))
             h_b, w_b = int(rng.integers(3, 14)), int(rng.integers(2, 18))
             foliage[y0 : y0 + h_b, x0 : x0 + w_b] = (int(rng.integers(70, 145)), int(rng.integers(110, 195)), 55)
-        self.assertTrue(mq_facade.check_pixel_frame_text_clutter(foliage)["passed"])
+        self.assertTrue(aa_mod.check_pixel_frame_text_clutter(foliage)["passed"])
 
         # Dense uniform-stroke glyph band -> FAIL
         text_band = flat.copy()
         text_band[52:, ::2, :] = 0
         text_band[52:, 1::2, :] = 255
-        bad = mq_facade.check_pixel_frame_text_clutter(text_band)
+        bad = aa_mod.check_pixel_frame_text_clutter(text_band)
         self.assertFalse(bad["passed"])
         self.assertEqual(bad["method"], "stroke_width_cc_proxy")
 
@@ -392,7 +395,7 @@ class TestDefectEvidenceGauntletStoryAndFlywheel(unittest.TestCase):
         self.assertEqual(p_ok["promotion_status"], "enforcing")
 
         # Speaker cosine advisory rule (@GoSailGlobal): NEVER hard reject!
-        cos_adv = mq_facade.evaluate_speaker_cosine_advisory(0.50)
+        cos_adv = ve_mod.evaluate_speaker_cosine_advisory(0.50)
         self.assertTrue(cos_adv["advisory_only"])
         self.assertFalse(cos_adv["can_hard_reject"])
         self.assertEqual(cos_adv["verdict"], "ADVISORY_WARN")

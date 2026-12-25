@@ -32,23 +32,22 @@ from koma_h3.audio_acting import (
     format_voxcpm2_controllable_lock_text,
     format_voxcpm2_voice_design_text,
 )
-from koma_h3.contracts import CharacterVoiceBible
-from koma_h3.runtime.compositor_fx import (
+from koma_h3.contracts_types import CharacterVoiceBible
+from koma_h3.runtime._fx_core import MAX_BORDER_LUMA, compute_border_mean_luma
+from koma_h3.runtime._fx_hud_flash import (
     GraphicFlashSpec,
-    MAX_BORDER_LUMA,
     OpticalHudOverlaySpec,
     SUPPORTED_GRAPHIC_FLASH_STYLES,
     apply_graphic_flash_accent,
-    compute_border_mean_luma,
     render_optical_hud_overlay,
 )
-from koma_h3.wish_brain.shot_director import (
+from koma_h3.wish_brain._shot_director_action import (
     INTERACTIVE_LENS_MOVES,
-    PropTurnaroundSpec,
     compile_interactive_lens_beat,
     enforce_monumental_scale_ratio,
     validate_one_shot_one_intent,
 )
+from koma_h3.wish_brain._shot_director_optics import PropTurnaroundSpec
 
 
 class TestWaveI5FilmmakingPrimitives(unittest.TestCase):
@@ -266,11 +265,11 @@ class TestWaveI5FilmmakingPrimitives(unittest.TestCase):
     def test_ast_hygiene_and_zero_heavy_imports(self) -> None:
         banned = {"torch", "diffusers", "voxcpm", "qwen_tts", "soundfile", "onnxruntime", "cv2"}
         targets = [
-            REPO_ROOT / "koma_h3" / "audio_acting" / "voice_designer.py",
-            REPO_ROOT / "koma_h3" / "audio_acting" / "scene_acoustic_mixer.py",
+            REPO_ROOT / "koma_h3" / "audio_acting" / "acting_dynamics.py",
+            REPO_ROOT / "koma_h3" / "audio_acting" / "stem_beds.py",
             REPO_ROOT / "koma_h3" / "audio_acting" / "__init__.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "shot_director.py",
-            REPO_ROOT / "koma_h3" / "runtime" / "compositor_fx.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_shot_director_planner.py",
+            REPO_ROOT / "koma_h3" / "runtime" / "_fx_core.py",
             REPO_ROOT / "tests" / "test_wave_i5_filmmaking_primitives.py",
         ]
         for path in targets:

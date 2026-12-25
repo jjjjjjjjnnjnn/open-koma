@@ -16,7 +16,7 @@ from koma_h3.audio_acting.voice_bible import (
     sanitize_positive_voice_prompt,
     sanitize_speaker_id,
 )
-from koma_h3.contracts import FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
+from koma_h3.contracts_types import FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
 from koma_h3.v3.engines.h3_tail_lock import VOXCPM2_GUARDRAIL_DEFAULTS, sanitize_voxcpm2_line_for_h3
 
 SUPPORTED_CHINESE_DIALECTS: tuple[str, ...] = (

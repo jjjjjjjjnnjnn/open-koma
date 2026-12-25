@@ -26,7 +26,7 @@ from koma_h3.audio_acting.audio_common import (
     measure_stereo_stats,
     to_stereo_f64,
 )
-from koma_h3.contracts import SceneAudioBlueprint
+from koma_h3.contracts_types import SceneAudioBlueprint
 
 signal: Any = LazyScipySignal()
 

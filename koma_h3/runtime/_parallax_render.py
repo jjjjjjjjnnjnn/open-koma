@@ -13,7 +13,7 @@ import tempfile
 import time
 from typing import Any
 
-from koma_h3.contracts import CameraOpticsSpec, DepthPlaneParallaxSpec, StageExecutionReport
+from koma_h3.contracts_types import CameraOpticsSpec, DepthPlaneParallaxSpec, StageExecutionReport
 from koma_h3.runtime._parallax_onnx import (
     DEFAULT_LAYER_FACTORS,
     STAGE_ID,

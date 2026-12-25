@@ -10,8 +10,8 @@ from typing import Any
 
 from koma_h3.audio_acting.acting_router import ActingRouteDecision
 from koma_h3.wish_brain._director_ir_types import FORBIDDEN_NEG_PROMPT_TOKENS, H3PromptSections
-from koma_h3.wish_brain.anime_acting_grammar import (
-    PAINTED_2D_ANTI_CGI_GUARD,
+from koma_h3.wish_brain._acting_grammar_data import PAINTED_2D_ANTI_CGI_GUARD
+from koma_h3.wish_brain._acting_grammar_ops import (
     AtomicSubShot,
     build_h3_actor_casting_line,
     build_lighting_and_trait_lock_directive,
@@ -21,10 +21,10 @@ from koma_h3.wish_brain.anime_acting_grammar import (
     sanitize_soundscape_no_speech,
 )
 from koma_h3.wish_brain.cast_world_vault import CastWorldAnchor
-from koma_h3.wish_brain.concept_divergent import ConceptTreatment
-from koma_h3.wish_brain.intent_parser import WishSpec
-from koma_h3.wish_brain.motion_lexicon import format_optical_directive
-from koma_h3.wish_brain.shot_director import ShotDesign
+from koma_h3.wish_brain._concept_engine import ConceptTreatment
+from koma_h3.wish_brain._intent_spec import WishSpec
+from koma_h3.wish_brain._motion_lexicon_core import format_optical_directive
+from koma_h3.wish_brain._shot_director_types import ShotDesign
 
 _PACKAGING_TOKEN_RE = re.compile(r"\b(?:subtitle[s]?|caption[s]?|title\s*card|lower\s*third|watermark|logo\s*overlay|end\s*card)\b|字幕|片名卡|角标|水印|片尾卡片", re.IGNORECASE)
 _CAMERA_LEAK_RE = re.compile(r"\b(?:dolly[- ]in|dolly[- ]out|whip[- ]pan|rack[- ]focus|crash[- ]zoom|extreme[- ]close[- ]up|focal_length_mm|mm\s+lens)\b", re.IGNORECASE)

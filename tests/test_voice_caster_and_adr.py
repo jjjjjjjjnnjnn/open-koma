@@ -23,11 +23,8 @@ if str(STUDIO_ROOT) not in sys.path:
 
 from koma_h3._compat.io_utils import find_ffmpeg
 from koma_h3.audio_acting.acting_router import VoiceCastSpec
-from koma_h3.audio_acting.scene_acoustic_mixer import (
-    extract_clean_ambience_bed,
-    mix_anime_adr_stems,
-    remux_video_with_adr_stems,
-)
+from koma_h3.audio_acting.adr_dsp import extract_clean_ambience_bed
+from koma_h3.audio_acting.adr_remux import mix_anime_adr_stems, remux_video_with_adr_stems
 from koma_h3.audio_acting import voice_caster
 from koma_h3.audio_acting.voice_caster import (
     SPEAKER_COSINE_ADVISORY_ONLY,
@@ -254,7 +251,7 @@ class TestVoiceCasterAndADR(unittest.TestCase):
             f"sys.path.insert(0, {str(STUDIO_ROOT)!r}); "
             "import koma_h3.audio_acting; "
             "import koma_h3.audio_acting.voice_caster; "
-            "import koma_h3.audio_acting.scene_acoustic_mixer; "
+            "import koma_h3.audio_acting.stem_beds; "
             "assert 'torch' not in sys.modules, 'torch leaked'; "
             "print('OK')"
         )

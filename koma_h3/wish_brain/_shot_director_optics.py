@@ -10,7 +10,7 @@ import math
 import re
 from typing import Any
 
-from koma_h3.contracts import CameraOpticsSpec, DepthPlaneParallaxSpec
+from koma_h3.contracts_types import CameraOpticsSpec, DepthPlaneParallaxSpec
 from koma_h3.wish_brain._shot_director_types import ShotDesign, sanitize_negative_space_prompt
 
 

@@ -151,7 +151,7 @@ def _pick_wish_focus(wish_text: str, *, language: str = "") -> tuple[str, str, s
     anchors = extract_wish_anchors(raw)
     primary = anchors[0] if anchors else raw[:12].strip() or ("主人公", "Figur", "主角", "protagonist")[li]
     from koma_h3.wish_brain._intent_roles import _is_valid_speaker_label
-    from koma_h3.wish_brain.intent_parser import infer_speaking_protagonist
+    from koma_h3.wish_brain._intent_roles import infer_speaking_protagonist
     protagonist = infer_speaking_protagonist(raw)
     default_subj = ("主人公", "Figur", "主角", "protagonist")[li]
     if protagonist and not any(t in protagonist.lower() for t in ("黑猫", "黒猫", "猫", "cat", "katze")):

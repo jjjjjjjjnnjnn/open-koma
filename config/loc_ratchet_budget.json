@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "v3_core_max_loc": 12050,
   "v3_per_file_max_loc": 450,
-  "legacy_max_loc": 51200,
+  "legacy_max_loc": 49645,
   "legacy_phase3_target_band": [12000, 16000],
   "forbidden_v3_legacy_imports": [
     "koma_h3.cli",

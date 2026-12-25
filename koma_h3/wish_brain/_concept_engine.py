@@ -10,7 +10,7 @@ import json
 from typing import Any
 
 from koma_h3.wish_brain._concept_templates import _default_archetype_templates
-from koma_h3.wish_brain.intent_parser import WishSpec
+from koma_h3.wish_brain._intent_spec import WishSpec
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive
 
 FIRST_PRINCIPLES_OPERATORS: dict[str, dict[str, str]] = {

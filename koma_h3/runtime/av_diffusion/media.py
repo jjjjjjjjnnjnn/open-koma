@@ -70,7 +70,7 @@ def _write_video_frames_mp4(frames: Any, out_mp4: Path, *, fps: float = 24.0) ->
     """Encode decoded RGB frames to MP4 lazily via ffmpeg (zero top-level imports)."""
     import subprocess
     import numpy as np
-    from koma_h3.runtime.native_executors import resolve_ffmpeg_executable
+    from koma_h3.runtime.executors.voice_helpers import resolve_ffmpeg_executable
 
     unwrapped = _unwrap_video_frames(frames)
     seq = list(unwrapped) if unwrapped is not None else []

@@ -406,4 +406,10 @@ class GroundedWorldLedger:
         return payload
 
 
-__all__ = ["DipMemShotSink", "GroundedWorldLedger", "ProvenanceFact", "WorldStateSnapshot"]
+class WorldStateLedger(GroundedWorldLedger):
+    """Backward-compatible alias allowing legacy non-empty `reason` on empty transitions."""
+
+    _allow_legacy_reason_noop: bool = True
+
+
+__all__ = ["DipMemShotSink", "GroundedWorldLedger", "ProvenanceFact", "WorldStateLedger", "WorldStateSnapshot"]

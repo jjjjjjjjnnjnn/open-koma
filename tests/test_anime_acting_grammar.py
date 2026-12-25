@@ -14,12 +14,14 @@ STUDIO_ROOT = Path(__file__).resolve().parents[1]
 if str(STUDIO_ROOT) not in sys.path:
     sys.path.insert(0, str(STUDIO_ROOT))
 
-from koma_h3.wish_brain.anime_acting_grammar import (
+from koma_h3.wish_brain._acting_grammar_data import (
     ATOMIC_SUBSHOT_S_RANGE,
     EFF_DPS_TARGET_BAND,
     MAX_UNBROKEN_AI_SHOT_S,
     MICRO_ACTING_BEAT_LIBRARY,
     REAL_ANIME_GT_TARGETS,
+)
+from koma_h3.wish_brain._acting_grammar_ops import (
     build_lighting_and_trait_lock_directive,
     build_multiview_anchor_spec,
     build_silence_stinger_spec,
@@ -174,7 +176,7 @@ class TestAnimeActingGrammar(unittest.TestCase):
         probe = (
             "import sys; "
             f"sys.path.insert(0, {str(STUDIO_ROOT)!r}); "
-            "import koma_h3.wish_brain.anime_acting_grammar; "
+            "import koma_h3.wish_brain._acting_grammar_ops; "
             "assert 'torch' not in sys.modules; "
             "print('OK')"
         )

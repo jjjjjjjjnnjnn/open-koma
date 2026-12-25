@@ -8,7 +8,7 @@ import json
 import math
 from typing import Any, Callable, Mapping, Sequence
 
-from koma_h3.contracts import DefectTrace, VALID_SEVERITY_RANKS
+from koma_h3.contracts_types import DefectTrace, VALID_SEVERITY_RANKS
 from koma_h3.harness._repair_actions import (
     ACTION_PRIORITY,
     DEFAULT_ACTION_PARAMS,

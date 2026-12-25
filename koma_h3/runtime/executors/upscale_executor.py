@@ -15,10 +15,10 @@ import subprocess
 from typing import Any
 
 from koma_h3._workers import build_worker_command
-from koma_h3.contracts import StageExecutionReport
+from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.runtime.executors.voice_helpers import lazy_cuda_empty_cache, sha256_file
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy
-from koma_h3.wish_brain.anime_acting_grammar import EFF_DPS_TARGET_BAND
+from koma_h3.wish_brain._acting_grammar_data import EFF_DPS_TARGET_BAND
 
 
 class NativeVideoFinishExecutor:
@@ -98,7 +98,7 @@ class NativeVideoFinishExecutor:
         cadence_metrics: dict[str, Any] = {}
         if self.apply_cadence:
             try:
-                from koma_h3.runtime.anime_cadence_engine import apply_anime_cadence
+                from koma_h3.satsuei.cadence_stream import apply_anime_cadence
 
                 cad_mp4 = work_root / f"{src.stem}_cadence.mp4"
                 cad_res = apply_anime_cadence(cur_src, cad_mp4, mode="on-2s", target_eff_dps=11.65)
@@ -114,7 +114,7 @@ class NativeVideoFinishExecutor:
             try:
                 import spandrel  # type: ignore[import-not-found]  # noqa: F401
                 import torch  # type: ignore[import-not-found]
-                from koma_h3.runtime.upscale_4k import upscale_video_real_cugan_streaming
+                from koma_h3.satsuei.canonical_upscale import upscale_video_real_cugan_streaming
 
                 if torch.cuda.is_available():
                     torch.cuda.reset_peak_memory_stats()

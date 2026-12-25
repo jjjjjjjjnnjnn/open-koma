@@ -19,7 +19,7 @@ if str(REPO_ROOT) not in sys.path:
 from koma_h3.cli import build_arg_parser
 from koma_h3.runtime.native_llm import discover_local_gguf_models, is_creative_text_gguf
 from koma_h3.runtime.wish_pipeline import APACHE_ONLY_VIDEO_BACKEND, WishToVideoPipeline
-from koma_h3.wish_brain.story_room import DeterministicCreativeWriter
+from koma_h3.wish_brain._story_room_offline import DeterministicCreativeWriter
 
 
 class TestV21WishPipelineE2E(unittest.TestCase):
@@ -107,8 +107,8 @@ class TestV21WishPipelineE2E(unittest.TestCase):
 
     def test_run_story_room_unloads_owned_writer_in_finally(self) -> None:
         from unittest import mock
-        from koma_h3.wish_brain.intent_parser import parse_wish
-        from koma_h3.wish_brain.story_room import run_story_room
+        from koma_h3.wish_brain._intent_parser_core import parse_wish
+        from koma_h3.wish_brain._story_room_runner import run_story_room
 
         class _FakeOwnedWriter:
             writer_kind = "native_llama_cpp"

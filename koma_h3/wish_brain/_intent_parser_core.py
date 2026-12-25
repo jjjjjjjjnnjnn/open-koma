@@ -35,7 +35,7 @@ from koma_h3.wish_brain._intent_rules import (
     load_taste_cliche_rules,
 )
 from koma_h3.wish_brain._intent_spec import HookSpec, OpticalCraftSpec, WishSpec
-from koma_h3.wish_brain.motion_lexicon import match_wish_motion_terms
+from koma_h3.wish_brain._motion_lexicon_core import match_wish_motion_terms
 
 _SINGLE_CJK_PRE = r"(?:^|[\s，,。、：:；;！？!?（）()【】「」\"'和与跟让把被对向给])"
 _SINGLE_CJK_POST = r"(?:$|[\s，,。、：:；;！？!?（）()【】「」\"'和与跟对说问看听笑叹道同学的])"

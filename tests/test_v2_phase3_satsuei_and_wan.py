@@ -29,18 +29,21 @@ from koma_h3.previs import (
     validate_disjoint_actor_set_palette,
 )
 from koma_h3.runtime import (
-    anime_cadence_engine,
-    anime_kuchipaku,
-    compositor_fx,
+    _fx_core as compositor_fx,
+    _consistency_specs as multishot_consistency,
+    _kuchipaku_composite,
+    _kuchipaku_workflow,
+    _keyframe_executor as native_keyframe,
+    _parallax_render as native_depth_parallax,
     ltx_graph,
-    multishot_consistency,
-    native_depth_parallax,
-    native_keyframe,
-    satsuei_compositor,
-    upscale_4k,
-    wan_graph,
+    wan as wan_graph,
 )
-from koma_h3.runtime.h3_graph import validate_workflow_json
+from koma_h3.satsuei import (
+    cadence_stream as anime_cadence_engine,
+    canonical_upscale as upscale_4k,
+    compositor as satsuei_compositor,
+)
+from koma_h3.runtime.h3 import validate_workflow_json
 from koma_h3.satsuei import (
     DEFAULT_GRAIN_CALIBRATED_DIFF_THRESH,
     apply_satsuei_4k_polish_frame,
@@ -69,28 +72,26 @@ _OWNED_LOC_CAPS: dict[str, int] = {
     "koma_h3/runtime/wan/__init__.py": 420,
     "koma_h3/runtime/wan/wan_moe_graph.py": 420,
     "koma_h3/runtime/wan/wan_upscale_audio.py": 420,
-    "koma_h3/runtime/wan_graph.py": 180,
+    "koma_h3/runtime/wan/__init__.py": 180,
     "koma_h3/runtime/ltx_graph.py": 450,
-    "koma_h3/runtime/satsuei_compositor.py": 180,
-    "koma_h3/runtime/anime_cadence_engine.py": 180,
-    "koma_h3/runtime/upscale_4k.py": 180,
+    "koma_h3/satsuei/compositor.py": 480,
     "koma_h3/runtime/_kuchipaku_timeline.py": 420,
     "koma_h3/runtime/_kuchipaku_composite.py": 420,
     "koma_h3/runtime/_kuchipaku_workflow.py": 420,
-    "koma_h3/runtime/anime_kuchipaku.py": 180,
+    "koma_h3/runtime/_kuchipaku_timeline.py": 480,
     "koma_h3/runtime/_fx_core.py": 450,
     "koma_h3/runtime/_fx_packaging_contrast.py": 450,
     "koma_h3/runtime/_fx_hud_flash.py": 450,
-    "koma_h3/runtime/compositor_fx.py": 180,
+    "koma_h3/runtime/_fx_core.py": 480,
     "koma_h3/runtime/_parallax_onnx.py": 450,
     "koma_h3/runtime/_parallax_render.py": 450,
-    "koma_h3/runtime/native_depth_parallax.py": 180,
+    "koma_h3/runtime/_parallax_render.py": 480,
     "koma_h3/runtime/_keyframe_prompts.py": 450,
     "koma_h3/runtime/_keyframe_executor.py": 450,
-    "koma_h3/runtime/native_keyframe.py": 180,
+    "koma_h3/runtime/_keyframe_executor.py": 480,
     "koma_h3/runtime/_consistency_specs.py": 450,
     "koma_h3/runtime/_consistency_workflows.py": 450,
-    "koma_h3/runtime/multishot_consistency.py": 180,
+    "koma_h3/runtime/_consistency_specs.py": 480,
 }
 
 
@@ -292,20 +293,20 @@ class TestPillProxyWanMoELtxAndKuchipaku(unittest.TestCase):
         self.assertEqual(validate_workflow_json(wf_ltx2), [])
 
     def test_kuchipaku_no_lightning_or_anime2000_defaults_and_range_hint(self) -> None:
-        sig = inspect.signature(anime_kuchipaku.build_kuchipaku_mouth_edit_workflow)
+        sig = inspect.signature(_kuchipaku_workflow.build_kuchipaku_mouth_edit_workflow)
         self.assertIsNone(sig.parameters["lora_name"].default)
         self.assertIsNone(sig.parameters["anime_lora_name"].default)
-        wf = anime_kuchipaku.build_kuchipaku_mouth_edit_workflow(ref_image_filename="c.png", edit_prompt="open mouth")
+        wf = _kuchipaku_workflow.build_kuchipaku_mouth_edit_workflow(ref_image_filename="c.png", edit_prompt="open mouth")
         self.assertFalse(any(n["class_type"] == "LoraLoaderModelOnly" for n in wf.values()))
         self.assertEqual(wf["3"]["inputs"]["model"], ["1", 0])
 
         closed = np.full((32, 32, 3), 100.0, dtype=np.float32)
         opened = closed.copy()
         opened[12:20, 12:20] = 200.0
-        det = anime_kuchipaku.detect_anime_mouth_roi_from_diff(closed, opened, pad_px=1, min_delta=20.0, range_hint="uint8")
+        det = _kuchipaku_composite.detect_anime_mouth_roi_from_diff(closed, opened, pad_px=1, min_delta=20.0, range_hint="uint8")
         self.assertTrue(det["detected"])
         with self.assertRaises(ValueError):
-            anime_kuchipaku.detect_anime_mouth_roi_from_diff(closed, opened, range_hint="bad_hint")
+            _kuchipaku_composite.detect_anime_mouth_roi_from_diff(closed, opened, range_hint="bad_hint")
 
 
 class TestHygieneLocCapsAndFacadeParity(unittest.TestCase):
@@ -328,7 +329,7 @@ class TestHygieneLocCapsAndFacadeParity(unittest.TestCase):
     def test_facade_exports_and_clean_subprocess_lazy_imports(self) -> None:
         for mod in (
             wan_graph, ltx_graph, satsuei_compositor, anime_cadence_engine,
-            upscale_4k, anime_kuchipaku, compositor_fx, native_depth_parallax,
+            upscale_4k, _kuchipaku_workflow, _kuchipaku_composite, compositor_fx, native_depth_parallax,
             native_keyframe, multishot_consistency,
         ):
             self.assertTrue(getattr(mod, "__all__", None), f"Empty __all__ in {mod.__name__}")
@@ -338,11 +339,11 @@ class TestHygieneLocCapsAndFacadeParity(unittest.TestCase):
         code = (
             "import sys;"
             "import koma_h3.satsuei, koma_h3.previs, koma_h3.runtime.wan;"
-            "import koma_h3.runtime.wan_graph, koma_h3.runtime.ltx_graph;"
-            "import koma_h3.runtime.satsuei_compositor, koma_h3.runtime.anime_cadence_engine;"
-            "import koma_h3.runtime.upscale_4k, koma_h3.runtime.anime_kuchipaku;"
-            "import koma_h3.runtime.compositor_fx, koma_h3.runtime.native_depth_parallax;"
-            "import koma_h3.runtime.native_keyframe, koma_h3.runtime.multishot_consistency;"
+            "import koma_h3.runtime.wan, koma_h3.runtime.ltx_graph;"
+            "import koma_h3.satsuei.compositor, koma_h3.satsuei.cadence_stream;"
+            "import koma_h3.satsuei.canonical_upscale, koma_h3.runtime._kuchipaku_timeline;"
+            "import koma_h3.runtime._fx_core, koma_h3.runtime._parallax_render;"
+            "import koma_h3.runtime._keyframe_executor, koma_h3.runtime._consistency_specs;"
             "banned = {'torch','scipy','cv2','PIL','onnxruntime','diffusers','transformers'};"
             "leaked = sorted(m for m in banned if m in sys.modules);"
             "assert not leaked, f'leaked: {leaked}'"

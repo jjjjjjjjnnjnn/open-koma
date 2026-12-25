@@ -11,22 +11,21 @@ from typing import Any
 
 from koma_h3._compat.script_anti_ai import lint_short_objects, lint_text_segment
 from koma_h3.audio_acting.acting_router import route_acting_audio
-from koma_h3.contracts import MasterClock, StyleContract, TemporalGrid
+from koma_h3.contracts_types import MasterClock, StyleContract, TemporalGrid
 from koma_h3.wish_brain._director_ir_dialects import compile_block_prompt_dialect, group_generation_units
 from koma_h3.wish_brain._director_ir_prompts import _build_block_sections, _sanitize_negative_prompt, build_act2cut_three_layer_spec
 from koma_h3.wish_brain._director_ir_types import DirectorIR, NarrativeBlock
-from koma_h3.wish_brain.anime_acting_grammar import EFF_DPS_TARGET_BAND, plan_motion_density_budget
+from koma_h3.wish_brain._acting_grammar_data import EFF_DPS_TARGET_BAND
+from koma_h3.wish_brain._acting_grammar_ops import plan_motion_density_budget
 from koma_h3.wish_brain.cast_world_vault import CastWorldAnchor
-from koma_h3.wish_brain.concept_divergent import ConceptTreatment
-from koma_h3.wish_brain.intent_parser import FPS_H3, MAX_NARRATIVE_BLOCKS, MIN_NARRATIVE_BLOCKS, WishSpec, resolve_speaker_role_alignment
-from koma_h3.wish_brain.shot_director import (
-    FLAT_2D_UNSAFE_MOVES,
-    ShotDesign,
-    export_planned_hold_windows,
-    plan_depth_parallax_spec,
-    plan_directorial_shots,
-)
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.wish_brain._concept_engine import ConceptTreatment
+from koma_h3.wish_brain._intent_roles import resolve_speaker_role_alignment
+from koma_h3.wish_brain._intent_rules import FPS_H3, MAX_NARRATIVE_BLOCKS, MIN_NARRATIVE_BLOCKS
+from koma_h3.wish_brain._intent_spec import WishSpec
+from koma_h3.wish_brain._shot_director_optics import export_planned_hold_windows, plan_depth_parallax_spec
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+from koma_h3.wish_brain._shot_director_types import FLAT_2D_UNSAFE_MOVES, ShotDesign
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 
 def _block_roles(count: int) -> list[str]:

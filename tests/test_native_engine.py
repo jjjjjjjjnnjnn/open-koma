@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import StoryWriterProtocol
+from koma_h3.contracts_types import StoryWriterProtocol
 from koma_h3.runtime.native_av_ops import (
     LayerStreamBudgetPlanner,
     MOSAICacheScheduler,
@@ -93,6 +93,7 @@ class TestNativeEngineIsolation(unittest.TestCase):
                 "utf8",
                 "-B",
                 str(REPO_ROOT / "scripts" / "wish.py"),
+                "--legacy",
                 "--wish",
                 _NON_RAIN_WISHES[0][0],
                 "--backend",

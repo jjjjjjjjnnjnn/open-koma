@@ -10,7 +10,7 @@ import sys
 import tempfile
 from typing import Any
 
-from koma_h3.contracts import StageExecutionReport
+from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.runtime.av_diffusion.discovery import (
     discover_local_video_models,
     load_diffusers_pipeline,
@@ -442,7 +442,7 @@ class NativeDiffusersAVExecutor:
             if self._video_writer_fn is not None:
                 n_written = int(self._video_writer_fn(frames_out, out_mp4, fps=eff_fps))
             else:
-                from koma_h3.runtime.native_executors import resolve_ffmpeg_executable
+                from koma_h3.runtime.executors.voice_helpers import resolve_ffmpeg_executable
 
                 if resolve_ffmpeg_executable() is not None:
                     n_written = _write_video_frames_mp4(frames_out, out_mp4, fps=eff_fps)

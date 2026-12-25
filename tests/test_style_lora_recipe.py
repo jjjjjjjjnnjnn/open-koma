@@ -1,4 +1,4 @@
-"""Unit tests for koma_h3.models.style_lora_recipe (zero torch, temp datasets)."""
+"""Unit tests for koma_h3.models._lora_recipe (zero torch, temp datasets)."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ class TestStyleLoraRecipe(unittest.TestCase):
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
             "import koma_h3.models; "
-            "import koma_h3.models.style_lora_recipe; "
+            "import koma_h3.models._lora_recipe; "
             "assert 'torch' not in sys.modules, 'torch imported!'; "
             "print('ZERO_TORCH_OK')"
         )
@@ -119,7 +119,7 @@ class TestStyleLoraRecipe(unittest.TestCase):
         path_re = re.compile(r"[A-Za-z]:[/\\]{1,2}Users[/\\]")
         for rel in (
             "koma_h3/models/__init__.py",
-            "koma_h3/models/style_lora_recipe.py",
+            "koma_h3/models/_lora_recipe.py",
             "tests/test_style_lora_recipe.py",
         ):
             raw = (REPO_ROOT / rel).read_bytes()

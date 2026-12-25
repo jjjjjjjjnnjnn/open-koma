@@ -26,11 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import (
-    AVDiffusionExecutorProtocol,
-    DefectTrace,
-    StageExecutionReport,
-)
+from koma_h3.contracts_types import AVDiffusionExecutorProtocol, DefectTrace, StageExecutionReport
 from koma_h3.runtime import (
     FixedScheduleStepCache,
     NativeDiffusersAVExecutor,
@@ -45,11 +41,8 @@ from koma_h3.runtime import (
 from koma_h3.runtime.executors.voice_helpers import (
     resolve_register_anchor as _resolve_register_anchor,
 )
-from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor
-from koma_h3.runtime.native_av_diffusion import (
-    compute_prompt_pair_cache_key,
-    verify_wan22_ti2v_5b_channel_contract,
-)
+from koma_h3.runtime.executors.voice_executor import NativeVoiceSynthesisExecutor
+from koma_h3.runtime.av_diffusion import compute_prompt_pair_cache_key, verify_wan22_ti2v_5b_channel_contract
 from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError, host_private_bytes_mib
 
 _HAS_CV2 = importlib.util.find_spec("cv2") is not None
@@ -66,12 +59,12 @@ _BANNED_TOP_LEVEL = frozenset({
 })
 
 _OWNED_FILES: tuple[str, ...] = (
-    "koma_h3/runtime/native_av_diffusion.py",
+    "koma_h3/runtime/av_diffusion/__init__.py",
     "koma_h3/runtime/step_cache.py",
     "koma_h3/runtime/native_vram_stage.py",
-    "koma_h3/runtime/native_executors.py",
+    "koma_h3/runtime/executors/__init__.py",
     "koma_h3/runtime/native_engine.py",
-    "koma_h3/runtime/upscale_4k.py",
+    "koma_h3/satsuei/canonical_upscale.py",
     "koma_h3/runtime/__init__.py",
     "tests/test_wave_h_stage2_dit.py",
 )
@@ -370,7 +363,7 @@ class TestNativeDiffusersAVExecutor(unittest.TestCase):
 
         with (
             mock.patch.object(ex, "discover_local_video_models", return_value=[]),
-            mock.patch("koma_h3.runtime.native_av_diffusion._module_available", return_value=False),
+            mock.patch("koma_h3.runtime.av_diffusion.utils._module_available", return_value=False),
         ):
             dep = ex.execute_diffusion(ir, dry_run=False)
         self.assertEqual(dep.status, "blocked_dependency")
@@ -536,7 +529,7 @@ class TestNativeDiffusersAVExecutor(unittest.TestCase):
         self.assertIsInstance(opt_eng._diffusion_executor, NativeDiffusersAVExecutor)
 
         seen_offline: list[bool] = []
-        import koma_h3.wish_brain.director_ir as dir_ir_mod
+        import koma_h3.wish_brain._director_ir_compiler as dir_ir_mod
 
         orig_compile = dir_ir_mod.compile_director_ir
 
@@ -817,7 +810,7 @@ class TestUpscaleLanczosBlendAndAlignment(unittest.TestCase):
     @unittest.skipUnless(_HAS_CV2, "OpenCV unavailable")
     def test_streaming_alignment_metadata_runtime(self) -> None:
         from koma_h3._compat.io_utils import find_ffmpeg
-        from koma_h3.runtime.upscale_4k import upscale_video_real_cugan_streaming
+        from koma_h3.satsuei.canonical_upscale import upscale_video_real_cugan_streaming
 
         ffmpeg = find_ffmpeg()
         if ffmpeg is None:
@@ -885,10 +878,10 @@ class TestWaveHStage2Hygiene(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.runtime, koma_h3.runtime.native_av_diffusion, "
+            "import koma_h3.runtime, koma_h3.runtime.av_diffusion, "
             "koma_h3.runtime.step_cache, koma_h3.runtime.native_vram_stage, "
-            "koma_h3.runtime.native_executors, koma_h3.runtime.native_engine, "
-            "koma_h3.runtime.upscale_4k; "
+            "koma_h3.runtime.executors, koma_h3.runtime.native_engine, "
+            "koma_h3.satsuei.canonical_upscale; "
             "banned = ('torch', 'diffusers', 'PIL', 'qwen_tts', 'soundfile', 'cv2', 'transformers', 'onnxruntime'); "
             "bad = [m for m in banned if m in sys.modules]; "
             "assert not bad, bad; print('WAVE_H_LIGHT_OK')"
@@ -902,7 +895,7 @@ class TestWaveHStage2Hygiene(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
         self.assertIn("WAVE_H_LIGHT_OK", proc.stdout)
 
-        src = (REPO_ROOT / "koma_h3/runtime/native_av_diffusion.py").read_text(encoding="utf-8")
+        src = (REPO_ROOT / "koma_h3/runtime/av_diffusion/__init__.py").read_text(encoding="utf-8")
         for token in ("urllib", "requests", "http.client", "socket", "8188"):
             self.assertNotIn(token, src, token)
 

@@ -15,22 +15,21 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from koma_h3.critic.lip_and_freshness_audit import (
-    audit_character_and_env_coherence,
-    audit_distinct_shot_prompts,
-    audit_face_stiffness_and_sticker_mouth,
-)
-from koma_h3.runtime.multishot_consistency import (
+from koma_h3.critic.freshness_audit import audit_character_and_env_coherence, audit_distinct_shot_prompts
+from koma_h3.critic.lip_audit import audit_face_stiffness_and_sticker_mouth
+from koma_h3.runtime._consistency_specs import (
     DEFAULT_HARMONIZER_VAE,
     DEFAULT_NETAYUME_CLIP,
     DEFAULT_NETAYUME_UNET,
     DualMasterAssetSpec,
+    validate_distinct_shot_motion_prompts,
+)
+from koma_h3.runtime._consistency_workflows import (
     build_batch_style_harmonizer_workflows,
     build_dual_ref_shot_workflow,
     build_style_harmonizer_img2img_workflow,
-    validate_distinct_shot_motion_prompts,
 )
-from koma_h3.runtime.satsuei_compositor import (
+from koma_h3.satsuei.compositor import (
     SatsueiFilmConfig,
     apply_colored_lineart_softening,
     apply_depth_bokeh,
@@ -131,9 +130,9 @@ def _make_portrait_shot(
 class TestWaveLHygieneAndEncoding(unittest.TestCase):
     def _owned_files(self) -> list[Path]:
         return [
-            _REPO_ROOT / "koma_h3" / "runtime" / "multishot_consistency.py",
-            _REPO_ROOT / "koma_h3" / "runtime" / "satsuei_compositor.py",
-            _REPO_ROOT / "koma_h3" / "critic" / "lip_and_freshness_audit.py",
+            _REPO_ROOT / "koma_h3" / "runtime" / "_consistency_specs.py",
+            _REPO_ROOT / "koma_h3" / "satsuei" / "compositor.py",
+            _REPO_ROOT / "koma_h3" / "critic" / "freshness_audit.py",
             Path(__file__).resolve(),
         ]
 
@@ -150,9 +149,9 @@ class TestWaveLHygieneAndEncoding(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(_REPO_ROOT)!r}); "
-            "import koma_h3.runtime.multishot_consistency; "
-            "import koma_h3.runtime.satsuei_compositor; "
-            "import koma_h3.critic.lip_and_freshness_audit; "
+            "import koma_h3.runtime._consistency_specs; "
+            "import koma_h3.satsuei.compositor; "
+            "import koma_h3.critic.freshness_audit; "
             "bad = [m for m in ('torch','cv2','scipy','PIL','diffusers') if m in sys.modules]; "
             "print(','.join(bad)); "
             "assert not bad, bad"

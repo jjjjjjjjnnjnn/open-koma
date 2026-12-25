@@ -15,12 +15,10 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from koma_h3.contracts import CreativeModelProfile, StageExecutionReport
+from koma_h3.contracts_types import CreativeModelProfile, StageExecutionReport
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy
-from koma_h3.wish_brain.story_room import (
-    DeterministicCreativeWriter,
-    select_creative_model,
-)
+from koma_h3.wish_brain._story_room_llm import select_creative_model
+from koma_h3.wish_brain._story_room_offline import DeterministicCreativeWriter
 
 STUDIO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCAL_LLM_DIR = STUDIO_ROOT / "models" / "llm"

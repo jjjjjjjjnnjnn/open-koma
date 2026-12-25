@@ -8,8 +8,8 @@ import json
 import math
 from typing import Any
 
-from koma_h3.contracts import OPTICS_DEFECT_CODES
-from koma_h3.critic.critic_gates import evaluate_block_gates
+from koma_h3.contracts_types import OPTICS_DEFECT_CODES
+from koma_h3.critic.gate_runner import evaluate_block_gates
 from koma_h3.harness.conformal_seed_pruner import DualThresholdConformalPruner
 from koma_h3.harness.surgical_repair import DEFECT_TO_REPAIR_ACTION, route_defect
 
@@ -73,7 +73,7 @@ class ConformalPrunerAdapter:
 class CriticGatesAdapter:
     """Typed ClipCriticProtocol adapter around evaluate_block_gates."""
 
-    backend_name: str = "koma_h3.critic.critic_gates"
+    backend_name: str = "koma_h3.critic.gate_runner"
 
     def evaluate_report(
         self,

@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from koma_h3.contracts import TemporalGrid
-from koma_h3.runtime.h3_graph import align_h3_frames
+from koma_h3.contracts_types import TemporalGrid
+from koma_h3.runtime.h3 import align_h3_frames
 from koma_h3.runtime.ltx_graph import align_ltx_frames
-from koma_h3.runtime.wan_graph import align_wan_frames
+from koma_h3.runtime.wan import align_wan_frames
 
 WorkflowBuilder = Callable[..., dict[str, dict[str, Any]]]
 VALID_BACKEND_STATUSES: tuple[str, ...] = ("ready", "planned_stub")

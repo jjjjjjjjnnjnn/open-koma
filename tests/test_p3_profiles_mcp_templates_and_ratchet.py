@@ -264,7 +264,7 @@ def _read_pyproject_version(path: Path) -> str:
 
 class TestCliAndVersion(unittest.TestCase):
     def test_cli_run_pause_json_and_version_consistency(self) -> None:
-        self.assertEqual(__version__, "0.5.12.dev0")
+        self.assertEqual(__version__, "0.6.0a0")
         self.assertEqual(_read_pyproject_version(REPO_ROOT / "pyproject.toml"), __version__)
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -293,7 +293,7 @@ class TestCliAndVersion(unittest.TestCase):
                 main(["--version"])
         self.assertEqual(ctx.exception.code, 0)
         self.assertEqual(ver_buf.getvalue().strip(), f"open-koma {__version__}")
-        self.assertEqual(ver_buf.getvalue().strip(), "open-koma 0.5.12.dev0")
+        self.assertEqual(ver_buf.getvalue().strip(), "open-koma 0.6.0a0")
 
 class TestOriginalTemplatesAndRatchet(unittest.TestCase):
     def test_exactly_four_apache_templates_all_compile_and_inspect_clean(self) -> None:

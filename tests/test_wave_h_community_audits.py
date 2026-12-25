@@ -20,11 +20,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import BeatGridSpec, CameraOpticsSpec, CutFramePlan, DefectTrace
-from koma_h3.critic.critic_gates import (
-    audit_step_cache_lipsync_drift,
-    audit_upscale_frame_alignment,
-)
+from koma_h3.contracts_types import BeatGridSpec, CameraOpticsSpec, CutFramePlan, DefectTrace
+from koma_h3.critic.alignment_audit import audit_step_cache_lipsync_drift, audit_upscale_frame_alignment
 from koma_h3.critic.eval_flywheel import (
     cohens_kappa_with_ci95,
     deduplicate_correlated_judges,
@@ -38,32 +35,31 @@ from koma_h3.harness.surgical_repair import (
     FORBIDDEN_REPAIR_ACTIONS,
 )
 from koma_h3.runtime.backend_registry import build_backend_workflow
-from koma_h3.runtime.chain_bridge import (
-    RationalCutFramePlan,
+from koma_h3.timing.audio_beat_tracker import (
     align_cuts_to_downbeats,
     audit_music_continuity_silences,
-    build_choreography_timeline,
     detect_music_energy_events,
+)
+from koma_h3.timing.temporal_grid import (
+    RationalCutFramePlan,
+    build_choreography_timeline,
     plan_bpm_cuts,
     plan_cuts,
-    verify_cut_frame_identities,
 )
-from koma_h3.runtime.h3_graph import validate_workflow_json
+from koma_h3.timing.timeline_ledger import verify_cut_frame_identities
+from koma_h3.runtime.h3 import validate_workflow_json
 from koma_h3.runtime.ltx_graph import validate_ltx_decoded_frames
-from koma_h3.wish_brain.shot_director import (
-    plan_directorial_shots,
-    resolve_studio_clean_profile,
-    sanitize_negative_space_prompt,
-)
-from koma_h3.wish_brain.story_room import CognitiveBeat, EditorialAuditReport, StoryScript
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+from koma_h3.wish_brain._shot_director_types import resolve_studio_clean_profile, sanitize_negative_space_prompt
+from koma_h3.wish_brain._story_room_models import CognitiveBeat, EditorialAuditReport, StoryScript
 
 _BANNED_TOP_LEVEL = frozenset({"torch", "diffusers", "cv2", "onnxruntime", "transformers"})
 
 _WAVE_H_FILES: tuple[str, ...] = (
     "koma_h3/runtime/ltx_graph.py",
-    "koma_h3/runtime/chain_bridge.py",
-    "koma_h3/wish_brain/shot_director.py",
-    "koma_h3/critic/critic_gates.py",
+    "koma_h3/timing/temporal_grid.py",
+    "koma_h3/wish_brain/_shot_director_planner.py",
+    "koma_h3/critic/gate_runner.py",
     "koma_h3/critic/eval_flywheel.py",
     "koma_h3/harness/conformal_calibrator.py",
     "koma_h3/harness/surgical_repair.py",
@@ -658,8 +654,8 @@ class TestWaveHHygiene(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.runtime.ltx_graph, koma_h3.runtime.chain_bridge, "
-            "koma_h3.wish_brain.shot_director, koma_h3.critic.critic_gates, "
+            "import koma_h3.runtime.ltx_graph, koma_h3.timing.temporal_grid, "
+            "koma_h3.wish_brain._shot_director_planner, koma_h3.critic.gate_runner, "
             "koma_h3.critic.eval_flywheel, koma_h3.harness.conformal_calibrator, "
             "koma_h3.harness.surgical_repair; "
             "bad = [m for m in ('torch', 'diffusers', 'cv2', 'onnxruntime', 'transformers') if m in sys.modules]; "

@@ -36,14 +36,14 @@ def render_wish_block(
     if not odir.is_absolute():
         odir = repo_root / odir
 
-    from koma_h3.runtime.h3_graph import (
+    from koma_h3.runtime.h3 import (
         align_h3_canvas,
         align_h3_frames,
         build_ref2va_with_frame0_guide_workflow,
         build_ref2va_workflow,
         validate_workflow_json,
     )
-    from koma_h3.runtime.upscale_4k import resolve_target_resolution
+    from koma_h3.satsuei.canonical_upscale import resolve_target_resolution
 
     if resolution and str(resolution).lower() in ("480p", "720p", "768p"):
         rw, rh = resolve_target_resolution(str(resolution))

@@ -9,7 +9,7 @@ from collections.abc import Mapping
 import math
 from typing import Any
 
-from koma_h3.contracts import DefectTrace
+from koma_h3.contracts_types import DefectTrace
 
 BUILTIN_CLICHE_PATTERNS: tuple[str, ...] = (
     "neon cyberpunk",

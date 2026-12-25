@@ -29,10 +29,11 @@ from koma_h3.audio_acting.audio_common import (
     write_pcm16_wav,
 )
 from koma_h3.audio_acting.prosody_audit import assert_audio_stream_present
-from koma_h3.audio_acting.voice_designer import score_cross_line_naturalness, synthesize_scene_acoustic_preset
-from koma_h3.contracts import StageExecutionReport
+from koma_h3.audio_acting.audition_scorer import score_cross_line_naturalness
+from koma_h3.audio_acting.scene_audio_profile import synthesize_scene_acoustic_preset
+from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.core.paths import find_ffmpeg
-from koma_h3.runtime.chain_bridge import match_block_audio_rms
+from koma_h3.timing.seam_normalize import match_block_audio_rms
 
 _PARENS_RE = re.compile(r"[()（）]+")
 
@@ -221,9 +222,12 @@ def master_voice_output(
 ) -> StageExecutionReport:
     """Run pure-NumPy mastering, 4-bed immutability check, naturalness & arc audit."""
     import numpy as np
-    from koma_h3.audio_acting.scene_acoustic_mixer import (
-        apply_acoustic_preset_to_array, apply_ma_silence_pockets,
-        build_four_bed_manifest, synthesize_adaptive_scene_beds, verify_frozen_stem_immutability,
+    from koma_h3.audio_acting.adr_dsp import apply_acoustic_preset_to_array
+    from koma_h3.audio_acting.stem_beds import (
+        apply_ma_silence_pockets,
+        build_four_bed_manifest,
+        synthesize_adaptive_scene_beds,
+        verify_frozen_stem_immutability,
     )
 
     line_meta = {ln["block_id"]: ln for ln in lines}

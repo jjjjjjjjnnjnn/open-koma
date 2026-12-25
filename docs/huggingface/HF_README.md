@@ -25,15 +25,15 @@ pipeline_tag: text-to-video
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.12-dev0">
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0a0">
     <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.12-dev0"><img src="https://img.shields.io/badge/release-v0.5.12--dev0-a65d37?style=flat-square" alt="Release v0.5.12-dev0"/></a>
-  <a href="#verified-benchmarks-and-ci"><img src="https://img.shields.io/badge/CPU%20tests-705%2F705%20PASS-567846?style=flat-square" alt="CPU tests: 705/705 PASS"/></a>
+  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.6.0a0"><img src="https://img.shields.io/badge/release-v0.6.0a0-a65d37?style=flat-square" alt="Release v0.6.0a0"/></a>
+  <a href="#verified-benchmarks-and-ci"><img src="https://img.shields.io/badge/CPU%20tests-711%2F711%20PASS-567846?style=flat-square" alt="CPU tests: 711/711 PASS"/></a>
   <a href="#verified-benchmarks-and-ci"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
   <a href="https://github.com/jjjjjjjjnnjnn/open-koma/blob/main/THIRD_PARTY_LICENSES.md"><img src="https://img.shields.io/badge/insightface-zero-2f5d50?style=flat-square" alt="Zero InsightFace"/></a>
 </p>
@@ -48,6 +48,14 @@ pipeline_tag: text-to-video
   <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/gallery-03-ribbon-wind.webp" alt="03 macro crimson bow and wind-swept hair" width="24%"/>
   <img src="https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K sunset smile close-up" width="24%"/>
 </p>
+
+## What Changed in `v0.6.0a0` (Phase 3 Standard Packs & Facade Retirement)
+
+- **Retired all 30 legacy compat facades (`30 -> 0`)**: Rewired `koma_h3/`, `scripts/`, and `tests/` directly to canonical modules, cutting `legacy_loc` from `51180` to `49645` (`-1535` LOC) and tightening `config/loc_ratchet_budget.json` (`zero_ref_island_count=0`).
+- **Unified `scripts/wish.py` onto `v3` by default (`--legacy` opt-in)**: `--wish` now routes through `ModeAFunnelRunner` + `rehearse_shot_graph_pacing` (`execution_path="v3"`), enforcing Apache-2.0 (`wan22*`) gating under `--apache-only`.
+- **`koma-bench` regression pack**: `benchmarks/koma_bench/` + `scripts/run_koma_bench.py --json` test all 6 defect classes (`360_rim_halo`, `sleeve_bleed`, `on_2s_vs_stutter`, `axis_180_flip`, `tail_braking_freeze`, `critic_s07_hallucination`) plus 6 clean controls (`caught=6/6`, `false_rejects=0`, `AWE=0.0`).
+- **Dual declarative presets**: `presets/yofukashi_night_v1/preset.json` and `presets/daily_comedy_cel_v1/preset.json` load via `VideoDesignCapsule.from_dict()` with zero weights/frames/fonts, `$0` pacing rehearsal metadata, ComfyUI compiler options, and verified RTX 5060 `sm_120` 8 GB & Colab L4 22 GB VRAM tables.
+- **`open-koma-qa` validator & skill**: `scripts/open_koma_qa.py` (`--graph`, `--capsule`, `--preset`, `--apache-only`, `--json`) + `docs/skills/open-koma-qa/SKILL.md` for pluggable CI/pipeline gating (`0` pass / `1` fail).
 
 ## What Changed in `v0.5.12-dev0` (includes `v0.5.11-dev0`)
 
@@ -94,7 +102,8 @@ All new `koma_h3/v3/` modules keep zero top-level heavy imports (`numpy`, `torch
 
 | Check | Result |
 | :--- | :--- |
-| **`v0.5.12-dev0` offline CPU suite** | **`705/705` PASS** (`100.653s`, `CUDA_VISIBLE_DEVICES=-1`), `zero_trust --strict PASS` (`files=288, configs=6, total_loc=66396, active_errors=0`), `loc_ratchet --strict PASS` (`v3=11975<=12050, legacy=51180<=51200, islands=0, violations=0`), `oss_preflight PASS` (`file_count=484, error_count=0, 14.352 MiB`), `critic_fuzz AWE=0.0` (`25/25`, `wave_d=9/9`, `false_rejects=0`) |
+| **`v0.6.0a0` offline CPU suite** | **`711/711` PASS** (`128.374s`, `CUDA_VISIBLE_DEVICES=-1`), `zero_trust --phase 3 --strict PASS` (`files=260, configs=6, total_loc=65204, active_errors=0`), `loc_ratchet --strict PASS` (`v3=11975<=12050, legacy=49645<=49645, facades=0, islands=0, violations=0`), `oss_preflight PASS` (`file_count=462, error_count=0, 14.352 MiB`), `critic_fuzz AWE=0.0` (`25/25`, `wave_d=9/9`, `false_rejects=0`), `koma-bench PASS` (`6/6`, `false_rejects=0`, `AWE=0.0`) |
+| **`v0.5.12-dev0` CI (`51818565764`)** | **4/4 matrix PASS** (`ubuntu-latest` & `windows-latest` x Python `3.10`/`3.12`) |
 | **RTX 5060 `sm_120` 8 GB local** | `ring3_sync`: `749.08 ms/step` (**`3.05x`** vs naive `2,284.90 ms`, `1.62x` vs exact, **`12.26 GiB`** peak WDDM RSS, `-34.9%` vs `full_pin_2slot`, `bitwise_equal=True`). `int8_convrot_fused` Video VAE (36-blk ViT): `116.54 ms/tile` median (**`2.83x`** vs `fp16_dequant`, **`-48.4%`** peak VRAM alloc at `2,471.86 MiB`, `62.02 dB` PSNR vs tensor peak). `LiteCa K3 bf16`: **`-93.73%`** history-cache VRAM (`541.5` vs `8,640.0 MiB`, `15.96x`, `cos=0.99503`). `BG-RIFE 2x + CharHold on-2s`: preserved **`0.250`** inner-character unique-step ratio at `48 fps`. |
 | **`R32` Wave 5 (`v0.5.9-dev0`, Colab L4)** | `1920x1080`, `695f`, `28.958s`, `-15.5 LUFS / -1.4 dBTP`, `ref_binding 6/6`, `Qwen2.5-Omni-7B` veto `6/6` (headcount `2/2/2/1/2/2`), `sleeve_bleed_s06=0.0463`, `cuts 5/5`, `cons 4/4`, `frz=0.0s`, `47.0 Hz` synthetic F0 gap |
 | **`R30` Wave 3 (`0.5.7.dev0`, Colab L4)** | Same-seed freeze cut `-95%` (`2.458s -> 0.125s`), `PrefixStream 39f` `seam_mae=3.41`, `1920x1080` `13.04s` |

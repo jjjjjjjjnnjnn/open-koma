@@ -1,6 +1,6 @@
 """Pure-stdlib SeedVR2 / Real-CUGAN ComfyUI workflow & poster prepend builders (Apache-2.0).
 
-Zero heavy top-level imports; `koma_h3.runtime.h3_graph` is imported lazily inside functions
+Zero heavy top-level imports; `koma_h3.runtime.h3` is imported lazily inside functions
 to avoid circular imports between `koma_h3.satsuei` and `koma_h3.runtime`.
 """
 
@@ -31,7 +31,7 @@ def build_seedvr2_upscale_workflow(
     video_crf: float = 16.0,
 ) -> dict[str, dict[str, Any]]:
     """Build ComfyUI SeedVR2 workflow (`chunking_mode='auto'` default; snaps manual `4n+1`)."""
-    from koma_h3.runtime.h3_graph import resolve_manifest_loaders
+    from koma_h3.runtime.h3 import resolve_manifest_loaders
 
     if color_correction not in ("lab", "wavelet", "adain", "none"):
         raise ValueError(f"Unsupported color_correction: {color_correction!r}")
@@ -131,7 +131,7 @@ def build_real_cugan_upscale_workflow(
     video_crf: float = 16.0,
 ) -> dict[str, dict[str, Any]]:
     """Build ComfyUI Real-CUGAN tiled 2x (1- or 2-pass) upscale workflow."""
-    from koma_h3.runtime.h3_graph import resolve_manifest_loaders
+    from koma_h3.runtime.h3 import resolve_manifest_loaders
 
     loaders = resolve_manifest_loaders(manifest)
     cugan_info = loaders.get("real_cugan_2x") or {

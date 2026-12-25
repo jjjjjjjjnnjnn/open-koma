@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from koma_h3.contracts import (
+from koma_h3.contracts_types import (
     AVDiffusionExecutorProtocol,
     KeyframeExecutorProtocol,
     StageExecutionReport,
@@ -30,21 +30,20 @@ from koma_h3.runtime._engine_plan import (
     build_native_plan_extras,
 )
 from koma_h3.runtime.backend_registry import select_backend
-from koma_h3.runtime.native_av_diffusion import NativeDiffusersAVExecutor
-from koma_h3.runtime.native_executors import (
-    NativeVideoFinishExecutor,
-    NativeVoiceSynthesisExecutor,
-    PlanOnlyAVDiffusionExecutor,
-    PlanOnlyKeyframeExecutor,
-)
-from koma_h3.runtime.native_keyframe import NativeDiffusersKeyframeExecutor
+from koma_h3.runtime.av_diffusion import NativeDiffusersAVExecutor
+from koma_h3.runtime.executors.keyframe_executor import PlanOnlyKeyframeExecutor
+from koma_h3.runtime.executors.upscale_executor import NativeVideoFinishExecutor
+from koma_h3.runtime.executors.video_executor import PlanOnlyAVDiffusionExecutor
+from koma_h3.runtime.executors.voice_executor import NativeVoiceSynthesisExecutor
+from koma_h3.runtime._keyframe_executor import NativeDiffusersKeyframeExecutor
 from koma_h3.runtime.native_llm import NativeLocalCreativeWriter
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy, VRAMStageGuard
-from koma_h3.wish_brain.anime_acting_grammar import EFF_DPS_TARGET_BAND
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir, validate_director_ir
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger
+from koma_h3.wish_brain._acting_grammar_data import EFF_DPS_TARGET_BAND
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import validate_director_ir
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.memory.world_ledger import WorldStateLedger
 
 
 class NativeFilmEngine:

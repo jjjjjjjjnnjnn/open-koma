@@ -26,15 +26,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.runtime.native_av_diffusion import (
+from koma_h3.runtime.av_diffusion import (
     NativeDiffusersAVExecutor,
     _StepCacheTransformerProxy,
     compute_prompt_pair_cache_key,
 )
 from koma_h3.runtime.native_vram_stage import ExternalServiceForbiddenError
 from koma_h3.runtime.step_cache import FixedScheduleStepCache, StepCacheConfig
-from koma_h3.runtime.upscale_4k import _estimate_max_frame_offset
-from koma_h3.wish_brain.story_room import request_live_scene_craft_payload
+from koma_h3.satsuei.canonical_upscale import _estimate_max_frame_offset
+from koma_h3.wish_brain._story_room_craft import request_live_scene_craft_payload
 
 _BANNED_TOP_LEVEL = frozenset({
     "torch",
@@ -49,9 +49,9 @@ _BANNED_TOP_LEVEL = frozenset({
 })
 
 _WAVE_J_CORE_FILES: tuple[str, ...] = (
-    "koma_h3/runtime/native_av_diffusion.py",
-    "koma_h3/runtime/upscale_4k.py",
-    "koma_h3/wish_brain/story_room.py",
+    "koma_h3/runtime/av_diffusion/__init__.py",
+    "koma_h3/satsuei/canonical_upscale.py",
+    "koma_h3/wish_brain/_story_room_runner.py",
     "tests/test_wave_j_core_fixes.py",
 )
 
@@ -775,9 +775,9 @@ class TestWaveJCoreHygiene(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.runtime.native_av_diffusion, "
-            "koma_h3.runtime.upscale_4k, "
-            "koma_h3.wish_brain.story_room; "
+            "import koma_h3.runtime.av_diffusion, "
+            "koma_h3.satsuei.canonical_upscale, "
+            "koma_h3.wish_brain._story_room_runner; "
             "banned = ('torch', 'diffusers', 'PIL', 'cv2', 'voxcpm', 'qwen_tts', 'soundfile', 'transformers', 'onnxruntime'); "
             "bad = [m for m in banned if m in sys.modules]; "
             "assert not bad, bad; print('WAVE_J_CORE_CLEAN_OK')"

@@ -7,9 +7,9 @@ from collections.abc import Sequence
 import re
 from typing import Any
 
-from koma_h3.wish_brain.intent_parser import WishSpec
+from koma_h3.wish_brain._intent_spec import WishSpec
 from koma_h3.wish_brain.self_researcher import ResearchPrimitive
-from koma_h3.wish_brain.story_room import run_story_room
+from koma_h3.wish_brain._story_room_runner import run_story_room
 
 _RAIN_WISH_RE = re.compile(
     r"rain|umbrella|corridor|rainy\s*station|雨夜|雨伞|撑伞|下雨|淋雨|走廊|站台|regen|schirm|korridor|雨の夜",

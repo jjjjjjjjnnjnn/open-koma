@@ -16,7 +16,7 @@ from koma_h3.runtime.talking.ditto_cuda_backend import (
 
 
 class KuchipakuFallbackAdapter:
-    """Apache-2.0 CPU draft fallback delegating lazily to `anime_kuchipaku.py`."""
+    """Apache-2.0 CPU draft fallback delegating lazily to `_kuchipaku_composite`."""
 
     @property
     def backend_id(self) -> str:
@@ -36,11 +36,8 @@ class KuchipakuFallbackAdapter:
         *,
         dry_run: bool = True,
     ) -> TalkingActingResult:
-        from koma_h3.runtime.anime_kuchipaku import (
-            KuchipakuSpec,
-            composite_kuchipaku_frames,
-            compute_audio_kuchipaku_timeline,
-        )
+        from koma_h3.runtime._kuchipaku_composite import composite_kuchipaku_frames
+        from koma_h3.runtime._kuchipaku_timeline import KuchipakuSpec, compute_audio_kuchipaku_timeline
 
         spec = KuchipakuSpec(
             fps=request.fps,

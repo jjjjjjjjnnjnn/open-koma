@@ -1,6 +1,6 @@
 """Scene acoustic profile inference and continuous blueprint-to-preset synthesis.
 
-Apache-2.0. Pure stdlib + `koma_h3.contracts`; zero heavy top-level imports.
+Apache-2.0. Pure stdlib + `koma_h3.contracts_types`; zero heavy top-level imports.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 from koma_h3.audio_acting.adr_dsp import AcousticPreset
-from koma_h3.contracts import SceneAudioBlueprint
+from koma_h3.contracts_types import SceneAudioBlueprint
 
 
 def _finite_float(val: Any, default: float) -> float:

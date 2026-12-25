@@ -31,24 +31,17 @@ from koma_h3.audio_acting.prosody_audit import (
     compute_adaptive_silence_threshold,
     tag_sound_source_prior,
 )
-from koma_h3.audio_acting.scene_acoustic_mixer import (
+from koma_h3.audio_acting.stem_beds import (
     apply_ma_silence_pockets,
     build_four_bed_manifest,
     validate_contact_only_foley,
     verify_frozen_stem_immutability,
 )
 from koma_h3.audio_acting.voice_caster import build_casting_variants
-from koma_h3.critic.critic_gates import (
-    AN_SOFT_METRICS,
-    AP_HARD_GATES,
-    evaluate_gate_status_strict,
-    evaluate_intrinsic_faithfulness,
-)
-from koma_h3.critic.motion_qa import (
-    audit_black_frames_with_whitelist,
-    check_pixel_frame_text_clutter,
-    reconcile_camera_claim_vs_motion,
-)
+from koma_h3.critic.gate_runner import evaluate_gate_status_strict, evaluate_intrinsic_faithfulness
+from koma_h3.critic.thresholds import AN_SOFT_METRICS, AP_HARD_GATES
+from koma_h3.critic.alignment_audit import check_pixel_frame_text_clutter
+from koma_h3.critic.temporal_audit import audit_black_frames_with_whitelist, reconcile_camera_claim_vs_motion
 from koma_h3.critic.story_critic import compute_scope_digest
 from koma_h3.harness.anytime_director import (
     UCB1DirectionSelector,
@@ -59,21 +52,18 @@ from koma_h3.harness.surgical_repair import (
     check_monotonic_no_longer_cut,
     select_risk_segment_first,
 )
-from koma_h3.models.style_lora_recipe import audit_turnaround_sheet_set
-from koma_h3.reverse.video_probe import (
-    build_whitelist_scrub_cmd,
-    evaluate_provenance_evidence,
-    render_layered_video_md_bundle,
-    scan_media_bytes_for_hidden_metadata,
-)
-from koma_h3.runtime.chain_bridge import compute_timeline_duration_ledger
+from koma_h3.models._lora_turnaround_audit import audit_turnaround_sheet_set
+from koma_h3.reverse._probe_commands import build_whitelist_scrub_cmd
+from koma_h3.reverse._probe_evidence import evaluate_provenance_evidence, scan_media_bytes_for_hidden_metadata
+from koma_h3.reverse._probe_render import render_layered_video_md_bundle
+from koma_h3.timing.timeline_ledger import compute_timeline_duration_ledger
 from koma_h3.runtime.code_render_spec import (
     compile_code_render_spec,
     compile_frame_rhythm_table,
     route_code_render_stack,
     verify_seam_vector_ledger,
 )
-from koma_h3.runtime.compositor_fx import (
+from koma_h3.runtime._fx_packaging_contrast import (
     PackagingOverlayItem,
     PackagingTimelineSpec,
     validate_packaging_readability,
@@ -83,8 +73,8 @@ from koma_h3.runtime.native_av_ops import (
     WindowPromptSpanPlanner,
 )
 from koma_h3.runtime.native_engine import NativeFilmEngine
-from koma_h3.wish_brain.anime_acting_grammar import (
-    VISIBLE_MICRO_ACTING_MAP,
+from koma_h3.wish_brain._acting_grammar_data import VISIBLE_MICRO_ACTING_MAP
+from koma_h3.wish_brain._acting_grammar_ops import (
     audit_no_abstract_emotion_labels,
     build_colored_ink_lineart_directive,
     build_lighting_and_trait_lock_directive,
@@ -94,24 +84,15 @@ from koma_h3.wish_brain.cast_world_vault import (
     TurnaroundSheetSpec,
     validate_turnaround_sheet,
 )
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import (
-    compile_block_prompt_dialect,
-    compile_director_ir,
-    group_generation_units,
-)
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.motion_lexicon import (
-    MURCH_CUT_PRIORITIES,
-    suggest_audio_cut_binding,
-)
-from koma_h3.wish_brain.shot_director import (
-    FLAT_2D_UNSAFE_MOVES,
-    ActorBlockingBox,
-    plan_directorial_shots,
-    validate_axis_180_continuity,
-)
-from koma_h3.wish_brain.story_room import (
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._director_ir_dialects import compile_block_prompt_dialect, group_generation_units
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._motion_lexicon_core import suggest_audio_cut_binding
+from koma_h3.wish_brain._motion_lexicon_data import MURCH_CUT_PRIORITIES
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots, validate_axis_180_continuity
+from koma_h3.wish_brain._shot_director_types import FLAT_2D_UNSAFE_MOVES, ActorBlockingBox
+from koma_h3.wish_brain._story_room_runner import (
     audit_chinese_spoken_craft,
     run_story_room,
     validate_keep_yours_separation,
@@ -199,8 +180,8 @@ class TestWaveDSkillFusion(unittest.TestCase):
 
             # G6 must also catch weather boilerplate & speech leaks injected inside compiled_blocks.
             from koma_h3.critic.story_critic import evaluate_story_and_directing
-            from koma_h3.wish_brain.shot_director import plan_directorial_shots
-            from koma_h3.wish_brain.story_room import run_story_room
+            from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+            from koma_h3.wish_brain._story_room_runner import run_story_room
 
             ss = run_story_room(spec)
             sds = plan_directorial_shots(spec, ss)

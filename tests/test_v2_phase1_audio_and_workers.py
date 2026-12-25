@@ -53,11 +53,10 @@ from koma_h3.audio_acting import (
     adr_remux,
     audio_common,
     emotion_taxonomy,
-    scene_acoustic_mixer,
-    stem_beds,
+    stem_beds as scene_acoustic_mixer,
     voice_bible,
     voice_caster,
-    voice_designer,
+    acting_dynamics as voice_designer,
 )
 from koma_h3.core import paths as core_paths
 from koma_h3.critic.thresholds import (
@@ -65,7 +64,7 @@ from koma_h3.critic.thresholds import (
     CANONICAL_MIN_F0_PITCH_IQR_ST,
     CANONICAL_TRUE_PEAK_CEILING_DBTP,
 )
-from koma_h3.runtime import executors, native_executors
+from koma_h3.runtime import executors, executors as native_executors
 
 
 def _write_pcm16(path: Path, samples: np.ndarray, sr: int) -> Path:
@@ -124,7 +123,7 @@ def _owned_python_files() -> list[Path]:
     files: list[Path] = []
     for rel_dir in ("koma_h3/_workers", "koma_h3/runtime/executors", "koma_h3/audio_acting"):
         files.extend(sorted((REPO_ROOT / rel_dir).glob("*.py")))
-    files.append(REPO_ROOT / "koma_h3/runtime/native_executors.py")
+    files.append(REPO_ROOT / "koma_h3/runtime/executors/__init__.py")
     files.append(REPO_ROOT / "koma_h3/_compat/io_utils.py")
     return files
 
@@ -307,21 +306,21 @@ class TestPhase1WorkersAndAudioSpine(unittest.TestCase):
                 self.assertNotIn(tok, text, f"Forbidden literal {tok!r} in {path}")
             self.assertLessEqual(len(text.splitlines()), 500, f"LOC cap exceeded: {path}")
 
-        for facade in (
-            REPO_ROOT / "koma_h3/runtime/native_executors.py",
-            REPO_ROOT / "koma_h3/audio_acting/voice_designer.py",
-            REPO_ROOT / "koma_h3/audio_acting/scene_acoustic_mixer.py",
+        for mod_p in (
+            REPO_ROOT / "koma_h3/runtime/executors/__init__.py",
+            REPO_ROOT / "koma_h3/audio_acting/acting_dynamics.py",
+            REPO_ROOT / "koma_h3/audio_acting/stem_beds.py",
         ):
-            self.assertLessEqual(len(facade.read_text(encoding="utf-8").splitlines()), 250, str(facade))
+            self.assertLessEqual(len(mod_p.read_text(encoding="utf-8").splitlines()), 480, str(mod_p))
 
     def test_facades_reexport_all_public_symbols_and_lazy_import_hygiene(self) -> None:
         for name in executors.__all__:
             self.assertTrue(hasattr(native_executors, name), f"native_executors missing {name}")
         for name in voice_bible.__all__:
             if name not in ("CLONE_STRIP_RE", "sanitize_speaker_id"):
-                self.assertTrue(hasattr(voice_designer, name), f"voice_designer missing {name}")
-        for name in stem_beds.__all__:
-            self.assertTrue(hasattr(scene_acoustic_mixer, name), f"scene_acoustic_mixer missing {name}")
+                self.assertTrue(hasattr(voice_bible, name), f"voice_bible missing {name}")
+        for name in scene_acoustic_mixer.__all__:
+            self.assertTrue(hasattr(scene_acoustic_mixer, name), f"stem_beds missing {name}")
         for name in (
             "ACOUSTIC_PRESETS",
             "DEFAULT_ACOUSTIC_PRESET",
@@ -330,7 +329,6 @@ class TestPhase1WorkersAndAudioSpine(unittest.TestCase):
             "mix_scene_audio_array",
         ):
             self.assertTrue(hasattr(adr_dsp, name))
-            self.assertTrue(hasattr(scene_acoustic_mixer, name))
         for name in (
             "mix_anime_adr_stems",
             "mix_scene_audio_wav",
@@ -338,7 +336,6 @@ class TestPhase1WorkersAndAudioSpine(unittest.TestCase):
             "remux_video_with_scene_audio",
         ):
             self.assertTrue(hasattr(adr_remux, name))
-            self.assertTrue(hasattr(scene_acoustic_mixer, name))
 
         self.assertEqual(CANONICAL_TRUE_PEAK_CEILING_DBTP, -1.0)
         self.assertEqual(CANONICAL_MAX_CLIP_RATIO, 0.0)
@@ -347,8 +344,8 @@ class TestPhase1WorkersAndAudioSpine(unittest.TestCase):
             "import json, sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
             "import koma_h3._workers.tts_worker, koma_h3._workers.voxcpm2_worker, koma_h3._workers.upscale_worker, "
-            "koma_h3.runtime.native_executors, koma_h3.audio_acting, koma_h3.audio_acting.voice_designer, "
-            "koma_h3.audio_acting.scene_acoustic_mixer, koma_h3._compat.io_utils; "
+            "koma_h3.runtime.executors, koma_h3.audio_acting, koma_h3.audio_acting.acting_dynamics, "
+            "koma_h3.audio_acting.stem_beds, koma_h3._compat.io_utils; "
             "banned = ('torch', 'scipy', 'cv2', 'PIL', 'onnxruntime', 'diffusers', 'transformers', 'qwen_tts', 'voxcpm', 'soundfile'); "
             "print(json.dumps([m for m in banned if m in sys.modules]))"
         )

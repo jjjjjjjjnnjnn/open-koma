@@ -22,7 +22,7 @@ from koma_h3.audio_acting.emotion_taxonomy import (
     classify_emotion_bucket,
     emotion_bucket_arousal,
 )
-from koma_h3.contracts import FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
+from koma_h3.contracts_types import FORBIDDEN_BIOMETRIC_ANCHOR_TAGS
 
 _NESTED_PARENS_RE = re.compile(r"[()（）]+")
 _MIN_F0_HZ = 70.0

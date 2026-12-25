@@ -9,7 +9,7 @@ import json
 import math
 from typing import Any
 
-from koma_h3.runtime.h3_graph import _GraphBuilder
+from koma_h3.runtime.h3 import _GraphBuilder
 
 SUPPORTED_WAN_UPSCALERS = ("none", "real_cugan", "seedvr2")
 

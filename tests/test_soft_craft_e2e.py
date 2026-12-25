@@ -17,26 +17,20 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.contracts import CreativeModelProfile, StoryWriterProtocol
-from koma_h3.critic.motion_qa import parse_freezedetect_log
+from koma_h3.contracts_types import CreativeModelProfile, StoryWriterProtocol
+from koma_h3.critic.temporal_audit import parse_freezedetect_log
 from koma_h3.critic.story_critic import evaluate_story_and_directing, run_autonomous_story_loop
 from koma_h3.wish_brain.cast_world_vault import CastWorldVault
-from koma_h3.wish_brain.concept_divergent import generate_divergent_concepts
-from koma_h3.wish_brain.director_ir import compile_director_ir
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.shot_director import (
-    export_planned_hold_windows,
-    plan_directorial_shots,
-)
-from koma_h3.wish_brain.story_room import (
-    OpenAICompatibleCreativeWriter,
-    SetupPayoffLink,
-    StoryScript,
-    parse_freeform_creative_draft,
-    run_story_room,
-    select_creative_model,
-)
-from koma_h3.wish_brain.world_state_ledger import WorldStateLedger, WorldStateSnapshot
+from koma_h3.wish_brain._concept_engine import generate_divergent_concepts
+from koma_h3.wish_brain._director_ir_compiler import compile_director_ir
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._shot_director_optics import export_planned_hold_windows
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+from koma_h3.wish_brain._story_room_llm import OpenAICompatibleCreativeWriter, select_creative_model
+from koma_h3.wish_brain._story_room_models import SetupPayoffLink, StoryScript
+from koma_h3.wish_brain._story_room_parser import parse_freeform_creative_draft
+from koma_h3.wish_brain._story_room_runner import run_story_room
+from koma_h3.memory.world_ledger import WorldStateLedger, WorldStateSnapshot
 
 _WEASEL_WISH = "黄鼠狼讨封成财神导致雷公多了四百个同行，国风怪谈讽刺动画"
 _CAT_POV_WISH = "傲娇黑猫娘举着麦克风贴脸互动，竖屏治愈"
@@ -460,8 +454,8 @@ class TestSoftCraftE2E(unittest.TestCase):
         posix_home_re = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+/")
         email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
         paths = (
-            REPO_ROOT / "koma_h3" / "wish_brain" / "story_room.py",
-            REPO_ROOT / "koma_h3" / "wish_brain" / "shot_director.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_story_room_runner.py",
+            REPO_ROOT / "koma_h3" / "wish_brain" / "_shot_director_planner.py",
             REPO_ROOT / "koma_h3" / "critic" / "story_critic.py",
             Path(__file__).resolve(),
         )

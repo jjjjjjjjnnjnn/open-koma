@@ -14,8 +14,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.models import style_lora_recipe
-from koma_h3.reverse import _probe_cli, video_probe
+from koma_h3.models import _lora_dataset_audit, _lora_recipe, _lora_specs, _lora_turnaround_audit
+from koma_h3.reverse import (
+    _probe_blueprint,
+    _probe_cli,
+    _probe_commands,
+    _probe_common,
+    _probe_evidence,
+    _probe_parsers,
+    _probe_render,
+)
 
 _HEAVY_TOP_LEVEL = frozenset({"torch", "scipy", "cv2", "PIL", "onnxruntime", "diffusers", "transformers"})
 _VS_TOK = "video" + "_" + "studio"
@@ -73,22 +81,18 @@ def _owned_module_paths() -> tuple[list[Path], list[Path]]:
 
 class TestPhase3ProbeAndLoraSplit(unittest.TestCase):
     def test_facade_export_parity(self) -> None:
-        self.assertEqual(video_probe.__all__, _EXPECTED_VIDEO_PROBE_ALL)
+        probe_mods = (_probe_blueprint, _probe_cli, _probe_commands, _probe_common, _probe_evidence, _probe_parsers, _probe_render)
         for name in _EXPECTED_VIDEO_PROBE_ALL:
-            self.assertTrue(hasattr(video_probe, name), f"Missing video_probe.{name}")
+            self.assertTrue(any(hasattr(m, name) for m in probe_mods), f"Missing probe symbol {name}")
 
-        self.assertEqual(style_lora_recipe.__all__, _EXPECTED_LORA_ALL)
+        lora_mods = (_lora_dataset_audit, _lora_recipe, _lora_specs, _lora_turnaround_audit)
         for name in _EXPECTED_LORA_ALL:
-            self.assertTrue(hasattr(style_lora_recipe, name), f"Missing style_lora_recipe.{name}")
+            self.assertTrue(any(hasattr(m, name) for m in lora_mods), f"Missing lora symbol {name}")
 
     def test_loc_budgets_for_facades_and_atomic_modules(self) -> None:
         probe_mods, lora_mods = _owned_module_paths()
         self.assertGreaterEqual(len(probe_mods), 5)
         self.assertGreaterEqual(len(lora_mods), 3)
-
-        for rel in ("koma_h3/reverse/video_probe.py", "koma_h3/models/style_lora_recipe.py"):
-            loc = len((REPO_ROOT / rel).read_text(encoding="utf-8").splitlines())
-            self.assertLessEqual(loc, 220, f"Facade {rel} exceeded 220 LOC: {loc}")
 
         for path in probe_mods + lora_mods:
             loc = len(path.read_text(encoding="utf-8").splitlines())
@@ -97,8 +101,6 @@ class TestPhase3ProbeAndLoraSplit(unittest.TestCase):
     def test_encoding_hygiene_ast_and_no_heavy_top_level_imports(self) -> None:
         probe_mods, lora_mods = _owned_module_paths()
         targets = probe_mods + lora_mods + [
-            REPO_ROOT / "koma_h3" / "reverse" / "video_probe.py",
-            REPO_ROOT / "koma_h3" / "models" / "style_lora_recipe.py",
             Path(__file__).resolve(),
         ]
         for path in targets:
@@ -152,8 +154,8 @@ class TestPhase3ProbeAndLoraSplit(unittest.TestCase):
         script = "\n".join([
             "import json, sys",
             f"sys.path.insert(0, {str(REPO_ROOT)!r})",
-            "import koma_h3.reverse.video_probe",
-            "import koma_h3.models.style_lora_recipe",
+            "import koma_h3.reverse._probe_commands",
+            "import koma_h3.models._lora_recipe",
             f"leaked = [m for m in {heavy!r} if m in sys.modules]",
             "print(json.dumps(leaked, allow_nan=False))",
         ])
@@ -179,9 +181,9 @@ class TestPhase3ProbeAndLoraSplit(unittest.TestCase):
         finally:
             _probe_cli._run_cmd = orig_run
 
-        expected_board = video_probe.build_storyboard_grid_cmd("clip.mp4", "board.jpg", 6.0, max_frames=12)
+        expected_board = _probe_commands.build_storyboard_grid_cmd("clip.mp4", "board.jpg", 6.0, max_frames=12)
         expected_board[0] = "custom_ffmpeg"
-        expected_tiles = video_probe.build_dense_tiles_cmd("clip.mp4", 1.0, 2.0, "tiles.jpg", every_s=0.2)
+        expected_tiles = _probe_commands.build_dense_tiles_cmd("clip.mp4", 1.0, 2.0, "tiles.jpg", every_s=0.2)
         expected_tiles[0] = "custom_ffmpeg"
         self.assertEqual(captured, [expected_board, expected_tiles])
 

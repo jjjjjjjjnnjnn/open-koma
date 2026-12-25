@@ -25,14 +25,11 @@ from koma_h3.runtime.h3.h3_prompt import H3_FPS, align_h3_frames
 from koma_h3.runtime.h3.h3_shot_router import route_h3_shot_profile
 from koma_h3.runtime.native_vram_stage import NativeExecutionPolicy, VRAMStageGuard
 from koma_h3.satsuei.canonical_upscale import resolve_real_cugan_passes, resolve_target_resolution
-from koma_h3.wish_brain.anime_acting_grammar import (
-    CLEAN_UNADORNED_SIGNAGE_GUARD,
-    audit_viral_pacing_contract,
-    strip_static_camera_locks,
-)
-from koma_h3.wish_brain.intent_parser import parse_wish
-from koma_h3.wish_brain.shot_director import plan_directorial_shots
-from koma_h3.wish_brain.story_room import run_story_room
+from koma_h3.wish_brain._acting_grammar_data import CLEAN_UNADORNED_SIGNAGE_GUARD
+from koma_h3.wish_brain._acting_grammar_ops import audit_viral_pacing_contract, strip_static_camera_locks
+from koma_h3.wish_brain._intent_parser_core import parse_wish
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+from koma_h3.wish_brain._story_room_runner import run_story_room
 
 APACHE_ONLY_VIDEO_BACKEND = "wan22_apache"
 

@@ -2,6 +2,23 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.6.0a0] - 2026-12-25 (Phase 3: Compat Facade Retirement, v3 `wish.py` Default, `koma-bench`, Dual Presets & `open-koma-qa`)
+
+> Pre-release `v0.6.0a0` built on top of `0.5.12.dev0` (`0888478`; GitHub Actions CI run `51818565764` passed 4/4 matrix jobs). Local commit only, zero GPU spend, zero top-level heavy imports (including `numpy`).
+
+### Changed
+- **Retired all 30 legacy `_is_compat_facade` files (`30 -> 0`)**: Rewired internal callers across `koma_h3/`, `scripts/`, and `tests/` directly to canonical modules (preserving `WorldStateLedger` inside `koma_h3/memory/world_ledger.py`), lowering `legacy_loc` from `51180` to `49645` (`-1535` LOC) and tightening `config/loc_ratchet_budget.json` `legacy_max_loc` to `49645` (`zero_ref_island_count=0`). Updated `scripts/zero_trust_audit.py` `_check_optics_mapping()` to inspect canonical `koma_h3/contracts_types/defect_types.py`.
+- **Unified `scripts/wish.py` onto `v3` by default (`--legacy` opt-in)**: `scripts/wish.py --wish ...` now validates backend licensing and executes `ModeAFunnelRunner` + `rehearse_shot_graph_pacing` (`execution_path="v3"`), keeping `--legacy` opt-in for v1/v2 director CLI regressions. Under `--apache-only`, `wan22_apache` maps to `wan22_ti2v_5b` and non-Apache community backends fail closed.
+
+### Added
+- **`koma-bench` Deterministic Regression Pack (`benchmarks/koma_bench/`, `scripts/run_koma_bench.py`)**: Pure-CPU/lazy-NumPy fixtures covering all 6 defect classes (`360_rim_halo`, `sleeve_bleed`, `on_2s_vs_stutter`, `axis_180_flip`, `tail_braking_freeze`, `critic_s07_hallucination`) plus 6 clean controls (`caught=6/6`, `clean=6/6`, `false_rejects=0`, `AWE=0.0`).
+- **Dual Declarative Preset Packs (`presets/yofukashi_night_v1/preset.json`, `presets/daily_comedy_cel_v1/preset.json`)**: Zero-weight, zero-copyrighted-frame, zero-font packs loadable via `VideoDesignCapsule.from_dict()` with `$0` pacing rehearsal metadata, Apache-2.0 ComfyUI compiler options (`wan22*` only), and verified RTX 5060 `sm_120` 8 GB (`ring3_sync 3.05x / 12.26 GiB`, `int8_convrot_fused 2.83x / -48.4%`, `LiteCa bf16 -93.73%`, `BG-RIFE+CharHold 0.250`) and Colab L4 22 GB VRAM tables.
+- **Standalone Pluggable `open-koma-qa` Validator (`scripts/open_koma_qa.py`, `docs/skills/open-koma-qa/SKILL.md`)**: Pure-stdlib CLI (`--graph`, `--capsule`, `--preset`, `--apache-only`, `--json`, exit `0`/`1`) enforcing RFC-8259 JSON, UTF-8 LF, zero PII home paths, `--apache-only` backend licensing, design preflight, pacing rehearsal, and preset contract checks.
+- **Phase 3 Tests (`tests/test_phase3_v060_bench_presets_and_qa.py`)**: Verifies default `v3` routing, `--legacy` opt-in, `koma-bench` `6/6` / `AWE=0.0`, dual preset loading + pacing rehearsal, `open_koma_qa.py` pass/fail-closed exit codes, zero retired-facade imports, and zero top-level heavy imports.
+
+### Verified
+- `711/711` offline CPU tests PASS (`128.374s`, `CUDA_VISIBLE_DEVICES=-1`); `zero_trust --phase 3 --strict PASS` (`files=260, configs=6, total_loc=65204, active_errors=0`); `loc_ratchet --strict PASS` (`v3_loc=11975<=12050, legacy_loc=49645<=49645, adoption=0.1943, facades=0, islands=0, violations=0`); `oss_preflight --skip-tests PASS` (`file_count=462, error_count=0, curated_binary_mib=14.352`); `critic_fuzz AWE=0.0` (`25/25`, `benign=6/6`, `false_rejects=0`, `wave_d=9/9`, `benign=7/7`); `koma-bench PASS` (`6/6`, `false_rejects=0`, `AWE=0.0`).
+
 ## [0.5.12.dev0] - 2026-12-25 (End-to-End Design Wiring, Executable Trimmer, Accel Graph Patcher & Grammar-Locked Critic)
 
 > Pre-release `v0.5.12-dev0` (Phase 1 + Phase 2A) built on top of `0.5.11.dev0` (`599ea5b`). Local commit only, zero GPU spend, zero top-level heavy imports (including `numpy`).

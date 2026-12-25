@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import numpy as np
 
-from koma_h3.contracts import CameraOpticsSpec
+from koma_h3.contracts_types import CameraOpticsSpec
 
 
 def _optics_fast_len(n: int) -> int:

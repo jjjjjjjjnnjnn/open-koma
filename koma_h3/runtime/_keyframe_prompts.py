@@ -10,11 +10,8 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from koma_h3.contracts import CameraOpticsSpec
-from koma_h3.wish_brain.shot_director import (
-    compile_optics_prompt_clause,
-    compile_reference_sheet_guard,
-)
+from koma_h3.contracts_types import CameraOpticsSpec
+from koma_h3.wish_brain._shot_director_optics import compile_optics_prompt_clause, compile_reference_sheet_guard
 
 _HF_KEYFRAME_REPOS: tuple[tuple[str, str], ...] = (
     ("duongve/NetaYume-Lumina-Image-2.0", "lumina2"),

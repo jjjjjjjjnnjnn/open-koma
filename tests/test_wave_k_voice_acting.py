@@ -30,7 +30,7 @@ from koma_h3.audio_acting import (
     compile_per_line_acting_directive,
     trim_leading_breath_artifact,
 )
-from koma_h3.runtime.native_executors import NativeVoiceSynthesisExecutor
+from koma_h3.runtime.executors.voice_executor import NativeVoiceSynthesisExecutor
 
 _BANNED_TOP_LEVEL = frozenset({
     "torch",
@@ -46,10 +46,10 @@ _BANNED_TOP_LEVEL = frozenset({
 
 _WAVE_K_FILES: tuple[str, ...] = (
     "koma_h3/audio_acting/acting_dynamics.py",
-    "koma_h3/audio_acting/voice_designer.py",
+    "koma_h3/audio_acting/acting_dynamics.py",
     "koma_h3/audio_acting/prosody_audit.py",
     "koma_h3/audio_acting/__init__.py",
-    "koma_h3/runtime/native_executors.py",
+    "koma_h3/runtime/executors/__init__.py",
     "tests/test_wave_k_voice_acting.py",
 )
 
@@ -459,11 +459,11 @@ class TestWaveKVoiceActing(unittest.TestCase):
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
             "import koma_h3.audio_acting, koma_h3.audio_acting.acting_dynamics, "
-            "koma_h3.audio_acting.voice_designer, koma_h3.audio_acting.prosody_audit, "
-            "koma_h3.runtime.native_executors; "
-            "from koma_h3.audio_acting import acting_dynamics as ad, prosody_audit as pa, voice_designer as vd; "
-            "assert vd.compile_per_line_acting_directive is ad.compile_per_line_acting_directive; "
-            "assert vd.trim_leading_breath_artifact is ad.trim_leading_breath_artifact; "
+            "koma_h3.audio_acting.acting_dynamics, koma_h3.audio_acting.prosody_audit, "
+            "koma_h3.runtime.executors; "
+            "from koma_h3.audio_acting import acting_dynamics as ad, prosody_audit as pa; "
+            "assert callable(ad.compile_per_line_acting_directive); "
+            "assert callable(ad.trim_leading_breath_artifact); "
             "assert pa.audit_dramatic_arc_contrast is ad.audit_dramatic_arc_contrast; "
             "banned = ('torch', 'diffusers', 'voxcpm', 'qwen_tts', 'soundfile', 'cv2', 'PIL', 'transformers', 'onnxruntime'); "
             "bad = [m for m in banned if m in sys.modules]; "

@@ -138,11 +138,7 @@ def _module_available(name: str) -> bool:
 
 
 def check_module_available(name: str) -> bool:
-    """Honor test patches applied to `koma_h3.runtime.native_av_diffusion._module_available`."""
-    facade = sys.modules.get("koma_h3.runtime.native_av_diffusion")
-    patched = getattr(facade, "_module_available", None) if facade is not None else None
-    if callable(patched) and patched is not _module_available:
-        return bool(patched(name))
+    """Check whether an optional runtime module is importable (patchable via utils._module_available)."""
     return _module_available(name)
 
 

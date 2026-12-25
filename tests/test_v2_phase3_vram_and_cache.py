@@ -42,7 +42,7 @@ from koma_h3.runtime.av_diffusion import _offload_module, _unload_dit_module
 from koma_h3.runtime.backend_registry import DEFAULT_BACKEND_REGISTRY
 from koma_h3.runtime.fsc_step_cache import FSCCacheConfig, FrequencyStepCache
 from koma_h3.runtime.memory_orchestrator import build_three_stage_plan
-from koma_h3.runtime.native_av_diffusion import NativeDiffusersAVExecutor
+from koma_h3.runtime.av_diffusion import NativeDiffusersAVExecutor
 from koma_h3.runtime.native_engine import NativeFilmEngine
 from koma_h3.runtime.native_vram_stage import VRAMStageGuard
 from koma_h3.runtime.residency_guard import (
@@ -100,7 +100,6 @@ _LOC_CAPS: dict[str, int] = {
     "koma_h3/runtime/native_engine.py": 480,
     "koma_h3/runtime/_engine_plan.py": 480,
     "koma_h3/runtime/_engine_gates.py": 480,
-    "koma_h3/runtime/native_av_diffusion.py": 220,
     "koma_h3/runtime/av_diffusion/__init__.py": 220,
     "koma_h3/runtime/av_diffusion/utils.py": 480,
     "koma_h3/runtime/av_diffusion/media.py": 480,
@@ -458,7 +457,7 @@ class TestND03AndSplits(unittest.TestCase):
             "koma_h3.harness.latent_pruner_bridge, koma_h3.runtime.step_cache, "
             "koma_h3.runtime.speed_patches, koma_h3.runtime.native_vram_stage, "
             "koma_h3.runtime.memory_orchestrator, koma_h3.runtime.backend_registry, "
-            "koma_h3.runtime.native_engine, koma_h3.runtime.native_av_diffusion; "
+            "koma_h3.runtime.native_engine, koma_h3.runtime.av_diffusion; "
             f"bad = sorted(m for m in {sorted(_BANNED_TOP_LEVEL)!r} if m in sys.modules); "
             "assert not bad, bad; print('P3A_CLEAN_OK')"
         )

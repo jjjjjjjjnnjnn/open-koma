@@ -28,30 +28,21 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.critic.lip_and_freshness_audit import (
-    audit_cross_shot_style_and_freshness,
-    audit_talking_lip_activity,
-)
+from koma_h3.critic.freshness_audit import audit_cross_shot_style_and_freshness
+from koma_h3.critic.lip_audit import audit_talking_lip_activity
 from koma_h3.critic.verifier_fuzzer import run_critic_fuzz_gate
 from koma_h3.harness.surgical_repair import DEFECT_TO_REPAIR_ACTION
-from koma_h3.runtime.anime_kuchipaku import (
+from koma_h3.runtime._kuchipaku_composite import composite_kuchipaku_frames, detect_anime_mouth_roi_from_diff
+from koma_h3.runtime._kuchipaku_timeline import (
     KuchipakuMouthGeneratorProtocol,
     KuchipakuSpec,
-    build_kuchipaku_mouth_edit_workflow,
-    composite_kuchipaku_frames,
     compute_audio_kuchipaku_timeline,
-    detect_anime_mouth_roi_from_diff,
 )
-from koma_h3.runtime.native_av_diffusion import (
-    validate_multishot_i2v_anchor_policy as av_validate_anchor_policy,
-)
-from koma_h3.runtime.native_keyframe import (
-    build_netayume_comfy_keyframe_workflow,
-    compute_recycled_asset_hashes,
-)
-from koma_h3.wish_brain.shot_director import (
-    validate_multishot_i2v_anchor_policy as sd_validate_anchor_policy,
-)
+from koma_h3.runtime._kuchipaku_workflow import build_kuchipaku_mouth_edit_workflow
+from koma_h3.wish_brain._shot_director_action import validate_multishot_i2v_anchor_policy as av_validate_anchor_policy
+from koma_h3.runtime._keyframe_executor import compute_recycled_asset_hashes
+from koma_h3.runtime._keyframe_prompts import build_netayume_comfy_keyframe_workflow
+from koma_h3.wish_brain._shot_director_action import validate_multishot_i2v_anchor_policy as sd_validate_anchor_policy
 
 _BANNED_TOP_LEVEL = frozenset({
     "torch",
@@ -66,12 +57,12 @@ _BANNED_TOP_LEVEL = frozenset({
 })
 
 _WAVE_K_OWNED_FILES: tuple[str, ...] = (
-    "koma_h3/runtime/anime_kuchipaku.py",
-    "koma_h3/runtime/native_keyframe.py",
-    "koma_h3/critic/lip_and_freshness_audit.py",
-    "koma_h3/critic/critic_gates.py",
-    "koma_h3/runtime/native_av_diffusion.py",
-    "koma_h3/wish_brain/shot_director.py",
+    "koma_h3/runtime/_kuchipaku_timeline.py",
+    "koma_h3/runtime/_keyframe_executor.py",
+    "koma_h3/critic/freshness_audit.py",
+    "koma_h3/critic/gate_runner.py",
+    "koma_h3/runtime/av_diffusion/__init__.py",
+    "koma_h3/wish_brain/_shot_director_planner.py",
     "tests/test_wave_k_kuchipaku_and_critics.py",
 )
 
@@ -551,12 +542,12 @@ class TestWaveKHygieneAndInvariants(unittest.TestCase):
     def test_clean_subprocess_imports_load_zero_heavy_modules(self) -> None:
         code = (
             "import sys;"
-            "import koma_h3.runtime.anime_kuchipaku;"
-            "import koma_h3.runtime.native_keyframe;"
-            "import koma_h3.critic.lip_and_freshness_audit;"
-            "import koma_h3.critic.critic_gates;"
-            "import koma_h3.runtime.native_av_diffusion;"
-            "import koma_h3.wish_brain.shot_director;"
+            "import koma_h3.runtime._kuchipaku_timeline;"
+            "import koma_h3.runtime._keyframe_executor;"
+            "import koma_h3.critic.freshness_audit;"
+            "import koma_h3.critic.gate_runner;"
+            "import koma_h3.runtime.av_diffusion;"
+            "import koma_h3.wish_brain._shot_director_planner;"
             "banned = {'torch','diffusers','cv2','PIL','voxcpm','qwen_tts','soundfile','transformers','onnxruntime'};"
             "bad = sorted(m for m in banned if m in sys.modules);"
             "assert not bad, f'heavy modules imported: {bad}'"

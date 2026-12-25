@@ -11,7 +11,7 @@ from typing import Any
 
 from koma_h3.core.paths import find_ffmpeg, probe_cuda_runtime
 from koma_h3.runtime.backend_registry import VideoBackendSpec, select_backend
-from koma_h3.wish_brain.director_ir import DirectorIR, NarrativeBlock
+from koma_h3.wish_brain._director_ir_types import DirectorIR, NarrativeBlock
 
 RendererCallback = Callable[[NarrativeBlock, int, int, dict[str, Any], str | None], dict[str, Any]]
 
@@ -122,23 +122,23 @@ def make_live_runtime_renderer(
 
     cadence_fn = None
     try:
-        from koma_h3.runtime import anime_cadence_engine as ace_mod  # type: ignore[import-not-found]
+        from koma_h3.satsuei import cadence_stream as ace_mod
 
         fn = getattr(ace_mod, "apply_anime_cadence", None)
         if callable(fn):
             cadence_fn = fn
-            info["cadence_engine"] = "koma_h3.runtime.anime_cadence_engine.apply_anime_cadence"
+            info["cadence_engine"] = "koma_h3.satsuei.cadence_stream.apply_anime_cadence"
     except (ImportError, ModuleNotFoundError):
         cadence_fn = None
 
     upscale_fn = None
     try:
-        from koma_h3.runtime import upscale_4k as up_mod  # type: ignore[import-not-found]
+        from koma_h3.satsuei import canonical_upscale as up_mod
 
         fn = getattr(up_mod, "upscale_to_target", None)
         if callable(fn):
             upscale_fn = fn
-            info["upscale_4k"] = "koma_h3.runtime.upscale_4k.upscale_to_target"
+            info["upscale_4k"] = "koma_h3.satsuei.canonical_upscale.upscale_to_target"
     except (ImportError, ModuleNotFoundError):
         upscale_fn = None
 

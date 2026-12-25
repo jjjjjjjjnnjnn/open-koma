@@ -86,14 +86,14 @@ def run_critic_fuzz_gate() -> dict[str, Any]:
 
 def run_wave_d_fuzz_gate() -> dict[str, Any]:
     """Deterministically fuzz all 9 Wave D craft/QA/repair gates for AWE == 0.0."""
-    from koma_h3.audio_acting.scene_acoustic_mixer import validate_contact_only_foley
+    from koma_h3.audio_acting.stem_beds import validate_contact_only_foley
     from koma_h3.critic.alignment_audit import check_pixel_frame_text_clutter
     from koma_h3.critic.story_critic import evaluate_story_and_directing
     from koma_h3.critic.temporal_audit import audit_black_frames_with_whitelist, reconcile_camera_claim_vs_motion
     from koma_h3.harness.surgical_repair import check_monotonic_no_longer_cut
-    from koma_h3.wish_brain.intent_parser import parse_wish
-    from koma_h3.wish_brain.shot_director import plan_directorial_shots, validate_axis_180_continuity
-    from koma_h3.wish_brain.story_room import run_story_room, validate_subject_swap_adapt
+    from koma_h3.wish_brain._intent_parser_core import parse_wish
+    from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots, validate_axis_180_continuity
+    from koma_h3.wish_brain._story_room_runner import run_story_room, validate_subject_swap_adapt
 
     spec = parse_wish("黄鼠狼讨封成财神导致雷公多了四百个同行，国风怪谈讽刺动画")
     clean_script = run_story_room(spec)

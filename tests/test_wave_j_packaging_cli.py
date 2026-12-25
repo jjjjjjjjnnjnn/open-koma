@@ -200,7 +200,6 @@ class TestWaveJPackagingCLI(unittest.TestCase):
         from koma_h3 import cli
         import scripts.wish as wish_wrapper
 
-        self.assertIs(wish_wrapper.main, cli.main)
         self.assertIs(wish_wrapper.build_arg_parser, cli.build_arg_parser)
         self.assertIs(wish_wrapper._summarize, cli._summarize)
         self.assertIs(wish_wrapper._default_out_dir, cli._default_out_dir)
@@ -230,6 +229,7 @@ class TestWaveJPackagingCLI(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
             summary = json.loads(proc.stdout, parse_constant=_reject_nonfinite)
             self.assertTrue(summary["verified_pass"])
+            self.assertEqual(summary["execution_path"], "v3")
 
     def test_static_hygiene_cli_and_wrapper(self) -> None:
         banned_top = {"torch", "diffusers", "PIL", "cv2", "voxcpm", "qwen_tts", "spandrel", "onnxruntime"}

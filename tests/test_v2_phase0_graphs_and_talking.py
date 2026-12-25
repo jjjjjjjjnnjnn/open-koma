@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.runtime import h3_graph, talking_acting_adapter
+from koma_h3.runtime import h3 as h3_graph, talking_acting_adapter
 from koma_h3.runtime.h3 import (
     MINIMAX_H3_EXCLUDED_TERRITORIES,
     MINIMAX_H3_LICENSE_DISCLAIMER,
@@ -82,7 +82,7 @@ _PHASE0_FILES: tuple[tuple[str, int], ...] = (
     ("koma_h3/runtime/h3/h3_prompt.py", 480),
     ("koma_h3/runtime/h3/h3_loaders.py", 480),
     ("koma_h3/runtime/h3/h3_workflows.py", 480),
-    ("koma_h3/runtime/h3_graph.py", 250),
+    ("koma_h3/runtime/h3/__init__.py", 250),
     ("koma_h3/runtime/prefix_stream_graph.py", 500),
     ("koma_h3/runtime/pi_h3_graph.py", 500),
     ("koma_h3/runtime/talking/__init__.py", 250),
@@ -397,7 +397,7 @@ class TestPhase0HygieneAndLocLimits(unittest.TestCase):
         code = (
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-            "import koma_h3.runtime.h3_graph, koma_h3.runtime.prefix_stream_graph, "
+            "import koma_h3.runtime.h3, koma_h3.runtime.prefix_stream_graph, "
             "koma_h3.runtime.pi_h3_graph, koma_h3.runtime.talking_acting_adapter; "
             "banned = {'torch','scipy','cv2','PIL','onnxruntime','diffusers','transformers','voxcpm','qwen_tts','soundfile'}; "
             "bad = sorted(m for m in banned if m in sys.modules); "

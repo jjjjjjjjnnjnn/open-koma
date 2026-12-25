@@ -15,18 +15,19 @@ from typing import Any
 
 from koma_h3._compat.script_anti_ai import lint_text_segment
 from koma_h3.critic.story_diagnostics import collect_additive_diagnostics, extract_block_prompt_sections
-from koma_h3.wish_brain.motion_lexicon import MotionLexicon, get_default_motion_lexicon
-from koma_h3.wish_brain.shot_director import ShotDesign, export_planned_hold_windows, plan_directorial_shots
-from koma_h3.wish_brain.story_room import (
-    DeterministicCreativeWriter,
+from koma_h3.wish_brain._motion_lexicon_core import MotionLexicon, get_default_motion_lexicon
+from koma_h3.wish_brain._shot_director_optics import export_planned_hold_windows
+from koma_h3.wish_brain._shot_director_planner import plan_directorial_shots
+from koma_h3.wish_brain._shot_director_types import ShotDesign
+from koma_h3.wish_brain._story_room_llm import (
     OpenAICompatibleCreativeWriter,
-    StoryScript,
-    StoryWriterProtocol,
     discover_local_creative_endpoint,
-    extract_wish_anchors,
-    run_story_room,
     select_creative_model,
 )
+from koma_h3.wish_brain._story_room_models import StoryScript, StoryWriterProtocol
+from koma_h3.wish_brain._story_room_offline import DeterministicCreativeWriter
+from koma_h3.wish_brain._story_room_parser import extract_wish_anchors
+from koma_h3.wish_brain._story_room_runner import run_story_room
 
 _WEATHER_BOILERPLATE_RE = re.compile(
     r"\brain\b|\bumbrella\b|\bcorridor\b|\brainy\s*station\b|\bregen\b|\bschirm\b|\bkorridor\b|雨夜|雨伞|撑伞|下雨|淋雨|走廊|站台|雨の夜",

@@ -181,7 +181,7 @@ def upscale_video_real_cugan_streaming(
     import cv2
     import numpy as np
     from koma_h3._compat.io_utils import find_ffmpeg
-    from koma_h3.runtime.h3_graph import build_audio_limiter_ffmpeg_filter
+    from koma_h3.runtime.h3 import build_audio_limiter_ffmpeg_filter
 
     blend_raw = float(lanczos_detail_blend)
     if not math.isfinite(blend_raw):
@@ -332,7 +332,7 @@ def upscale_to_target(
     audio_limit_dbfs: float = DEFAULT_TRUE_PEAK_LIMIT_DBFS, use_gpu: bool = True, prefer_dtype: str = "auto",
 ) -> dict[str, Any]:
     """Unified upscale dispatcher."""
-    from koma_h3.runtime.h3_graph import resolve_manifest_loaders
+    from koma_h3.runtime.h3 import resolve_manifest_loaders
 
     tw, th = resolve_target_resolution(target_resolution)
     loaded = manifest

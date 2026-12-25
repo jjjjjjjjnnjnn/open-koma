@@ -1,26 +1,28 @@
 """Clean-room VIDEO.md reverse-engineering probe and structural prior extractor."""
 
-from koma_h3.reverse.video_probe import (
+from koma_h3.reverse._probe_commands import (
+    build_dense_tiles_cmd,
+    build_shot_triptych_cmd,
+    build_storyboard_grid_cmd,
+    build_whitelist_scrub_cmd,
+)
+from koma_h3.reverse._probe_common import (
     AI_EDIT_KINDS_7,
     EVIDENCE_CONFIDENCE_TIERS,
     LICENSE_GUARD_TAG,
     TRANSITION_KINDS_10,
     VISUAL_TAXONOMY_11,
-    build_dense_tiles_cmd,
-    build_shot_triptych_cmd,
-    build_storyboard_grid_cmd,
-    build_whitelist_scrub_cmd,
+    sanitize_source_label,
+)
+from koma_h3.reverse._probe_evidence import evaluate_provenance_evidence, scan_media_bytes_for_hidden_metadata
+from koma_h3.reverse._probe_parsers import (
     detect_24_to_30_cadence,
-    evaluate_provenance_evidence,
     extract_structural_priors,
     parse_ffprobe_json,
     parse_scene_cuts,
     parse_volumedetect_silencedetect,
-    render_layered_video_md_bundle,
-    render_video_md_scaffold,
-    sanitize_source_label,
-    scan_media_bytes_for_hidden_metadata,
 )
+from koma_h3.reverse._probe_render import render_layered_video_md_bundle, render_video_md_scaffold
 
 __all__ = [
     "VISUAL_TAXONOMY_11",

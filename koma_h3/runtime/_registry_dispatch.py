@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from koma_h3.runtime.h3_graph import (
+from koma_h3.runtime.h3 import (
     build_add_guide_bridge_workflow,
     build_fl2va_workflow,
     build_fun_controlnet_inpaint_workflow,
@@ -14,7 +14,7 @@ from koma_h3.runtime.h3_graph import (
 from koma_h3.runtime.ltx_graph import build_ltx_t2v_workflow
 from koma_h3.runtime.pi_h3_graph import build_pi_h3_workflow
 from koma_h3.runtime.prefix_stream_graph import build_prefix_stream_workflow
-from koma_h3.runtime.wan_graph import build_wan_i2v_workflow
+from koma_h3.runtime.wan import build_wan_i2v_workflow
 
 
 def _build_minimax_h3_dispatch(

@@ -24,11 +24,11 @@ from koma_h3.runtime._registry_types import (
     _planned_stub_response,
 )
 from koma_h3.runtime.code_render_spec import build_code_render_workflow
-from koma_h3.runtime.h3_graph import H3_FPS
+from koma_h3.runtime.h3 import H3_FPS
 from koma_h3.runtime.ltx_graph import LTX_WEIGHT_LICENSE, ltx_runtime_metadata
 from koma_h3.runtime.pi_h3_graph import pi_h3_runtime_metadata
 from koma_h3.runtime.prefix_stream_graph import prefix_stream_runtime_metadata
-from koma_h3.runtime.wan_graph import WAN_FPS
+from koma_h3.runtime.wan import WAN_FPS
 
 
 def _create_default_registry() -> BackendRegistry:

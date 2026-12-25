@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from koma_h3.runtime.h3_graph import (
+from koma_h3.runtime.h3 import (
     build_ref2va_with_frame0_guide_workflow,
     build_ref2va_workflow,
     validate_workflow_json,
@@ -65,7 +65,7 @@ _BANNED_TOP_LEVEL = frozenset({
 
 _OWNED_FILES: tuple[str, ...] = (
     "koma_h3/runtime/talking_acting_adapter.py",
-    "koma_h3/runtime/h3_graph.py",
+    "koma_h3/runtime/h3/__init__.py",
     "koma_h3/runtime/native_engine.py",
     "tests/test_wave_l_talking_adapter.py",
 )
@@ -417,7 +417,7 @@ class TestNativeEngineWaveLReleaseGates(unittest.TestCase):
                 "duplicate_cache_key_pairs": [],
             }
 
-        import koma_h3.critic.lip_and_freshness_audit as audit_mod
+        from koma_h3.critic import freshness_audit as audit_mod
 
         with mock.patch.object(audit_mod, "audit_distinct_shot_prompts", _fake_audit_prompts, create=True):
             fail_res = NativeFilmEngine.evaluate_multishot_release_gates(
@@ -503,7 +503,7 @@ class TestWaveLHygieneAndLazyImports(unittest.TestCase):
             "import sys; "
             f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
             "import koma_h3.runtime.talking_acting_adapter; "
-            "import koma_h3.runtime.h3_graph; "
+            "import koma_h3.runtime.h3; "
             "import koma_h3.runtime.native_engine; "
             "banned = {'torch', 'onnxruntime', 'cv2', 'scipy', 'PIL', 'diffusers', 'transformers', 'voxcpm', 'qwen_tts', 'soundfile'}; "
             "bad = sorted(m for m in banned if m in sys.modules); "

@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from koma_h3.runtime.h3_graph import _GraphBuilder, _entry_filename, _entry_loader, _extract_entry
+from koma_h3.runtime.h3 import _GraphBuilder, _entry_filename, _entry_loader, _extract_entry
 from koma_h3.runtime.wan.wan_upscale_audio import _attach_wan_upscaler, attach_wan_infinite_talk_to_workflow
 
 WAN_FPS = 16

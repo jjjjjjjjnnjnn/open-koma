@@ -111,11 +111,9 @@ def evaluate_multishot_release_gates(
 ) -> dict[str, Any]:
     """Run Wave K release gates and optional Wave L talking/consistency gates."""
     from koma_h3.audio_acting.acting_dynamics import audit_dramatic_arc_contrast
-    from koma_h3.critic.lip_and_freshness_audit import (
-        audit_cross_shot_style_and_freshness,
-        audit_talking_lip_activity,
-    )
-    from koma_h3.wish_brain.shot_director import validate_multishot_i2v_anchor_policy
+    from koma_h3.critic.freshness_audit import audit_cross_shot_style_and_freshness
+    from koma_h3.critic.lip_audit import audit_talking_lip_activity
+    from koma_h3.wish_brain._shot_director_action import validate_multishot_i2v_anchor_policy
 
     def _extract_defects(rep: Mapping[str, Any]) -> list[str]:
         tags: list[str] = []
@@ -166,7 +164,7 @@ def evaluate_multishot_release_gates(
     lip_all_pass = all(bool(r.get("passed", False)) for r in lip_reps) if lip_reps else True
 
     if shot_prompts is not None and list(shot_prompts):
-        from koma_h3.critic.lip_and_freshness_audit import audit_distinct_shot_prompts
+        from koma_h3.critic.freshness_audit import audit_distinct_shot_prompts
 
         prompts_list = list(shot_prompts)
         shot_ids: list[str] | None = None
