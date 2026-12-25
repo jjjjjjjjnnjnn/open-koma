@@ -522,7 +522,7 @@ class TestNativeDiffusersWan22Recipe(unittest.TestCase):
             fake_ffmpeg = Path(td) / "ffmpeg.exe"
             fake_ffmpeg.write_bytes(b"MZ")
             with (
-                mock.patch("koma_h3.runtime.executors.resolve_ffmpeg_executable", return_value=fake_ffmpeg),
+                mock.patch("koma_h3.runtime.executors.voice_helpers.resolve_ffmpeg_executable", return_value=fake_ffmpeg),
                 mock.patch("subprocess.Popen", _FakeProc),
             ):
                 with self.assertRaisesRegex(RuntimeError, "fake_ffmpeg_codec_error"):
