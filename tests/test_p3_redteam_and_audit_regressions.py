@@ -238,10 +238,15 @@ class TestAuditFunnelAndMcp(unittest.TestCase):
 
     def test_mcp_dos_notifications_ids_initialize_and_dry_run_render(self) -> None:
         out = io.StringIO()
-        deep = ("[" * 2000 + "NaN" + "]" * 2000, "[" * 4000 + "]" * 4000)
+        deep = ("[" * 2000 + "NaN" + "]" * 2000, "[" * 4000 + "]" * 4000, "[" * 150 + "]" * 150)
         self.assertEqual(serve_stdio(io.StringIO("\n".join(deep) + "\n"), out), 0)
         codes = [json.loads(line)["error"]["code"] for line in out.getvalue().splitlines()]
-        self.assertEqual(codes, [-32700, -32700])
+        self.assertEqual(codes, [-32700, -32700, -32700])
+        # String literals containing many '[' characters must not falsely trip depth guard.
+        str_out = io.StringIO()
+        benign = json.dumps({"jsonrpc": "2.0", "id": 9, "method": "ping", "params": {"note": "[[[[[" * 40}})
+        self.assertEqual(serve_stdio(io.StringIO(benign + "\n"), str_out), 0)
+        self.assertEqual(json.loads(str_out.getvalue())["result"], {})
         self.assertIsNone(handle_jsonrpc_request({"jsonrpc": "2.0", "method": "ping"}))
         notif_out = io.StringIO()
         serve_stdio(io.StringIO(json.dumps({"jsonrpc": "2.0", "method": "ping"}) + "\n"), notif_out)

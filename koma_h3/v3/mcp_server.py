@@ -27,7 +27,7 @@ from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
 
 __all__ = ["JSONRPC_VERSION", "MCP_PROTOCOL_VERSION", "MCP_TOOL_SPECS", "PATCH_WHITELIST", "handle_jsonrpc_request", "serve_stdio"]
 _JOB_STORE = AsyncJobStore()
-JSONRPC_VERSION, MCP_PROTOCOL_VERSION, MAX_GRAPH_BYTES = "2.0", "2024-11-05", 8 * 1024 * 1024
+JSONRPC_VERSION, MCP_PROTOCOL_VERSION, MAX_GRAPH_BYTES, MAX_JSON_DEPTH = "2.0", "2024-11-05", 8 * 1024 * 1024, 128
 PROFILE_ENUM = ["colab-l4", "local-8gb"]
 _REDACT_PATH_RE = re.compile(r"[A-Za-z]:[\\/][^\s'\"<>|]+|/(?:home|Users)/[^\s'\"<>|]+")
 _PATCH_PROPERTIES: dict[str, dict[str, Any]] = {
@@ -404,6 +404,12 @@ def handle_jsonrpc_request(request: Mapping[str, Any]) -> dict[str, Any] | None:
         if is_notification:
             return None
         return _error_response(req_id, -32603, "Internal error")
+def _check_json_depth(raw: str, limit: int = MAX_JSON_DEPTH) -> None:
+    depth = 0
+    for ch in re.sub(r'"(?:\\.|[^"\\])*"', "", raw):
+        depth += 1 if ch in "{[" else (-1 if ch in "}]" and depth > 0 else 0)
+        if depth > limit:
+            raise ValueError("JSON nesting depth exceeded")
 def serve_stdio(stdin: Any = None, stdout: Any = None) -> int:
     """Read line-delimited JSON-RPC 2.0 requests from stdin and write one strict JSON-RPC response per line."""
     in_stream, out_stream = (sys.stdin if stdin is None else stdin), (sys.stdout if stdout is None else stdout)
@@ -421,6 +427,7 @@ def serve_stdio(stdin: Any = None, stdout: Any = None) -> int:
             continue
         else:
             try:
+                _check_json_depth(line)
                 parsed = json.loads(line, parse_constant=_reject_constant)
             except (ValueError, TypeError, RecursionError):
                 response = _error_response(None, -32700, "Parse error: invalid JSON")

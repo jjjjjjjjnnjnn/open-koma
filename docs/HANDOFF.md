@@ -1,7 +1,18 @@
 # open-koma Session Handoff (`0.5.10.dev0` Clean-Room Video Design Layer + `cel_satsuei_v3`)
 
 > **Updated**: `2026-12-25` | **Version**: `0.5.10.dev0` (`Development Status :: 3 - Alpha`; prior Wave 5 base `1d32faa` / tag `v0.5.9-dev0`)
-> **Remote Policy**: **Local commit only for `0.5.10.dev0`** — NO `git push`, NO PyPI/HF release until reviewed. Note: `v0.5.9-dev0` GitHub Actions run `51774731661` failed on `windows-latest` solely due to CRLF checkout triggering `assertNotIn(b"\r", raw)` (missing `.gitattributes` `eol=lf`).
+> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until reviewed. All 4 root causes of `v0.5.9-dev0` CI run `51774731661` (Windows & Ubuntu, Python 3.10 & 3.12) are fixed locally and verified offline.
+
+## 0.0 Cross-Platform CI `51774731661` Remediation & Full-Repo File Audit (Offline, Zero Push)
+
+- **4 Cross-Platform CI Bugs Fixed**:
+  1. **Windows CRLF checkout**: added `.gitattributes` enforcing `* text=auto eol=lf` and binary rules for media/weights/archives.
+  2. **Python 3.10 `tomllib`**: replaced unconditional `import tomllib` with Python 3.10-safe `_read_pyproject_version()` in `tests/test_p2a_continuity_ir_and_critics.py` and `tests/test_p3_profiles_mcp_templates_and_ratchet.py`.
+  3. **Linux nested-JSON DoS**: added O(N) string-literal-stripping `_check_json_depth(limit=128)` in `koma_h3/v3/mcp_server.py` (`448<=450 LOC`) before `json.loads`; extended `tests/test_p3_redteam_and_audit_regressions.py` with `depth=150` reject + benign bracket-string pass checks.
+  4. **Python 3.12 Linux wheel test**: added `"setuptools>=68.0"` to `[project.optional-dependencies].dev` in `pyproject.toml` (core `dependencies = ["numpy>=1.24"]` untouched).
+- **Full-Repo Audit & Strict Gate Receipts**:
+  - `BOM=0`, `CRLF=0`, `NONUTF8=0`, `PY311_TOPLEVEL_HITS=0`, `CLEANROOM_LEAKS=0`, `PROTECTED_HOMEPAGE_DIFF_BYTES=0` (`vs 1d32faa`), all 9 `insightface` mentions in `koma_h3/` verified guardrails/comments only.
+  - `682/682` offline unit tests PASS (`135.104s`, `CUDA_VISIBLE_DEVICES=-1`); `zero_trust --phase 3 --strict PASS` (`files=280, active_errors=0`); `loc_ratchet --strict PASS` (`v3_loc=9512<=9800, legacy_loc=51180<=51200, islands=0, violations=0`); `oss_preflight --skip-tests PASS` (`file_count=474, error_count=0`); `run_critic_fuzz_gate()` (`awe=0.0, 25/25, wave_d=9/9, false_rejects=0`).
 
 ## 0. `0.5.10.dev0` Video Design Layer (Offline Only, Zero GPU / Zero L4 Spend)
 

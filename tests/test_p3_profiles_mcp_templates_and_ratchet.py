@@ -8,9 +8,9 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
-import tomllib
 import unittest
 
 from koma_h3 import __version__
@@ -247,11 +247,23 @@ class TestStdioMcpServer(unittest.TestCase):
         for resp in responses:
             _strict_dumps(resp)
 
+def _read_pyproject_version(path: Path) -> str:
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        text = path.read_text(encoding="utf-8")
+        m = re.search(r'(?ms)^\[project\]\s.*?^version\s*=\s*"([^"]+)"', text)
+        if not m:
+            raise AssertionError(f"Could not find [project].version in {path}")
+        return m.group(1)
+    with path.open("rb") as handle:
+        return tomllib.load(handle)["project"]["version"]
+
+
 class TestCliAndVersion(unittest.TestCase):
     def test_cli_run_pause_json_and_version_consistency(self) -> None:
         self.assertEqual(__version__, "0.5.10.dev0")
-        with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
-            self.assertEqual(tomllib.load(handle)["project"]["version"], __version__)
+        self.assertEqual(_read_pyproject_version(REPO_ROOT / "pyproject.toml"), __version__)
         buf = io.StringIO()
         with redirect_stdout(buf):
             rc = main(["run", WISH, "--profile", "local-8gb", "--apache-only", "--region", "DE",

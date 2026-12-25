@@ -6,9 +6,9 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
-import tomllib
 import unittest
 
 import numpy as np
@@ -424,11 +424,22 @@ class TestLiveportraitAdaptiveEyeRoi(unittest.TestCase):
         self.assertLess(max(float(d.mean()) for d in eye_deltas), 60.0)
 
 
+def _read_pyproject_version(path: Path) -> str:
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        text = path.read_text(encoding="utf-8")
+        m = re.search(r'(?ms)^\[project\]\s.*?^version\s*=\s*"([^"]+)"', text)
+        if not m:
+            raise AssertionError(f"Could not find [project].version in {path}")
+        return m.group(1)
+    return tomllib.loads(path.read_text(encoding="utf-8"))["project"]["version"]
+
+
 class TestVersionConsistency(unittest.TestCase):
     def test_package_version_matches_pyproject(self) -> None:
         self.assertRegex(koma_h3.__version__, r"^0\.5\.\d+\.dev0$")
-        pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        self.assertEqual(pyproject["project"]["version"], koma_h3.__version__)
+        self.assertEqual(_read_pyproject_version(REPO_ROOT / "pyproject.toml"), koma_h3.__version__)
 
 
 if __name__ == "__main__":

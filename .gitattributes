@@ -1,0 +1,36 @@
+* text=auto eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.txt text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp4 binary
+*.webm binary
+*.mkv binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.ttf binary
+*.ttc binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.whl binary
+*.tar.gz binary
+*.pt binary
+*.safetensors binary
+*.gguf binary
+*.bin binary
+*.onnx binary
