@@ -1,11 +1,37 @@
-# open-koma Session Handoff (`0.5.8.dev0` Wave 4 DramaArchitect, Cinema Grammar & `R31` Neon Banter 1080p)
+# open-koma Session Handoff (`0.5.9.dev0` Wave 5 RefBindingGuard, IdentityGuard, H3 Token Preservation & `R32` Fidelity Benchmark)
 
-> **Updated**: `2026-12-25` | **Base Code Commit**: `7fc28eb` (Wave 3: `0fd4d5f`+, Wave 2: `33ec143`, Wave 1: `f966b56`, Phase 2B/3: `18fee8b`, Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.8.dev0` (`Development Status :: 3 - Alpha`)
-> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until human visual+audio sign-off on `R31` 1080p.
+> **Updated**: `2026-12-25` | **Base Code Commit**: `f8f1b94` (Wave 4: `7fc28eb`, Wave 3: `0fd4d5f`+, Wave 2: `33ec143`, Wave 1: `f966b56`, Phase 2B/3: `18fee8b`, Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.9.dev0` (`Development Status :: 3 - Alpha`)
+> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until human visual+audio sign-off on `R32` 1080p.
 
 ## 1. Current Verified State
 
-- **Strict Audits (`0.5.8.dev0`, Wave 4 Dramaturgy, Cinema Grammar, Ref Craft Gate & 8-Axis Critic)**:
+- **Strict Audits (`0.5.9.dev0`, Wave 5 Multi-Character Fidelity, Token Preservation & Prevention Standard)**:
+  - `667/667` offline unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`, incl. `7` new tests in `tests/test_wave5_h3_fidelity_and_identity_guard.py` reproducing R31 `S04`/`S06` regressions and verifying `<Image 1..3>` + `<d>...</d>` token preservation + clean-subprocess zero heavy imports).
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=274`, `configs=6`, `total_loc=62669`, `over550=2`, `active_errors=0`).
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=8250<=8500`, `legacy_loc=51180<=51200`, `adoption=0.1388`, `facades=30`, `islands=0`, `violations=0`, zero v3 top-level heavy deps).
+  - `scripts/oss_preflight_audit.py --skip-tests --json` + `run_critic_fuzz_gate()`: `PASS` (`error_count=0`, `AWE=0.0`, `false_rejects=0`, `exploits=25/25`, `wave_d_fuzz=9/9`, `curated_binary_mib=14.352`, `file_count=466`).
+  - **New Wave 5 Modules & Critical Root-Cause Fix**:
+    - **Row #0 Critical Fix (`koma_h3/v3/engines/h3_adapter.py`)**: `_strip_internal_scaffolds()` previously ran greedy `re.sub(r"<[^>]+>", " ", raw)`, silently stripping ALL `<Image 1..N>`, `<d>`, `</d>`, and `<|cutoff|>` tokens from compiled H3 prompts (affecting R30 and R31). Replaced with an explicit allowlist regex preserving official MiniMax-H3 markers while stripping HTML/script tags. Added `ref_slots`, `active_props_in_shot`, `dialogue_turns`, `cfg`, `apg_config`, `allow_turbo_at_12`, `scheduler`, `sampler_name`, and `affirmative_only` kwargs.
+    - `koma_h3/v3/continuity/ref_binding_guard.py` (pure stdlib): `VALID_REF_ROLES`, `RefImageSlot`, `compile_strict_subject_definitions`, `audit_shot_ref_binding`, `sanitize_camera_move_clause`, `format_multi_speaker_dialogue_lines`.
+    - `koma_h3/v3/continuity/identity_guard.py` (lazy NumPy): `audit_outfit_sleeve_bleed`, `audit_background_night_consistency`, `audit_per_shot_vlm_veto`.
+    - `docs/H3_MULTI_CHARACTER_PREVENTION.md`: permanent 8-row root-cause map (Row #0–#7) and 7-step pre-flight checklist.
+    - Extended `floorplan_and_critic.py` (`active_props` scoping, `extract_first_json_object`, `build_per_shot_vlm_audit_prompt`), `director_craft.py` (`max_dialogue_shot_s=5.8`, `shot_scale_spans` scale-coupled distance acoustics), `release_audit_v3.py` (`motivated_reverse_shots`, `identity_guard_reports`, `ref_binding_reports`), and `h3_shot_router.py` (`affirmative_only`).
+- **`R32-wave5-h3-fidelity-colab` (*Coin Return at 2:30 AM* v2, R31-vs-R32 Before/After Benchmark, Colab L4 deleted & zero active sessions verified)**:
+  - **Output Master**: `r32_wave5_neon_banter_1080p.mp4` (`1920x1080`, `695f`, `28.958s`, `31,744,230 B / 30.27 MiB`, `S01` native `1920x1080` + `S02..S06` H3 `w6a8` `cold12` -> `2xHFA2kReal-CUGAN UpCunet2x` -> `INTER_AREA 1920x1080`, `sharpness_audit: PASS`, `lap_native=95.321`, `lap_ref_720=189.802`, `sharpness_ratio=0.5022`).
+  - **1-Shot `S04A` Hero A/B (`90f`, `1024x576`, `seed=5204`)**: `cold12` (`12 steps, CFG=1.0, sv=6, sa=4, beta`, `357.7s` cold) decisively beat `base` (`16 steps, CFG=2.5+APG, sv=8, sa=3, simple`, `597.6s`): `outer_body_diff 3.3423 vs 1.9048`, `motion_curve_active_ratio 0.9213 vs 0.1685`, `max_freeze_run_s 0.0s vs 0.0417s`, `stutter_ratio 3.5672 vs 4.2127`, `p95_end_diff 165.0 vs 101.0`, crisp finger-tap acting, `~2x` faster. Selected `cold12` for all remaining shots (`S02` `443.9s`, `S03` `318.2s`, `S04B` `213.1s`, `S05` `405.2s`, `S06` `408.4s`; zero re-rolls needed).
+  - **All R31 P0/P1/P2 Defects Eliminated Visually & Verified by Per-Shot VLM Veto**:
+    - `ref_binding`: **`6/6 PASS`**; `drama_audit: PASS []`; `cinema_audit: PASS []` (`ECU/INSERT/MCU/OTS_A/OTS_B/WS`); `evidence_audit: PASS []`.
+    - **`Qwen2.5-Omni-7B` Per-Shot VLM Veto (`StoppingCriteria` + balanced JSON extraction)**: **`6/6 PASS` (`defects=[]`, `trailing_garbage_detected=False`, exact headcount `2/2/2/1/2/2`, zero refusal loop, zero `S07` hallucination)**.
+    - **`S02`**: explicit light cream slip-on slippers (zero loafers), full-length dark-violet track pants (zero shorts), zero pink polka-dot noise, `frz=0.0s`. **`S03`**: empty hand poking button (zero spoiler can), `acting: PASS []`. **`S04A/S04B`**: zero gender-swap, zero briefcase male student, zero 3rd person, `frz=0.0s`. **`S05`**: dark-violet cuff draws sealed cocoa can (`f41` dry, zero steam) pressed to cheek, `acting: PASS []`. **`S06`**: **zero purple sleeve bleed** (cream knit cardigan sleeves on both of Lin You's arms; assembled 1080p **`sleeve_bleed_s06: PASS []`, `bleed_frac=0.0463 <= 0.065`**; 576p preflight `0.0667` ROI edge note), pure midnight-indigo neon bokeh (zero daylight alley jump), `acting: PASS []`.
+    - **Smoothness, Consistency & Motion**: **`cut_smoothness 5/5 PASS []`** (`luma_jump 4.79–19.65`); **`consistency 4/4 PASS []`** (`hist_similarity 0.9043–0.9273`, `highlight_jump 0.0004–0.0548`); **`max_freeze_run_s=0.0s`** and `flatline_seconds=[]` across all 6 shots (`eff_dps 23.81–24.0`).
+    - **Pristine 48 kHz Stem Mastering & Locked Synthetic Voices**: `Qwen3-TTS-12Hz-1.7B-VoiceDesign -> Base` synthetic-only lock (`biometric_clones=0`): `lin_you 263.3 Hz (std=20.7)` vs `shen_xing 216.3 Hz (std=8.7)`, **`f0_gap_hz=47.0 Hz`**. Final mix bypassed H3 Audio-VAE round-trip using pristine 48 kHz dry stems + `distance_acoustics_applied=True` (`audio_gravity: PASS []`, `side-mid=-7.177 dB`; `audio_mood: PASS []`, `centroid=1905.0 Hz`, `tail_end_dbfs=-86.99 dBFS`; EBU R128 **`-15.5 LUFS / LRA 2.8 LU / -1.4 dBTP`**).
+  - **Honest Unrelaxed Numeric Residuals (`whole_film_physics.overall_pass=False`, 6 flags)**:
+    - `shot_acting:S02` (`stutter=4.2686`), `S04A` (`3.6791`), `S04B` (`3.807`): `stutter_2frame_judder` vs `3.5` (2D cel `on-2s` cadence; `S03/S05/S06` passed; all 6 shots `frz=0.0s`).
+    - `spatial_continuity_and_axis`: zero `180°` axis flips across all 5 cuts; single flag `S06` `floorplan_light_side_violation` (`light_cx=0.3176`, bright cream cardigan/faces on `screen-left` in tight closing ECU; `S06` omitted from `motivated_reverse_shots`).
+    - `ma_silence_pocket`: `drop_db=15.43 dB` (`18.775–19.055s`, deeper dip than R31 `14.23 dB`), `pocket_dbfs=-33.36` vs `-34.0` floor (`0.64 dB` hotter due to `-15.5 LUFS` loudnorm target).
+    - `identity_guard:5`: `S06` `bg_day_night_luma_jump` (`81.68..110.45`, `span=28.77`) caused by slow push-in moving bright silver-lavender hair/faces into the upper-border ROI (background visually pure midnight-indigo bokeh).
+    - Visual micro-note: `S05 f41` sealed lid is dry/zero-steam; `f82/f123` shows faint haze near Lin You's cheek/can rim (consistent with breath vapor).
+- **Prior Baseline (`0.5.8.dev0`, Wave 4 / `R31-wave4-neon-banter-colab`)**:
   - `660/660` offline unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`, incl. `7` new tests in `tests/test_wave4_director_craft.py` + clean-subprocess zero heavy imports check).
   - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=272`, `configs=6`, `total_loc=62092`, `over550=2`, `active_errors=0`).
   - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=7673<=7800`, `legacy_loc=51179<=51200`, `adoption=0.1304`, `facades=30`, `islands=0`, `violations=0`, zero v3 top-level heavy deps).
@@ -137,10 +163,15 @@ Colab NVIDIA L4 (`22 GB`), two net-new unhardcoded genres through the v3 Mode A 
   2. **Cinema Camera & Editing Grammar (`CinemaDirectorGrammar`)**: Multi-scale shots inside locked 180° axis (`WS/MS -> OTS-A <-> OTS-B -> Insert hand/prop business -> ECU eyes/blush -> Slow Push-in closing beat`), explicit `J-Cut / L-Cut` audio bridges (`0.25–0.35s`), Match-on-Action cut buffers (no `53.8` slam-cuts), and mandatory micro-motion on closing beats.
   3. **Acting Business & Pre-Render Craft Gate**: Every shot requires concrete physical business + listener (`Uke`) micro-reaction + action-dialogue non-contradiction check; add ref-image structural sanity checks (zero fused props/double fixtures/rubbery hands).
   4. **8-Axis Director + Technical Multimodal Critic (`Qwen2.5-Omni-7B` + MCP Host)**: Extend 4 technical axes with 4 Director's Craft axes (`story_turn_and_stakes`, `dialogue_subtext_and_voice`, `cinematography_and_pacing`, `acting_business_and_reaction`), plus dual-voice age-separated acoustics + unified night-street reverb IR + `0.25s` `Ma` silence pocket before climax line.
-### Wave 5 Candidate Follow-Ups (Post-`R31` Sign-Off)
-- **Tighter Hero Ref Isolation**: Never pass an un-anchored single-object close-up ref (`ref_cocoa_can.png`) into a closing two-shot ECU (`S06`); keep `1024x576` Draft->Hero seed validation or lock an explicit frame-0 compositional guide to prevent wide-shot regression (`S04`) and cardigan color drift.
-- **Reverse-Shot `SceneFloorplanLock` Awareness**: Allow motivated close-up reverse-angle lighting inversion without tripping `spatial_axis_180_flip`, OR pin explicit key-light side anchors in insert/close-up prompts (`S05`).
-- **`Qwen2.5-Omni-7B` Thinker-Only Critic Hygiene**: Add explicit stop tokens / `<|im_end|>` truncation + shot-ID whitelist validation to stop post-JSON refusal loops and hallucinated shot IDs (`S07`).
+### Wave 6 Candidate Follow-Ups (Post-`R32` Sign-Off)
+- **Metric Calibration (do not relax blindly; mask subject pixels instead)**:
+  1. `audit_background_night_consistency`: mask character hair/skin/high-chroma foreground pixels before upper-border luma span so ECU slow push-ins (`S06`) do not trigger false `bg_day_night_luma_jump`.
+  2. `audit_outfit_sleeve_bleed`: mask inner dark torso shirt gap in `S06` ROI (`576p` preflight `0.0667` -> `1080p` `0.0463` PASS).
+  3. Mark closing two-shot ECUs with explicit `motivated_reverse_shots` / ambient bokeh mode in `audit_spatial_continuity_and_axis`, and target `-16.0 LUFS` (or deeper `-38 dBFS` Ma bed ducking) so `ma_pocket_dbfs` stays safely below `-34.0 dBFS`.
+  4. Calibrate `stutter_2frame_judder` separately for authentic Japanese 2D cel `on-2s` cadence (`frz=0.0s`, `eff_dps=24.0`).
+
+### Wave 5 Completed Follow-Ups (Archived From `R31`)
+- Tighter Hero ref isolation (`ref_cocoa_can_sealed_isolated.png` / `open_isolated.png`), Row #0 `<Image N>`/`<d>` token preservation, `RefBindingGuard`, `IdentityGuard`, `motivated_reverse_shots`, `Qwen2.5-Omni-7B` `StoppingCriteria` + balanced JSON extraction, and pristine 48 kHz dry-stem mastering — all shipped in `0.5.9.dev0` (`f8f1b94`) and verified on `R32`.
 - **Hard Operational Redlines (Carry Over)**:
   - **Colab L4**: currently shut down (`remaining_runtimes: []`); never leave L4 idle; always `--reserve-vram 1.5 --fast fp16_accumulation` (never `--highvram`/`--normalvram`); split cells `<= 3 min` / 1 H3 shot per cell.
   - **Hero Video Backbone**: Keep `MiniMax-H3` (`w6a8` + `PrefixStream` + `Ref2VA`) as sole Hero video engine under permitted licensing; never waste GPU benchmarking weaker video DiTs.
