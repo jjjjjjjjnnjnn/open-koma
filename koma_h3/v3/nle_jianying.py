@@ -35,7 +35,7 @@ def _as_payload(timeline: Any) -> dict[str, Any]:
     return dict(data)
 
 
-def _normalize_items(payload: Mapping[str, Any], fps: float) -> tuple[list[dict[str, Any]], int]:
+def _normalize_items(payload: Mapping[str, Any], fps: float, *, apply_head_tail_trim: bool = False) -> tuple[list[dict[str, Any]], int]:
     graph = "items" not in payload and "subshots" not in payload
     if graph and "shots" not in payload: raise ValueError("timeline must contain items, subshots, or shots")
     raw = (payload.get("shots") or ()) if graph else (payload.get("items") if payload.get("items") is not None else payload.get("subshots") or ())
@@ -47,8 +47,10 @@ def _normalize_items(payload: Mapping[str, Any], fps: float) -> tuple[list[dict[
         kind = "ma_gap" if e.get("kind") in ("ma_gap", "gap") else "clip"
         start = cursor if graph else _nonneg_int(e.get("start_frame", cursor), "start_frame")
         raw_frames = _nonneg_int(e.get("frame_count") if graph else e.get("duration_frames", e.get("frames", e.get("frame_count"))), "duration_frames")
-        trim_in = _nonneg_int(e.get("trim_in_frames", 0), "trim_in_frames")
-        trim_out = _nonneg_int(e.get("trim_out_frames", 0), "trim_out_frames")
+        fallback_ht = (not graph) or apply_head_tail_trim
+        trim_in = _nonneg_int(e["trim_in_frames"] if "trim_in_frames" in e else (e.get("trim_head_frames", 0) if fallback_ht else 0), "trim_in_frames")
+        trim_out = _nonneg_int(e["trim_out_frames"] if "trim_out_frames" in e else (e.get("trim_tail_frames", 0) if fallback_ht else 0), "trim_out_frames")
+        handle_head, handle_tail = _nonneg_int(e.get("trim_head_frames", 0), "trim_head_frames"), _nonneg_int(e.get("trim_tail_frames", 0), "trim_tail_frames")
         if raw_frames > 0 and trim_in + trim_out >= raw_frames:
             raise ValueError(f"item {item_id!r} trim_in_frames ({trim_in}) + trim_out_frames ({trim_out}) must be < frame_count ({raw_frames})")
         frames = (raw_frames - trim_in - trim_out) if raw_frames > 0 else 0
@@ -60,12 +62,12 @@ def _normalize_items(payload: Mapping[str, Any], fps: float) -> tuple[list[dict[
         in_ms, out_tail = (int(e.get("audio_in_offset_ms") or 0), int(e.get("audio_out_tail_ms") or 0)) if graph else (-float(e.get("audio_lead_s") or 0.0) * 1000.0, float(e.get("audio_lag_s") or 0.0) * 1000.0)
         a0 = max(0, start + int(round(in_ms * fps / 1000.0)))
         a1 = max(0, start + frames + int(round(out_tail * fps / 1000.0)))
-        items.append({"item_id": item_id, "kind": kind, "start_frame": start, "duration_frames": frames, "raw_frames": raw_frames, "trim_in_frames": trim_in, "trim_out_frames": trim_out, "koma_uchi": koma, "cadence_mode": cadence, "hold_ma": cadence == "hold_ma", "dialogue_text": str(e.get("dialogue_text") or ""), "speaker_id": str(e.get("speaker_id") or ""), "voice_mode": str(e.get("voice_mode") or "on_screen"), "audio_start_frame": a0, "audio_end_frame": a1})
+        items.append({"item_id": item_id, "kind": kind, "start_frame": start, "duration_frames": frames, "raw_frames": raw_frames, "trim_in_frames": trim_in, "trim_out_frames": trim_out, "handle_head_frames": handle_head, "handle_tail_frames": handle_tail, "koma_uchi": koma, "cadence_mode": cadence, "hold_ma": cadence == "hold_ma", "dialogue_text": str(e.get("dialogue_text") or ""), "speaker_id": str(e.get("speaker_id") or ""), "voice_mode": str(e.get("voice_mode") or "on_screen"), "audio_start_frame": a0, "audio_end_frame": a1})
         cursor = max(cursor, start + frames)
     return items, max(_nonneg_int(payload.get("total_frames") or 0, "total_frames"), cursor)
 
 
-def build_jianying_draft_spec(timeline: Any, *, script_name: str = "open_koma_draft", width: int = 3840, height: int = 2160) -> dict[str, Any]:
+def build_jianying_draft_spec(timeline: Any, *, script_name: str = "open_koma_draft", width: int = 3840, height: int = 2160, apply_head_tail_trim: bool = False) -> dict[str, Any]:
     """Convert a ShotGraphV3 or timeline dict into a microsecond-accurate JianYing draft spec."""
     if not isinstance(script_name, str) or not _SCRIPT_NAME_RE.match(script_name): raise ValueError("script_name must match ^[A-Za-z0-9_-]{1,64}$")
     if any(isinstance(v, bool) or not isinstance(v, int) or v <= 0 for v in (width, height)): raise ValueError("width and height must be positive ints")
@@ -73,7 +75,7 @@ def build_jianying_draft_spec(timeline: Any, *, script_name: str = "open_koma_dr
     raw_fps = payload.get("fps", 24)
     if isinstance(raw_fps, bool) or not isinstance(raw_fps, (int, float)) or not math.isfinite(float(raw_fps)) or float(raw_fps) <= 0: raise ValueError("fps must be a finite positive number")
     fps = float(raw_fps)
-    items, total = _normalize_items(payload, fps)
+    items, total = _normalize_items(payload, fps, apply_head_tail_trim=bool(apply_head_tail_trim))
     video_track, audio_track, text_track = [], [], []
     for it in items:
         sid = _redact(it["item_id"])
@@ -81,7 +83,7 @@ def build_jianying_draft_spec(timeline: Any, *, script_name: str = "open_koma_dr
         base = {"segment_id": sid, "kind": it["kind"], "start_us": start_us, "duration_us": dur_us, "end_us": start_us + dur_us}
         if it["kind"] == "ma_gap":
             video_track.append({**base, "material": "", "koma_uchi": "tome", "cadence_mode": "hold_ma", "hold_ma": True, "ma_gap": True, "voice_mode": "O.S."}); continue
-        video_track.append({**base, "material": f"media/{sid}.mp4", "koma_uchi": it["koma_uchi"], "cadence_mode": it["cadence_mode"], "hold_ma": bool(it["hold_ma"]), "ma_gap": False, "voice_mode": it["voice_mode"], "trim_in_frames": it["trim_in_frames"], "trim_out_frames": it["trim_out_frames"], "source_start_us": _us(it["trim_in_frames"], fps)})
+        video_track.append({**base, "material": f"media/{sid}.mp4", "koma_uchi": it["koma_uchi"], "cadence_mode": it["cadence_mode"], "hold_ma": bool(it["hold_ma"]), "ma_gap": False, "voice_mode": it["voice_mode"], "trim_in_frames": it["trim_in_frames"], "trim_out_frames": it["trim_out_frames"], "handle_head_frames": it["handle_head_frames"], "handle_tail_frames": it["handle_tail_frames"], "source_start_us": _us(it["trim_in_frames"], fps)})
         text = _redact(it["dialogue_text"]).strip()
         if not text: continue
         a0, a1 = it["audio_start_frame"], max(it["audio_start_frame"] + 1, it["audio_end_frame"])

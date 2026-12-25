@@ -23,6 +23,10 @@ _ROOT_KEYS = frozenset({"overall_pass", "findings", "summary"})
 _FINDING_KEYS = frozenset({"shot_id", "severity", "axis", "issue", "fix_hint"})
 _THINK_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
 _REFUSAL_RE = re.compile(r"\b(?:i\s+cannot|i\s+am\s+unable|as\s+an\s+ai|sorry,\s+i\s+can't|cannot\s+comply)\b", re.IGNORECASE)
+_ASSISTANT_REFUSAL_PREFIX_RE = re.compile(
+    r"^\s*(?:as\s+an\s+ai\b|sorry,\s*i\s+can'?t\b|i\s+am\s+unable\s+to\s+(?:comply|assist|evaluate|review)\b|i\s+cannot\s+(?:comply|assist|fulfill)\b|cannot\s+comply\b)",
+    re.IGNORECASE,
+)
 
 
 def _dump(payload: dict[str, Any]) -> dict[str, Any]:
@@ -60,7 +64,7 @@ def build_critic_json_schema(valid_shot_ids: Sequence[str]) -> dict[str, Any]:
                         "shot_id": {"type": "string", "enum": ids},
                         "severity": {"type": "string", "enum": list(CRITIC_SEVERITY_ENUM)},
                         "axis": {"type": "string", "enum": list(CRITIC_AXES_ENUM)},
-                        "issue": {"type": "string", "minLength": 1, "maxLength": 300},
+                        "issue": {"type": "string", "minLength": 1, "maxLength": 400},
                         "fix_hint": {"type": "string", "minLength": 1, "maxLength": 300},
                     },
                 },
@@ -116,7 +120,9 @@ def _has_repetition_loop(text: str) -> bool:
     if len(lines) >= 3 and len(set(lines)) <= max(1, len(lines) // 2):
         return True
     words = text.lower().split()
-    if len(words) >= 12:
+    if len(words) >= 4 and any(len(set(words[i:i + 4])) == 1 for i in range(len(words) - 3)):
+        return True
+    if len(words) >= 6:
         trigrams = [tuple(words[i:i + 3]) for i in range(len(words) - 2)]
         if max((trigrams.count(tg) for tg in set(trigrams)), default=0) >= 3:
             return True
@@ -155,8 +161,6 @@ def parse_and_validate_critic_response(raw_text: str, valid_shot_ids: Sequence[s
     if trailing:
         code = "trailing_loop_or_refusal" if (_REFUSAL_RE.search(trailing) or _has_repetition_loop(trailing)) else "trailing_text_after_json"
         return _fail(code)
-    if _REFUSAL_RE.search(stripped):
-        return _fail("refusal_or_loop_detected")
     if not isinstance(parsed, dict):
         return _fail("schema_root_must_be_object")
     unknown_root = sorted(k for k in parsed if k not in _ROOT_KEYS)
@@ -172,7 +176,9 @@ def parse_and_validate_critic_response(raw_text: str, valid_shot_ids: Sequence[s
         defects.append("invalid_overall_pass_type")
     if not isinstance(summary, str) or not summary.strip():
         defects.append("invalid_summary")
-    elif _has_repetition_loop(summary):
+    elif len(summary) > 400:
+        defects.append("field_max_length_exceeded")
+    elif _has_repetition_loop(summary) or _ASSISTANT_REFUSAL_PREFIX_RE.search(summary):
         defects.append("trailing_loop_or_refusal")
     if not isinstance(findings_raw, list):
         defects.append("invalid_findings_type")
@@ -188,16 +194,24 @@ def parse_and_validate_critic_response(raw_text: str, valid_shot_ids: Sequence[s
         if any(k not in item for k in _FINDING_KEYS):
             defects.append("missing_required_field")
             continue
-        sid = str(item["shot_id"]).strip()
+        if any(not isinstance(item[k], str) for k in _FINDING_KEYS):
+            defects.append("invalid_finding_field_type")
+            continue
+        sid, sev, axis = item["shot_id"].strip(), item["severity"].strip(), item["axis"].strip()
+        issue, fix_hint = item["issue"].strip(), item["fix_hint"].strip()
         if sid not in allowed_ids:
             hallucinated.append(sid)
             if "hallucinated_shot_id" not in defects:
                 defects.append("hallucinated_shot_id")
             continue
-        sev, axis = str(item["severity"]).strip(), str(item["axis"]).strip()
-        issue, fix_hint = str(item["issue"]).strip(), str(item["fix_hint"]).strip()
         if sev not in CRITIC_SEVERITY_ENUM or axis not in CRITIC_AXES_ENUM or not issue or not fix_hint:
             defects.append("invalid_finding_enum_or_empty_text")
+            continue
+        if len(item["issue"]) > 400 or len(item["fix_hint"]) > 300:
+            defects.append("field_max_length_exceeded")
+            continue
+        if _has_repetition_loop(issue) or _has_repetition_loop(fix_hint) or _ASSISTANT_REFUSAL_PREFIX_RE.search(issue) or _ASSISTANT_REFUSAL_PREFIX_RE.search(fix_hint):
+            defects.append("refusal_or_loop_detected")
             continue
         clean_findings.append({"shot_id": sid, "severity": sev, "axis": axis, "issue": issue, "fix_hint": fix_hint})
     valid = not defects

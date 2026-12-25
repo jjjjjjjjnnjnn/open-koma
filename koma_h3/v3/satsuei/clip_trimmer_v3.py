@@ -77,9 +77,9 @@ def trim_frames_numpy(
         is_seq = True
     if total < 1:
         raise ValueError("frames must be non-empty")
-    end = (total - trim_out_frames) if target_out_frame is None else int(target_out_frame)
     if target_out_frame is not None and (isinstance(target_out_frame, bool) or not isinstance(target_out_frame, int)):
         raise ValueError("target_out_frame must be an integer or None")
+    end = (total - trim_out_frames) if target_out_frame is None else target_out_frame
     if end > total or trim_in_frames >= end:
         raise ValueError(f"Invalid trim slice [{trim_in_frames}:{end}] for total_frames={total}")
     return seq[trim_in_frames:end].copy() if (is_seq and hasattr(seq, "copy")) else (list(seq[trim_in_frames:end]) if is_seq else frames[trim_in_frames:end].copy())
@@ -103,6 +103,8 @@ def build_ffmpeg_trim_command(
     dst = _validate_media_path(output_path, "output_path")
     if any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in (trim_in_frames, trim_out_frames)):
         raise ValueError("trim_in_frames and trim_out_frames must be ints >= 0")
+    if trim_out_frames > 0 and total_frames is None:
+        raise ValueError("total_frames is required when trim_out_frames > 0")
     timescale = compute_movie_timescale(fps, sample_rate)
     end_frame: int | None = None
     if total_frames is not None:

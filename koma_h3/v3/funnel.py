@@ -219,7 +219,7 @@ def _funnel_summary(result: Mapping[str, Any]) -> dict[str, Any]:
         "seed": result.get("seed"), "style": result.get("style", "auto"), "dry_run": bool(result.get("dry_run", True)),
         "graph_id": graph["graph_id"], "contract_hash": graph["contract_hash"], "shot_count": len(graph.get("shots", [])),
         "playability_passed": bool(result.get("playability_passed", _playability_passed(result.get("playability_report") or {}))),
-        "design_preflight_passed": bool((result.get("design_preflight") or {}).get("passed", True)),
+        "design_preflight_passed": (result.get("design_preflight") or {}).get("passed") is True,
         "hero_plan_hash": hero["plan_hash"], "hero_diff": hero["diff"],
         "hero_rendered_shots": list(hero["rendered_shots"]), "hero_cached_shots": list(hero["cached_shots"]),
         "artifacts": {"draft_graph": "draft_graph_v3.json", "draft_ledger": "draft_ledger.json", "hero_ledger": "hero_ledger.json", "funnel_report": "funnel_report.json"},

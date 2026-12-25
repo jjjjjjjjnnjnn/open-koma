@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Lightweight pure-stdlib JSON-RPC 2.0 stdio MCP plugin for open-koma Phase 3 (6 tools)."""
+"""Lightweight pure-stdlib JSON-RPC 2.0 stdio MCP plugin for open-koma Phase 3 (10 tools)."""
 from __future__ import annotations
 
 from collections.abc import Mapping

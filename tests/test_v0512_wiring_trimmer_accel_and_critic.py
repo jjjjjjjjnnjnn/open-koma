@@ -60,6 +60,7 @@ from koma_h3.v3.engines import (
     REFMOD_EXTRACT_NODE_CLASS,
     REFMOD_LOAD_NODE_CLASS,
     WAN22_NVFP4_LOADER_NODE_CLASS,
+    assert_accel_backend_allowed,
     compile_h3_shot_request,
     patch_workflow_accel_nodes,
 )
@@ -70,6 +71,7 @@ from koma_h3.v3.funnel import (
     shot_graph_v3_from_dict,
 )
 from koma_h3.v3.ir import ShotGraphV3, ShotNodeV3
+from koma_h3.v3.mcp_receipt import build_retry_scene_contract
 from koma_h3.v3.mcp_server import handle_jsonrpc_request
 from koma_h3.v3.nle_jianying import build_jianying_draft_spec
 from koma_h3.v3.profiles import resolve_runtime_profile
@@ -433,6 +435,61 @@ class TestStructuredCriticAndWiring(unittest.TestCase):
         with self.assertRaises(ValueError):
             HybridShotGraphCompiler().compile(bad_g, apache_only=True)
         self.assertFalse(run_graph_design_preflight(bad_g)["passed"])
+
+    def test_wave2_review_regressions_fail_closed_critic_trim_handles_and_contracts(self) -> None:
+        ids = ["S01", "S02"]
+        # Null finding fields must fail closed (no str(None) coercion).
+        null_txt = json.dumps({"overall_pass": True, "findings": [{"shot_id": "S01", "severity": "info", "axis": "motion", "issue": None, "fix_hint": None}], "summary": "Ok"})
+        null_rep = parse_and_validate_critic_response(null_txt, ids)
+        self.assertFalse(null_rep["valid"] or null_rep["overall_pass"])
+        self.assertIn("invalid_finding_field_type", null_rep["defects"])
+        # maxLength enforcement on issue (>400), fix_hint (>300), and summary (>400).
+        long_issue = json.dumps({"overall_pass": True, "findings": [{"shot_id": "S01", "severity": "warn", "axis": "motion", "issue": "x" * 401, "fix_hint": "trim"}], "summary": "Ok"})
+        self.assertIn("field_max_length_exceeded", parse_and_validate_critic_response(long_issue, ids)["defects"])
+        long_hint = json.dumps({"overall_pass": True, "findings": [{"shot_id": "S01", "severity": "warn", "axis": "motion", "issue": "ok", "fix_hint": "y" * 301}], "summary": "Ok"})
+        self.assertIn("field_max_length_exceeded", parse_and_validate_critic_response(long_hint, ids)["defects"])
+        long_sum = json.dumps({"overall_pass": True, "findings": [], "summary": "z" * 401})
+        self.assertIn("field_max_length_exceeded", parse_and_validate_critic_response(long_sum, ids)["defects"])
+        # Repetition loop inside issue must be rejected.
+        loop_issue = json.dumps({"overall_pass": True, "findings": [{"shot_id": "S01", "severity": "warn", "axis": "motion", "issue": "mouth drift loop mouth drift loop mouth drift loop", "fix_hint": "trim"}], "summary": "Ok"})
+        self.assertIn("refusal_or_loop_detected", parse_and_validate_critic_response(loop_issue, ids)["defects"])
+        # Benign analytical observation mentioning "I cannot see" must PASS.
+        benign_txt = json.dumps({"overall_pass": True, "findings": [{"shot_id": "S01", "severity": "info", "axis": "lip_sync", "issue": "I cannot see lips behind mask during turn.", "fix_hint": "Verify occlusion window."}], "summary": "Occluded turn passed."})
+        benign_rep = parse_and_validate_critic_response(benign_txt, ids)
+        self.assertTrue(benign_rep["valid"] and benign_rep["overall_pass"], benign_rep)
+
+        # Trimmer guards: float/bool target_out_frame and trim_out_frames without total_frames.
+        frames = np.zeros((8, 4, 4, 3), dtype=np.uint8)
+        for bad_out in (3.5, True, "4"):
+            with self.subTest(target_out_frame=bad_out), self.assertRaises(ValueError):
+                trim_frames_numpy(frames, target_out_frame=bad_out)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            build_ffmpeg_trim_command("in.mp4", "out.mp4", trim_out_frames=12, total_frames=None)
+
+        # nle_jianying trim_head_frames/trim_tail_frames fallback on timeline items + opt-in graph mode.
+        tl_spec = build_jianying_draft_spec({"fps": 24, "items": [{"subshot_id": "A1", "frame_count": 72, "trim_head_frames": 6, "trim_tail_frames": 6}]})
+        tl_seg = tl_spec["tracks"]["video_track"][0]
+        self.assertEqual((tl_seg["trim_in_frames"], tl_seg["trim_out_frames"], tl_seg["duration_us"]), (6, 6, 2_500_000))
+        g_spec = build_jianying_draft_spec({"fps": 24, "shots": [{"shot_id": "S1", "frame_count": 72, "trim_head_frames": 6, "trim_tail_frames": 6}]}, apply_head_tail_trim=True)
+        self.assertEqual(g_spec["tracks"]["video_track"][0]["duration_us"], 2_500_000)
+
+        # h3_adapter preserves continuity_ambient_bed without appending "zero ambient pad".
+        amb_shot = ShotNodeV3("S01", "hook", 56, "tier_4_pure_diffusion", "minimax_h3_a2", "Rainy alley neon sign.", continuity_ambient_bed="Soft steady rain outside glass.")
+        amb_req = compile_h3_shot_request(amb_shot, license_policy="regional_community_opt_in", region="CN", audio_exclusion_lock=True)
+        self.assertIn("zero BGM", amb_req["audio_exclusion_directive"])
+        self.assertNotIn("zero ambient pad", amb_req["audio_exclusion_directive"])
+        self.assertEqual(amb_req["overall_soundscape"], "Soft steady rain outside glass.")
+
+        # Direct unit tests for assert_accel_backend_allowed & build_retry_scene_contract.
+        self.assertEqual(assert_accel_backend_allowed("wan22_ti2v_5b", apache_only=True), "wan22_ti2v_5b")
+        with self.assertRaises(PermissionError):
+            assert_accel_backend_allowed("ltx2_pro", apache_only=True)
+        with self.assertRaises(PermissionError):
+            assert_accel_backend_allowed("minimax_h3_a2", apache_only=False, region="DE")
+        rc = build_retry_scene_contract("S03", reason="retime hand", render=False, seed=77, next_take_version=3)
+        self.assertEqual((rc["next_take_id"], rc["status"], rc["render_executed"], rc["seed"]), ("S03_take_v03", "planned_only", False, 77))
+        with self.assertRaises(ValueError):
+            build_retry_scene_contract("S03", next_take_version=True)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

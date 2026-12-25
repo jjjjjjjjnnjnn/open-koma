@@ -288,7 +288,14 @@ def compile_h3_shot_request(
         soundscape = DEFAULT_SILENT_SOUNDSCAPE
     else:
         soundscape = "Subtle interior room tone and natural fabric rustle."
-    exclusion_clause = "Strict audio exclusion lock: zero background music, zero BGM, zero ambient pad, zero unscripted sound effects." if audio_exclusion_lock else ""
+    if audio_exclusion_lock:
+        exclusion_clause = (
+            "Strict audio exclusion lock: zero background music, zero BGM, zero unscripted sound effects."
+            if ambient_bed
+            else "Strict audio exclusion lock: zero background music, zero BGM, zero ambient pad, zero unscripted sound effects."
+        )
+    else:
+        exclusion_clause = ""
 
     # Delegate routing to v2.1 empirical M1 winners (A2 dialogue / A3 action).
     route_overrides: dict[str, Any] = {"affirmative_only": bool(affirmative_only)}
