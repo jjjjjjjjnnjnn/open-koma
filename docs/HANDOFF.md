@@ -1,9 +1,26 @@
-# open-koma Session Handoff (`0.5.9.dev0` Wave 5 RefBindingGuard, IdentityGuard, H3 Token Preservation & `R32` Fidelity Benchmark)
+# open-koma Session Handoff (`0.5.10.dev0` Clean-Room Video Design Layer + `cel_satsuei_v3`)
 
-> **Updated**: `2026-12-25` | **Base Code Commit**: `f8f1b94` (Wave 4: `7fc28eb`, Wave 3: `0fd4d5f`+, Wave 2: `33ec143`, Wave 1: `f966b56`, Phase 2B/3: `18fee8b`, Phase 2A: `4d3fb24`, Phase 1: `ae23cf7`, Phase 0: `47be8be`) | **Version**: `0.5.9.dev0` (`Development Status :: 3 - Alpha`)
-> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until human visual+audio sign-off on `R32` 1080p.
+> **Updated**: `2026-12-25` | **Version**: `0.5.10.dev0` (`Development Status :: 3 - Alpha`; prior Wave 5 base `1d32faa` / tag `v0.5.9-dev0`)
+> **Remote Policy**: **Local commit only for `0.5.10.dev0`** — NO `git push`, NO PyPI/HF release until reviewed. Note: `v0.5.9-dev0` GitHub Actions run `51774731661` failed on `windows-latest` solely due to CRLF checkout triggering `assertNotIn(b"\r", raw)` (missing `.gitattributes` `eol=lf`).
 
-## 1. Current Verified State
+## 0. `0.5.10.dev0` Video Design Layer (Offline Only, Zero GPU / Zero L4 Spend)
+
+- **All Strict Gates PASS**:
+  - `682/682` offline unit tests PASS (`243.769s`, `CUDA_VISIBLE_DEVICES=-1`, incl. `15` new tests in `tests/test_video_design_layer.py` reproducing all 4 R32 defects + clean-subprocess zero heavy imports on `import koma_h3.v3.design`).
+  - `scripts/zero_trust_audit.py --phase 3 --strict`: `PASS` (`files=280`, `configs=6`, `total_loc=63925`, `over550=2`, `active_errors=0`).
+  - `scripts/loc_ratchet_audit.py --strict`: `PASS` (`v3_loc=9505<=9800`, `legacy_loc=51180<=51200`, `adoption=0.1566`, `facades=30`, `islands=0`, `violations=0`).
+  - `scripts/oss_preflight_audit.py --skip-tests --json`: `PASS` (`file_count=473`, `error_count=0`, `pending_marker_count=0`, `curated_binary_mib=14.352`).
+  - `run_critic_fuzz_gate()`: `all_passed=true`, `awe=0.0`, `exploits=25/25`, `benign=6/6`, `false_rejects=0`, `wave_d_fuzz=9/9` (`torch_loaded=false`).
+- **New Clean-Room Modules (zero top-level heavy imports, lazy NumPy only)**:
+  - `koma_h3/v3/design/lighting_and_cel.py`: `RefSheetAntiHaloSpec`, `DirectionalLightingSpec`, `compile_neutral_ref_sheet_prompt`, `compile_directional_lighting_clause`, `audit_ref_sheet_anti_halo`, `audit_cel_saturation_and_cleanliness`.
+  - `koma_h3/v3/satsuei/cel_satsuei_v3.py`: `CelSatsueiConfig`, `apply_cel_speckle_scrub`, `apply_saturation_ceiling`, `apply_directional_irotresu_and_para`, `apply_ending_breath_fade`.
+  - `koma_h3/v3/design/composition_and_acting.py`: `CompositionDesignSpec`, `ActingChoreographySpec`, `EndingBreathSpec`, `CHEKHOV_MICRO_PROP_PATTERNS`, `audit_composition_and_staging`, `audit_acting_choreography_and_rhythm`, `audit_ending_breath`.
+  - `koma_h3/v3/design/prop_ledger.py`: `PropInventoryEntry`, `ShotPropUsage`, `PropConservationLedger`, `audit_prop_conservation`.
+  - `koma_h3/v3/design/capsule_recipe.py`: `VideoDesignCapsule` (`allow_nan=False` JSON round-trip), `YOFUKASHI_NIGHT_CAPSULE`, `audit_episode_against_capsule`.
+  - `koma_h3/v3/design/__init__.py` + re-exports in `koma_h3/v3/satsuei/__init__.py` & `koma_h3/v3/__init__.py`.
+- **Protected Homepage Files**: strictly untouched (`README*.md`, `docs/images/*`, `promo_video/*`).
+
+## 1. Current Verified State (Prior Wave 5 `0.5.9.dev0` Baseline)
 
 - **Strict Audits (`0.5.9.dev0`, Wave 5 Multi-Character Fidelity, Token Preservation & Prevention Standard)**:
   - `667/667` offline unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`, incl. `7` new tests in `tests/test_wave5_h3_fidelity_and_identity_guard.py` reproducing R31 `S04`/`S06` regressions and verifying `<Image 1..3>` + `<d>...</d>` token preservation + clean-subprocess zero heavy imports).
