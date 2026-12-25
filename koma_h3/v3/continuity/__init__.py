@@ -64,6 +64,7 @@ from koma_h3.v3.continuity.release_audit_v3 import (
     audit_resolution_authenticity,
     audit_shot_acting_and_motion,
     audit_spatial_continuity_and_axis,
+    audit_video_design_bundle,
     evaluate_whole_film_release,
 )
 from koma_h3.v3.continuity.surgical_repair_v3 import (
@@ -84,7 +85,7 @@ __all__ = [
     "audit_handover_continuity", "audit_ma_silence_pocket", "audit_multiregion_consistency",
     "audit_outfit_sleeve_bleed", "audit_per_shot_vlm_veto", "audit_ref_image_craft",
     "audit_resolution_authenticity", "audit_shot_acting_and_motion", "audit_shot_ref_binding",
-    "audit_spatial_continuity_and_axis", "build_draft_review_packet", "build_per_shot_vlm_audit_prompt",
+    "audit_spatial_continuity_and_axis", "audit_video_design_bundle", "build_draft_review_packet", "build_per_shot_vlm_audit_prompt",
     "build_qwen_omni_critic_prompt", "compile_strict_subject_definitions",
     "create_anime_landmark_roi_provider", "describe_anime_roi_plugin", "evaluate_whole_film_release",
     "extract_first_json_object", "extract_rois_from_28_landmarks", "format_multi_speaker_dialogue_lines",

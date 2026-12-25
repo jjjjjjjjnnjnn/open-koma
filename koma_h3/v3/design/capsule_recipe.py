@@ -35,6 +35,10 @@ class VideoDesignCapsule:
     forbid_full_wrap_rim_halo: bool = True
     prop_conservation_required: bool = True
     chekhov_micro_prop_ban: bool = True
+    pure_black_lineart_ratio_max: float = 0.035
+    tail_brake_last_1s_over_peak_min: float = 0.55
+    tail_brake_sec_4_to_5_over_0_to_4_min: float = 0.65
+    intentional_ma_tome: bool = False
     schema_version: str = "1.0"
     r32_anti_regression_guards: tuple[str, ...] = (
         "forbid_360_magenta_sticker_rim_halo",
@@ -56,12 +60,21 @@ class VideoDesignCapsule:
             "fade_to_black_s_min",
             "fade_to_black_s_max",
             "final_luma_max",
+            "pure_black_lineart_ratio_max",
+            "tail_brake_last_1s_over_peak_min",
+            "tail_brake_sec_4_to_5_over_0_to_4_min",
         ):
             val = float(getattr(self, fname))
             if not math.isfinite(val):
                 raise ValueError(f"{fname} must be finite")
         if self.fade_to_black_s_min > self.fade_to_black_s_max:
             raise ValueError("fade_to_black_s_min must be <= fade_to_black_s_max")
+        if not (0.0 <= self.pure_black_lineart_ratio_max <= 1.0):
+            raise ValueError("pure_black_lineart_ratio_max must be in [0, 1]")
+        if not (0.0 <= self.tail_brake_last_1s_over_peak_min <= 1.0):
+            raise ValueError("tail_brake_last_1s_over_peak_min must be in [0, 1]")
+        if not (0.0 <= self.tail_brake_sec_4_to_5_over_0_to_4_min <= 1.0):
+            raise ValueError("tail_brake_sec_4_to_5_over_0_to_4_min must be in [0, 1]")
 
     def to_dict(self) -> dict[str, Any]:
         payload = asdict(self)
@@ -73,31 +86,58 @@ class VideoDesignCapsule:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> VideoDesignCapsule:
+        """Accept both flat runtime dicts and nested archive capsule schemas."""
         if not isinstance(data, dict):
             raise ValueError("Capsule payload must be a JSON object")
-        guards = data.get("r32_anti_regression_guards", ())
-        if isinstance(guards, list):
-            guards_t = tuple(str(g) for g in guards)
-        else:
-            guards_t = tuple(guards)
+        color = data.get("color_and_lighting") if isinstance(data.get("color_and_lighting"), dict) else {}
+        comp = data.get("composition_and_staging") if isinstance(data.get("composition_and_staging"), dict) else {}
+        rhythm = data.get("rhythm_and_acting") if isinstance(data.get("rhythm_and_acting"), dict) else {}
+        cont = data.get("continuity_and_props") if isinstance(data.get("continuity_and_props"), dict) else {}
+        ending = data.get("ending_breath") if isinstance(data.get("ending_breath"), dict) else {}
+        ext = data.get("empirical_extensions") if isinstance(data.get("empirical_extensions"), dict) else {}
+        ma_cfg = ext.get("ma_pause_and_cadence_tagging") if isinstance(ext.get("ma_pause_and_cadence_tagging"), dict) else {}
+        note = ext.get("open_koma_adapter_note") if isinstance(ext.get("open_koma_adapter_note"), dict) else {}
+        flat_fb = note.get("flat_adapter_payload") if isinstance(note.get("flat_adapter_payload"), dict) else {}
+
+        def _pick(key: str, sources: tuple[dict[str, Any], ...], default: Any) -> Any:
+            for src in sources:
+                if key in src and src[key] is not None:
+                    return src[key]
+            return default
+
+        fade_range = ending.get("fade_to_black_s_range")
+        fade_min_d = float(fade_range[0]) if isinstance(fade_range, (list, tuple)) and len(fade_range) == 2 else 0.8
+        fade_max_d = float(fade_range[1]) if isinstance(fade_range, (list, tuple)) and len(fade_range) == 2 else 1.2
+        guards = _pick("r32_anti_regression_guards", (data, flat_fb), ())
+        guards_t = tuple(str(g) for g in guards) if isinstance(guards, (list, tuple)) else ()
+        raw_ma = _pick("intentional_ma_tome", (data, ext, ma_cfg, flat_fb), False)
+        ma_bool = raw_ma if isinstance(raw_ma, bool) else False
         return cls(
-            capsule_id=str(data["capsule_id"]),
-            display_name=str(data["display_name"]),
-            mood_axis=str(data["mood_axis"]),
-            hsv_sat_p90_max=float(data.get("hsv_sat_p90_max", 0.65)),
-            flat_region_pct_min=float(data.get("flat_region_pct_min", 88.0)),
-            r3_over_r1_max=float(data.get("r3_over_r1_max", 2.4)),
-            backlit_to_lit_rim_max=float(data.get("backlit_to_lit_rim_max", 0.55)),
-            planes_required=int(data.get("planes_required", 3)),
-            negative_space_pct_min=float(data.get("negative_space_pct_min", 35.0)),
-            duration_cv_min=float(data.get("duration_cv_min", 0.25)),
-            fade_to_black_s_min=float(data.get("fade_to_black_s_min", 0.8)),
-            fade_to_black_s_max=float(data.get("fade_to_black_s_max", 1.2)),
-            final_luma_max=float(data.get("final_luma_max", 12.0)),
-            forbid_full_wrap_rim_halo=bool(data.get("forbid_full_wrap_rim_halo", True)),
-            prop_conservation_required=bool(data.get("prop_conservation_required", True)),
-            chekhov_micro_prop_ban=bool(data.get("chekhov_micro_prop_ban", True)),
-            schema_version=str(data.get("schema_version", "1.0")),
+            capsule_id=str(_pick("capsule_id", (data, flat_fb), "")),
+            display_name=str(_pick("display_name", (data, flat_fb), "")),
+            mood_axis=str(_pick("mood_axis", (data, flat_fb), "")),
+            hsv_sat_p90_max=float(_pick("hsv_sat_p90_max", (data, color, flat_fb), 0.65)),
+            flat_region_pct_min=float(_pick("flat_region_pct_min", (data, color, flat_fb), 88.0)),
+            r3_over_r1_max=float(_pick("r3_over_r1_max", (data, color, flat_fb), 2.4)),
+            backlit_to_lit_rim_max=float(_pick("backlit_to_lit_rim_max", (data, color, flat_fb), 0.55)),
+            planes_required=int(_pick("planes_required", (data, comp, flat_fb), 3)),
+            negative_space_pct_min=float(_pick("negative_space_pct_min", (data, comp, flat_fb), 35.0)),
+            duration_cv_min=float(_pick("duration_cv_min", (data, rhythm, flat_fb), 0.25)),
+            fade_to_black_s_min=float(_pick("fade_to_black_s_min", (data, flat_fb), fade_min_d)),
+            fade_to_black_s_max=float(_pick("fade_to_black_s_max", (data, flat_fb), fade_max_d)),
+            final_luma_max=float(_pick("final_luma_max", (data, ending, flat_fb), 12.0)),
+            forbid_full_wrap_rim_halo=bool(_pick("forbid_full_wrap_rim_halo", (data, color, flat_fb), True)),
+            prop_conservation_required=bool(_pick("prop_conservation_required", (data, cont, flat_fb), True)),
+            chekhov_micro_prop_ban=bool(_pick("chekhov_micro_prop_ban", (data, rhythm, flat_fb), True)),
+            pure_black_lineart_ratio_max=float(_pick("pure_black_lineart_ratio_max", (data, ext, color, flat_fb), 0.035)),
+            tail_brake_last_1s_over_peak_min=float(
+                data.get("tail_brake_last_1s_over_peak_min", ma_cfg.get("tail_brake_sec_last_1s_over_peak_min", 0.55))
+            ),
+            tail_brake_sec_4_to_5_over_0_to_4_min=float(
+                data.get("tail_brake_sec_4_to_5_over_0_to_4_min", ma_cfg.get("tail_brake_sec_4_to_5_over_0_to_4_min", 0.65))
+            ),
+            intentional_ma_tome=ma_bool,
+            schema_version=str(_pick("schema_version", (data, flat_fb), "1.0")),
             r32_anti_regression_guards=guards_t,
         )
 
@@ -173,6 +213,14 @@ def audit_episode_against_capsule(
     if capsule.chekhov_micro_prop_ban and metrics.get("micro_prop_ban_passed") is False:
         checked.append("micro_prop_ban_passed")
         defects.append("capsule_chekhov_micro_prop_failed")
+
+    black_r = _num("pure_black_lineart_ratio")
+    if black_r is not None and black_r > capsule.pure_black_lineart_ratio_max:
+        defects.append("capsule_pure_black_lineart_exceeded")
+
+    tail_r = _num("tail_brake_last_1s_over_peak")
+    if tail_r is not None and not capsule.intentional_ma_tome and tail_r < capsule.tail_brake_last_1s_over_peak_min:
+        defects.append("capsule_tail_braking_freeze_detected")
 
     return {
         "passed": not defects,

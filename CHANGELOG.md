@@ -2,6 +2,29 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.11.dev0] - 2026-12-25 (Anti-Slop Design Gates, Cadence/Seam Metrics, Nested Capsule Adapter & `release_audit_v3` Wiring)
+
+> Pre-release `v0.5.11-dev0` built on top of `0.5.10.dev0` (`65cc4d0`). Local commits only, offline CPU verification (`CUDA_VISIBLE_DEVICES=-1`), zero GPU spend.
+
+### Added
+- **Anti-AI-Slop Design Gates (`koma_h3/v3/design/anti_slop_gates.py`, `consistency_gates.py`, lazy NumPy only)**:
+  - Tail-braking detector (`audit_tail_braking`) checking `last_1s / peak_1s < 0.55` (exempting `intentional_ma_tome=True`), `sec_4_5 / sec_0_4 < 0.65` warning, `17k+5` grid overrun, plus `suggest_action_match_trim()` recommending `1.0-1.5s` cut near peak motion.
+  - Prop subtraction (`audit_prop_subtraction`) banning unanchored small desktop appliances and faux-text contract/paper props; `audit_pure_black_lineart_ratio()` (`<= 0.035` configurable); `audit_centered_portrait_bbox()` catching gradient-centroid false-PASS.
+  - Typed `MicroFeatureSpec` invariant lock, `diff_bible_vs_storyboard()` contradiction detector, and fail-closed `audit_keyframe_anchor_binding()` rejecting pure-T2I keyframes lacking character/environment master anchors.
+  - Compound-morph two-cut splitter (`audit_compound_morph_verbs` emitting `Action-Before CU + Action-Result MS`), `audit_keyframe_motion_contradiction()`, and `audit_static_bg_pixel_ratio()` (exempting `intentional_ma_tome=True` and `halftone_card=True`).
+- **Cel Cadence & Seam Sharpness Metrics (`koma_h3/v3/design/cadence_and_seam.py`, lazy NumPy only)**:
+  - `classify_on_twos_cadence()` separating stable `on-2s`/`on-3s` repeated cel cadence (with coherent resumed motion) from irregular stutter glitches.
+  - `audit_seam_sharpness_step()` computing pure-NumPy 2D discrete Laplacian variance ratio (`pre_lap_var`, `post_lap_var`, `step_ratio`) and block-median drift across chunk/shot seams.
+- **`release_audit_v3` Integration & Governance**:
+  - Added `audit_video_design_bundle()` and wired `design_bundle_report` into `evaluate_whole_film_release()`; added optional `allow_on_twos_cadence` on `audit_shot_acting_and_motion()`.
+  - Added concise `Session Context & Subagent Delegation` guidance to `AGENTS.md` and `docs/HANDOFF.md`.
+- **Tests**: Added `tests/test_anti_slop_v0511.py` with inline nested capsule fixtures, `teacup` pure-black ink repros, scale-drift loophole repro, cadence classifier, seam sharpness step, and clean-subprocess zero-heavy-imports check.
+
+### Changed / Fixed
+- **Compositor matte-safe defaults (`koma_h3/satsuei/compositor.py`)**: Neutralized `_MOOD_PRESETS` `contrast`/`saturation` boost multipliers to `<= 1.0` and changed `SatsueiFilmConfig.enable_bloom` default to `False` (net legacy LOC delta `0`).
+- **Nested-to-flat capsule adapter (`koma_h3/v3/design/capsule_recipe.py`)**: Extended `VideoDesignCapsule.from_dict()` to accept both flat runtime dicts and nested archive schemas (including `empirical_extensions`, `pure_black_lineart_ratio_max`, and `intentional_ma_tome`).
+- **Closed `_ken_burns_zoom_suspected` scale-drift loophole (`koma_h3/v3/continuity/release_audit_v3.py`)**: Flagged rigid foreground-vs-background cutout scale drift (`|fg-bg| >= 0.045`) via `_ken_burns_scale_drift_check()` instead of blindly returning `False`.
+
 ## [0.5.10.dev0] - 2026-12-25 (Video Design Layer, `cel_satsuei_v3`, 4-Bug CI Fix & Redesigned READMEs)
 
 > Pre-release `v0.5.10-dev0` built on top of the graduated `v0.5.9-dev0` base chassis (`1d32faa`). Zero GPU spend during design-layer landing; adds clean-room Video Design contracts, pure-NumPy cel satsuei finishing, cross-platform CI remediation, and refreshed 4-language READMEs + HF card.

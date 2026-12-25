@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 import json, math
 from typing import Any
-__all__ = ["audit_shot_acting_and_motion", "audit_resolution_authenticity", "audit_audio_mood_and_layers", "audit_multiregion_consistency", "audit_spatial_continuity_and_axis", "audit_audio_gravity_and_space", "evaluate_whole_film_release"]
+__all__ = ["audit_shot_acting_and_motion", "audit_resolution_authenticity", "audit_audio_mood_and_layers", "audit_multiregion_consistency", "audit_spatial_continuity_and_axis", "audit_audio_gravity_and_space", "audit_video_design_bundle", "evaluate_whole_film_release"]
 def _num(v: Any, name: str, *, lo: float | None = None, hi: float | None = None) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or (lo is not None and v < lo) or (hi is not None and v > hi): raise ValueError(f"{name} must be finite in [{lo}, {hi}], got {v!r}")
     return float(v)
@@ -28,13 +28,13 @@ def _frame_f32(frame: Any, name: str) -> Any:
     if raw.ndim != 3 or raw.shape[-1] not in (1, 3, 4) or raw.shape[0] < 1 or raw.shape[1] < 1: raise ValueError(f"{name} must have shape [H>=1, W>=1, 3], got {tuple(raw.shape)}")
     return _to_f32_255(raw[..., :3] if raw.shape[-1] >= 3 else np.repeat(raw, 3, axis=-1), name)
 
-def _ken_burns_zoom_suspected(active_f: Any) -> bool:
-    """Pure-NumPy rigid 2D zoom/pan detector with zero center-vs-ring parallax (static still image spoof)."""
+def _ken_burns_scale_drift_check(active_f: Any) -> tuple[bool, bool, float]:
+    """Pure-NumPy rigid 2D zoom/pan and FG-vs-BG cutout scale-drift detector."""
     import numpy as np
     from koma_h3.critic.optics_audit import _optics_bilinear, _optics_masked_fit
     t_len = int(active_f.shape[0]); gray = 0.2126 * active_f[..., 0] + 0.7152 * active_f[..., 1] + 0.0722 * active_f[..., 2]
     h, w = gray.shape[1:]; fac = max(1, int(math.ceil(max(h, w) / 128.0))); hc, wc = (h // fac) * fac, (w // fac) * fac
-    if hc // fac < 8 or wc // fac < 8: return False
+    if hc // fac < 8 or wc // fac < 8: return False, False, 0.0
     g = gray[:, :hc, :wc].reshape(t_len, hc // fac, fac, wc // fac, fac).mean(axis=(2, 4)); sh, sw = g.shape[1:]
     step = max(6, min(14, t_len // 4)); pairs = ((2, 2 + step), (t_len // 2, t_len // 2 + step))
     yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float64); cy, cx = (sh - 1) / 2.0, (sw - 1) / 2.0
@@ -42,33 +42,44 @@ def _ken_burns_zoom_suspected(active_f: Any) -> bool:
     m_all = np.zeros((sh, sw), dtype=bool); m_all[my:sh - my, mx:sw - mx] = True
     m_fg = np.zeros((sh, sw), dtype=bool); m_fg[int(0.30 * sh):int(0.70 * sh), int(0.30 * sw):int(0.70 * sw)] = True
     m_bg = m_all & ~m_fg; max_shift = max(4, min(12, max(sh, sw) // 8))
-    if not (np.any(m_all) and np.any(m_fg) and np.any(m_bg)): return False
-    for i0, i1 in pairs:
-        if i1 >= t_len: return False
-        g0, g1 = g[i0], g[i1]
-        full = _optics_masked_fit(g0, g1, m_all, max_shift); fg = _optics_masked_fit(g0, g1, m_fg, max_shift); bg = _optics_masked_fit(g0, g1, m_bg, max_shift)
-        if not (full["ok"] and fg["ok"] and bg["ok"]): return False
-        scale, dx, dy = float(full["scale"]), float(full["dx"]), float(full["dy"])
-        if not (abs(scale - 1.0) >= 0.035 or math.hypot(dx, dy) >= 2.0): return False
-        sy = cy + (yy - cy - dy) / scale; sx = cx + (xx - cx - dx) / scale
-        valid = (sy >= 0.0) & (sy <= sh - 1.0) & (sx >= 0.0) & (sx <= sw - 1.0) & m_all
-        if not np.any(valid): return False
+    if not (np.any(m_all) and np.any(m_fg) and np.any(m_bg)): return False, False, 0.0
+    def _fit_ratio(g0: Any, g1: Any, mask: Any, fit: Mapping[str, Any]) -> float | None:
+        sc, dx, dy = float(fit["scale"]), float(fit["dx"]), float(fit["dy"])
+        sy = cy + (yy - cy - dy) / sc; sx = cx + (xx - cx - dx) / sc
+        valid = (sy >= 0.0) & (sy <= sh - 1.0) & (sx >= 0.0) & (sx <= sw - 1.0) & mask
+        if not np.any(valid): return None
         warped = _optics_bilinear(g0, np.clip(sy, 0.0, sh - 1.0), np.clip(sx, 0.0, sw - 1.0))
-        raw_mae = float(np.mean(np.abs(g1 - g0)[valid])); aligned_mae = float(np.mean(np.abs(g1 - warped)[valid]))
-        if aligned_mae / max(raw_mae, 1e-6) >= 0.50: return False
-        if abs(float(fg["scale"]) - float(bg["scale"])) >= 0.045: return False
-    return True
+        return float(np.mean(np.abs(g1 - warped)[valid])) / max(float(np.mean(np.abs(g1 - g0)[valid])), 1e-6)
+    max_sdelta = 0.0; any_sd = False
+    for i0, i1 in pairs:
+        if i1 >= t_len: return False, False, round(max_sdelta, 4)
+        g0, g1 = g[i0], g[i1]; bg_med = float(np.median(np.abs(g1 - g0)[m_bg]))
+        full = _optics_masked_fit(g0, g1, m_all, max_shift); fg = _optics_masked_fit(g0, g1, m_fg, max_shift); bg = _optics_masked_fit(g0, g1, m_bg, max_shift)
+        if not fg["ok"]: return False, False, round(max_sdelta, 4)
+        fg_s, bg_s = float(fg["scale"]), float(bg["scale"]) if bg["ok"] else 1.0
+        sdelta = abs(fg_s - bg_s); max_sdelta = max(max_sdelta, sdelta)
+        fg_r = _fit_ratio(g0, g1, m_fg, fg); bg_r = _fit_ratio(g0, g1, m_bg, bg) if bg["ok"] else None
+        full_r = _fit_ratio(g0, g1, m_all, full) if full["ok"] else None
+        kb_ok = bool(full["ok"] and bg["ok"] and (abs(float(full["scale"]) - 1.0) >= 0.035 or math.hypot(float(full["dx"]), float(full["dy"])) >= 2.0) and full_r is not None and full_r < 0.50 and sdelta < 0.045)
+        sd_ok = bool(abs(fg_s - 1.0) >= 0.045 and sdelta >= 0.045 and fg_r is not None and fg_r < 0.50 and (bg_med < 1.5 or (bg_r is not None and bg_r < 0.50)))
+        if not (kb_ok or sd_ok): return False, False, round(max_sdelta, 4)
+        any_sd = any_sd or sd_ok
+    return True, any_sd, round(max_sdelta, 4)
 
-def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float] | None = None, fps: float = 24.0, has_dialogue: bool = False, min_eff_dps: float = 4.0, min_outer_body_diff_255: float = 0.70, min_p95_span_255: float = 6.0, max_consecutive_freeze_s: float = 0.55, min_tail70_diff_255: float = 0.90, max_stutter_ratio: float = 3.5, check_ken_burns_zoom: bool = True) -> dict[str, Any]:
-    """Gate whole-film acting/motion: dead freezes, frozen-statue bodies, sticker mouths, post-burst freezes, Ken Burns zoom, 2-frame stutter."""
+def _ken_burns_zoom_suspected(active_f: Any) -> bool:
+    """Backward-compatible rigid 2D zoom + scale-drift spoof check."""
+    return _ken_burns_scale_drift_check(active_f)[0]
+
+def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float] | None = None, fps: float = 24.0, has_dialogue: bool = False, min_eff_dps: float = 4.0, min_outer_body_diff_255: float = 0.70, min_p95_span_255: float = 6.0, max_consecutive_freeze_s: float = 0.55, min_tail70_diff_255: float = 0.90, max_stutter_ratio: float = 3.5, check_ken_burns_zoom: bool = True, allow_on_twos_cadence: bool = False) -> dict[str, Any]:
+    """Gate whole-film acting/motion: dead freezes, frozen-statue bodies, sticker mouths, post-burst freezes, Ken Burns zoom, scale drift, 2-frame stutter."""
     import numpy as np
     from koma_h3.critic.lip_audit import _clamp_roi_xyxy, audit_face_stiffness_and_sticker_mouth
     from koma_h3.critic.temporal_audit import audit_inactivity_shortcut, compute_motion_curve, estimate_eff_dps_from_frames
     fps_f, min_dps, min_outer, min_p95 = _num(fps, "fps", lo=1e-6), _num(min_eff_dps, "min_eff_dps", lo=0.0), _num(min_outer_body_diff_255, "min_outer_body_diff_255", lo=0.0), _num(min_p95_span_255, "min_p95_span_255", lo=0.0)
     max_freeze, min_tail70, max_stutter = _num(max_consecutive_freeze_s, "max_consecutive_freeze_s", lo=0.0), _num(min_tail70_diff_255, "min_tail70_diff_255", lo=0.0), _num(max_stutter_ratio, "max_stutter_ratio", lo=0.0)
     arr_f = _frames_f32(frames, min_t=2); _, h, w, _ = arr_f.shape; t_len = int(arr_f.shape[0])
-    active_f = arr_f; tele: dict[str, Any] = {"max_freeze_run_s": 0.0, "tail70_outer_diff_255": 0.0, "ken_burns_zoom_suspected": False, "stutter_ratio": 0.0, "motion_curve_active_ratio": 0.0, "flatline_seconds": []}
-    post_freeze = zoom_hit = stutter_hit = False
+    active_f = arr_f; tele: dict[str, Any] = {"max_freeze_run_s": 0.0, "tail70_outer_diff_255": 0.0, "ken_burns_zoom_suspected": False, "scale_drift_suspected": False, "max_fg_bg_scale_delta": 0.0, "stutter_ratio": 0.0, "motion_curve_active_ratio": 0.0, "flatline_seconds": []}
+    post_freeze = zoom_hit = drift_hit = stutter_hit = False
     if t_len > 24:
         luma_f = 0.2126 * arr_f[..., 0] + 0.7152 * arr_f[..., 1] + 0.0722 * arr_f[..., 2]; lm = luma_f.mean(axis=(1, 2))
         max_fade = max(1, int(0.6 * fps_f)); lo = max(24, t_len - max_fade); cut = t_len - 1
@@ -97,8 +108,10 @@ def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float
         tele["motion_curve_active_ratio"] = round(float(mc["active_ratio"]), 4) if mc.get("active_ratio") is not None else 0.0
         tele["flatline_seconds"] = [int(x) for x in mc.get("flatline_seconds", [])]
         post_freeze = bool(max_freeze_run > max_freeze or tail70 < min_tail70 or mc.get("flatline_detected"))
-        if check_ken_burns_zoom and len(active_f) >= 24: zoom_hit = _ken_burns_zoom_suspected(active_f)
-        tele["ken_burns_zoom_suspected"] = bool(zoom_hit)
+        if check_ken_burns_zoom and len(active_f) >= 24:
+            zoom_hit, drift_hit, max_sd = _ken_burns_scale_drift_check(active_f)
+            tele["max_fg_bg_scale_delta"] = max_sd
+        tele["ken_burns_zoom_suspected"] = bool(zoom_hit); tele["scale_drift_suspected"] = bool(drift_hit)
         step_full = a_diffs.mean(axis=(1, 2, 3)); best_med = 0.0
         if len(step_full) >= 8:
             plus = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0]); minus = -plus
@@ -110,12 +123,18 @@ def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float
                 best_med = max(best_med, med)
                 if alt >= 5 and med >= max_stutter: stutter_hit = True
         tele["stutter_ratio"] = round(best_med, 4)
+        if allow_on_twos_cadence and len(active_f) >= 5:
+            from koma_h3.v3.design.cadence_and_seam import classify_on_twos_cadence
+            cad = classify_on_twos_cadence(active_f, fps=fps_f, max_stutter_ratio=max_stutter)
+            tele["cadence_class"] = cad["cadence_class"]
+            if cad["is_intentional_cadence"]: stutter_hit = False
     defects: list[str] = []
     if not inact["passed"] or eff_dps < min_dps: defects.append("dead_freeze_motion")
     if outer < min_outer or p95_end < min_p95: defects.append("frozen_body_statue")
     if stiff is not None and not stiff["passed"]: defects.append("stiff_sticker_mouth_detected")
     if post_freeze: defects.append("post_burst_freeze_detected")
     if zoom_hit: defects.append("ken_burns_static_zoom_detected")
+    if drift_hit: defects.append("layer_scale_drift_detected")
     if stutter_hit: defects.append("stutter_2frame_judder")
     return _dump({"passed": not defects, "defects": defects, "eff_dps": round(eff_dps, 4), "outer_body_diff_255": round(outer, 4), "p95_end_diff_255": round(p95_end, 3), "stiffness_ratio": stiff["stiffness_ratio"] if stiff else None, **tele})
 def _lap_var(batch: Any) -> float:
@@ -310,8 +329,52 @@ def audit_audio_gravity_and_space(audio_pcm: Any, sr: int, *, prop_mass_spans: S
                 if "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
     return _dump({"passed": not defects, "defects": defects, "prop_checks": checks, "dialogue_side_minus_mid_db": None if side_minus_mid is None else round(side_minus_mid, 3)})
 
-def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = (), identity_guard_reports: Sequence[Mapping[str, Any]] = (), ref_binding_reports: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
-    """Fail-closed whole-film release aggregator across acting, sharpness, audio, consistency, spatial/audio physics, critic, Wave 4 craft & Wave 5 identity/ref gates."""
+def audit_video_design_bundle(*, capsule: Any = None, episode_metrics: Mapping[str, Any] | None = None, frame_rgb: Any = None, shot_frames: Any = None, seam_pairs: Sequence[tuple[Any, Any]] = (), shot_prompts: Sequence[str] = (), keyframe_bindings: Sequence[Mapping[str, Any]] | None = None, keyframe_motion_pairs: Sequence[tuple[str, str]] = (), bible_micro_features: Any = None, storyboard_micro_features: Any = None, prop_ledger: Any = None, intentional_ma_tome: bool = False, halftone_card: bool = False, allow_centered_symmetry: bool = False, fps: float = 24.0) -> dict[str, Any]:
+    """Run v3/design anti-slop, capsule, cadence, and seam audits inside release_audit_v3."""
+    from koma_h3.v3.design import (
+        VideoDesignCapsule, audit_centered_portrait_bbox, audit_compound_morph_verbs, audit_episode_against_capsule,
+        audit_keyframe_anchor_binding, audit_keyframe_motion_contradiction, audit_prop_conservation, audit_prop_subtraction,
+        audit_pure_black_lineart_ratio, audit_seam_sharpness_step, audit_static_bg_pixel_ratio, audit_tail_braking,
+        classify_on_twos_cadence, diff_bible_vs_storyboard,
+    )
+    checks: dict[str, Any] = {}; defects: list[str] = []
+    def _rec(name: str, rep: Mapping[str, Any]) -> None:
+        checks[name] = dict(rep)
+        if rep.get("passed") is not True:
+            for d in rep.get("defects", ()):
+                if d not in defects: defects.append(str(d))
+            if not rep.get("defects"): defects.append(f"{name}_failed")
+    cap_obj = VideoDesignCapsule.from_dict(dict(capsule)) if isinstance(capsule, Mapping) else capsule
+    if cap_obj is not None and episode_metrics is not None:
+        _rec("capsule_compliance", audit_episode_against_capsule(cap_obj, dict(episode_metrics)))
+    if frame_rgb is not None:
+        black_max = cap_obj.pure_black_lineart_ratio_max if cap_obj is not None else 0.035
+        _rec("pure_black_lineart", audit_pure_black_lineart_ratio(frame_rgb, max_ratio=black_max))
+        _rec("centered_portrait_bbox", audit_centered_portrait_bbox(frame_rgb, allow_centered_symmetry=allow_centered_symmetry))
+    if shot_frames is not None:
+        ma = bool(intentional_ma_tome or (cap_obj is not None and cap_obj.intentional_ma_tome))
+        tb_min = cap_obj.tail_brake_last_1s_over_peak_min if cap_obj is not None else 0.55
+        tb_wmin = cap_obj.tail_brake_sec_4_to_5_over_0_to_4_min if cap_obj is not None else 0.65
+        _rec("tail_braking", audit_tail_braking(shot_frames, fps=fps, intentional_ma_tome=ma, last_1s_over_peak_min=tb_min, sec_4_5_over_0_4_min=tb_wmin))
+        _rec("static_bg_ratio", audit_static_bg_pixel_ratio(shot_frames, intentional_ma_tome=ma, halftone_card=halftone_card))
+        checks["cadence_classification"] = classify_on_twos_cadence(shot_frames, fps=fps)
+    for i, pair in enumerate(seam_pairs):
+        _rec(f"seam_sharpness_{i}", audit_seam_sharpness_step(pair[0], pair[1]))
+    if shot_prompts:
+        _rec("prop_subtraction", audit_prop_subtraction(shot_prompts))
+        _rec("compound_morph_verbs", audit_compound_morph_verbs(shot_prompts))
+    if keyframe_bindings is not None:
+        _rec("keyframe_anchor_binding", audit_keyframe_anchor_binding(keyframe_bindings))
+    for i, (kf, mot) in enumerate(keyframe_motion_pairs):
+        _rec(f"keyframe_motion_contradiction_{i}", audit_keyframe_motion_contradiction(kf, mot))
+    if bible_micro_features is not None and storyboard_micro_features is not None:
+        _rec("micro_feature_diff", diff_bible_vs_storyboard(bible_micro_features, storyboard_micro_features))
+    if prop_ledger is not None:
+        _rec("prop_conservation", audit_prop_conservation(prop_ledger))
+    return _dump({"passed": not defects, "defects": defects, "checks": checks, "checks_run": len(checks)})
+
+def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = (), identity_guard_reports: Sequence[Mapping[str, Any]] = (), ref_binding_reports: Sequence[Mapping[str, Any]] = (), design_bundle_report: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Fail-closed whole-film release aggregator across acting, sharpness, audio, consistency, spatial/audio physics, critic, craft, identity/ref & video design gates."""
     failed: list[str] = []; shot_count = len(shot_acting_reports) if isinstance(shot_acting_reports, Mapping) else 0
     if not isinstance(shot_acting_reports, Mapping): failed.append("shot_acting:invalid")
     elif not shot_acting_reports: failed.append("shot_acting:empty")
@@ -331,4 +394,5 @@ def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, A
     else: failed.extend(f"identity_guard:{i}" for i, rep in enumerate(identity_guard_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
     if isinstance(ref_binding_reports, (str, bytes)) or not isinstance(ref_binding_reports, Sequence): failed.append("ref_binding:invalid")
     else: failed.extend(f"ref_binding:{i}" for i, rep in enumerate(ref_binding_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
+    if design_bundle_report is not None and (not isinstance(design_bundle_report, Mapping) or design_bundle_report.get("passed") is not True): failed.append("video_design_bundle")
     return _dump({"overall_pass": not failed, "failed_gates": failed, "shot_count": shot_count})

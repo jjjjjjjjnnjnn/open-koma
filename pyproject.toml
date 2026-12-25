@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-koma"
-version = "0.5.10.dev0"
+version = "0.5.11.dev0"
 description = "Your GPU, your director. Apache-2.0, zero-gacha local video director harness for 8 GB GPUs."
 readme = "README.md"
 license = "Apache-2.0"

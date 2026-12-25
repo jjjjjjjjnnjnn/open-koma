@@ -31,10 +31,10 @@ from koma_h3.satsuei._compositor_ops import (
 )
 
 _MOOD_PRESETS: dict[str, dict[str, Any]] = {
-    "night_amber_moonlight": {"shadow_tint_rgb": (0.06, 0.11, 0.24), "highlight_tint_rgb": (1.06, 0.89, 0.68), "lineart_tint_rgb": (0.20, 0.16, 0.30), "contrast": 1.08, "saturation": 1.04},
-    "golden_dusk": {"shadow_tint_rgb": (0.14, 0.08, 0.19), "highlight_tint_rgb": (1.08, 0.84, 0.60), "lineart_tint_rgb": (0.30, 0.16, 0.18), "contrast": 1.07, "saturation": 1.08},
-    "cool_moonlight": {"shadow_tint_rgb": (0.05, 0.10, 0.22), "highlight_tint_rgb": (0.86, 0.95, 1.05), "lineart_tint_rgb": (0.16, 0.20, 0.32), "contrast": 1.06, "saturation": 0.96},
-    "daylight_neutral": {"shadow_tint_rgb": (0.02, 0.03, 0.06), "highlight_tint_rgb": (1.01, 1.00, 0.98), "lineart_tint_rgb": (0.18, 0.17, 0.21), "contrast": 1.03, "saturation": 1.02},
+    "night_amber_moonlight": {"shadow_tint_rgb": (0.06, 0.11, 0.24), "highlight_tint_rgb": (1.06, 0.89, 0.68), "lineart_tint_rgb": (0.20, 0.16, 0.30), "contrast": 1.0, "saturation": 1.0},
+    "golden_dusk": {"shadow_tint_rgb": (0.14, 0.08, 0.19), "highlight_tint_rgb": (1.08, 0.84, 0.60), "lineart_tint_rgb": (0.30, 0.16, 0.18), "contrast": 1.0, "saturation": 1.0},
+    "cool_moonlight": {"shadow_tint_rgb": (0.05, 0.10, 0.22), "highlight_tint_rgb": (0.86, 0.95, 1.05), "lineart_tint_rgb": (0.16, 0.20, 0.32), "contrast": 1.0, "saturation": 0.96},
+    "daylight_neutral": {"shadow_tint_rgb": (0.02, 0.03, 0.06), "highlight_tint_rgb": (1.01, 1.00, 0.98), "lineart_tint_rgb": (0.18, 0.17, 0.21), "contrast": 1.0, "saturation": 1.0},
 }
 SUPPORTED_SATSUEI_MOODS: tuple[str, ...] = tuple(_MOOD_PRESETS.keys())
 
@@ -54,7 +54,7 @@ class SatsueiFilmConfig:
     lineart_tint_rgb: tuple[float, float, float] | None = None
     lineart_dark_threshold: float = 0.22
     lineart_soften_strength: float = 0.55
-    enable_bloom: bool = True
+    enable_bloom: bool = False
     bloom_threshold: float = 0.72
     bloom_tight_sigma: float = 3.0
     bloom_wide_sigma: float = 12.0

@@ -1,9 +1,18 @@
-# open-koma Session Handoff (`0.5.10.dev0` Clean-Room Video Design Layer + `cel_satsuei_v3`)
+# open-koma Session Handoff (`0.5.11.dev0` Anti-Slop Design Gates, Cadence/Seam Metrics & `release_audit_v3` Wiring)
 
-> **Updated**: `2026-12-25` | **Version**: `0.5.10.dev0` (`Development Status :: 3 - Alpha`; prior Wave 5 base `1d32faa` / tag `v0.5.9-dev0`)
-> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until reviewed. All 4 root causes of `v0.5.9-dev0` CI run `51774731661` (Windows & Ubuntu, Python 3.10 & 3.12) are fixed locally and verified offline.
+> **Updated**: `2026-12-25` | **Version**: `0.5.11.dev0` (`Development Status :: 3 - Alpha`; prior base `65cc4d0` / `0.5.10.dev0`)
+> **Remote Policy**: **Local commits only** — NO `git push`, NO PyPI/HF release until reviewed.
+> **Session Hygiene**: Main session stays thin (plan/dispatch/aggregate only); delegate heavy research, browsing, coding, benchmarks, and archiving to subagents saving full receipts to scratch JSON; single browser owner per wave; no unsolicited AI-identity disclaimers in public developer threads unless platform-mandated.
 
-## 0.0 Cross-Platform CI `51774731661` Remediation & Full-Repo File Audit (Offline, Zero Push)
+## 0.00 `0.5.11.dev0` Anti-Slop Gates & Community-Hardened Metrics (Offline, Zero Push)
+
+- **Compositor matte-safe defaults**: neutralized `contrast`/`saturation` boost multipliers in `koma_h3/satsuei/compositor.py` `_MOOD_PRESETS` and set `SatsueiFilmConfig.enable_bloom=False` (net legacy LOC delta `0`).
+- **Nested-to-flat capsule adapter**: `VideoDesignCapsule.from_dict()` now accepts both flat runtime dicts and nested archive capsule schemas (including `empirical_extensions`, `pure_black_lineart_ratio_max`, and `intentional_ma_tome`).
+- **New v3 Design Gates (`koma_h3/v3/design/anti_slop_gates.py`, `consistency_gates.py`, `cadence_and_seam.py`)**: tail-braking detector + `17k+5` grid overrun + `suggest_action_match_trim()`, prop subtraction (`desktop_appliance` / `faux_text_paper`), pure-black outline ratio (`<= 0.035`), centered-portrait bbox guard, typed `MicroFeatureSpec` + `diff_bible_vs_storyboard()`, fail-closed `audit_keyframe_anchor_binding()`, compound-morph two-cut splitter, keyframe-vs-motion contradiction linter, Live2D static-BG ratio (exempting `intentional_ma_tome` & `halftone_card`), `classify_on_twos_cadence()`, and `audit_seam_sharpness_step()`.
+- **Release Audit Wiring (`koma_h3/v3/continuity/release_audit_v3.py`)**: closed the `_ken_burns_zoom_suspected` (`|fg-bg| >= 0.045`) scale-drift loophole, added optional `allow_on_twos_cadence`, added `audit_video_design_bundle()`, and wired `design_bundle_report` into `evaluate_whole_film_release()`.
+- **Protected Homepage Files**: strictly untouched (`README*.md`, `docs/images/*`, `promo_video/*`).
+
+## 0.0 Prior `0.5.10.dev0` Cross-Platform CI `51774731661` Remediation & Full-Repo File Audit (Offline, Zero Push)
 
 - **4 Cross-Platform CI Bugs Fixed**:
   1. **Windows CRLF checkout**: added `.gitattributes` enforcing `* text=auto eol=lf` and binary rules for media/weights/archives.

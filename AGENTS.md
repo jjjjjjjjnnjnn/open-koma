@@ -26,3 +26,10 @@ python -X utf8 -B -m unittest discover -s tests -v
 python -X utf8 -B scripts/wish.py --wish "做一个零AI味、赛璐璐手绘感、20秒雨夜反转日漫短片" --backend wan22_apache --apache-only --dry-run --json
 python -X utf8 -B scripts/oss_preflight_audit.py --skip-tests --json
 ```
+
+## Session Context & Subagent Delegation
+
+- Keep the primary session context thin: reserve it for planning, task dispatch, and compact result aggregation.
+- Delegate heavy research, web browsing, coding, benchmarks, and archiving to focused subagents; write detailed outputs and receipts to scratch JSON files and return only compact summaries.
+- Assign at most one browser owner per parallel wave to avoid tab/session contention.
+- Omit unsolicited AI-identity disclaimers in public developer threads unless a platform explicitly mandates disclosure.
