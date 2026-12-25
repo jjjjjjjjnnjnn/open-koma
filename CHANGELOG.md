@@ -2,6 +2,41 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.9.dev0] - 2026-12-25 (Wave 5: RefBindingGuard, IdentityGuard, H3 Token Preservation, Distance Acoustics & R32 Fidelity Benchmark)
+
+> Local dev commits `f8f1b94` / `ab10216` promoted to pre-release `v0.5.9-dev0`. **Base v3 video chassis graduated** after eliminating all multi-character P0/P1/P2 regressions across the 28.96s `R32` benchmark.
+
+### Fixed
+- **Row #0 Critical Token-Preservation Bug (`koma_h3/v3/engines/h3_adapter.py`)**: `_strip_internal_scaffolds()` previously ran greedy `re.sub(r"<[^>]+>", " ", raw)`, silently deleting official MiniMax-H3 `<Image 1..N>`, `<d>`, `</d>`, and `<|cutoff|>` tokens from compiled prompts (impacting `R30` and `R31`). Replaced with an explicit allowlist regex that retains official H3 slot/dialogue markers while still stripping HTML/script tags.
+
+### Added
+- **Strict Reference Binding & Identity Guards (`koma_h3/v3/continuity/ref_binding_guard.py`, `identity_guard.py`)**: `RefImageSlot`, `compile_strict_subject_definitions`, `audit_shot_ref_binding` (blocks unbound refs, missing OTS foreground characters, foreign sleeve/competing background prop contamination, inactive spoiler props), `sanitize_camera_move_clause` (`static_hold` -> living tripod motion), `format_multi_speaker_dialogue_lines`, `audit_outfit_sleeve_bleed`, `audit_background_night_consistency`, and `audit_per_shot_vlm_veto`.
+- **Prevention Standard (`docs/H3_MULTI_CHARACTER_PREVENTION.md`)**: Documents Row #0–#7 root causes and the 7-step mandatory multi-character pre-flight checklist.
+- **Scale-Coupled Distance Acoustics & Per-Shot VLM Hygiene (`director_craft.py`, `floorplan_and_critic.py`, `release_audit_v3.py`, `h3_shot_router.py`)**: `max_dialogue_shot_s=5.8`, `shot_scale_spans` (`EWS/WS` far/wet `-3.0 dB / 0.34`, `OTS/MS` `0.0 dB / 0.18`, `CU/ECU` close/dry `+0.8 dB / 0.10`), `motivated_reverse_shots`, scoped `active_props`, `extract_first_json_object`, and `build_per_shot_vlm_audit_prompt`.
+- **Wave 5 Offline Test Suite**: `tests/test_wave5_h3_fidelity_and_identity_guard.py` (`7` tests; total suite **`667/667` PASS**).
+
+### Verified
+- **Offline strict gates (`0.5.9.dev0`)**: `667/667` unit tests PASS (`CUDA_VISIBLE_DEVICES=-1`); `zero_trust --phase 3 --strict PASS` (`files=274, configs=6, total_loc=62669, over550=2, active_errors=0`); `loc_ratchet --strict PASS` (`v3_loc=8250<=8500, legacy_loc=51180<=51200, adoption=0.1388, facades=30, islands=0, violations=0`); `oss_preflight PASS` (`error_count=0, file_count=466, curated_binary_mib=14.352`); `run_critic_fuzz_gate PASS` (`AWE=0.0, exploits=25/25, false_rejects=0, wave_d_fuzz=9/9`).
+- **Colab L4 `R32-wave5-h3-fidelity-colab` (*Coin Return at 2:30 AM* v2, L4 deleted & zero active sessions verified)**:
+  - Master: `1920x1080`, `695f`, `28.958s`, `31,744,230 B (30.27 MiB)`, EBU R128 `-15.5 LUFS / LRA 2.8 LU / -1.4 dBTP`, `sharpness_ratio=0.5022` PASS (`lap_native=95.321, lap_ref_720=189.802`).
+  - `S04A` A/B (`90f, 1024x576, seed=5204`): `cold12` (`12 steps, CFG=1.0, sv=6, sa=4, beta`) beat `base` (`16 steps, CFG=2.5+APG`): `outer_body_diff 3.3423 vs 1.9048`, `motion_curve_active_ratio 0.9213 vs 0.1685`, `max_freeze_run_s 0.0s vs 0.0417s`, `stutter_ratio 3.5672 vs 4.2127`, `~2x` faster. Zero re-rolls across all 6 shots.
+  - Passes: `ref_binding 6/6 PASS`; **`Qwen2.5-Omni-7B` per-shot VLM veto `6/6 PASS` (`defects=[]`, `trailing_garbage_detected=False`, exact headcount `2/2/2/1/2/2`)**; `sleeve_bleed_s06 PASS` (`0.0463 <= 0.065`); `cut_smoothness 5/5 PASS`; `consistency 4/4 PASS` (`0.9043–0.9273`); `max_freeze_run_s=0.0s` & `flatline_seconds=[]` on all 6 shots; `audio_gravity PASS` (`side-mid=-7.177 dB`); `audio_mood PASS` (`tail=-86.99 dBFS`); synthetic-only `Qwen3-TTS VoiceDesign -> Base` voice lock (`biometric_clones=0`, `lin_you 263.3 Hz std=20.7` vs `shen_xing 216.3 Hz std=8.7`, `f0_gap_hz=47.0 Hz`) mixed from pristine 48 kHz dry stems.
+  - Honest unrelaxed numeric flags (`whole_film_physics.overall_pass=False`, 6 flags): `S02/S04A/S04B` `on-2s` `stutter_2frame_judder` (`3.68–4.27` vs `3.5`), `S06` omitted from `motivated_reverse_shots` (`light_cx=0.3176`, zero `180°` flips across all 5 cuts), `ma_silence_pocket` `drop_db=15.43 dB` / `pocket=-33.36 dBFS` (`0.64 dB` hotter than `-34.0` floor due to `-15.5 LUFS`), and `S06` push-in upper-border `bg_day_night_luma_jump` (`81.68..110.45`, visually pure midnight-indigo bokeh).
+
+## [0.5.8.dev0] - 2026-12-25 (Wave 4: DramaArchitect, CinemaDirectorGrammar, Ref Craft Gate, 8-Axis Critic & R31 1080p)
+
+> Local dev commit `7fc28eb` (promoted cumulatively in `v0.5.9-dev0`). Raised multi-character duration from 13s single-lead to 30s two-character subtext banter under the `neon_night_cel` preset.
+
+### Added
+- **Dramaturgy & Subtext Engine (`koma_h3/v3/brain/drama_architect.py`, pure stdlib)**: `CharacterVoiceProfile`, `SubtextDialogueTurn`, `CharacterSubtextBible`, `audit_subtext_dialogue_bible` (anti-AI epigram/contrast/translationese/bloat lint, subtext bigram-jaccard gap, dual-speaker alternation, `Ma` silence pocket, `>=25 Hz` F0 separation), and `DramaArchitect`.
+- **Cinema Camera & Editing Grammar (`koma_h3/v3/continuity/director_craft.py`)**: `CinemaShotPlan`, `audit_action_dialogue_contradiction`, `audit_cinema_grammar`, `audit_ref_image_craft`, `audit_cut_transition_smoothness`, `apply_wave4_dialogue_ma_and_room_mix`, and `audit_ma_silence_pocket`.
+- **Preset & 8-Axis Critic (`shot_graph_v3.py`, `floorplan_and_critic.py`, `release_audit_v3.py`, `h3_adapter.py`)**: Added `neon_night_cel` style preset, `DIRECTOR_CRITIC_AXES` / `ALL_CRITIC_AXES`, generalized `SceneFloorplanLock`, and `cinema_shot_plan` compilation.
+- **Wave 4 Offline Test Suite**: `tests/test_wave4_director_craft.py` (`7` tests; total suite `660/660` PASS).
+
+### Verified
+- **Offline strict gates (`0.5.8.dev0`)**: `660/660` unit tests PASS; `zero_trust --phase 3 --strict PASS` (`files=272, total_loc=62092, active_errors=0`); `loc_ratchet --strict PASS` (`v3_loc=7673<=7800, legacy_loc=51179<=51200, islands=0`); `oss_preflight PASS` (`error_count=0, AWE=0.0, exploits=25/25`).
+- **`R31-wave4-neon-banter-colab` (*Coin Return at 2:30 AM*, 30.167s stress test)**: `1920x1080`, `724f`, `29.28 MiB`, `-16.0 LUFS / LRA 3.1 / -1.8 dBTP`, `sharpness_ratio=0.5945` PASS, `cuts 4/4 PASS`, `Ma` drop `14.23 dB` PASS, `F0 gap=47.1 Hz`. Exposed `S04` gender-swap/freeze and `S06` sleeve-bleed/daylight-jump regressions, subsequently resolved by Wave 5 (`0.5.9.dev0`).
+
 ## [0.5.7.dev0] - 2026-12-25 (Wave 3: Closed-Loop Multimodal Critic, PrefixStream Continuous AV, SceneFloorplanLock, Unified Room Acoustics & R30 1080p)
 
 > Local dev commits only (no remote push, no PyPI upload). Following forensic falsification of R29's post-burst freeze, Ken Burns 2D zoom, 180° lamp flip, teleporting green jar, sub-bass pocket-watch boom, and bone-dry studio TTS, Wave 3 upgrades `open-koma` from open-loop clip stitching to a closed-loop spatial + multimodal audio-visual director.
