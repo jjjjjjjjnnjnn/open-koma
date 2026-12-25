@@ -100,6 +100,24 @@ def _resolve_shot_kind(shot: ShotNodeV3) -> str:
     return "silent_reaction"
 
 
+_FLOORPLAN_SPATIAL_KEYS: tuple[str, ...] = (
+    "practical_light_anchor", "practical_light_side", "axis_180_camera_side",
+)
+
+
+def _floorplan_lock_clause(floorplan: Any, shot_id: str) -> str:
+    """Extract a sanitized spatial-lock clause from a floorplan object or mapping."""
+    if floorplan is None:
+        return ""
+    clause_fn = getattr(floorplan, "to_prompt_lock_clause", None)
+    if callable(clause_fn):
+        return _as_sentence(str(clause_fn(shot_id) or ""))
+    if isinstance(floorplan, Mapping):
+        parts = [str(floorplan.get(key) or "").strip() for key in _FLOORPLAN_SPATIAL_KEYS]
+        return _as_sentence("; ".join(part for part in parts if part))
+    return ""
+
+
 def compile_h3_shot_request(
     shot: ShotNodeV3,
     *,
@@ -123,11 +141,21 @@ def compile_h3_shot_request(
     portrait_registry: Any | None = None,
     character_ids: Sequence[str] = (),
     preferred_view: str = "front",
+    floorplan: Any | None = None,
+    temporal_beats: Sequence[str] = (),
+    use_prefix_stream: bool = False,
+    prev_latent_file: str = "",
+    prev_clip_index: int = 1,
+    overlap_frames: int = 39,
+    shift_video: float | None = None,
+    shift_audio: float | None = None,
+    use_turbo: bool | None = None,
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
     if not shot.backend_id.startswith("minimax_h3_"):
         raise ValueError(f"h3_adapter only accepts minimax_h3_* backends, got {shot.backend_id!r}")
+    eff_prefix_stream = bool(use_prefix_stream or shot.backend_id == "minimax_h3_prefix_stream")
     from koma_h3.runtime.h3.h3_prompt import H3_FPS, align_h3_canvas, align_h3_frames
     from koma_h3.runtime.h3.h3_shot_router import DEFAULT_SILENT_SOUNDSCAPE, route_h3_shot_profile
     from koma_h3.runtime.h3.h3_workflows import (
@@ -181,7 +209,13 @@ def compile_h3_shot_request(
     authoritative_dur_s = round(authoritative_frames / float(H3_FPS), 4)
 
     # Clean-room diffusion prompt body: zero file paths and zero internal scaffold labels.
+    floorplan_clause = _floorplan_lock_clause(floorplan, shot.shot_id)
+    beats = (temporal_beats,) if isinstance(temporal_beats, str) else tuple(temporal_beats or ())
+    beat_clauses = [sent for sent in (_as_sentence(str(b)) for b in beats if str(b).strip()) if sent]
+    beat_count = len([b for b in beats if str(b).strip()])
     det_parts: list[str] = [style_str]
+    if floorplan_clause:
+        det_parts.append(floorplan_clause)
     for phrase in (shot.practical_light_source, shot.blocking_geometry):
         sent = _as_sentence(phrase)
         if sent:
@@ -212,6 +246,7 @@ def compile_h3_shot_request(
     ongoing_motion = _as_sentence(shot.end_state_ongoing_motion)
     if ongoing_motion:
         det_parts.append(ongoing_motion)
+    det_parts.extend(beat_clauses)
 
     det_combined = _strip_internal_scaffolds(" ".join(p.strip() for p in det_parts if p.strip()))
 
@@ -230,6 +265,13 @@ def compile_h3_shot_request(
         soundscape = "Subtle interior room tone and natural fabric rustle."
 
     # Delegate routing to v2.1 empirical M1 winners (A2 dialogue / A3 action).
+    route_overrides: dict[str, Any] = {}
+    if shift_video is not None:
+        route_overrides["shift_video"] = float(shift_video)
+    if shift_audio is not None:
+        route_overrides["shift_audio"] = float(shift_audio)
+    if use_turbo is not None:
+        route_overrides["use_turbo"] = bool(use_turbo)
     route = route_h3_shot_profile(
         shot_kind,
         has_dialogue=shot.has_dialogue,
@@ -241,6 +283,7 @@ def compile_h3_shot_request(
         dialogue_lines=dlg_lines,
         steps=int(steps),
         target_duration_s=authoritative_dur_s,
+        **route_overrides,
     )
     eff_loras = tuple(extra_loras) if extra_loras is not None else route.extra_loras
     compiled_prompt = _strip_internal_scaffolds(route.compiled_prompt)
@@ -269,7 +312,25 @@ def compile_h3_shot_request(
     for p_uri in portrait_sel.get("ref_images", ()):
         if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
             ref_imgs.append(str(p_uri))
-    if manifest is not None and (has_frame0 or ref_imgs):
+    if manifest is not None and eff_prefix_stream:
+        from koma_h3.runtime.prefix_stream_graph import build_prefix_stream_workflow
+
+        eff_sv = float(shift_video) if shift_video is not None else 12.0
+        eff_sa = float(shift_audio) if shift_audio is not None else 3.0
+        workflow = build_prefix_stream_workflow(
+            manifest, compiled_prompt, width=w, height=h, length=authoritative_frames,
+            overlap_frames=int(overlap_frames), steps=route.steps, cfg=1.0, seed=int(seed),
+            shift_video=eff_sv, shift_audio=eff_sa, sampler_name=route.sampler_name,
+            scheduler=route.scheduler, use_turbo=route.use_turbo,
+            prev_latent_file=str(prev_latent_file or ""), prev_clip_index=int(prev_clip_index),
+            ref_images=ref_imgs or None,
+            ref_audios=([str(frame0_audio)] if (shot.has_dialogue and frame0_audio) else None),
+            filename_prefix=str(filename_prefix),
+        )
+        errs = validate_workflow_json(workflow)
+        if errs:
+            raise ValueError(f"Compiled H3 prefix-stream workflow invalid for {shot.shot_id!r}: {errs}")
+    elif manifest is not None and (has_frame0 or ref_imgs):
         if route.workflow_kind == "fl2va" and has_frame0:
             workflow = build_fl2va_workflow(
                 manifest, compiled_prompt, first_frame=str(frame0_image), width=w, height=h,
@@ -323,6 +384,9 @@ def compile_h3_shot_request(
         "signage_isolated_count": len(shot.signage_overlays),
         "workflow": workflow,
         "content_hash": shot.content_hash,
+        "prefix_stream_enabled": eff_prefix_stream,
+        "floorplan_locked": bool(floorplan is not None),
+        "temporal_beat_count": beat_count,
     }
     voice_identity = shot.voice_identity
     if voice_identity is not None:

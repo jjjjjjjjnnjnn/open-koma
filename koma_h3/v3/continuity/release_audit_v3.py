@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""v3 whole-film release audit: acting/motion, authenticity, audio mood, multi-region consistency."""
+"""v3 whole-film release audit: acting/motion, authenticity, audio mood, multi-region consistency, spatial/audio physics."""
 from __future__ import annotations
 from collections.abc import Mapping, Sequence
 import json, math
 from typing import Any
-__all__ = ["audit_shot_acting_and_motion", "audit_resolution_authenticity", "audit_audio_mood_and_layers", "audit_multiregion_consistency", "evaluate_whole_film_release"]
+__all__ = ["audit_shot_acting_and_motion", "audit_resolution_authenticity", "audit_audio_mood_and_layers", "audit_multiregion_consistency", "audit_spatial_continuity_and_axis", "audit_audio_gravity_and_space", "evaluate_whole_film_release"]
 def _num(v: Any, name: str, *, lo: float | None = None, hi: float | None = None) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or (lo is not None and v < lo) or (hi is not None and v > hi): raise ValueError(f"{name} must be finite in [{lo}, {hi}], got {v!r}")
     return float(v)
@@ -28,23 +28,96 @@ def _frame_f32(frame: Any, name: str) -> Any:
     if raw.ndim != 3 or raw.shape[-1] not in (1, 3, 4) or raw.shape[0] < 1 or raw.shape[1] < 1: raise ValueError(f"{name} must have shape [H>=1, W>=1, 3], got {tuple(raw.shape)}")
     return _to_f32_255(raw[..., :3] if raw.shape[-1] >= 3 else np.repeat(raw, 3, axis=-1), name)
 
-def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float] | None = None, fps: float = 24.0, has_dialogue: bool = False, min_eff_dps: float = 4.0, min_outer_body_diff_255: float = 0.70, min_p95_span_255: float = 6.0) -> dict[str, Any]:
-    """Gate whole-film acting/motion: kill dead freezes, frozen-statue bodies, and sticker mouths."""
+def _ken_burns_zoom_suspected(active_f: Any) -> bool:
+    """Pure-NumPy rigid 2D zoom/pan detector with zero center-vs-ring parallax (static still image spoof)."""
+    import numpy as np
+    from koma_h3.critic.optics_audit import _optics_bilinear, _optics_masked_fit
+    t_len = int(active_f.shape[0]); gray = 0.2126 * active_f[..., 0] + 0.7152 * active_f[..., 1] + 0.0722 * active_f[..., 2]
+    h, w = gray.shape[1:]; fac = max(1, int(math.ceil(max(h, w) / 128.0))); hc, wc = (h // fac) * fac, (w // fac) * fac
+    if hc // fac < 8 or wc // fac < 8: return False
+    g = gray[:, :hc, :wc].reshape(t_len, hc // fac, fac, wc // fac, fac).mean(axis=(2, 4)); sh, sw = g.shape[1:]
+    step = max(6, min(14, t_len // 4)); pairs = ((2, 2 + step), (t_len // 2, t_len // 2 + step))
+    yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float64); cy, cx = (sh - 1) / 2.0, (sw - 1) / 2.0
+    my, mx = max(1, int(round(0.06 * sh))), max(1, int(round(0.06 * sw)))
+    m_all = np.zeros((sh, sw), dtype=bool); m_all[my:sh - my, mx:sw - mx] = True
+    m_fg = np.zeros((sh, sw), dtype=bool); m_fg[int(0.30 * sh):int(0.70 * sh), int(0.30 * sw):int(0.70 * sw)] = True
+    m_bg = m_all & ~m_fg; max_shift = max(4, min(12, max(sh, sw) // 8))
+    if not (np.any(m_all) and np.any(m_fg) and np.any(m_bg)): return False
+    for i0, i1 in pairs:
+        if i1 >= t_len: return False
+        g0, g1 = g[i0], g[i1]
+        full = _optics_masked_fit(g0, g1, m_all, max_shift); fg = _optics_masked_fit(g0, g1, m_fg, max_shift); bg = _optics_masked_fit(g0, g1, m_bg, max_shift)
+        if not (full["ok"] and fg["ok"] and bg["ok"]): return False
+        scale, dx, dy = float(full["scale"]), float(full["dx"]), float(full["dy"])
+        if not (abs(scale - 1.0) >= 0.035 or math.hypot(dx, dy) >= 2.0): return False
+        sy = cy + (yy - cy - dy) / scale; sx = cx + (xx - cx - dx) / scale
+        valid = (sy >= 0.0) & (sy <= sh - 1.0) & (sx >= 0.0) & (sx <= sw - 1.0) & m_all
+        if not np.any(valid): return False
+        warped = _optics_bilinear(g0, np.clip(sy, 0.0, sh - 1.0), np.clip(sx, 0.0, sw - 1.0))
+        raw_mae = float(np.mean(np.abs(g1 - g0)[valid])); aligned_mae = float(np.mean(np.abs(g1 - warped)[valid]))
+        if aligned_mae / max(raw_mae, 1e-6) >= 0.50: return False
+        if abs(float(fg["scale"]) - float(bg["scale"])) >= 0.045: return False
+    return True
+
+def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float] | None = None, fps: float = 24.0, has_dialogue: bool = False, min_eff_dps: float = 4.0, min_outer_body_diff_255: float = 0.70, min_p95_span_255: float = 6.0, max_consecutive_freeze_s: float = 0.55, min_tail70_diff_255: float = 0.90, max_stutter_ratio: float = 3.5, check_ken_burns_zoom: bool = True) -> dict[str, Any]:
+    """Gate whole-film acting/motion: dead freezes, frozen-statue bodies, sticker mouths, post-burst freezes, Ken Burns zoom, 2-frame stutter."""
     import numpy as np
     from koma_h3.critic.lip_audit import _clamp_roi_xyxy, audit_face_stiffness_and_sticker_mouth
-    from koma_h3.critic.temporal_audit import audit_inactivity_shortcut, estimate_eff_dps_from_frames
+    from koma_h3.critic.temporal_audit import audit_inactivity_shortcut, compute_motion_curve, estimate_eff_dps_from_frames
     fps_f, min_dps, min_outer, min_p95 = _num(fps, "fps", lo=1e-6), _num(min_eff_dps, "min_eff_dps", lo=0.0), _num(min_outer_body_diff_255, "min_outer_body_diff_255", lo=0.0), _num(min_p95_span_255, "min_p95_span_255", lo=0.0)
-    arr_f = _frames_f32(frames, min_t=2); arr_u8 = np.clip(np.rint(arr_f), 0.0, 255.0).astype(np.uint8); _, h, w, _ = arr_f.shape
-    eff_dps = float(estimate_eff_dps_from_frames(arr_u8, fps=fps_f)); inact = audit_inactivity_shortcut(arr_u8, fps=fps_f)
-    p95_end = float(np.percentile(np.abs(arr_f[-1] - arr_f[0]), 95)); mask = np.ones((h, w), dtype=bool)
+    max_freeze, min_tail70, max_stutter = _num(max_consecutive_freeze_s, "max_consecutive_freeze_s", lo=0.0), _num(min_tail70_diff_255, "min_tail70_diff_255", lo=0.0), _num(max_stutter_ratio, "max_stutter_ratio", lo=0.0)
+    arr_f = _frames_f32(frames, min_t=2); _, h, w, _ = arr_f.shape; t_len = int(arr_f.shape[0])
+    active_f = arr_f; tele: dict[str, Any] = {"max_freeze_run_s": 0.0, "tail70_outer_diff_255": 0.0, "ken_burns_zoom_suspected": False, "stutter_ratio": 0.0, "motion_curve_active_ratio": 0.0, "flatline_seconds": []}
+    post_freeze = zoom_hit = stutter_hit = False
+    if t_len > 24:
+        luma_f = 0.2126 * arr_f[..., 0] + 0.7152 * arr_f[..., 1] + 0.0722 * arr_f[..., 2]; lm = luma_f.mean(axis=(1, 2))
+        max_fade = max(1, int(0.6 * fps_f)); lo = max(24, t_len - max_fade); cut = t_len - 1
+        while cut > lo and (float(lm[cut]) < 12.0 or float(lm[cut - 1]) > float(lm[cut]) + 0.05): cut -= 1
+        end_lm, drop = float(lm[-1]), float(lm[cut]) - float(lm[-1])
+        if end_lm < 12.0 or (end_lm < 45.0 and drop >= 3.0): active_f = arr_f[:cut]
+        else:
+            c2 = t_len
+            while c2 > 24 and float(lm[c2 - 1]) < 12.0: c2 -= 1
+            active_f = arr_f[:c2]
+    active_u8 = np.clip(np.rint(active_f), 0.0, 255.0).astype(np.uint8)
+    eff_dps = float(estimate_eff_dps_from_frames(active_u8, fps=fps_f)); inact = audit_inactivity_shortcut(active_u8, fps=fps_f)
+    p95_end = float(np.percentile(np.abs(active_f[-1] - active_f[0]), 95)); mask = np.ones((h, w), dtype=bool)
     if mouth_roi is not None: x0, y0, x1, y1 = _clamp_roi_xyxy(mouth_roi, h, w); mask[y0:y1, x0:x1] = False
-    outer = float(np.mean(np.abs(arr_f[1:] - arr_f[:-1])[:, mask])) if np.any(mask) else 0.0
-    stiff = audit_face_stiffness_and_sticker_mouth(arr_u8, mouth_roi=mouth_roi, fps=fps_f) if (has_dialogue and mouth_roi is not None) else None
+    outer = float(np.mean(np.abs(active_f[1:] - active_f[:-1])[:, mask])) if np.any(mask) else 0.0
+    stiff = audit_face_stiffness_and_sticker_mouth(active_u8, mouth_roi=mouth_roi, fps=fps_f) if (has_dialogue and mouth_roi is not None) else None
+    if t_len >= 24:
+        mc = compute_motion_curve(active_u8, fps=fps_f); a_diffs = np.abs(active_f[1:] - active_f[:-1])
+        step_outer = a_diffs[:, mask].mean(axis=(1, 2)) if np.any(mask) else a_diffs.mean(axis=(1, 2, 3))
+        run = best = 0
+        for sd in step_outer:
+            run = run + 1 if float(sd) < 1.0 else 0
+            best = max(best, run)
+        max_freeze_run = best / fps_f; tail70 = float(np.mean(step_outer[int(0.30 * len(step_outer)):])) if len(step_outer) else 0.0
+        tele["max_freeze_run_s"] = round(max_freeze_run, 4); tele["tail70_outer_diff_255"] = round(tail70, 4)
+        tele["motion_curve_active_ratio"] = round(float(mc["active_ratio"]), 4) if mc.get("active_ratio") is not None else 0.0
+        tele["flatline_seconds"] = [int(x) for x in mc.get("flatline_seconds", [])]
+        post_freeze = bool(max_freeze_run > max_freeze or tail70 < min_tail70 or mc.get("flatline_detected"))
+        if check_ken_burns_zoom and len(active_f) >= 24: zoom_hit = _ken_burns_zoom_suspected(active_f)
+        tele["ken_burns_zoom_suspected"] = bool(zoom_hit)
+        step_full = a_diffs.mean(axis=(1, 2, 3)); best_med = 0.0
+        if len(step_full) >= 8:
+            plus = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0]); minus = -plus
+            for i0 in range(len(step_full) - 7):
+                win = step_full[i0:i0 + 8]
+                if float(np.mean(win)) < 3.0: continue
+                signs = np.sign(np.diff(win)); alt = max(int(np.sum(signs == plus)), int(np.sum(signs == minus)))
+                ratios = np.maximum(win[:-1], win[1:]) / np.maximum(np.minimum(win[:-1], win[1:]), 0.1); med = float(np.median(ratios))
+                best_med = max(best_med, med)
+                if alt >= 5 and med >= max_stutter: stutter_hit = True
+        tele["stutter_ratio"] = round(best_med, 4)
     defects: list[str] = []
     if not inact["passed"] or eff_dps < min_dps: defects.append("dead_freeze_motion")
     if outer < min_outer or p95_end < min_p95: defects.append("frozen_body_statue")
     if stiff is not None and not stiff["passed"]: defects.append("stiff_sticker_mouth_detected")
-    return _dump({"passed": not defects, "defects": defects, "eff_dps": round(eff_dps, 4), "outer_body_diff_255": round(outer, 4), "p95_end_diff_255": round(p95_end, 3), "stiffness_ratio": stiff["stiffness_ratio"] if stiff else None})
+    if post_freeze: defects.append("post_burst_freeze_detected")
+    if zoom_hit: defects.append("ken_burns_static_zoom_detected")
+    if stutter_hit: defects.append("stutter_2frame_judder")
+    return _dump({"passed": not defects, "defects": defects, "eff_dps": round(eff_dps, 4), "outer_body_diff_255": round(outer, 4), "p95_end_diff_255": round(p95_end, 3), "stiffness_ratio": stiff["stiffness_ratio"] if stiff else None, **tele})
 def _lap_var(batch: Any) -> float:
     import numpy as np; g = batch.mean(axis=-1); lap = 4.0 * g[..., 1:-1, 1:-1] - g[..., :-2, 1:-1] - g[..., 2:, 1:-1] - g[..., 1:-1, :-2] - g[..., 1:-1, 2:]
     return float(np.mean(np.var(lap, axis=(-2, -1)))) if g.shape[-2] >= 3 and g.shape[-1] >= 3 else 0.0
@@ -119,8 +192,125 @@ def audit_multiregion_consistency(frame_a: Any, frame_b: Any, *, max_highlight_j
     defects = ["cross_shot_style_or_lighting_drift"] if (hist_sim < min_corr or hl_jump > max_hl) else []
     return _dump({"passed": not defects, "defects": defects, "hist_similarity": round(hist_sim, 4), "highlight_jump": round(hl_jump, 4)})
 
-def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
-    """Fail-closed whole-film release aggregator across acting, sharpness authenticity, audio, and consistency gates."""
+def _light_and_blob_stats(frame: Any) -> dict[str, Any]:
+    import numpy as np
+    raw = np.asarray(frame)
+    if raw.ndim == 4:
+        if raw.shape[0] < 1: raise ValueError("shot frame sequence must be non-empty")
+        raw = raw[raw.shape[0] // 2]
+    img = _frame_f32(raw, "shot frame"); h, w = img.shape[:2]; luma = 0.2126 * img[..., 0] + 0.7152 * img[..., 1] + 0.0722 * img[..., 2]
+    hot = luma > 210.0; hot_frac = float(hot.mean()); cx = cy = None; side = "none"
+    if hot_frac >= 0.0015:
+        ys, xs = np.nonzero(hot); cx = float(xs.mean()) / max(w - 1, 1); cy = float(ys.mean()) / max(h - 1, 1)
+        side = "screen-left" if cx < 0.42 else ("screen-right" if cx > 0.58 else "center")
+    gm = (img[..., 1] > img[..., 0] + 15.0) & (img[..., 1] > img[..., 2] + 20.0) & (img[..., 1] > 100.0); gf = float(gm.mean()); gx = gy = None
+    if gf >= 0.005:
+        ys, xs = np.nonzero(gm); gx = float(xs.mean()) / max(w - 1, 1); gy = float(ys.mean()) / max(h - 1, 1)
+    return {"light_side": side, "hot_frac": round(hot_frac, 5), "light_cx": None if cx is None else round(cx, 4), "light_cy": None if cy is None else round(cy, 4), "green_blob_frac": round(gf, 5), "green_blob_cx": None if gx is None else round(gx, 4), "green_blob_cy": None if gy is None else round(gy, 4)}
+
+def audit_spatial_continuity_and_axis(shot_frames: Mapping[str, Any], *, floorplan: Mapping[str, Any] | None = None, motivated_axis_cuts: Sequence[str] = (), max_light_cx_jump: float = 0.30, max_chroma_blob_jump: float = 0.45) -> dict[str, Any]:
+    """Gate cross-shot 180-degree axis flips, practical-light/prop teleports, and floorplan light-side continuity."""
+    if not isinstance(shot_frames, Mapping) or not shot_frames: raise ValueError("shot_frames must be a non-empty mapping of shot_id -> frame")
+    if isinstance(motivated_axis_cuts, (str, bytes)) or not isinstance(motivated_axis_cuts, Sequence): raise ValueError("motivated_axis_cuts must be a sequence of shot ids")
+    if floorplan is not None and not isinstance(floorplan, Mapping): raise ValueError("floorplan must be a mapping or None")
+    max_cx, max_blob = _num(max_light_cx_jump, "max_light_cx_jump", lo=0.0, hi=1.0), _num(max_chroma_blob_jump, "max_chroma_blob_jump", lo=0.0, hi=2.0)
+    motivated = set(motivated_axis_cuts); expected_side = floorplan.get("practical_light_side") if floorplan is not None else None
+    if expected_side is not None and expected_side not in ("screen-left", "screen-right", "center"): raise ValueError(f"floorplan practical_light_side invalid: {expected_side!r}")
+    defects: list[str] = []; per_shot: dict[str, Any] = {}; transitions: list[dict[str, Any]] = []; ids = [str(k) for k in shot_frames.keys()]; frames = list(shot_frames.values())
+    def _add(code: str, bucket: list[str]) -> None:
+        if code not in defects: defects.append(code)
+        if code not in bucket: bucket.append(code)
+    for sid, frame in zip(ids, frames): per_shot[sid] = _light_and_blob_stats(frame)
+    for i in range(1, len(ids)):
+        sid_a, sid_b = ids[i - 1], ids[i]; a, b = per_shot[sid_a], per_shot[sid_b]; tdef: list[str] = []; mot = sid_b in motivated
+        tr: dict[str, Any] = {"from": sid_a, "to": sid_b, "motivated": mot, "axis_180_flip": False, "light_cx_jump": None, "chroma_blob_jump": None, "defects": tdef}
+        if not mot:
+            flip = {a["light_side"], b["light_side"]} == {"screen-left", "screen-right"}; tr["axis_180_flip"] = bool(flip)
+            if flip: _add("spatial_axis_180_flip", tdef)
+            if a["light_cx"] is not None and b["light_cx"] is not None:
+                jump = abs(float(b["light_cx"]) - float(a["light_cx"])); tr["light_cx_jump"] = round(jump, 4)
+                if jump > max_cx: _add("practical_light_teleport", tdef)
+            if a["green_blob_cx"] is not None and b["green_blob_cx"] is not None:
+                jump = math.hypot(float(b["green_blob_cx"]) - float(a["green_blob_cx"]), float(b["green_blob_cy"]) - float(a["green_blob_cy"])); tr["chroma_blob_jump"] = round(jump, 4)
+                if jump > max_blob: _add("prop_teleport_suspected", tdef)
+        transitions.append(tr)
+    opposite = {"screen-left": "screen-right", "screen-right": "screen-left"}.get(expected_side)
+    for sid in ids:
+        per_shot[sid]["floorplan_violation"] = False
+        if opposite is not None and sid not in motivated and per_shot[sid]["light_side"] == opposite:
+            per_shot[sid]["floorplan_violation"] = True; _add("floorplan_light_side_violation", [])
+    return _dump({"passed": not defects, "defects": defects, "per_shot": per_shot, "transitions": transitions})
+
+def _subbass_peak_db(seg: Any, sr: float) -> float:
+    import numpy as np
+    win = max(16, int(round(0.25 * sr)))
+    if seg.size == 0: return -240.0
+    n = win if seg.size >= win else max(16, int(seg.size)); x = seg if seg.size >= n else np.pad(seg, (0, n - seg.size))
+    wins = np.lib.stride_tricks.sliding_window_view(x, n)[:: max(1, n // 4)] if seg.size > win else x[None, :]
+    hann = np.hanning(n); freqs = np.fft.rfftfreq(n, d=1.0 / sr); band = (freqs >= 20.0) & (freqs <= 120.0)
+    if not np.any(band): return -240.0
+    mag2 = np.abs(np.fft.rfft(wins * hann, axis=-1)) ** 2
+    power = 2.0 * np.sum(mag2[:, band], axis=1) / (float(n) ** 2 * max(float(np.mean(hann * hann)), 1e-12))
+    return float(np.max(20.0 * np.log10(np.maximum(np.sqrt(np.maximum(power, 0.0)), 1e-12))))
+
+def audit_audio_gravity_and_space(audio_pcm: Any, sr: int, *, prop_mass_spans: Sequence[Mapping[str, Any]] = (), dialogue_spans_s: Sequence[tuple[float, float]] = (), require_room_reverb: bool = True, max_light_prop_subbass_dbfs: float = -24.0, max_light_prop_subbass_jump_db: float = 12.0, min_dialogue_stereo_reverb_db: float = -18.0) -> dict[str, Any]:
+    """Gate audio physicality: no sub-bass weight on light props and dialogue must carry stereo room reverb."""
+    import numpy as np
+    sr_f = float(_int(sr, "sr", minimum=1)); max_sub = _num(max_light_prop_subbass_dbfs, "max_light_prop_subbass_dbfs", lo=-240.0, hi=40.0); max_jump = _num(max_light_prop_subbass_jump_db, "max_light_prop_subbass_jump_db", lo=0.0); min_rev = _num(min_dialogue_stereo_reverb_db, "min_dialogue_stereo_reverb_db", lo=-240.0, hi=40.0)
+    if isinstance(prop_mass_spans, (str, bytes)) or not isinstance(prop_mass_spans, Sequence): raise ValueError("prop_mass_spans must be a sequence of mappings")
+    if isinstance(dialogue_spans_s, (str, bytes)) or not isinstance(dialogue_spans_s, Sequence): raise ValueError("dialogue_spans_s must be a sequence of (start_s, end_s) pairs")
+    raw = np.asarray(audio_pcm)
+    if raw.ndim not in (1, 2) or raw.size == 0 or not (np.issubdtype(raw.dtype, np.integer) or np.issubdtype(raw.dtype, np.floating)): raise ValueError(f"audio_pcm must be non-empty 1D/2D real, got shape {tuple(raw.shape)} dtype {raw.dtype}")
+    if not np.all(np.isfinite(arr := raw.astype(np.float64))): raise ValueError("audio_pcm contains non-finite values")
+    if np.issubdtype(raw.dtype, np.integer): arr = arr / float(max(abs(int(np.iinfo(raw.dtype).min)), int(np.iinfo(raw.dtype).max)))
+    stereo = False; left = right = None
+    if arr.ndim == 1: mono = arr
+    elif arr.shape[1] == 2: stereo = True; left, right = arr[:, 0], arr[:, 1]; mono = arr.mean(axis=1)
+    elif arr.shape[0] == 2: stereo = True; left, right = arr[0], arr[1]; mono = arr.mean(axis=0)
+    elif arr.shape[1] == 1: mono = arr[:, 0]
+    elif arr.shape[0] == 1: mono = arr[0, :]
+    else: raise ValueError(f"audio_pcm must be mono 1D or stereo [N,2]/[2,N], got shape {tuple(arr.shape)}")
+    n = int(mono.size); defects: list[str] = []; checks: list[dict[str, Any]] = []
+    for idx, item in enumerate(prop_mass_spans):
+        if not isinstance(item, Mapping): raise ValueError(f"prop_mass_spans[{idx}] must be a mapping")
+        st = _num(item.get("start_s"), "prop start_s", lo=0.0); en = _num(item.get("end_s"), "prop end_s", lo=0.0)
+        if en <= st: raise ValueError(f"prop span end must exceed start, got ({st}, {en})")
+        mc = item.get("mass_class")
+        if mc not in ("light_prop", "medium_prop", "heavy_impact"): raise ValueError(f"prop mass_class must be light_prop/medium_prop/heavy_impact, got {mc!r}")
+        label = item.get("label", ""); label = label if isinstance(label, str) else str(label)
+        s0, s1 = min(n, int(round(st * sr_f))), min(n, int(round(en * sr_f))); b0, b1 = max(0, int(round(max(0.0, st - 0.6) * sr_f))), min(n, int(round(st * sr_f)))
+        peak = _subbass_peak_db(mono[s0:s1], sr_f); base = _subbass_peak_db(mono[b0:b1], sr_f); jump = peak - base
+        hit = bool(mc == "light_prop" and peak > max_sub and jump > max_jump)
+        if hit and "audio_gravity_subbass_mismatch" not in defects: defects.append("audio_gravity_subbass_mismatch")
+        checks.append({"label": label, "mass_class": mc, "start_s": round(st, 3), "end_s": round(en, 3), "peak_sub_db": round(peak, 3), "base_sub_db": round(base, 3), "jump_db": round(jump, 3), "flagged": hit})
+    dspans: list[tuple[float, float]] = []
+    for sp in dialogue_spans_s:
+        if not isinstance(sp, (tuple, list)) or len(sp) != 2: raise ValueError(f"each dialogue span must be (start_s, end_s), got {sp!r}")
+        st, en = _num(sp[0], "dialogue span start", lo=0.0), _num(sp[1], "dialogue span end", lo=0.0)
+        if en <= st: raise ValueError(f"dialogue span end must exceed start, got {sp!r}")
+        dspans.append((st, en))
+    side_minus_mid: float | None = None
+    if dspans and bool(require_room_reverb):
+        if not stereo:
+            side_minus_mid = -240.0
+            if "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
+        else:
+            lsegs = []; rsegs = []
+            for st, en in dspans:
+                a, b = max(0, min(n, int(round(st * sr_f)))), max(0, min(n, int(round(en * sr_f))))
+                if b > a: lsegs.append(left[a:b]); rsegs.append(right[a:b])
+            if lsegs:
+                lseg = np.concatenate(lsegs); rseg = np.concatenate(rsegs)
+                mid_rms = float(np.sqrt(np.mean((0.5 * (lseg + rseg)) ** 2))); side_rms = float(np.sqrt(np.mean((0.5 * (lseg - rseg)) ** 2)))
+                side_minus_mid = 20.0 * math.log10(max(side_rms, 1e-12) / max(mid_rms, 1e-12))
+                if side_minus_mid < min_rev and "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
+            else:
+                side_minus_mid = -240.0
+                if "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
+    return _dump({"passed": not defects, "defects": defects, "prop_checks": checks, "dialogue_side_minus_mid_db": None if side_minus_mid is None else round(side_minus_mid, 3)})
+
+def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Fail-closed whole-film release aggregator across acting, sharpness authenticity, audio, consistency, spatial/audio physics, and multimodal critic gates."""
     failed: list[str] = []; shot_count = len(shot_acting_reports) if isinstance(shot_acting_reports, Mapping) else 0
     if not isinstance(shot_acting_reports, Mapping): failed.append("shot_acting:invalid")
     elif not shot_acting_reports: failed.append("shot_acting:empty")
@@ -129,4 +319,7 @@ def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, A
     if not isinstance(audio_report, Mapping) or audio_report.get("passed") is not True: failed.append("audio_mood_and_layers")
     if isinstance(consistency_reports, (str, bytes)) or not isinstance(consistency_reports, Sequence): failed.append("multiregion_consistency:invalid")
     else: failed.extend(f"multiregion_consistency:{i}" for i, rep in enumerate(consistency_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
+    if spatial_continuity_report is not None and (not isinstance(spatial_continuity_report, Mapping) or spatial_continuity_report.get("passed") is not True): failed.append("spatial_continuity_and_axis")
+    if audio_gravity_report is not None and (not isinstance(audio_gravity_report, Mapping) or audio_gravity_report.get("passed") is not True): failed.append("audio_gravity_and_space")
+    if multimodal_critic_report is not None and (not isinstance(multimodal_critic_report, Mapping) or multimodal_critic_report.get("overall_pass") is not True): failed.append("multimodal_av_critic")
     return _dump({"overall_pass": not failed, "failed_gates": failed, "shot_count": shot_count})

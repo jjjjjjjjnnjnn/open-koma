@@ -15,6 +15,9 @@ from typing import Any
 from koma_h3 import __version__ as _KOMA_VERSION
 from koma_h3.v3.brain.playable_linter import lint_shot_graph_playability
 from koma_h3.v3.compiler import HybridShotGraphCompiler
+from koma_h3.v3.continuity.floorplan_and_critic import (
+    apply_critic_patches_to_graph, build_draft_review_packet, parse_multimodal_critic_response,
+)
 from koma_h3.v3.funnel import ModeAFunnelRunner, shot_graph_v3_from_dict
 from koma_h3.v3.ir.capabilities import assert_backend_allowed, normalize_region, resolve_allowed_backends
 from koma_h3.v3.ir.continuity_state import compute_net_frame_budget, lint_keyframe_instant_prompt, lint_motion_process_prompt
@@ -66,6 +69,13 @@ MCP_TOOL_SPECS: tuple[dict[str, Any], ...] = (
     {"name": "koma_job_status", "description": "Query or cancel an async video job by job_id from the bounded in-memory AsyncJobStore.", "inputSchema": {"type": "object", "properties": {
         "job_id": {"type": "string", "minLength": 1}, "cancel": {"type": "boolean", "default": False},
     }, "required": ["job_id"], "additionalProperties": False}},
+    {"name": "koma_draft_review_packet", "description": "Build a strict multimodal draft review packet (video URI, floorplan lock, physics report, Qwen2.5-Omni/host prompt) for closed-loop critique.", "inputSchema": {"type": "object", "properties": {
+        "graph": {"type": "object"}, "draft_video_uri": {"type": "string", "minLength": 1}, "physics_report": {"type": "object"},
+        "floorplan": {"type": "object"}, "review_strip_uris": {"type": "array", "items": {"type": "string"}},
+    }, "required": ["graph", "draft_video_uri", "physics_report"], "additionalProperties": False}},
+    {"name": "koma_apply_critic_patch", "description": "Parse a multimodal critic verdict and apply whitelist-only per-shot patches; returns patched graph, PaperContract diff, and video_receipt.", "inputSchema": {"type": "object", "properties": {
+        "graph": {"type": "object"}, "verdict": {"type": "object"}, "critic_backend": {"type": "string", "default": "mcp_host_vlm"},
+    }, "required": ["graph", "verdict"], "additionalProperties": False}},
 )
 class _ToolError(Exception):
     def __init__(self, code: int, message: str) -> None:
@@ -301,10 +311,20 @@ def _tool_job_status(args: Mapping[str, Any]) -> dict[str, Any]:
     a = _check_args(args, allowed={"job_id", "cancel"}, required=("job_id",), where="koma_job_status")
     job_id, cancel = _as_str(a["job_id"], "job_id", allow_empty=False), _as_bool(a.get("cancel", False), "cancel")
     snap = _JOB_STORE.cancel(job_id) if cancel else _JOB_STORE.get(job_id)
-    if snap is None:
-        raise _ToolError(-32602, "unknown job_id")
+    if snap is None: raise _ToolError(-32602, "unknown job_id")
     return snap
-_TOOL_HANDLERS = {"koma_wish_draft": _tool_wish_draft, "koma_inspect_graph": _tool_inspect_graph, "koma_patch_shot": _tool_patch_shot, "koma_render_hero": _tool_render_hero, "koma_job_submit": _tool_job_submit, "koma_job_status": _tool_job_status}
+def _tool_draft_review_packet(args: Mapping[str, Any]) -> dict[str, Any]:
+    a = _check_args(args, allowed={"graph", "draft_video_uri", "physics_report", "floorplan", "review_strip_uris"}, required=("graph", "draft_video_uri", "physics_report"), where="koma_draft_review_packet")
+    graph = shot_graph_v3_from_dict(a["graph"])
+    return build_draft_review_packet(graph, draft_video_uri=_as_str(a["draft_video_uri"], "draft_video_uri", allow_empty=False), physics_report=a["physics_report"], floorplan=a.get("floorplan"), review_strip_uris=a.get("review_strip_uris") or ())
+def _tool_apply_critic_patch(args: Mapping[str, Any]) -> dict[str, Any]:
+    a = _check_args(args, allowed={"graph", "verdict", "critic_backend"}, required=("graph", "verdict"), where="koma_apply_critic_patch")
+    graph = shot_graph_v3_from_dict(a["graph"])
+    verdict = parse_multimodal_critic_response(a["verdict"], critic_backend=_as_str(a.get("critic_backend", "mcp_host_vlm"), "critic_backend", allow_empty=False))
+    patched, diff = apply_critic_patches_to_graph(graph, verdict)
+    receipt = build_video_receipt(tool_name="koma_apply_critic_patch", request_payload={"graph_id": graph.graph_id, "critic_backend": verdict.critic_backend, "base_contract_hash": graph.contract_hash}, contract_hash=patched.contract_hash, diff={"changed": diff["changed"], "unchanged": diff["unchanged"], "added": [], "removed": []}, quality_gates={"critic_overall_pass": verdict.overall_pass, "applied_ops": len(diff["applied_ops"])})
+    return {"verdict": verdict.to_dict(), "patched_graph": patched.to_dict(), "diff": diff, "contract_hash": patched.contract_hash, "video_receipt": receipt}
+_TOOL_HANDLERS = {"koma_wish_draft": _tool_wish_draft, "koma_inspect_graph": _tool_inspect_graph, "koma_patch_shot": _tool_patch_shot, "koma_render_hero": _tool_render_hero, "koma_job_submit": _tool_job_submit, "koma_job_status": _tool_job_status, "koma_draft_review_packet": _tool_draft_review_packet, "koma_apply_critic_patch": _tool_apply_critic_patch}
 def _handle_tools_call(params: Mapping[str, Any]) -> dict[str, Any]:
     name = params.get("name")
     if not isinstance(name, str) or not name.strip():
