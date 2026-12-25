@@ -2,6 +2,18 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.12.dev0] - 2026-12-25 (End-to-End Design Wiring, Executable Trimmer, Accel Graph Patcher & Grammar-Locked Critic)
+
+> Pre-release `v0.5.12-dev0` (Phase 1 + Phase 2A) built on top of `0.5.11.dev0` (`599ea5b`). Local commit only, zero GPU spend, zero top-level heavy imports (including `numpy`).
+
+### Added
+- **Shared Lazy-NumPy Pixel Utilities (`koma_h3/v3/design/_pixel_common.py`)**: Deduplicated RGB/HSV conversion, box mean, gradient magnitude, and dtype normalization across `lighting_and_cel.py`, `anti_slop_gates.py`, `cel_satsuei_v3.py`, and `identity_guard.py`.
+- **Asset Sheets & Unified Graph Preflight (`koma_h3/v3/design/asset_sheets.py`)**: `BlockingSketchSpec` (fail-closed rejection when annotations/boxes/arrows touch color scene refs), hero-only `ExpressionSheet2x3Spec` (turnaround + 6 neutral-gray emotion states), standalone 16:9 neutral-gray `PropCardSpec` linked to `PropConservationLedger`, non-overwrite `allocate_versioned_asset_id()`, and `run_graph_design_preflight()`.
+- **Executable Action-Match-Cut Trimmer (`koma_h3/v3/satsuei/clip_trimmer_v3.py`)**: Pure lazy-NumPy `trim_frames_numpy()`, `compute_movie_timescale()` (`lcm(48000, fps)`), deterministic FFmpeg trim/concat builders (`-vf trim`/`atrim`, `-bf 0`, `-c copy` numeric concat, `-protocol_whitelist file,pipe`), and optional dry-run-default executor. Updated `nle_jianying.py` to honor `trim_in_frames` / `trim_out_frames`.
+- **License-Gated ComfyUI Accel Patcher (`koma_h3/v3/engines/graph_accel_nodes.py`)**: Pure-stdlib JSON graph patcher injecting `LiteCa bf16` (`K1`/`K3`), `FirstBlockCache` (strictly `steps > 8`, skipped on `pi_h3_dwd`), `RefMod` (`MiniMaxH3RefModExtract/Load/Apply`), `H3_REF_IMAGE_SHORT_EDGE=768`, and `wan22_ti2v_5b` `NVFP4`, enforcing pure Apache-2.0 (`wan22*` only) under `--apache-only`.
+- **Grammar-Locked Critic & GPU Lease Guard (`koma_h3/v3/continuity/structured_critic_v3.py`, Phase 2A)**: Strict JSON Schema (`additionalProperties: false`) and GBNF grammar locking `shot_id` to IR IDs, VRAM-tiered `select_critic_profile()` (`enable_thinking=False`, `mmproj_dtype="f16"`), fail-closed `parse_and_validate_critic_response()`, and `ExclusiveGpuLeaseSpec` (single-engine lock, LLM VRAM yield/CPU fallback, Windows Shared GPU Memory spill guard).
+- **End-to-End v3 Wiring**: Added `ShotAxisAnchorSpec` + `audit_shot_pair_axis_and_sun_side()` (`hflip_recommended`); lowered `SubtextDialogueTurn.target_cps_max` default to `5.0` (hard `8.0`) + `audit_shot_edit_handles()`; added `compose_bg_rife_char_hold()`, `build_halo_free_sharpen_filter()`, `apply_low_strength_color_match(<=0.30)`, and `audit_ycbcr_color_burn()` in `cel_satsuei_v3.py`; added `audio_exclusion_lock=True` on `h3_adapter.py`; added `blocking_sketch`/`expression_sheet` roles on `ref_binding_guard.py`, `expression_sheet_uri` on `portrait_registry.py`, and YCbCr + structured critic hooks in `release_audit_v3.py`; wired `run_graph_design_preflight()` into `compiler.py`, `funnel.py`, and `mcp_server.py`; added `rehearse_shot_graph_pacing()`, `audit_mono_phone_compat()`, `sm120_8gb_safe`/`l4_22gb_hero` profiles, and MCP take-management contracts (`koma_select_scene_take`, `koma_retry_scene` `render=False`).
+
 ## [0.5.11.dev0] - 2026-12-25 (Anti-Slop Design Gates, Cadence/Seam Metrics, Nested Capsule Adapter & `release_audit_v3` Wiring)
 
 > Pre-release `v0.5.11-dev0` built on top of `0.5.10.dev0` (`65cc4d0`). Local commits only, offline CPU verification (`CUDA_VISIBLE_DEVICES=-1`), zero GPU spend.

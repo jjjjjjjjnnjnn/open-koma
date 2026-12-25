@@ -12,7 +12,7 @@ import re
 import threading
 from typing import Any
 
-__all__ = ["AsyncJobStore", "JOB_STATES", "MAX_JOBS_RETAINED", "build_video_receipt"]
+__all__ = ["AsyncJobStore", "JOB_STATES", "MAX_JOBS_RETAINED", "build_retry_scene_contract", "build_video_receipt", "select_scene_take"]
 
 JOB_STATES: tuple[str, ...] = ("queued", "running", "completed", "failed", "cancelled")
 MAX_JOBS_RETAINED = 128
@@ -195,3 +195,69 @@ class AsyncJobStore:
         with self._lock:
             records = list(self._jobs.values())
         return [] if limit == 0 else [self._snapshot(rec) for rec in reversed(records[-limit:])]
+
+
+def select_scene_take(
+    shot_id: str,
+    take_id: str,
+    available_takes: Sequence[str],
+    *,
+    base_contract_hash: str = "",
+) -> dict[str, Any]:
+    """Non-destructive take selection contract preserving all unchosen takes."""
+    sid, tid = _redact_text(str(shot_id or "").strip()), _redact_text(str(take_id or "").strip())
+    if not sid or not tid:
+        raise ValueError("shot_id and take_id must be non-empty")
+    takes = [_redact_text(str(t).strip()) for t in (available_takes or ()) if str(t).strip()]
+    if not takes or tid not in takes:
+        raise ValueError(f"take_id {tid!r} not in available_takes {takes!r}")
+    preserved = [t for t in takes if t != tid]
+    receipt = build_video_receipt(
+        tool_name="select_scene_take",
+        request_payload={"shot_id": sid, "take_id": tid, "available_takes": takes},
+        contract_hash=base_contract_hash or sid,
+        diff={"selected_take": tid, "preserved_takes": preserved, "deleted_takes": []},
+        non_destructive=True,
+    )
+    payload = {"ok": True, "shot_id": sid, "selected_take_id": tid, "preserved_takes": preserved, "source_files_overwritten": False, "video_receipt": receipt}
+    _strict_dumps(payload)
+    return payload
+
+
+def build_retry_scene_contract(
+    shot_id: str,
+    *,
+    reason: str = "",
+    render: bool = False,
+    seed: int | None = None,
+    next_take_version: int = 2,
+    base_contract_hash: str = "",
+) -> dict[str, Any]:
+    """Plan a non-overwrite scene retry take; defaults to `render=False` (plan-only, zero GPU)."""
+    sid = _redact_text(str(shot_id or "").strip())
+    if not sid:
+        raise ValueError("shot_id must be non-empty")
+    if isinstance(next_take_version, bool) or not isinstance(next_take_version, int) or next_take_version < 1:
+        raise ValueError("next_take_version must be an int >= 1")
+    if not isinstance(render, bool):
+        raise ValueError("render must be a bool")
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+        raise ValueError("seed must be an int or None")
+    next_id = f"{sid}_take_v{next_take_version:02d}"
+    clean_reason = _redact_text(str(reason or "").strip())
+    receipt = build_video_receipt(
+        tool_name="retry_scene",
+        request_payload={"shot_id": sid, "reason": clean_reason, "render": render, "seed": seed, "next_take_id": next_id},
+        contract_hash=base_contract_hash or sid,
+        diff={"new_take_id": next_id, "overwrite_existing": False},
+        quality_gates={"render_executed": False if not render else None},
+        non_destructive=True,
+    )
+    payload = {
+        "ok": True, "shot_id": sid, "next_take_id": next_id, "reason": clean_reason,
+        "render": render, "render_executed": False, "seed": seed,
+        "status": "planned_only" if not render else "queued_for_render",
+        "source_files_overwritten": False, "video_receipt": receipt,
+    }
+    _strict_dumps(payload)
+    return payload

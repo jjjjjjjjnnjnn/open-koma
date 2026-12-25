@@ -46,7 +46,12 @@ def _normalize_items(payload: Mapping[str, Any], fps: float) -> tuple[list[dict[
         item_id = str(e.get("shot_id") or e.get("subshot_id") or f"item_{idx + 1}")
         kind = "ma_gap" if e.get("kind") in ("ma_gap", "gap") else "clip"
         start = cursor if graph else _nonneg_int(e.get("start_frame", cursor), "start_frame")
-        frames = _nonneg_int(e.get("frame_count") if graph else e.get("duration_frames", e.get("frames", e.get("frame_count"))), "duration_frames")
+        raw_frames = _nonneg_int(e.get("frame_count") if graph else e.get("duration_frames", e.get("frames", e.get("frame_count"))), "duration_frames")
+        trim_in = _nonneg_int(e.get("trim_in_frames", 0), "trim_in_frames")
+        trim_out = _nonneg_int(e.get("trim_out_frames", 0), "trim_out_frames")
+        if raw_frames > 0 and trim_in + trim_out >= raw_frames:
+            raise ValueError(f"item {item_id!r} trim_in_frames ({trim_in}) + trim_out_frames ({trim_out}) must be < frame_count ({raw_frames})")
+        frames = (raw_frames - trim_in - trim_out) if raw_frames > 0 else 0
         koma = str(e.get("koma_uchi") or ("tome" if e.get("kind") == "hold_ma" else _CADENCE_TO_KOMA.get(str(e.get("cadence_mode") or ""), "on-2s")))
         koma = "tome" if koma == "hold_ma" else (koma if koma in _KOMA_TO_CADENCE else "on-2s")
         cadence = str(e.get("cadence_mode") or _KOMA_TO_CADENCE[koma])
@@ -55,7 +60,7 @@ def _normalize_items(payload: Mapping[str, Any], fps: float) -> tuple[list[dict[
         in_ms, out_tail = (int(e.get("audio_in_offset_ms") or 0), int(e.get("audio_out_tail_ms") or 0)) if graph else (-float(e.get("audio_lead_s") or 0.0) * 1000.0, float(e.get("audio_lag_s") or 0.0) * 1000.0)
         a0 = max(0, start + int(round(in_ms * fps / 1000.0)))
         a1 = max(0, start + frames + int(round(out_tail * fps / 1000.0)))
-        items.append({"item_id": item_id, "kind": kind, "start_frame": start, "duration_frames": frames, "koma_uchi": koma, "cadence_mode": cadence, "hold_ma": cadence == "hold_ma", "dialogue_text": str(e.get("dialogue_text") or ""), "speaker_id": str(e.get("speaker_id") or ""), "voice_mode": str(e.get("voice_mode") or "on_screen"), "audio_start_frame": a0, "audio_end_frame": a1})
+        items.append({"item_id": item_id, "kind": kind, "start_frame": start, "duration_frames": frames, "raw_frames": raw_frames, "trim_in_frames": trim_in, "trim_out_frames": trim_out, "koma_uchi": koma, "cadence_mode": cadence, "hold_ma": cadence == "hold_ma", "dialogue_text": str(e.get("dialogue_text") or ""), "speaker_id": str(e.get("speaker_id") or ""), "voice_mode": str(e.get("voice_mode") or "on_screen"), "audio_start_frame": a0, "audio_end_frame": a1})
         cursor = max(cursor, start + frames)
     return items, max(_nonneg_int(payload.get("total_frames") or 0, "total_frames"), cursor)
 
@@ -76,7 +81,7 @@ def build_jianying_draft_spec(timeline: Any, *, script_name: str = "open_koma_dr
         base = {"segment_id": sid, "kind": it["kind"], "start_us": start_us, "duration_us": dur_us, "end_us": start_us + dur_us}
         if it["kind"] == "ma_gap":
             video_track.append({**base, "material": "", "koma_uchi": "tome", "cadence_mode": "hold_ma", "hold_ma": True, "ma_gap": True, "voice_mode": "O.S."}); continue
-        video_track.append({**base, "material": f"media/{sid}.mp4", "koma_uchi": it["koma_uchi"], "cadence_mode": it["cadence_mode"], "hold_ma": bool(it["hold_ma"]), "ma_gap": False, "voice_mode": it["voice_mode"]})
+        video_track.append({**base, "material": f"media/{sid}.mp4", "koma_uchi": it["koma_uchi"], "cadence_mode": it["cadence_mode"], "hold_ma": bool(it["hold_ma"]), "ma_gap": False, "voice_mode": it["voice_mode"], "trim_in_frames": it["trim_in_frames"], "trim_out_frames": it["trim_out_frames"], "source_start_us": _us(it["trim_in_frames"], fps)})
         text = _redact(it["dialogue_text"]).strip()
         if not text: continue
         a0, a1 = it["audio_start_frame"], max(it["audio_start_frame"] + 1, it["audio_end_frame"])

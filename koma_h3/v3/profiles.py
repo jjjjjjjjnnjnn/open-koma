@@ -40,6 +40,44 @@ RUNTIME_PROFILES: dict[str, dict[str, Any]] = {
         "target_canvas": [3840, 2160],
         "preferred_role": "offline_tests_and_coprocessor",
     },
+    "sm120_8gb_safe": {
+        "profile": "sm120_8gb_safe",
+        "label": "Local RTX 5060 8 GB Safe (Blackwell sm_120, DynamicSwap Exact)",
+        "vram_gb": 8,
+        "gpu_arch": "sm_120",
+        "comfyui_args": ("--reserve-vram", "2", "--disable-pinned-memory"),
+        "forbidden_flags": ("--highvram", "--normalvram"),
+        "swap_mode": "DynamicSwap Exact",
+        "liteca_dtype": "bf16",
+        "int8_video_vae": True,
+        "exclusive_gpu_lock": True,
+        "llm_vram_yield": True,
+        "real_cugan_tile": 512,
+        "real_cugan_passes": 1,
+        "default_h3_quant": "Q4_K",
+        "voxcpm2_sample_rate": 48000,
+        "target_canvas": [3840, 2160],
+        "preferred_role": "sm120_safe_local_hero",
+    },
+    "l4_22gb_hero": {
+        "profile": "l4_22gb_hero",
+        "label": "Colab NVIDIA L4 22 GB Hero (sm_89)",
+        "vram_gb": 22,
+        "gpu_arch": "sm_89",
+        "comfyui_args": ("--reserve-vram", "1.5", "--fast", "fp16_accumulation"),
+        "forbidden_flags": ("--highvram", "--normalvram"),
+        "swap_mode": "DynamicSwap Exact",
+        "liteca_dtype": "bf16",
+        "int8_video_vae": False,
+        "exclusive_gpu_lock": True,
+        "llm_vram_yield": False,
+        "real_cugan_tile": 1024,
+        "real_cugan_passes": 1,
+        "default_h3_quant": "w6a8",
+        "voxcpm2_sample_rate": 48000,
+        "target_canvas": [3840, 2160],
+        "preferred_role": "l4_22gb_hero_render",
+    },
 }
 
 
@@ -108,6 +146,9 @@ def resolve_runtime_profile(
         "hardware_budget": budget,
         "safe_prompt": safe_prompt,
     }
+    for opt_key in ("swap_mode", "liteca_dtype", "int8_video_vae", "exclusive_gpu_lock", "llm_vram_yield"):
+        if opt_key in base:
+            resolved[opt_key] = base[opt_key]
     # Guarantee strict RFC-8259 JSON (no NaN/Infinity, no non-serializable values).
     json.dumps(resolved, ensure_ascii=False, allow_nan=False)
     return resolved

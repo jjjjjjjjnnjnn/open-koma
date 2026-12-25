@@ -91,12 +91,16 @@ class CharacterPortraitEntry:
     views: tuple[PortraitViewRef, ...]
     notes: str = ""
     asset_kind: str = "character"
+    expression_sheet_uri: str = ""
     def __post_init__(self) -> None:
         for fname in ("character_id", "display_name", "hair_palette_descriptor", "costume_anchor"):
             object.__setattr__(self, fname, _nonempty_str(getattr(self, fname), f"CharacterPortraitEntry.{fname}"))
         kind = self.asset_kind.strip().lower() if isinstance(self.asset_kind, str) else ""
         if kind not in ("character", "prop", "location"): raise ValueError(f"CharacterPortraitEntry.asset_kind must be character|prop|location, got {self.asset_kind!r}")
         object.__setattr__(self, "asset_kind", kind)
+        if not isinstance(self.expression_sheet_uri, str): raise ValueError("CharacterPortraitEntry.expression_sheet_uri must be a string")
+        es_uri = _validate_rel_uri(self.expression_sheet_uri, "CharacterPortraitEntry.expression_sheet_uri") if self.expression_sheet_uri.strip() else ""
+        object.__setattr__(self, "expression_sheet_uri", es_uri)
         if (not isinstance(self.views, (tuple, list)) or not self.views or any(not isinstance(r, PortraitViewRef) for r in self.views) or len({r.view for r in self.views}) != len(self.views) or not isinstance(self.notes, str)):
             raise ValueError("CharacterPortraitEntry.views must be non-empty unique PortraitViewRef items; notes must be str")
         object.__setattr__(self, "views", tuple(self.views))
@@ -104,12 +108,12 @@ class CharacterPortraitEntry:
     def get_view(self, preferred_view: str = "front") -> PortraitViewRef:
         return next((r for r in self.views if r.view == str(preferred_view or "").strip().lower()), None) or next((r for r in self.views if r.view == "front"), self.views[0])
     def to_anchor_clause(self) -> str: return f"{self.display_name}: {self.hair_palette_descriptor}, {'wearing ' if self.asset_kind == 'character' else ''}{self.costume_anchor}"
-    def to_dict(self) -> dict[str, Any]: return {"character_id": self.character_id, "display_name": self.display_name, "hair_palette_descriptor": self.hair_palette_descriptor, "costume_anchor": self.costume_anchor, "views": [ref.to_dict() for ref in self.views], "notes": self.notes, "asset_kind": self.asset_kind}
+    def to_dict(self) -> dict[str, Any]: return {"character_id": self.character_id, "display_name": self.display_name, "hair_palette_descriptor": self.hair_palette_descriptor, "costume_anchor": self.costume_anchor, "views": [ref.to_dict() for ref in self.views], "notes": self.notes, "asset_kind": self.asset_kind, "expression_sheet_uri": self.expression_sheet_uri}
     @classmethod
     def from_dict(cls, raw: Any) -> CharacterPortraitEntry:
-        f = _fields(_strict_json(raw, "CharacterPortraitEntry"), "CharacterPortraitEntry", ("character_id", "display_name", "hair_palette_descriptor", "costume_anchor", "views"), ("notes", "asset_kind"))
+        f = _fields(_strict_json(raw, "CharacterPortraitEntry"), "CharacterPortraitEntry", ("character_id", "display_name", "hair_palette_descriptor", "costume_anchor", "views"), ("notes", "asset_kind", "expression_sheet_uri"))
         if not isinstance(f["views"], list): raise ValueError("CharacterPortraitEntry.views must be a list")
-        return cls(character_id=f["character_id"], display_name=f["display_name"], hair_palette_descriptor=f["hair_palette_descriptor"], costume_anchor=f["costume_anchor"], views=tuple(PortraitViewRef.from_dict(v) for v in f["views"]), notes=f.get("notes", ""), asset_kind=f.get("asset_kind", "character"))
+        return cls(character_id=f["character_id"], display_name=f["display_name"], hair_palette_descriptor=f["hair_palette_descriptor"], costume_anchor=f["costume_anchor"], views=tuple(PortraitViewRef.from_dict(v) for v in f["views"]), notes=f.get("notes", ""), asset_kind=f.get("asset_kind", "character"), expression_sheet_uri=f.get("expression_sheet_uri", ""))
 
 class CharacterPortraitRegistry:
     """Registry of canonical character portraits (at most one portrait view per character per shot)."""

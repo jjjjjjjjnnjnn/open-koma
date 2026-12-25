@@ -7,35 +7,7 @@ import json
 import math
 from typing import Any
 
-
-def _to_f32_255(arr_like: Any, name: str = "frame") -> Any:
-    import numpy as np
-    arr = np.asarray(arr_like)
-    if arr.ndim != 3 or arr.shape[-1] not in (3, 4) or arr.shape[0] < 8 or arr.shape[1] < 8:
-        raise ValueError(f"{name} must have shape [H>=8, W>=8, 3|4], got {tuple(arr.shape)}")
-    f = arr[..., :3].astype(np.float32)
-    if not np.all(np.isfinite(f)):
-        raise ValueError(f"{name} contains non-finite values")
-    return np.clip(f * 255.0 if (np.issubdtype(arr.dtype, np.floating) and float(f.max()) <= 1.5) else f, 0.0, 255.0)
-
-
-def _rgb_to_hsv_np(rgb_255: Any) -> tuple[Any, Any, Any]:
-    import numpy as np
-    rgb = rgb_255 / 255.0
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    cmax = np.maximum(np.maximum(r, g), b)
-    cmin = np.minimum(np.minimum(r, g), b)
-    delta = cmax - cmin
-    hue = np.zeros_like(cmax)
-    nz = delta > 1e-6
-    rm = nz & (cmax == r)
-    gm = nz & (cmax == g)
-    bm = nz & (cmax == b)
-    hue[rm] = (60.0 * (((g[rm] - b[rm]) / delta[rm]) % 6.0))
-    hue[gm] = (60.0 * (((b[gm] - r[gm]) / delta[gm]) + 2.0))
-    hue[bm] = (60.0 * (((r[bm] - g[bm]) / delta[bm]) + 4.0))
-    sat = np.where(cmax > 1e-6, delta / np.maximum(cmax, 1e-6), 0.0)
-    return hue, sat, cmax
+from koma_h3.v3.design._pixel_common import rgb_to_hsv_np, to_rgb_f32_255
 
 
 def _roi_box(roi: Sequence[float], h: int, w: int) -> tuple[int, int, int, int]:
@@ -62,11 +34,11 @@ def audit_outfit_sleeve_bleed(
 ) -> dict[str, Any]:
     """Detect foreign garment color bleeding (e.g., partner's purple sleeve) inside subject torso/arm ROI."""
     import numpy as np
-    img = _to_f32_255(frame, "frame")
+    img = to_rgb_f32_255(frame, name="frame", min_hw=8)
     h, w = img.shape[:2]
     x0, y0, x1, y1 = _roi_box(left_roi, h, w)
     patch = img[y0:y1, x0:x1]
-    hue, sat, val = _rgb_to_hsv_np(patch)
+    hue, sat, val = rgb_to_hsv_np(patch, hue_scale=360.0, input_255=True)
     hue_hit = np.zeros(hue.shape, dtype=bool)
     for lo, hi in forbidden_hue_ranges:
         lo_f, hi_f = float(lo) % 360.0, float(hi) % 360.0
@@ -110,11 +82,11 @@ def audit_background_night_consistency(
     lumas: list[float] = []
     desat_fracs: list[float] = []
     for t in range(arr.shape[0]):
-        img = _to_f32_255(arr[t], f"frames[{t}]")
+        img = to_rgb_f32_255(arr[t], name=f"frames[{t}]", min_hw=8)
         top_h = max(4, int(round(img.shape[0] * top_f)))
         band = img[:top_h]
         lm = 0.2126 * band[..., 0] + 0.7152 * band[..., 1] + 0.0722 * band[..., 2]
-        _, sat, _ = _rgb_to_hsv_np(band)
+        _, sat, _ = rgb_to_hsv_np(band, hue_scale=360.0, input_255=True)
         lumas.append(float(lm.mean()))
         desat_fracs.append(float(((lm > float(daylight_luma_min)) & (sat < float(daylight_sat_max))).mean()))
     luma_span = max(lumas) - min(lumas)

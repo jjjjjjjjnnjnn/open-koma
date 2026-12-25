@@ -164,6 +164,7 @@ def compile_h3_shot_request(
     scheduler: str | None = None,
     sampler_name: str | None = None,
     affirmative_only: bool = True,
+    audio_exclusion_lock: bool = True,
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
@@ -287,6 +288,7 @@ def compile_h3_shot_request(
         soundscape = DEFAULT_SILENT_SOUNDSCAPE
     else:
         soundscape = "Subtle interior room tone and natural fabric rustle."
+    exclusion_clause = "Strict audio exclusion lock: zero background music, zero BGM, zero ambient pad, zero unscripted sound effects." if audio_exclusion_lock else ""
 
     # Delegate routing to v2.1 empirical M1 winners (A2 dialogue / A3 action).
     route_overrides: dict[str, Any] = {"affirmative_only": bool(affirmative_only)}
@@ -315,7 +317,7 @@ def compile_h3_shot_request(
         **route_overrides,
     )
     eff_loras = tuple(extra_loras) if extra_loras is not None else route.extra_loras
-    compiled_prompt = _strip_internal_scaffolds(route.compiled_prompt)
+    compiled_prompt = _strip_internal_scaffolds(f"{route.compiled_prompt}\n{exclusion_clause}" if exclusion_clause else route.compiled_prompt)
     route_dict = route.to_dict()
     # Keep shot.frame_count strictly authoritative across both top-level and nested route dicts.
     route_dict["frame_count"] = authoritative_frames
@@ -407,6 +409,8 @@ def compile_h3_shot_request(
         "fps": H3_FPS,
         "has_dialogue": bool(shot.has_dialogue),
         "mute_native_audio": bool(not shot.has_dialogue),
+        "audio_exclusion_lock": bool(audio_exclusion_lock),
+        "audio_exclusion_directive": exclusion_clause,
         "overall_soundscape": route.overall_soundscape,
         "storyboard_grid_uri": storyboard_grid_uri,
         "portrait_refs_selected": portrait_sel,

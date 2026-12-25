@@ -7,16 +7,22 @@ from dataclasses import asdict, dataclass
 import math
 from typing import Any
 
+from koma_h3.v3.design._pixel_common import box_mean_2d, edge_mag_2d, luma_bt601, rgb_to_hsv_np, to_rgb_f32_01
+
 __all__ = [
     "RefSheetAntiHaloSpec",
     "DirectionalLightingSpec",
+    "ShotAxisAnchorSpec",
     "compile_neutral_ref_sheet_prompt",
     "compile_directional_lighting_clause",
     "audit_ref_sheet_anti_halo",
     "audit_cel_saturation_and_cleanliness",
+    "audit_shot_pair_axis_and_sun_side",
 ]
 
 _VALID_KEY_SIDES = frozenset({"left", "right", "top_left", "top_right", "overhead_soft"})
+_VALID_AXIS_SIDES = frozenset({"left", "right", "center"})
+_VALID_EYELINE_DIRS = frozenset({"screen_left", "screen_right", "camera", "neutral"})
 
 
 @dataclass(frozen=True)
@@ -96,50 +102,6 @@ def compile_directional_lighting_clause(spec: DirectionalLightingSpec) -> str:
     return f"{base} No full-wrap rim glow and no glowing outline around shadow edges."
 
 
-def _rgb_to_hsv_np(rgb_f32: Any, np: Any) -> tuple[Any, Any, Any]:
-    r, g, b = rgb_f32[..., 0], rgb_f32[..., 1], rgb_f32[..., 2]
-    cmax = np.maximum(np.maximum(r, g), b)
-    cmin = np.minimum(np.minimum(r, g), b)
-    delta = cmax - cmin
-    sat = np.where(cmax > 1e-6, delta / np.maximum(cmax, 1e-6), 0.0)
-    hue = np.zeros_like(cmax)
-    mask = delta > 1e-6
-    rm = mask & (cmax == r)
-    gm = mask & (cmax == g) & ~rm
-    bm = mask & ~rm & ~gm
-    hue[rm] = np.mod((g[rm] - b[rm]) / delta[rm], 6.0) * 60.0
-    hue[gm] = ((b[gm] - r[gm]) / delta[gm] + 2.0) * 60.0
-    hue[bm] = ((r[bm] - g[bm]) / delta[bm] + 4.0) * 60.0
-    return hue, sat, cmax
-
-
-def _box_mean(arr: Any, radius: int, np: Any) -> Any:
-    k = 2 * radius + 1
-    padded = np.pad(arr, ((radius, radius), (radius, radius)), mode="edge")
-    cs = np.pad(padded, ((1, 0), (1, 0)), mode="constant", constant_values=0.0)
-    cs = cs.cumsum(axis=0).cumsum(axis=1)
-    win_sum = cs[k:, k:] - cs[:-k, k:] - cs[k:, :-k] + cs[:-k, :-k]
-    return win_sum / float(k * k)
-
-
-def _edge_mag(gray: Any, np: Any) -> Any:
-    gx = np.zeros_like(gray)
-    gy = np.zeros_like(gray)
-    gx[:, 1:-1] = (gray[:, 2:] - gray[:, :-2]) * 0.5
-    gy[1:-1, :] = (gray[2:, :] - gray[:-2, :]) * 0.5
-    return np.hypot(gx, gy)
-
-
-def _to_rgb_f32(image_rgb: Any, np: Any) -> Any:
-    arr = np.asarray(image_rgb)
-    if arr.ndim != 3 or arr.shape[2] not in (3, 4) or arr.shape[0] < 4 or arr.shape[1] < 4:
-        raise ValueError(f"Expected HxWx3/4 image >= 4x4, got shape {arr.shape}")
-    rgb = arr[..., :3].astype(np.float32)
-    if arr.dtype == np.uint8 or float(np.max(rgb)) > 1.5:
-        rgb = rgb / 255.0
-    return np.clip(rgb, 0.0, 1.0)
-
-
 def audit_ref_sheet_anti_halo(
     image_rgb: Any,
     spec: RefSheetAntiHaloSpec | None = None,
@@ -148,10 +110,10 @@ def audit_ref_sheet_anti_halo(
     import numpy as np
 
     cfg = spec or RefSheetAntiHaloSpec()
-    rgb = _to_rgb_f32(image_rgb, np)
-    gray = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
-    hue, sat, val = _rgb_to_hsv_np(rgb, np)
-    grad = _edge_mag(gray, np)
+    rgb = to_rgb_f32_01(image_rgb, min_hw=4)
+    gray = luma_bt601(rgb)
+    hue, sat, val = rgb_to_hsv_np(rgb, hue_scale=360.0)
+    grad = edge_mag_2d(gray)
     thresh = float(np.percentile(grad, 86))
     edge_band = grad >= max(thresh, 0.03)
     # Neon magenta/pink/purple sticker glow signature on outer edges
@@ -201,14 +163,14 @@ def audit_cel_saturation_and_cleanliness(
     """Audit anime cel flatness, speckle ratio (r3/r1), and HSV P90 saturation without cv2."""
     import numpy as np
 
-    rgb = _to_rgb_f32(image_rgb, np)
-    gray255 = (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) * 255.0
-    _, sat, _ = _rgb_to_hsv_np(rgb, np)
+    rgb = to_rgb_f32_01(image_rgb, min_hw=4)
+    gray255 = luma_bt601(rgb) * 255.0
+    _, sat, _ = rgb_to_hsv_np(rgb, hue_scale=360.0)
 
-    m1 = _box_mean(gray255, 1, np)
-    s1 = np.sqrt(np.maximum(_box_mean(gray255 * gray255, 1, np) - m1 * m1, 0.0))
-    m3 = _box_mean(gray255, 3, np)
-    s3 = np.sqrt(np.maximum(_box_mean(gray255 * gray255, 3, np) - m3 * m3, 0.0))
+    m1 = box_mean_2d(gray255, 1)
+    s1 = np.sqrt(np.maximum(box_mean_2d(gray255 * gray255, 1) - m1 * m1, 0.0))
+    m3 = box_mean_2d(gray255, 3)
+    s3 = np.sqrt(np.maximum(box_mean_2d(gray255 * gray255, 3) - m3 * m3, 0.0))
 
     flat_mask = s1 < 6.0
     flat_pct = float(flat_mask.mean() * 100.0)
@@ -239,4 +201,65 @@ def audit_cel_saturation_and_cleanliness(
             "hsv_sat_p50": round(sat_p50, 4),
             "hsv_sat_p90": round(sat_p90, 4),
         },
+    }
+
+
+def _side_polarity(side: str) -> str:
+    if side in ("left", "top_left"):
+        return "left"
+    if side in ("right", "top_right"):
+        return "right"
+    return "neutral"
+
+
+@dataclass(frozen=True)
+class ShotAxisAnchorSpec:
+    """Spatial 180-degree axis and key/sun-side continuity anchor for a shot."""
+
+    shot_id: str
+    screen_axis_side: str = "left"
+    sun_side: str = "right"
+    eyeline_dir: str = "screen_right"
+    motivated_axis_cut: bool = False
+    can_hflip: bool = True
+
+    def __post_init__(self) -> None:
+        if not self.shot_id.strip():
+            raise ValueError("shot_id must be non-empty")
+        if self.screen_axis_side not in _VALID_AXIS_SIDES:
+            raise ValueError(f"screen_axis_side must be one of {sorted(_VALID_AXIS_SIDES)}")
+        if self.sun_side not in _VALID_KEY_SIDES:
+            raise ValueError(f"sun_side must be one of {sorted(_VALID_KEY_SIDES)}")
+        if self.eyeline_dir not in _VALID_EYELINE_DIRS:
+            raise ValueError(f"eyeline_dir must be one of {sorted(_VALID_EYELINE_DIRS)}")
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def audit_shot_pair_axis_and_sun_side(
+    prev_anchor: ShotAxisAnchorSpec,
+    curr_anchor: ShotAxisAnchorSpec,
+) -> dict[str, Any]:
+    """Audit adjacent shots for unmotivated axis/sun-side inversion and recommend hflip."""
+    defects: list[str] = []
+    motivated = bool(curr_anchor.motivated_axis_cut)
+    axis_flip = (not motivated) and ({prev_anchor.screen_axis_side, curr_anchor.screen_axis_side} == {"left", "right"})
+    prev_sun, curr_sun = _side_polarity(prev_anchor.sun_side), _side_polarity(curr_anchor.sun_side)
+    sun_flip = (not motivated) and ({prev_sun, curr_sun} == {"left", "right"})
+    if axis_flip:
+        defects.append("shot_axis_180_flip")
+    if sun_flip:
+        defects.append("shot_sun_side_flip")
+    hflip_recommended = bool((sun_flip or axis_flip) and curr_anchor.can_hflip)
+    return {
+        "passed": not defects,
+        "defects": defects,
+        "from_shot_id": prev_anchor.shot_id,
+        "to_shot_id": curr_anchor.shot_id,
+        "axis_flip": axis_flip,
+        "sun_side_flip": sun_flip,
+        "hflip_recommended": hflip_recommended,
+        "target_hflip_shot_id": curr_anchor.shot_id if hflip_recommended else None,
+        "motivated_axis_cut": motivated,
     }

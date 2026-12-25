@@ -8,7 +8,7 @@ import json
 import re
 from typing import Any
 
-VALID_REF_ROLES: tuple[str, ...] = ("character", "prop", "background", "keyframe")
+VALID_REF_ROLES: tuple[str, ...] = ("character", "prop", "background", "keyframe", "blocking_sketch", "expression_sheet")
 _DRIVE_RE = re.compile(r"^[A-Za-z]:")
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _STATIC_HOLD_RE = re.compile(r"\bstatic[\s_]+hold(?:\s+camera)?\b", re.IGNORECASE)
@@ -116,6 +116,10 @@ def compile_strict_subject_definitions(slots: Sequence[RefImageSlot | Mapping[st
             bits.append("shared environment lighting, palette, and architecture only")
         elif s.role == "keyframe":
             bits.append("composition and lighting anchor frame")
+        elif s.role == "blocking_sketch":
+            bits.append("monochrome layout and staging guide only; never copy sketch lines, boxes, arrows, or text into the rendered frame")
+        elif s.role == "expression_sheet":
+            bits.append("neutral-gray turnaround and expression reference sheet only")
         lines.append(f"<Image {s.index}> ({s.role} {s.entity_id}): {'; '.join(bits)}.")
     return lines
 
@@ -169,6 +173,8 @@ def audit_shot_ref_binding(
         else None
     )
     for s in coerced:
+        if s.role == "blocking_sketch" and not s.clean_isolated_bg and (has_bg_slot or any(x.role == "keyframe" for x in coerced)):
+            _flag("blocking_sketch_contaminates_color_scene", f"{sid}: blocking_sketch slot <Image {s.index}> ({s.entity_id}) must remain decoupled from color scene refs")
         if s.role != "prop":
             continue
         if s.exclusive_owner_id:

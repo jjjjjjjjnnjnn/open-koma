@@ -104,7 +104,7 @@ class SubtextDialogueTurn:
     hidden_subtext: str
     dramatic_tactic: str
     delivery_cue: str = "natural"
-    target_cps_max: float = 6.5
+    target_cps_max: float = 5.0
     pre_line_ma_s: float = 0.0
     is_polarity_turn: bool = False
 
@@ -116,7 +116,10 @@ class SubtextDialogueTurn:
         if self.dramatic_tactic not in VALID_TACTICS:
             raise ValueError(f"dramatic_tactic must be one of {VALID_TACTICS}, got {self.dramatic_tactic!r}")
         object.__setattr__(self, "delivery_cue", str(self.delivery_cue or "natural").strip() or "natural")
-        object.__setattr__(self, "target_cps_max", _pos_finite(self.target_cps_max, "target_cps_max"))
+        cps = _pos_finite(self.target_cps_max, "target_cps_max")
+        if cps > 8.0:
+            raise ValueError(f"target_cps_max exceeds hard ceiling 8.0, got {cps}")
+        object.__setattr__(self, "target_cps_max", cps)
         object.__setattr__(self, "pre_line_ma_s", _pos_finite(self.pre_line_ma_s, "pre_line_ma_s", allow_zero=True))
         if not isinstance(self.is_polarity_turn, bool):
             raise ValueError("is_polarity_turn must be a bool")
@@ -214,9 +217,49 @@ def audit_subtext_dialogue_bible(bible: CharacterSubtextBible | Mapping[str, Any
     cmap = {c.character_id: c for c in b.characters}
     max_f0_gap = max((abs(cmap[a].mean_f0_hz - cmap[c].mean_f0_hz) for i, a in enumerate(unique_speakers) for c in unique_speakers[i + 1:]), default=0.0)
     if len(unique_speakers) >= 2 and max_f0_gap < 25.0: defects.append("insufficient_voice_pitch_contrast")
-    report = {"passed": not defects, "defects": defects, "slop_hits": slop_hits, "weak_subtext_turns": weak_subtext, "bloated_turns": bloated_turns, "distinct_speakers": len(unique_speakers), "speaker_switches": switches, "turn_length_range": length_range, "ma_before_turn_s": round(max_ma_turn, 3), "max_f0_gap_hz": round(max_f0_gap, 2)}
+    cps_warnings = [t.turn_id for t in b.turns if t.target_cps_max > 5.0]
+    report = {"passed": not defects, "defects": defects, "warnings": [f"cps_target_above_5:{tid}" for tid in cps_warnings], "slop_hits": slop_hits, "weak_subtext_turns": weak_subtext, "bloated_turns": bloated_turns, "distinct_speakers": len(unique_speakers), "speaker_switches": switches, "turn_length_range": length_range, "ma_before_turn_s": round(max_ma_turn, 3), "max_f0_gap_hz": round(max_f0_gap, 2), "target_cps_max_default": 5.0, "hard_cps_ceiling": 8.0}
     json.dumps(report, ensure_ascii=False, allow_nan=False)
     return report
+
+
+def audit_shot_edit_handles(
+    shots: Sequence[Any],
+    *,
+    fps: float = 24.0,
+    min_handle_s: float = 2.0,
+    max_handle_s: float = 3.0,
+) -> dict[str, Any]:
+    """Audit shot edit-handle headroom (target +2.0-3.0s) for drift-free match cuts and J/L-cuts."""
+    fps_f = _pos_finite(fps, "fps")
+    lo_h = _pos_finite(min_handle_s, "min_handle_s", allow_zero=True)
+    hi_h = _pos_finite(max_handle_s, "max_handle_s", allow_zero=True)
+    if lo_h > hi_h:
+        raise ValueError("min_handle_s must be <= max_handle_s")
+    defects: list[str] = []
+    warnings: list[str] = []
+    per_shot: list[dict[str, Any]] = []
+    for idx, s in enumerate(shots):
+        row = s.to_dict() if hasattr(s, "to_dict") else dict(s)
+        sid = str(row.get("shot_id") or f"shot_{idx + 1}")
+        if "handle_s" in row and row["handle_s"] is not None:
+            handle_s = float(row["handle_s"])
+        else:
+            raw_f = int(row.get("frame_count") or 0)
+            t_in = int(row.get("trim_in_frames", row.get("trim_head_frames", 0)) or 0)
+            t_out = int(row.get("trim_out_frames", row.get("trim_tail_frames", 0)) or 0)
+            extra = int(row.get("handle_frames", 0) or 0)
+            handle_s = (t_in + t_out + extra) / fps_f if raw_f >= 0 else 0.0
+        ok = lo_h <= handle_s <= hi_h
+        need_f = max(0, int(math.ceil((lo_h - handle_s) * fps_f)))
+        if handle_s < lo_h:
+            defects.append("insufficient_shot_edit_handle")
+        elif handle_s > hi_h:
+            warnings.append(f"excess_edit_handle:{sid}")
+        per_shot.append({"shot_id": sid, "handle_s": round(handle_s, 3), "ok": ok, "recommended_extra_frames": need_f})
+    rep = {"passed": not defects, "defects": list(dict.fromkeys(defects)), "warnings": warnings, "min_handle_s": lo_h, "max_handle_s": hi_h, "per_shot": per_shot}
+    json.dumps(rep, ensure_ascii=False, allow_nan=False)
+    return rep
 
 
 def _extract_prop_fallback(wish: str) -> str:
@@ -267,4 +310,4 @@ class DramaArchitect:
         return bible, {**audit_subtext_dialogue_bible(bible), "writer_mode": "offline_drama"}
 
 
-__all__ = ["VALID_AGE_BANDS", "VALID_TACTICS", "CharacterSubtextBible", "CharacterVoiceProfile", "DramaArchitect", "SubtextDialogueTurn", "audit_subtext_dialogue_bible"]
+__all__ = ["VALID_AGE_BANDS", "VALID_TACTICS", "CharacterSubtextBible", "CharacterVoiceProfile", "DramaArchitect", "SubtextDialogueTurn", "audit_shot_edit_handles", "audit_subtext_dialogue_bible"]

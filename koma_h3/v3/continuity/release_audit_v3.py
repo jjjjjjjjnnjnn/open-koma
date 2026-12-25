@@ -329,14 +329,16 @@ def audit_audio_gravity_and_space(audio_pcm: Any, sr: int, *, prop_mass_spans: S
                 if "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
     return _dump({"passed": not defects, "defects": defects, "prop_checks": checks, "dialogue_side_minus_mid_db": None if side_minus_mid is None else round(side_minus_mid, 3)})
 
-def audit_video_design_bundle(*, capsule: Any = None, episode_metrics: Mapping[str, Any] | None = None, frame_rgb: Any = None, shot_frames: Any = None, seam_pairs: Sequence[tuple[Any, Any]] = (), shot_prompts: Sequence[str] = (), keyframe_bindings: Sequence[Mapping[str, Any]] | None = None, keyframe_motion_pairs: Sequence[tuple[str, str]] = (), bible_micro_features: Any = None, storyboard_micro_features: Any = None, prop_ledger: Any = None, intentional_ma_tome: bool = False, halftone_card: bool = False, allow_centered_symmetry: bool = False, fps: float = 24.0) -> dict[str, Any]:
-    """Run v3/design anti-slop, capsule, cadence, and seam audits inside release_audit_v3."""
+def audit_video_design_bundle(*, capsule: Any = None, episode_metrics: Mapping[str, Any] | None = None, frame_rgb: Any = None, shot_frames: Any = None, seam_pairs: Sequence[tuple[Any, Any]] = (), shot_prompts: Sequence[str] = (), keyframe_bindings: Sequence[Mapping[str, Any]] | None = None, keyframe_motion_pairs: Sequence[tuple[str, str]] = (), bible_micro_features: Any = None, storyboard_micro_features: Any = None, prop_ledger: Any = None, critic_raw_text: str | None = None, valid_shot_ids: Sequence[str] = (), intentional_ma_tome: bool = False, halftone_card: bool = False, allow_centered_symmetry: bool = False, fps: float = 24.0) -> dict[str, Any]:
+    """Run v3/design anti-slop, YCbCr burn, capsule, cadence, seam & structured-critic audits inside release_audit_v3."""
+    from koma_h3.v3.continuity.structured_critic_v3 import parse_and_validate_critic_response
     from koma_h3.v3.design import (
         VideoDesignCapsule, audit_centered_portrait_bbox, audit_compound_morph_verbs, audit_episode_against_capsule,
         audit_keyframe_anchor_binding, audit_keyframe_motion_contradiction, audit_prop_conservation, audit_prop_subtraction,
         audit_pure_black_lineart_ratio, audit_seam_sharpness_step, audit_static_bg_pixel_ratio, audit_tail_braking,
         classify_on_twos_cadence, diff_bible_vs_storyboard,
     )
+    from koma_h3.v3.satsuei.cel_satsuei_v3 import audit_ycbcr_color_burn
     checks: dict[str, Any] = {}; defects: list[str] = []
     def _rec(name: str, rep: Mapping[str, Any]) -> None:
         checks[name] = dict(rep)
@@ -351,6 +353,7 @@ def audit_video_design_bundle(*, capsule: Any = None, episode_metrics: Mapping[s
         black_max = cap_obj.pure_black_lineart_ratio_max if cap_obj is not None else 0.035
         _rec("pure_black_lineart", audit_pure_black_lineart_ratio(frame_rgb, max_ratio=black_max))
         _rec("centered_portrait_bbox", audit_centered_portrait_bbox(frame_rgb, allow_centered_symmetry=allow_centered_symmetry))
+        _rec("ycbcr_color_burn", audit_ycbcr_color_burn(frame_rgb))
     if shot_frames is not None:
         ma = bool(intentional_ma_tome or (cap_obj is not None and cap_obj.intentional_ma_tome))
         tb_min = cap_obj.tail_brake_last_1s_over_peak_min if cap_obj is not None else 0.55
@@ -371,9 +374,12 @@ def audit_video_design_bundle(*, capsule: Any = None, episode_metrics: Mapping[s
         _rec("micro_feature_diff", diff_bible_vs_storyboard(bible_micro_features, storyboard_micro_features))
     if prop_ledger is not None:
         _rec("prop_conservation", audit_prop_conservation(prop_ledger))
+    if critic_raw_text is not None:
+        sc = parse_and_validate_critic_response(critic_raw_text, valid_shot_ids)
+        _rec("structured_critic_v3", {"passed": bool(sc["valid"] and sc["overall_pass"]), **sc})
     return _dump({"passed": not defects, "defects": defects, "checks": checks, "checks_run": len(checks)})
 
-def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = (), identity_guard_reports: Sequence[Mapping[str, Any]] = (), ref_binding_reports: Sequence[Mapping[str, Any]] = (), design_bundle_report: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = (), identity_guard_reports: Sequence[Mapping[str, Any]] = (), ref_binding_reports: Sequence[Mapping[str, Any]] = (), design_bundle_report: Mapping[str, Any] | None = None, structured_critic_report: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Fail-closed whole-film release aggregator across acting, sharpness, audio, consistency, spatial/audio physics, critic, craft, identity/ref & video design gates."""
     failed: list[str] = []; shot_count = len(shot_acting_reports) if isinstance(shot_acting_reports, Mapping) else 0
     if not isinstance(shot_acting_reports, Mapping): failed.append("shot_acting:invalid")
@@ -395,4 +401,5 @@ def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, A
     if isinstance(ref_binding_reports, (str, bytes)) or not isinstance(ref_binding_reports, Sequence): failed.append("ref_binding:invalid")
     else: failed.extend(f"ref_binding:{i}" for i, rep in enumerate(ref_binding_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
     if design_bundle_report is not None and (not isinstance(design_bundle_report, Mapping) or design_bundle_report.get("passed") is not True): failed.append("video_design_bundle")
+    if structured_critic_report is not None and (not isinstance(structured_critic_report, Mapping) or structured_critic_report.get("valid") is not True or structured_critic_report.get("overall_pass") is not True): failed.append("structured_critic_v3")
     return _dump({"overall_pass": not failed, "failed_gates": failed, "shot_count": shot_count})

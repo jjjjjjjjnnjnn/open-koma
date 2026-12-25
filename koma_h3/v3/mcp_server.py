@@ -18,17 +18,18 @@ from koma_h3.v3.compiler import HybridShotGraphCompiler
 from koma_h3.v3.continuity.floorplan_and_critic import (
     apply_critic_patches_to_graph, build_draft_review_packet, parse_multimodal_critic_response,
 )
-from koma_h3.v3.funnel import ModeAFunnelRunner, shot_graph_v3_from_dict
+from koma_h3.v3.design.asset_sheets import run_graph_design_preflight
+from koma_h3.v3.funnel import ModeAFunnelRunner, rehearse_shot_graph_pacing, shot_graph_v3_from_dict
 from koma_h3.v3.ir.capabilities import assert_backend_allowed, normalize_region, resolve_allowed_backends
 from koma_h3.v3.ir.continuity_state import compute_net_frame_budget, lint_keyframe_instant_prompt, lint_motion_process_prompt
 from koma_h3.v3.ir.shot_graph_v3 import CADENCE_MODES, diff_shot_graphs, lint_clean_visual_prompt, topological_render_order
-from koma_h3.v3.mcp_receipt import AsyncJobStore, build_video_receipt
+from koma_h3.v3.mcp_receipt import AsyncJobStore, build_retry_scene_contract, build_video_receipt, select_scene_take
 from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
 
 __all__ = ["JSONRPC_VERSION", "MCP_PROTOCOL_VERSION", "MCP_TOOL_SPECS", "PATCH_WHITELIST", "handle_jsonrpc_request", "serve_stdio"]
 _JOB_STORE = AsyncJobStore()
 JSONRPC_VERSION, MCP_PROTOCOL_VERSION, MAX_GRAPH_BYTES, MAX_JSON_DEPTH = "2.0", "2024-11-05", 8 * 1024 * 1024, 128
-PROFILE_ENUM = ["colab-l4", "local-8gb"]
+PROFILE_ENUM = list(RUNTIME_PROFILES)
 _REDACT_PATH_RE = re.compile(r"[A-Za-z]:[\\/][^\s'\"<>|]+|/(?:home|Users)/[^\s'\"<>|]+")
 _PATCH_PROPERTIES: dict[str, dict[str, Any]] = {
     "frame_count": {"type": "integer", "minimum": 1},
@@ -76,39 +77,31 @@ MCP_TOOL_SPECS: tuple[dict[str, Any], ...] = (
     {"name": "koma_apply_critic_patch", "description": "Parse a multimodal critic verdict and apply whitelist-only per-shot patches; returns patched graph, PaperContract diff, and video_receipt.", "inputSchema": {"type": "object", "properties": {
         "graph": {"type": "object"}, "verdict": {"type": "object"}, "critic_backend": {"type": "string", "default": "mcp_host_vlm"},
     }, "required": ["graph", "verdict"], "additionalProperties": False}},
+    {"name": "koma_select_scene_take", "description": "Select an existing shot take non-destructively while preserving all other takes.", "inputSchema": {"type": "object", "properties": {"shot_id": {"type": "string", "minLength": 1}, "take_id": {"type": "string", "minLength": 1}, "available_takes": {"type": "array", "items": {"type": "string"}}, "base_contract_hash": {"type": "string", "default": ""}}, "required": ["shot_id", "take_id", "available_takes"], "additionalProperties": False}},
+    {"name": "koma_retry_scene", "description": "Plan a non-overwrite retry take for a shot (defaults to render=False, zero GPU).", "inputSchema": {"type": "object", "properties": {"shot_id": {"type": "string", "minLength": 1}, "reason": {"type": "string", "default": ""}, "render": {"type": "boolean", "default": False}, "seed": {"type": "integer"}, "next_take_version": {"type": "integer", "minimum": 1, "default": 2}, "base_contract_hash": {"type": "string", "default": ""}}, "required": ["shot_id"], "additionalProperties": False}},
 )
 class _ToolError(Exception):
     def __init__(self, code: int, message: str) -> None:
-        super().__init__(message)
-        self.code, self.message = int(code), str(message)
-def _reject_constant(token: str) -> Any:
-    raise ValueError(f"Non-RFC-8259 JSON constant rejected: {token}")
+        super().__init__(message); self.code, self.message = int(code), str(message)
+def _reject_constant(token: str) -> Any: raise ValueError(f"Non-RFC-8259 JSON constant rejected: {token}")
 def _safe_text(message: str) -> str:
     text = _REDACT_PATH_RE.sub("<REDACTED_PATH>", " ".join(str(message or "").split()))
     return text[:300] if text else "operation failed"
-def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": JSONRPC_VERSION, "id": req_id, "error": {"code": int(code), "message": _safe_text(message)}}
+def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]: return {"jsonrpc": JSONRPC_VERSION, "id": req_id, "error": {"code": int(code), "message": _safe_text(message)}}
 def _check_args(args: Any, *, allowed: set[str], required: tuple[str, ...], where: str) -> dict[str, Any]:
-    if args is None:
-        args = {}
-    if not isinstance(args, Mapping):
-        raise _ToolError(-32602, f"{where} arguments must be a JSON object")
+    if args is None: args = {}
+    if not isinstance(args, Mapping): raise _ToolError(-32602, f"{where} arguments must be a JSON object")
     unknown = sorted(str(k) for k in args if k not in allowed)
-    if unknown:
-        raise _ToolError(-32602, f"{where} unknown argument(s): {', '.join(unknown)}")
+    if unknown: raise _ToolError(-32602, f"{where} unknown argument(s): {', '.join(unknown)}")
     missing = [k for k in required if k not in args or args[k] is None]
-    if missing:
-        raise _ToolError(-32602, f"{where} missing required argument(s): {', '.join(missing)}")
+    if missing: raise _ToolError(-32602, f"{where} missing required argument(s): {', '.join(missing)}")
     return dict(args)
 def _as_str(value: Any, name: str, *, allow_empty: bool = True) -> str:
-    if not isinstance(value, str):
-        raise _ToolError(-32602, f"{name} must be a string")
-    if not allow_empty and not value.strip():
-        raise _ToolError(-32602, f"{name} must be non-empty")
+    if not isinstance(value, str): raise _ToolError(-32602, f"{name} must be a string")
+    if not allow_empty and not value.strip(): raise _ToolError(-32602, f"{name} must be non-empty")
     return value
 def _as_bool(value: Any, name: str) -> bool:
-    if not isinstance(value, bool):
-        raise _ToolError(-32602, f"{name} must be a boolean")
+    if not isinstance(value, bool): raise _ToolError(-32602, f"{name} must be a boolean")
     return value
 def _resolve_safe_rel_path(raw_path: Any, field_name: str) -> tuple[Path, str]:
     if not isinstance(raw_path, str) or not raw_path.strip():
@@ -193,13 +186,16 @@ def _tool_inspect_graph(args: Mapping[str, Any]) -> dict[str, Any]:
     play_rep = lint_shot_graph_playability(graph)
     if not bool(play_rep.get("passed", False)):
         raise _ToolError(-32602, f"playable script gate failed for shot(s): {play_rep.get('failed_shots', [])}")
+    design_preflight, pacing = run_graph_design_preflight(graph), rehearse_shot_graph_pacing(graph)
+    if not design_preflight["passed"]:
+        raise _ToolError(-32602, f"design preflight failed: {design_preflight['defects']}")
     total_raw, total_net, fps = sum(int(x["raw_frames"]) for x in per_shot), sum(int(x["net_frames"]) for x in per_shot), float(graph.fps)
     report = {
         "schema_version": "3.0", "graph_id": graph.graph_id, "contract_hash": graph.contract_hash, "shot_count": len(graph.shots),
         "dag_valid": True, "render_order": order, "license_policy": eff_policy, "region": eff_region,
         "allowed_backends": list(resolve_allowed_backends(apache_only=eff_apache, region=eff_region)),
         "license_ok": True, "region_ok": True, "playability_passed": True, "playability_issues": {},
-        "playability_report": play_rep,
+        "playability_report": play_rep, "design_preflight": design_preflight, "pacing_rehearsal": pacing,
         "net_duration_budget": {"fps": fps, "total_raw_frames": total_raw, "total_net_frames": total_net, "raw_duration_s": round(total_raw / fps, 4), "net_duration_s": round(total_net / fps, 4)},
         "per_shot_budget": per_shot, "target_canvas": [int(v) for v in graph.target_canvas], "valid": True,
     }
@@ -324,7 +320,14 @@ def _tool_apply_critic_patch(args: Mapping[str, Any]) -> dict[str, Any]:
     patched, diff = apply_critic_patches_to_graph(graph, verdict)
     receipt = build_video_receipt(tool_name="koma_apply_critic_patch", request_payload={"graph_id": graph.graph_id, "critic_backend": verdict.critic_backend, "base_contract_hash": graph.contract_hash}, contract_hash=patched.contract_hash, diff={"changed": diff["changed"], "unchanged": diff["unchanged"], "added": [], "removed": []}, quality_gates={"critic_overall_pass": verdict.overall_pass, "applied_ops": len(diff["applied_ops"])})
     return {"verdict": verdict.to_dict(), "patched_graph": patched.to_dict(), "diff": diff, "contract_hash": patched.contract_hash, "video_receipt": receipt}
-_TOOL_HANDLERS = {"koma_wish_draft": _tool_wish_draft, "koma_inspect_graph": _tool_inspect_graph, "koma_patch_shot": _tool_patch_shot, "koma_render_hero": _tool_render_hero, "koma_job_submit": _tool_job_submit, "koma_job_status": _tool_job_status, "koma_draft_review_packet": _tool_draft_review_packet, "koma_apply_critic_patch": _tool_apply_critic_patch}
+def _tool_select_scene_take(args: Mapping[str, Any]) -> dict[str, Any]:
+    a = _check_args(args, allowed={"shot_id", "take_id", "available_takes", "base_contract_hash"}, required=("shot_id", "take_id", "available_takes"), where="koma_select_scene_take")
+    if not isinstance(a["available_takes"], list): raise _ToolError(-32602, "available_takes must be a list")
+    return select_scene_take(_as_str(a["shot_id"], "shot_id", allow_empty=False), _as_str(a["take_id"], "take_id", allow_empty=False), a["available_takes"], base_contract_hash=_as_str(a.get("base_contract_hash", ""), "base_contract_hash"))
+def _tool_retry_scene(args: Mapping[str, Any]) -> dict[str, Any]:
+    a = _check_args(args, allowed={"shot_id", "reason", "render", "seed", "next_take_version", "base_contract_hash"}, required=("shot_id",), where="koma_retry_scene")
+    return build_retry_scene_contract(_as_str(a["shot_id"], "shot_id", allow_empty=False), reason=_as_str(a.get("reason", ""), "reason"), render=_as_bool(a.get("render", False), "render"), seed=a.get("seed"), next_take_version=a.get("next_take_version", 2), base_contract_hash=_as_str(a.get("base_contract_hash", ""), "base_contract_hash"))
+_TOOL_HANDLERS = {"koma_wish_draft": _tool_wish_draft, "koma_inspect_graph": _tool_inspect_graph, "koma_patch_shot": _tool_patch_shot, "koma_render_hero": _tool_render_hero, "koma_job_submit": _tool_job_submit, "koma_job_status": _tool_job_status, "koma_draft_review_packet": _tool_draft_review_packet, "koma_apply_critic_patch": _tool_apply_critic_patch, "koma_select_scene_take": _tool_select_scene_take, "koma_retry_scene": _tool_retry_scene}
 def _handle_tools_call(params: Mapping[str, Any]) -> dict[str, Any]:
     name = params.get("name")
     if not isinstance(name, str) or not name.strip():
@@ -378,21 +381,12 @@ def handle_jsonrpc_request(request: Mapping[str, Any]) -> dict[str, Any] | None:
         if not isinstance(params, Mapping):
             return _error(-32602, "Invalid params: params must be a JSON object")
         if method == "initialize":
-            result: dict[str, Any] = {
-                "protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "open-koma-v3-mcp", "version": _KOMA_VERSION},
-                "instructions": "Pure-stdlib stdio MCP plugin for the open-koma Mode A draft->hero funnel (6 tools).",
-            }
-        elif method == "ping":
-            result = {}
-        elif method == "notifications/initialized":
-            result = {}
-        elif method == "tools/list":
-            result = {"tools": copy.deepcopy(list(MCP_TOOL_SPECS))}
-        elif method == "tools/call":
-            result = _handle_tools_call(params)
-        else:
-            return _error(-32601, f"Method not found: {method}")
+            result: dict[str, Any] = {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "open-koma-v3-mcp", "version": _KOMA_VERSION}, "instructions": "Pure-stdlib stdio MCP plugin for open-koma v3 draft->hero funnel and take management."}
+        elif method == "ping": result = {}
+        elif method == "notifications/initialized": result = {}
+        elif method == "tools/list": result = {"tools": copy.deepcopy(list(MCP_TOOL_SPECS))}
+        elif method == "tools/call": result = _handle_tools_call(params)
+        else: return _error(-32601, f"Method not found: {method}")
         if is_notification:
             return None
         return {"jsonrpc": JSONRPC_VERSION, "id": req_id, "result": result}

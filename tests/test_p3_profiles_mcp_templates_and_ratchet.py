@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = REPO_ROOT / "examples" / "templates"
 WISH = "古天文台日晷悬案"
 ALL_SHOTS = ["S01", "S02", "S03", "S04", "S05"]
-EXPECTED_TOOLS = ["koma_wish_draft", "koma_inspect_graph", "koma_patch_shot", "koma_render_hero", "koma_job_submit", "koma_job_status", "koma_draft_review_packet", "koma_apply_critic_patch"]
+EXPECTED_TOOLS = ["koma_wish_draft", "koma_inspect_graph", "koma_patch_shot", "koma_render_hero", "koma_job_submit", "koma_job_status", "koma_draft_review_packet", "koma_apply_critic_patch", "koma_select_scene_take", "koma_retry_scene"]
 BAD_PATHS = ("../secret.json", "/etc/passwd", "C:\\Windows\\win.ini", "a\x00b")
 
 def _reject_constant(token: str) -> object:
@@ -82,6 +82,8 @@ class TestRuntimeProfiles(unittest.TestCase):
         expected = {
             "colab-l4": ("sm_89", 22, 1024, "w6a8", "primary_rd_and_hero"),
             "local-8gb": ("sm_120", 8, 512, "Q4_K", "offline_tests_and_coprocessor"),
+            "sm120_8gb_safe": ("sm_120", 8, 512, "Q4_K", "sm120_safe_local_hero"),
+            "l4_22gb_hero": ("sm_89", 22, 1024, "w6a8", "l4_22gb_hero_render"),
         }
         self.assertEqual(set(RUNTIME_PROFILES), set(expected))
         self.assertEqual(resolve_runtime_profile(), resolve_runtime_profile("local-8gb"))
@@ -262,7 +264,7 @@ def _read_pyproject_version(path: Path) -> str:
 
 class TestCliAndVersion(unittest.TestCase):
     def test_cli_run_pause_json_and_version_consistency(self) -> None:
-        self.assertEqual(__version__, "0.5.11.dev0")
+        self.assertEqual(__version__, "0.5.12.dev0")
         self.assertEqual(_read_pyproject_version(REPO_ROOT / "pyproject.toml"), __version__)
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -291,7 +293,7 @@ class TestCliAndVersion(unittest.TestCase):
                 main(["--version"])
         self.assertEqual(ctx.exception.code, 0)
         self.assertEqual(ver_buf.getvalue().strip(), f"open-koma {__version__}")
-        self.assertEqual(ver_buf.getvalue().strip(), "open-koma 0.5.11.dev0")
+        self.assertEqual(ver_buf.getvalue().strip(), "open-koma 0.5.12.dev0")
 
 class TestOriginalTemplatesAndRatchet(unittest.TestCase):
     def test_exactly_four_apache_templates_all_compile_and_inspect_clean(self) -> None:

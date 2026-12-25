@@ -67,14 +67,26 @@ from koma_h3.v3.continuity.release_audit_v3 import (
     audit_video_design_bundle,
     evaluate_whole_film_release,
 )
+from koma_h3.v3.continuity.structured_critic_v3 import (
+    CRITIC_AXES_ENUM,
+    CRITIC_MODEL_TIERS,
+    CRITIC_SEVERITY_ENUM,
+    ExclusiveGpuLeaseSpec,
+    build_critic_gbnf_grammar,
+    build_critic_json_schema,
+    evaluate_gpu_lease,
+    parse_and_validate_critic_response,
+    select_critic_profile,
+)
 from koma_h3.v3.continuity.surgical_repair_v3 import (
     REPAIR_LAYERS, LayeredSurgicalRepairer, repair_silent_tail_mouth_freeze,
 )
 
 __all__ = [
-    "ALL_CRITIC_AXES", "ANIME_28_LANDMARK_GROUPS", "CAMERA_MOVES", "CRITIC_AXES", "CRITIC_PATCH_WHITELIST",
+    "ALL_CRITIC_AXES", "ANIME_28_LANDMARK_GROUPS", "CAMERA_MOVES", "CRITIC_AXES", "CRITIC_AXES_ENUM",
+    "CRITIC_MODEL_TIERS", "CRITIC_PATCH_WHITELIST", "CRITIC_SEVERITY_ENUM",
     "CharacterPortraitEntry", "CharacterPortraitRegistry", "CinemaShotPlan", "DIRECTOR_CRITIC_AXES",
-    "EDIT_BRIDGES", "EYELINE_DIRS", "FrameStateReader",
+    "EDIT_BRIDGES", "EYELINE_DIRS", "ExclusiveGpuLeaseSpec", "FrameStateReader",
     "GatedWorldStateStore", "HYSTS_HRNETV2_REPO", "HystsAnimeLandmarkDetector", "LayeredSurgicalRepairer",
     "MAX_H3_REF_IMAGES", "MultimodalCriticProtocol", "MultimodalCriticVerdict",
     "PORTRAIT_VIEWS", "PROP_MASS_HPF_HZ", "PortraitViewRef", "REPAIR_LAYERS", "RefImageSlot", "SHOT_SCALES",
@@ -85,9 +97,11 @@ __all__ = [
     "audit_handover_continuity", "audit_ma_silence_pocket", "audit_multiregion_consistency",
     "audit_outfit_sleeve_bleed", "audit_per_shot_vlm_veto", "audit_ref_image_craft",
     "audit_resolution_authenticity", "audit_shot_acting_and_motion", "audit_shot_ref_binding",
-    "audit_spatial_continuity_and_axis", "audit_video_design_bundle", "build_draft_review_packet", "build_per_shot_vlm_audit_prompt",
+    "audit_spatial_continuity_and_axis", "audit_video_design_bundle", "build_critic_gbnf_grammar",
+    "build_critic_json_schema", "build_draft_review_packet", "build_per_shot_vlm_audit_prompt",
     "build_qwen_omni_critic_prompt", "compile_strict_subject_definitions",
-    "create_anime_landmark_roi_provider", "describe_anime_roi_plugin", "evaluate_whole_film_release",
+    "create_anime_landmark_roi_provider", "describe_anime_roi_plugin", "evaluate_gpu_lease", "evaluate_whole_film_release",
     "extract_first_json_object", "extract_rois_from_28_landmarks", "format_multi_speaker_dialogue_lines",
-    "parse_multimodal_critic_response", "repair_silent_tail_mouth_freeze", "sanitize_camera_move_clause",
+    "parse_and_validate_critic_response", "parse_multimodal_critic_response", "repair_silent_tail_mouth_freeze",
+    "sanitize_camera_move_clause", "select_critic_profile",
 ]

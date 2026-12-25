@@ -14,6 +14,7 @@ import hashlib
 import json
 from typing import Any
 
+from koma_h3.v3.design.asset_sheets import run_graph_design_preflight
 from koma_h3.v3.engines.code_hyperframes import build_code_scene_manifest, render_code_scene_frames
 from koma_h3.v3.engines.liveportrait_adapter import assert_no_insightface, build_liveportrait_silent_spec
 from koma_h3.v3.ir.capabilities import assert_backend_allowed
@@ -220,10 +221,15 @@ class HybridShotGraphCompiler:
         apache_only: bool = False,
         region: str = "",
         render_code_pixels: bool = False,
+        enforce_design_preflight: bool = True,
+        design_preflight_kwargs: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Compile a `ShotGraphV3` into a strict RFC-8259 VAgentX process ledger."""
         eff_policy = "apache_only" if apache_only else graph.license_policy
         eff_region = str(region or graph.region or "").strip()
+        design_preflight = run_graph_design_preflight(graph, **dict(design_preflight_kwargs or {}))
+        if enforce_design_preflight and not design_preflight["passed"]:
+            raise ValueError(f"Design preflight failed: {design_preflight['defects']}")
         render_order = topological_render_order(graph)
         diff = diff_shot_graphs(prev_graph, graph)
         unchanged_set = set(diff["unchanged"])
@@ -311,6 +317,7 @@ class HybridShotGraphCompiler:
             "rendered_shots": rendered_shots,
             "upscale_bypassed_shots": upscale_bypassed_shots,
             "audio_spans": audio_spans,
+            "design_preflight": design_preflight,
             "shot_results": shot_results,
         }
         json.dumps(ledger, ensure_ascii=False, allow_nan=False)

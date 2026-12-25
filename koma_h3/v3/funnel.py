@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from koma_h3.v3.compiler import HybridShotGraphCompiler
+from koma_h3.v3.design.asset_sheets import run_graph_design_preflight
 from koma_h3.v3.ir.capabilities import assert_backend_allowed, normalize_region
 from koma_h3.v3.ir.continuity_state import ActionPhysicsSpec, VisualStateHandover, VoiceIdentitySpec
 from koma_h3.v3.ir.shot_graph_v3 import (
@@ -16,7 +17,7 @@ from koma_h3.v3.ir.shot_graph_v3 import (
 )
 from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
 
-__all__ = ["ModeAFunnelRunner", "run_v3_cli", "shot_graph_v3_from_dict"]
+__all__ = ["ModeAFunnelRunner", "audit_mono_phone_compat", "rehearse_shot_graph_pacing", "run_v3_cli", "shot_graph_v3_from_dict"]
 _H3_BLOCKED_REGIONS = frozenset({"EU", "UK", "US", "KR"})
 
 
@@ -218,6 +219,7 @@ def _funnel_summary(result: Mapping[str, Any]) -> dict[str, Any]:
         "seed": result.get("seed"), "style": result.get("style", "auto"), "dry_run": bool(result.get("dry_run", True)),
         "graph_id": graph["graph_id"], "contract_hash": graph["contract_hash"], "shot_count": len(graph.get("shots", [])),
         "playability_passed": bool(result.get("playability_passed", _playability_passed(result.get("playability_report") or {}))),
+        "design_preflight_passed": bool((result.get("design_preflight") or {}).get("passed", True)),
         "hero_plan_hash": hero["plan_hash"], "hero_diff": hero["diff"],
         "hero_rendered_shots": list(hero["rendered_shots"]), "hero_cached_shots": list(hero["cached_shots"]),
         "artifacts": {"draft_graph": "draft_graph_v3.json", "draft_ledger": "draft_ledger.json", "hero_ledger": "hero_ledger.json", "funnel_report": "funnel_report.json"},
@@ -255,6 +257,7 @@ class ModeAFunnelRunner:
         eff_region, eff_apache = str(pcfg["region"]), pcfg["license_policy"] == "apache_only"
         planned = self._create_brain().plan(wish.strip(), license_policy=pcfg["license_policy"], region=eff_region, style_override="auto" if style in ("", "auto") else style, seed=seed)
         graph, playability = _extract_plan(planned)
+        preflight = run_graph_design_preflight(graph)
         compiler = self._create_compiler(handlers)
         draft_ledger = compiler.compile(graph, apache_only=eff_apache, region=eff_region, render_code_pixels=False)
         out_path = None if out_dir is None else Path(out_dir)
@@ -264,8 +267,8 @@ class ModeAFunnelRunner:
             checkpoint_dir = str(out_path)
             _write_json(out_path / "draft_graph_v3.json", graph.to_dict())
             _write_json(out_path / "draft_ledger.json", draft_ledger)
-            _write_json(out_path / "checkpoint_meta.json", {"schema_version": "3.0", "mode": "mode_a", "profile": profile, "wish": wish.strip(), "style": style, "seed": seed, "playability_report": playability, "dry_run": bool(dry_run)})
-        base = {"schema_version": "3.0", "mode": "mode_a", "profile": profile, "runtime_profile": pcfg, "seed": seed, "style": style, "dry_run": bool(dry_run), "graph": graph.to_dict(), "draft_ledger": draft_ledger, "playability_report": playability, "playability_passed": _playability_passed(playability), "checkpoint_dir": checkpoint_dir}
+            _write_json(out_path / "checkpoint_meta.json", {"schema_version": "3.0", "mode": "mode_a", "profile": profile, "wish": wish.strip(), "style": style, "seed": seed, "playability_report": playability, "design_preflight": preflight, "dry_run": bool(dry_run)})
+        base = {"schema_version": "3.0", "mode": "mode_a", "profile": profile, "runtime_profile": pcfg, "seed": seed, "style": style, "dry_run": bool(dry_run), "graph": graph.to_dict(), "draft_ledger": draft_ledger, "playability_report": playability, "playability_passed": _playability_passed(playability), "design_preflight": preflight, "checkpoint_dir": checkpoint_dir}
         if pause_after_draft or draft_only:
             return {**base, "status": "paused_after_draft", "hero_executed": False}
         hero_ledger = compiler.compile(graph, apache_only=eff_apache, region=eff_region, render_code_pixels=bool(render_code_pixels))
@@ -301,6 +304,7 @@ class ModeAFunnelRunner:
         effective_prev = prev_graph if prev_graph is not None else draft_graph
         raw_cached = draft_ledger.get("shot_results")
         effective_cached = dict(cached_results) if cached_results is not None else (dict(raw_cached) if isinstance(raw_cached, Mapping) else {})
+        preflight = run_graph_design_preflight(target)
         hero_ledger = self._create_compiler(handlers).compile(target, prev_graph=effective_prev, cached_results=effective_cached, apache_only=eff_apache, region=eff_region, render_code_pixels=bool(render_code_pixels))
         playability = dict(meta.get("playability_report") or {})
         result: dict[str, Any] = {
@@ -308,12 +312,104 @@ class ModeAFunnelRunner:
             "hero_executed": True, "profile": meta.get("profile"), "wish": meta.get("wish", target.wish_raw), "seed": meta.get("seed"),
             "style": meta.get("style", "auto"), "license_policy": "apache_only" if eff_apache else target.license_policy,
             "region": eff_region, "dry_run": bool(meta.get("dry_run", True)), "render_code_pixels": bool(render_code_pixels),
-            "playability_report": playability, "playability_passed": _playability_passed(playability), "graph": target.to_dict(),
+            "playability_report": playability, "playability_passed": _playability_passed(playability), "design_preflight": preflight, "graph": target.to_dict(),
             "draft_ledger": draft_ledger, "hero_ledger": hero_ledger, "checkpoint_dir": str(ckpt),
         }
         _write_json(ckpt / "hero_ledger.json", hero_ledger)
         _write_json(ckpt / "funnel_report.json", _funnel_summary(result))
         return result
+
+
+def rehearse_shot_graph_pacing(
+    graph: ShotGraphV3 | Mapping[str, Any],
+    *,
+    target_cps_max: float = 5.0,
+    hard_cps_max: float = 8.0,
+    min_handle_s: float = 2.0,
+    max_handle_s: float = 3.0,
+) -> dict[str, Any]:
+    """$0 text-only pacing rehearsal computing shot durations, dialogue CPS, CV, and edit handles."""
+    import math
+    from koma_h3.v3.brain.drama_architect import audit_shot_edit_handles
+
+    data = graph.to_dict() if hasattr(graph, "to_dict") else dict(graph)
+    fps = float(data.get("fps") or 24.0)
+    shots = list(data.get("shots") or ())
+    if fps <= 0.0 or not math.isfinite(fps):
+        raise ValueError("graph fps must be finite and > 0")
+    durs: list[float] = []
+    per_shot: list[dict[str, Any]] = []
+    defects: list[str] = []
+    warnings: list[str] = []
+    for s in shots:
+        raw_f = int(s.get("frame_count") or 0)
+        t_in = int(s.get("trim_head_frames") or 0)
+        t_out = int(s.get("trim_tail_frames") or 0)
+        net_f = max(0, raw_f - t_in - t_out)
+        dur_s = net_f / fps if fps else 0.0
+        durs.append(dur_s)
+        dlg = "".join(str(s.get("dialogue_text") or "").split())
+        cps = (len(dlg) / dur_s) if (dlg and dur_s > 1e-6) else 0.0
+        if cps > hard_cps_max:
+            defects.append("dialogue_cps_exceeds_hard_ceiling")
+        elif cps > target_cps_max:
+            warnings.append(f"dialogue_cps_above_target:{s.get('shot_id')}")
+        per_shot.append({"shot_id": str(s.get("shot_id")), "net_frames": net_f, "duration_s": round(dur_s, 3), "dialogue_chars": len(dlg), "cps": round(cps, 3)})
+    mean_d = sum(durs) / len(durs) if durs else 0.0
+    cv = (math.sqrt(sum((d - mean_d) ** 2 for d in durs) / len(durs)) / mean_d) if (len(durs) >= 2 and mean_d > 1e-6) else 0.0
+    handles = audit_shot_edit_handles(shots, fps=fps, min_handle_s=min_handle_s, max_handle_s=max_handle_s)
+    rep = {
+        "passed": not defects, "defects": list(dict.fromkeys(defects)), "warnings": warnings,
+        "cost_usd": 0.0, "mode": "text_only_rehearsal", "total_duration_s": round(sum(durs), 3),
+        "duration_cv": round(cv, 4), "target_cps_max": float(target_cps_max), "hard_cps_max": float(hard_cps_max),
+        "edit_handles": handles, "per_shot": per_shot,
+    }
+    json.dumps(rep, ensure_ascii=False, allow_nan=False)
+    return rep
+
+
+def audit_mono_phone_compat(
+    audio_pcm: Any,
+    sr: int = 48000,
+    *,
+    max_phase_cancel_db: float = 3.0,
+    min_correlation: float = 0.20,
+) -> dict[str, Any]:
+    """Check stereo-to-mono phone speaker downmix compatibility for destructive phase cancellation."""
+    import math
+    import numpy as np
+
+    if isinstance(sr, bool) or not isinstance(sr, int) or sr <= 0:
+        raise ValueError("sr must be a positive int")
+    arr = np.asarray(audio_pcm, dtype=np.float64)
+    if arr.size == 0 or not np.all(np.isfinite(arr)):
+        raise ValueError("audio_pcm must be non-empty and finite")
+    if arr.ndim == 1 or (arr.ndim == 2 and 1 in arr.shape):
+        rms = float(np.sqrt(np.mean(arr.reshape(-1) ** 2)))
+        return {"passed": True, "defects": [], "is_stereo": False, "stereo_rms_dbfs": round(20.0 * math.log10(max(rms, 1e-12)), 2), "mono_rms_dbfs": round(20.0 * math.log10(max(rms, 1e-12)), 2), "phase_loss_db": 0.0, "lr_correlation": 1.0}
+    if arr.ndim != 2 or 2 not in arr.shape:
+        raise ValueError(f"Expected 1D mono or 2D stereo PCM, got {tuple(arr.shape)}")
+    left, right = (arr[:, 0], arr[:, 1]) if arr.shape[1] == 2 else (arr[0], arr[1])
+    stereo_rms = float(np.sqrt(0.5 * (np.mean(left * left) + np.mean(right * right))))
+    mono = 0.5 * (left + right)
+    mono_rms = float(np.sqrt(np.mean(mono * mono)))
+    st_db = 20.0 * math.log10(max(stereo_rms, 1e-12))
+    mn_db = 20.0 * math.log10(max(mono_rms, 1e-12))
+    loss_db = max(0.0, st_db - mn_db)
+    denom = float(np.linalg.norm(left) * np.linalg.norm(right))
+    corr = float(np.dot(left, right) / denom) if denom > 1e-12 else 1.0
+    defects: list[str] = []
+    if stereo_rms > 1e-6 and loss_db > float(max_phase_cancel_db):
+        defects.append("mono_phone_phase_cancellation")
+    if stereo_rms > 1e-6 and corr < float(min_correlation):
+        defects.append("mono_phone_low_lr_correlation")
+    rep = {
+        "passed": not defects, "defects": defects, "is_stereo": True,
+        "stereo_rms_dbfs": round(st_db, 2), "mono_rms_dbfs": round(mn_db, 2),
+        "phase_loss_db": round(loss_db, 2), "lr_correlation": round(corr, 4),
+    }
+    json.dumps(rep, ensure_ascii=False, allow_nan=False)
+    return rep
 
 
 def run_v3_cli(argv: Sequence[str]) -> int:

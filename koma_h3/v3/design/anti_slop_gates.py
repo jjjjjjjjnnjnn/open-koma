@@ -9,6 +9,8 @@ import math
 import re
 from typing import Any
 
+from koma_h3.v3.design._pixel_common import luma_bt601, to_rgb_f32_255
+
 __all__ = [
     "BANNED_DESKTOP_APPLIANCE_PATTERNS",
     "FAUX_TEXT_PAPER_PATTERNS",
@@ -53,7 +55,7 @@ def _motion_curve_from_input(frames_or_motion: Any) -> tuple[Any, int]:
         f = arr[..., :3].astype(np.float32) if arr.shape[-1] >= 3 else arr.astype(np.float32)
         if not np.issubdtype(arr.dtype, np.integer) and float(np.max(f)) <= 1.5:
             f = f * 255.0
-        gray = (0.299 * f[..., 0] + 0.587 * f[..., 1] + 0.114 * f[..., 2]) if f.shape[-1] == 3 else f[..., 0]
+        gray = luma_bt601(f) if f.shape[-1] == 3 else f[..., 0]
         diffs = np.mean(np.abs(gray[1:] - gray[:-1]), axis=(1, 2)).astype(np.float64)
         return diffs, int(arr.shape[0])
     raise ValueError(f"Expected 1D motion curve or 4D frames [T>=3,H,W,C], got shape {tuple(arr.shape)}")
@@ -213,15 +215,9 @@ def audit_pure_black_lineart_ratio(
 
     if not (0.0 <= max_ratio <= 1.0):
         raise ValueError("max_ratio must be in [0, 1]")
-    arr = np.asarray(frame_rgb)
-    if arr.ndim != 3 or arr.shape[2] not in (3, 4) or arr.shape[0] < 2 or arr.shape[1] < 2:
-        raise ValueError(f"Expected HxWx3/4 frame, got {tuple(arr.shape)}")
-    rgb = arr[..., :3].astype(np.float32)
-    if not np.issubdtype(arr.dtype, np.integer) and float(np.max(rgb)) <= 1.5:
-        rgb = rgb * 255.0
-    rgb = np.clip(rgb, 0.0, 255.0)
+    rgb = to_rgb_f32_255(frame_rgb, name="frame_rgb", min_hw=2)
     pure_black_ratio = float(np.mean(np.max(rgb, axis=-1) <= float(black_channel_max)))
-    luma = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+    luma = luma_bt601(rgb)
     luma_black_ratio = float(np.mean(luma <= float(black_luma_thresh)))
     defects = ["pure_black_ink_ratio_exceeded"] if pure_black_ratio > max_ratio else []
     return _dump({
@@ -258,9 +254,7 @@ def audit_centered_portrait_bbox(
             raise ValueError(f"subject_mask shape {m.shape} must match {(h, w)}")
         fg = m > (0.5 if np.issubdtype(m.dtype, np.floating) else 0)
     else:
-        rgb = arr[..., :3].astype(np.float32)
-        if not np.issubdtype(arr.dtype, np.integer) and float(np.max(rgb)) <= 1.5:
-            rgb = rgb * 255.0
+        rgb = to_rgb_f32_255(frame_rgb, name="frame_rgb", min_hw=4)
         border = np.concatenate([rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]], axis=0)
         bg = np.median(border, axis=0)
         dist = np.linalg.norm(rgb - bg.reshape(1, 1, 3), axis=-1)
