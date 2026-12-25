@@ -2,6 +2,30 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [0.5.10.dev0] - 2026-12-25 (Video Design Layer, `cel_satsuei_v3`, 4-Bug CI Fix & Redesigned READMEs)
+
+> Pre-release `v0.5.10-dev0` built on top of the graduated `v0.5.9-dev0` base chassis (`1d32faa`). Zero GPU spend during design-layer landing; adds clean-room Video Design contracts, pure-NumPy cel satsuei finishing, cross-platform CI remediation, and refreshed 4-language READMEs + HF card.
+
+### Added
+- **Clean-Room Video Design Layer (`koma_h3/v3/design/`, zero top-level heavy imports)**:
+  - `lighting_and_cel.py`: `RefSheetAntiHaloSpec`, `DirectionalLightingSpec`, `compile_neutral_ref_sheet_prompt`, `compile_directional_lighting_clause`, `audit_ref_sheet_anti_halo` (flags 360° magenta sticker rim halos), and `audit_cel_saturation_and_cleanliness`.
+  - `composition_and_acting.py`: `CompositionDesignSpec`, `ActingChoreographySpec` (Chekhov's Micro-Prop Ban for unmotivated filler items such as `"tiny pebble"` + shot-duration CV), `EndingBreathSpec` (`0.8-1.2s` fade-to-black), and pixel/duration audits.
+  - `prop_ledger.py`: `PropInventoryEntry`, `ShotPropUsage`, `PropConservationLedger`, and `audit_prop_conservation` (catches count overflow, unacquired appearances, and exclusive-quantifier contradictions such as `"最后一罐"` / `"last can"`).
+  - `capsule_recipe.py`: strict JSON `VideoDesignCapsule` (`allow_nan=False`), `YOFUKASHI_NIGHT_CAPSULE`, and `audit_episode_against_capsule`.
+- **Pure-NumPy Cel Satsuei v3 (`koma_h3/v3/satsuei/cel_satsuei_v3.py`)**: `CelSatsueiConfig`, `apply_cel_speckle_scrub`, `apply_saturation_ceiling`, `apply_directional_irotresu_and_para`, and `apply_ending_breath_fade` (lazy NumPy, zero `cv2` dependency).
+- **Offline Regression Suite (`tests/test_video_design_layer.py`)**: `15` tests reproducing all 4 `R32` visual/story defects plus clean-subprocess zero-heavy-import check (`682/682` total suite PASS).
+- **Redesigned 4-Language READMEs & Hugging Face Card**: Streamlined `README.md`, `README.zh-CN.md`, `README.de.md`, `README.ja.md`, and `docs/huggingface/HF_README.md` to reflect `v0.5.10-dev0`, the 6-stage Video Design Layer, and the 8-tool `stdio` MCP server.
+
+### Fixed
+- **Cross-Platform CI `51774731661` (All 4 Matrix Bugs Resolved)**:
+  1. Added `.gitattributes` (`* text=auto eol=lf` + binary flags) eliminating Windows CRLF checkouts that failed `assertNotIn(b"\r", raw)`.
+  2. Replaced unconditional `import tomllib` with Python 3.10-safe `_read_pyproject_version()` in `tests/test_p2a_continuity_ir_and_critics.py` and `tests/test_p3_profiles_mcp_templates_and_ratchet.py`.
+  3. Added deterministic O(N) string-literal-stripping `_check_json_depth(limit=128)` before `json.loads` in `koma_h3/v3/mcp_server.py` (`448 <= 450 LOC`), fixing Linux C-stack nested-JSON DoS inconsistency.
+  4. Added `"setuptools>=68.0"` to `[project.optional-dependencies].dev` in `pyproject.toml` (core `dependencies = ["numpy>=1.24"]` unchanged) so Python 3.12 isolated wheel tests pass.
+
+### Verified
+- `682/682` offline CPU tests PASS (`135.104s`, `CUDA_VISIBLE_DEVICES=-1`); `zero_trust --phase 3 --strict PASS` (`files=280, configs=6, total_loc=63933, active_errors=0`); `loc_ratchet --strict PASS` (`v3_loc=9512<=9800, legacy_loc=51180<=51200, islands=0, violations=0`); `oss_preflight --skip-tests PASS` (`file_count=474, error_count=0, curated_binary_mib=14.352`); `run_critic_fuzz_gate()` (`awe=0.0, 25/25, benign=6/6, false_rejects=0, wave_d=9/9`).
+
 ## [0.5.9.dev0] - 2026-12-25 (Wave 5: RefBindingGuard, IdentityGuard, H3 Token Preservation, Distance Acoustics & R32 Fidelity Benchmark)
 
 > Local dev commits `f8f1b94` / `ab10216` promoted to pre-release `v0.5.9-dev0`. **Base v3 video chassis graduated** after eliminating all multi-character P0/P1/P2 regressions across the 28.96s `R32` benchmark.
