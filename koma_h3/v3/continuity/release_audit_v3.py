@@ -208,13 +208,14 @@ def _light_and_blob_stats(frame: Any) -> dict[str, Any]:
         ys, xs = np.nonzero(gm); gx = float(xs.mean()) / max(w - 1, 1); gy = float(ys.mean()) / max(h - 1, 1)
     return {"light_side": side, "hot_frac": round(hot_frac, 5), "light_cx": None if cx is None else round(cx, 4), "light_cy": None if cy is None else round(cy, 4), "green_blob_frac": round(gf, 5), "green_blob_cx": None if gx is None else round(gx, 4), "green_blob_cy": None if gy is None else round(gy, 4)}
 
-def audit_spatial_continuity_and_axis(shot_frames: Mapping[str, Any], *, floorplan: Mapping[str, Any] | None = None, motivated_axis_cuts: Sequence[str] = (), max_light_cx_jump: float = 0.30, max_chroma_blob_jump: float = 0.45) -> dict[str, Any]:
+def audit_spatial_continuity_and_axis(shot_frames: Mapping[str, Any], *, floorplan: Mapping[str, Any] | None = None, motivated_axis_cuts: Sequence[str] = (), motivated_reverse_shots: Sequence[str] = (), max_light_cx_jump: float = 0.30, max_chroma_blob_jump: float = 0.45) -> dict[str, Any]:
     """Gate cross-shot 180-degree axis flips, practical-light/prop teleports, and floorplan light-side continuity."""
     if not isinstance(shot_frames, Mapping) or not shot_frames: raise ValueError("shot_frames must be a non-empty mapping of shot_id -> frame")
     if isinstance(motivated_axis_cuts, (str, bytes)) or not isinstance(motivated_axis_cuts, Sequence): raise ValueError("motivated_axis_cuts must be a sequence of shot ids")
+    if isinstance(motivated_reverse_shots, (str, bytes)) or not isinstance(motivated_reverse_shots, Sequence): raise ValueError("motivated_reverse_shots must be a sequence of shot ids")
     if floorplan is not None and not isinstance(floorplan, Mapping): raise ValueError("floorplan must be a mapping or None")
     max_cx, max_blob = _num(max_light_cx_jump, "max_light_cx_jump", lo=0.0, hi=1.0), _num(max_chroma_blob_jump, "max_chroma_blob_jump", lo=0.0, hi=2.0)
-    motivated = set(motivated_axis_cuts); expected_side = floorplan.get("practical_light_side") if floorplan is not None else None
+    motivated = set(motivated_axis_cuts) | set(motivated_reverse_shots); expected_side = floorplan.get("practical_light_side") if floorplan is not None else None
     if expected_side is not None and expected_side not in ("screen-left", "screen-right", "center"): raise ValueError(f"floorplan practical_light_side invalid: {expected_side!r}")
     defects: list[str] = []; per_shot: dict[str, Any] = {}; transitions: list[dict[str, Any]] = []; ids = [str(k) for k in shot_frames.keys()]; frames = list(shot_frames.values())
     def _add(code: str, bucket: list[str]) -> None:
@@ -222,7 +223,7 @@ def audit_spatial_continuity_and_axis(shot_frames: Mapping[str, Any], *, floorpl
         if code not in bucket: bucket.append(code)
     for sid, frame in zip(ids, frames): per_shot[sid] = _light_and_blob_stats(frame)
     for i in range(1, len(ids)):
-        sid_a, sid_b = ids[i - 1], ids[i]; a, b = per_shot[sid_a], per_shot[sid_b]; tdef: list[str] = []; mot = sid_b in motivated
+        sid_a, sid_b = ids[i - 1], ids[i]; a, b = per_shot[sid_a], per_shot[sid_b]; tdef: list[str] = []; mot = (sid_b in motivated) or (sid_a in set(motivated_reverse_shots))
         tr: dict[str, Any] = {"from": sid_a, "to": sid_b, "motivated": mot, "axis_180_flip": False, "light_cx_jump": None, "chroma_blob_jump": None, "defects": tdef}
         if not mot:
             flip = {a["light_side"], b["light_side"]} == {"screen-left", "screen-right"}; tr["axis_180_flip"] = bool(flip)
@@ -309,8 +310,8 @@ def audit_audio_gravity_and_space(audio_pcm: Any, sr: int, *, prop_mass_spans: S
                 if "dry_booth_tts_no_room_reverb" not in defects: defects.append("dry_booth_tts_no_room_reverb")
     return _dump({"passed": not defects, "defects": defects, "prop_checks": checks, "dialogue_side_minus_mid_db": None if side_minus_mid is None else round(side_minus_mid, 3)})
 
-def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
-    """Fail-closed whole-film release aggregator across acting, sharpness, audio, consistency, spatial/audio physics, critic & Wave 4 craft gates."""
+def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, Any]], *, sharpness_report: Mapping[str, Any], audio_report: Mapping[str, Any], consistency_reports: Sequence[Mapping[str, Any]] = (), spatial_continuity_report: Mapping[str, Any] | None = None, audio_gravity_report: Mapping[str, Any] | None = None, multimodal_critic_report: Mapping[str, Any] | None = None, director_craft_report: Mapping[str, Any] | None = None, ma_silence_report: Mapping[str, Any] | None = None, cut_smoothness_reports: Sequence[Mapping[str, Any]] = (), identity_guard_reports: Sequence[Mapping[str, Any]] = (), ref_binding_reports: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """Fail-closed whole-film release aggregator across acting, sharpness, audio, consistency, spatial/audio physics, critic, Wave 4 craft & Wave 5 identity/ref gates."""
     failed: list[str] = []; shot_count = len(shot_acting_reports) if isinstance(shot_acting_reports, Mapping) else 0
     if not isinstance(shot_acting_reports, Mapping): failed.append("shot_acting:invalid")
     elif not shot_acting_reports: failed.append("shot_acting:empty")
@@ -326,4 +327,8 @@ def evaluate_whole_film_release(shot_acting_reports: Mapping[str, Mapping[str, A
     if ma_silence_report is not None and (not isinstance(ma_silence_report, Mapping) or ma_silence_report.get("passed") is not True): failed.append("ma_silence_pocket")
     if isinstance(cut_smoothness_reports, (str, bytes)) or not isinstance(cut_smoothness_reports, Sequence): failed.append("cut_smoothness:invalid")
     else: failed.extend(f"cut_smoothness:{i}" for i, rep in enumerate(cut_smoothness_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
+    if isinstance(identity_guard_reports, (str, bytes)) or not isinstance(identity_guard_reports, Sequence): failed.append("identity_guard:invalid")
+    else: failed.extend(f"identity_guard:{i}" for i, rep in enumerate(identity_guard_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
+    if isinstance(ref_binding_reports, (str, bytes)) or not isinstance(ref_binding_reports, Sequence): failed.append("ref_binding:invalid")
+    else: failed.extend(f"ref_binding:{i}" for i, rep in enumerate(ref_binding_reports) if not isinstance(rep, Mapping) or rep.get("passed") is not True)
     return _dump({"overall_pass": not failed, "failed_gates": failed, "shot_count": shot_count})

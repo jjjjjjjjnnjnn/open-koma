@@ -30,8 +30,23 @@ from koma_h3.v3.continuity.floorplan_and_critic import (
     apply_critic_patches_to_graph,
     apply_unified_room_acoustics_plan,
     build_draft_review_packet,
+    build_per_shot_vlm_audit_prompt,
     build_qwen_omni_critic_prompt,
+    extract_first_json_object,
     parse_multimodal_critic_response,
+)
+from koma_h3.v3.continuity.identity_guard import (
+    audit_background_night_consistency,
+    audit_outfit_sleeve_bleed,
+    audit_per_shot_vlm_veto,
+)
+from koma_h3.v3.continuity.ref_binding_guard import (
+    VALID_REF_ROLES,
+    RefImageSlot,
+    audit_shot_ref_binding,
+    compile_strict_subject_definitions,
+    format_multi_speaker_dialogue_lines,
+    sanitize_camera_move_clause,
 )
 from koma_h3.v3.continuity.frame_state_reader import FrameStateReader, audit_handover_continuity
 from koma_h3.v3.continuity.portrait_registry import (
@@ -61,14 +76,17 @@ __all__ = [
     "EDIT_BRIDGES", "EYELINE_DIRS", "FrameStateReader",
     "GatedWorldStateStore", "HYSTS_HRNETV2_REPO", "HystsAnimeLandmarkDetector", "LayeredSurgicalRepairer",
     "MAX_H3_REF_IMAGES", "MultimodalCriticProtocol", "MultimodalCriticVerdict",
-    "PORTRAIT_VIEWS", "PROP_MASS_HPF_HZ", "PortraitViewRef", "REPAIR_LAYERS", "SHOT_SCALES",
-    "SceneFloorplanLock", "VALID_LIGHT_SIDES",
+    "PORTRAIT_VIEWS", "PROP_MASS_HPF_HZ", "PortraitViewRef", "REPAIR_LAYERS", "RefImageSlot", "SHOT_SCALES",
+    "SceneFloorplanLock", "VALID_LIGHT_SIDES", "VALID_REF_ROLES",
     "apply_critic_patches_to_graph", "apply_unified_room_acoustics_plan", "apply_wave4_dialogue_ma_and_room_mix",
     "audit_action_dialogue_contradiction", "audit_audio_gravity_and_space", "audit_audio_mood_and_layers",
-    "audit_cinema_grammar", "audit_cut_transition_smoothness", "audit_handover_continuity",
-    "audit_ma_silence_pocket", "audit_multiregion_consistency", "audit_ref_image_craft",
-    "audit_resolution_authenticity", "audit_shot_acting_and_motion",
-    "audit_spatial_continuity_and_axis", "build_draft_review_packet", "build_qwen_omni_critic_prompt",
+    "audit_background_night_consistency", "audit_cinema_grammar", "audit_cut_transition_smoothness",
+    "audit_handover_continuity", "audit_ma_silence_pocket", "audit_multiregion_consistency",
+    "audit_outfit_sleeve_bleed", "audit_per_shot_vlm_veto", "audit_ref_image_craft",
+    "audit_resolution_authenticity", "audit_shot_acting_and_motion", "audit_shot_ref_binding",
+    "audit_spatial_continuity_and_axis", "build_draft_review_packet", "build_per_shot_vlm_audit_prompt",
+    "build_qwen_omni_critic_prompt", "compile_strict_subject_definitions",
     "create_anime_landmark_roi_provider", "describe_anime_roi_plugin", "evaluate_whole_film_release",
-    "extract_rois_from_28_landmarks", "parse_multimodal_critic_response", "repair_silent_tail_mouth_freeze",
+    "extract_first_json_object", "extract_rois_from_28_landmarks", "format_multi_speaker_dialogue_lines",
+    "parse_multimodal_critic_response", "repair_silent_tail_mouth_freeze", "sanitize_camera_move_clause",
 ]

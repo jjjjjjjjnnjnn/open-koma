@@ -57,7 +57,8 @@ def _strip_internal_scaffolds(text: str) -> str:
     """Strip file paths, media URIs, HTML/script injections, and internal scaffold labels from H3 prompt text."""
     raw = str(text or "")
     raw = re.sub(r"<script\b[^>]*>.*?</script\s*>", " ", raw, flags=re.IGNORECASE | re.DOTALL)
-    raw = re.sub(r"<[^>]+>", " ", raw)
+    # Strip HTML/XML tags while preserving official MiniMax-H3 control & slot tokens (<Image N>, <d>, </d>, <|cutoff|>, etc.).
+    raw = re.sub(r"<(?!(?:Image|Picture)\s+\d+\s*>|/??d>|(?:\|(?:cutoff|lyrics_start|lyrics_end|caption_start|caption_end)\|)>)[A-Za-z/!][^>]*>", " ", raw, flags=re.IGNORECASE)
     raw = re.sub(r"javascript\s*:\s*\S*", " ", raw, flags=re.IGNORECASE)
     cleaned_lines: list[str] = []
     for raw_line in raw.splitlines():
@@ -105,13 +106,16 @@ _FLOORPLAN_SPATIAL_KEYS: tuple[str, ...] = (
 )
 
 
-def _floorplan_lock_clause(floorplan: Any, shot_id: str) -> str:
+def _floorplan_lock_clause(floorplan: Any, shot_id: str, active_props: Sequence[str] | None = None) -> str:
     """Extract a sanitized spatial-lock clause from a floorplan object or mapping."""
     if floorplan is None:
         return ""
     clause_fn = getattr(floorplan, "to_prompt_lock_clause", None)
     if callable(clause_fn):
-        return _as_sentence(str(clause_fn(shot_id) or ""))
+        try:
+            return _as_sentence(str(clause_fn(shot_id, active_props=active_props) or ""))
+        except TypeError:
+            return _as_sentence(str(clause_fn(shot_id) or ""))
     if isinstance(floorplan, Mapping):
         parts = [str(floorplan.get(key) or "").strip() for key in _FLOORPLAN_SPATIAL_KEYS]
         return _as_sentence("; ".join(part for part in parts if part))
@@ -151,6 +155,15 @@ def compile_h3_shot_request(
     shift_audio: float | None = None,
     use_turbo: bool | None = None,
     cinema_shot_plan: Any | None = None,
+    ref_slots: Sequence[Any] = (),
+    active_props_in_shot: Sequence[str] | None = None,
+    dialogue_turns: Sequence[Mapping[str, Any]] | None = None,
+    cfg: float = 1.0,
+    apg_config: dict[str, Any] | None = None,
+    allow_turbo_at_12: bool = False,
+    scheduler: str | None = None,
+    sampler_name: str | None = None,
+    affirmative_only: bool = True,
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
@@ -159,12 +172,8 @@ def compile_h3_shot_request(
     eff_prefix_stream = bool(use_prefix_stream or shot.backend_id == "minimax_h3_prefix_stream")
     from koma_h3.runtime.h3.h3_prompt import H3_FPS, align_h3_canvas, align_h3_frames
     from koma_h3.runtime.h3.h3_shot_router import DEFAULT_SILENT_SOUNDSCAPE, route_h3_shot_profile
-    from koma_h3.runtime.h3.h3_workflows import (
-        build_fl2va_workflow,
-        build_ref2va_with_frame0_guide_workflow,
-        build_ref2va_workflow,
-        validate_workflow_json,
-    )
+    from koma_h3.runtime.h3.h3_workflows import build_fl2va_workflow, build_ref2va_with_frame0_guide_workflow, build_ref2va_workflow, validate_workflow_json
+    from koma_h3.v3.continuity.ref_binding_guard import compile_strict_subject_definitions, format_multi_speaker_dialogue_lines, sanitize_camera_move_clause
 
     preset = STYLE_PRESETS.get(style_preset_id)
     style_str = (
@@ -198,7 +207,10 @@ def compile_h3_shot_request(
             if p_clauses:
                 joined = "; ".join(c for c in p_clauses if c)
                 char_anchor = f"{joined}; {char_anchor}".strip("; ") if char_anchor else joined
-    if not char_anchor and shot.has_dialogue:
+    strict_subj_defs = compile_strict_subject_definitions(ref_slots) if ref_slots else []
+    if strict_subj_defs:
+        char_anchor = "\n".join(strict_subj_defs)
+    elif not char_anchor and shot.has_dialogue:
         char_anchor = f"{shot.speaker_id} (<Image 1>): consistent 2D cel character."
 
     # Single authoritative frame count snapped on H3 17k+5 grid.
@@ -210,7 +222,7 @@ def compile_h3_shot_request(
     authoritative_dur_s = round(authoritative_frames / float(H3_FPS), 4)
 
     # Clean-room diffusion prompt body: zero file paths and zero internal scaffold labels.
-    floorplan_clause = _floorplan_lock_clause(floorplan, shot.shot_id)
+    floorplan_clause = _floorplan_lock_clause(floorplan, shot.shot_id, active_props=active_props_in_shot)
     cinema_clause = ""
     if cinema_shot_plan is not None:
         cp_fn = getattr(cinema_shot_plan, "to_prompt_clause", None)
@@ -218,6 +230,7 @@ def compile_h3_shot_request(
             cinema_clause = _as_sentence(str(cp_fn() or ""))
         elif isinstance(cinema_shot_plan, Mapping):
             cinema_clause = _as_sentence(", ".join(str(cinema_shot_plan.get(k) or "").strip() for k in ("scale", "camera_move", "acting_business", "listener_uke_reaction", "closing_micro_motion") if str(cinema_shot_plan.get(k) or "").strip()))
+        cinema_clause = sanitize_camera_move_clause(cinema_clause)
     beats = (temporal_beats,) if isinstance(temporal_beats, str) else tuple(temporal_beats or ())
     beat_clauses = [sent for sent in (_as_sentence(str(b)) for b in beats if str(b).strip()) if sent]
     beat_count = len([b for b in beats if str(b).strip()])
@@ -261,11 +274,12 @@ def compile_h3_shot_request(
     det_combined = _strip_internal_scaffolds(" ".join(p.strip() for p in det_parts if p.strip()))
 
     shot_kind = _resolve_shot_kind(shot)
-    dlg_lines = (
-        [{"speaker": speaker_asset.label if speaker_asset else shot.speaker_id, "text": shot.dialogue_text, "tone": shot.emotion_arc_tag}]
-        if shot.has_dialogue and shot.dialogue_text.strip()
-        else None
-    )
+    if dialogue_turns:
+        dlg_lines: list[dict[str, Any]] | None = format_multi_speaker_dialogue_lines(dialogue_turns, asset_vault=asset_vault) or None
+    elif shot.has_dialogue and shot.dialogue_text.strip():
+        dlg_lines = [{"speaker": speaker_asset.label if speaker_asset else shot.speaker_id, "text": shot.dialogue_text, "tone": shot.emotion_arc_tag}]
+    else:
+        dlg_lines = None
     ambient_bed = _strip_internal_scaffolds(shot.continuity_ambient_bed)
     if ambient_bed:
         soundscape = ambient_bed
@@ -275,18 +289,23 @@ def compile_h3_shot_request(
         soundscape = "Subtle interior room tone and natural fabric rustle."
 
     # Delegate routing to v2.1 empirical M1 winners (A2 dialogue / A3 action).
-    route_overrides: dict[str, Any] = {}
+    route_overrides: dict[str, Any] = {"affirmative_only": bool(affirmative_only)}
     if shift_video is not None:
         route_overrides["shift_video"] = float(shift_video)
     if shift_audio is not None:
         route_overrides["shift_audio"] = float(shift_audio)
     if use_turbo is not None:
         route_overrides["use_turbo"] = bool(use_turbo)
+    if scheduler is not None:
+        route_overrides["scheduler"] = str(scheduler)
+    if sampler_name is not None:
+        route_overrides["sampler_name"] = str(sampler_name)
     route = route_h3_shot_profile(
         shot_kind,
         has_dialogue=shot.has_dialogue,
         speech_duration_s=max(0.0, authoritative_dur_s - 0.30) if shot.has_dialogue else 0.0,
         character_anchor=char_anchor,
+        subject_definitions=strict_subj_defs or "Character A (<Image 1>): hand-drawn 2D cel anime lead.",
         summary=_strip_internal_scaffolds(shot.clean_visual_prompt),
         detailed_description=det_combined,
         overall_soundscape=soundscape,
@@ -316,12 +335,16 @@ def compile_h3_shot_request(
     w, h = align_h3_canvas(int(width), int(height))
     workflow: dict[str, dict[str, Any]] | None = None
     has_frame0 = bool(str(frame0_image or "").strip())
-    ref_imgs: list[str] = [str(frame0_image)] if has_frame0 else []
-    if storyboard_grid_uri and storyboard_grid_uri not in ref_imgs:
-        ref_imgs.append(storyboard_grid_uri)
-    for p_uri in portrait_sel.get("ref_images", ()):
-        if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
-            ref_imgs.append(str(p_uri))
+    if ref_slots:
+        ref_imgs: list[str] = [str(s["uri"] if isinstance(s, Mapping) else s.uri) for s in sorted(ref_slots, key=lambda x: int(x["index"] if isinstance(x, Mapping) else x.index))]
+    else:
+        ref_imgs = [str(frame0_image)] if has_frame0 else []
+        if storyboard_grid_uri and storyboard_grid_uri not in ref_imgs:
+            ref_imgs.append(storyboard_grid_uri)
+        for p_uri in portrait_sel.get("ref_images", ()):
+            if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
+                ref_imgs.append(str(p_uri))
+    eff_cfg = float(cfg)
     if manifest is not None and eff_prefix_stream:
         from koma_h3.runtime.prefix_stream_graph import build_prefix_stream_workflow
 
@@ -329,7 +352,7 @@ def compile_h3_shot_request(
         eff_sa = float(shift_audio) if shift_audio is not None else 3.0
         workflow = build_prefix_stream_workflow(
             manifest, compiled_prompt, width=w, height=h, length=authoritative_frames,
-            overlap_frames=int(overlap_frames), steps=route.steps, cfg=1.0, seed=int(seed),
+            overlap_frames=int(overlap_frames), steps=route.steps, cfg=eff_cfg, seed=int(seed),
             shift_video=eff_sv, shift_audio=eff_sa, sampler_name=route.sampler_name,
             scheduler=route.scheduler, use_turbo=route.use_turbo,
             prev_latent_file=str(prev_latent_file or ""), prev_clip_index=int(prev_clip_index),
@@ -344,17 +367,17 @@ def compile_h3_shot_request(
         if route.workflow_kind == "fl2va" and has_frame0:
             workflow = build_fl2va_workflow(
                 manifest, compiled_prompt, first_frame=str(frame0_image), width=w, height=h,
-                length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=1.0,
+                length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=eff_cfg,
                 shift_video=route.shift_video, shift_audio=route.shift_audio, sampler_name=route.sampler_name,
                 scheduler=route.scheduler, use_turbo=route.use_turbo, filename_prefix=str(filename_prefix),
                 extra_loras=eff_loras,
             )
         else:
             ref_kwargs: dict[str, Any] = dict(
-                width=w, height=h, length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=1.0,
+                width=w, height=h, length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=eff_cfg,
                 shift_video=route.shift_video, shift_audio=route.shift_audio, sampler_name=route.sampler_name,
-                scheduler=route.scheduler, use_turbo=route.use_turbo, filename_prefix=str(filename_prefix),
-                extra_loras=eff_loras, ref_images=ref_imgs,
+                scheduler=route.scheduler, use_turbo=route.use_turbo, allow_turbo_at_12=bool(allow_turbo_at_12),
+                filename_prefix=str(filename_prefix), extra_loras=eff_loras, ref_images=ref_imgs,
             )
             if has_frame0:
                 workflow = build_ref2va_with_frame0_guide_workflow(
@@ -365,7 +388,7 @@ def compile_h3_shot_request(
                 )
             else:
                 pure_guides = ([{"frame_idx": 0, "audio": str(frame0_audio)}] if (shot.has_dialogue and frame0_audio) else []) + list(all_extra_guides)
-                workflow = build_ref2va_workflow(manifest, compiled_prompt, add_guides=pure_guides or None, **ref_kwargs)
+                workflow = build_ref2va_workflow(manifest, compiled_prompt, add_guides=pure_guides or None, apg_config=apg_config, **ref_kwargs)
         errs = validate_workflow_json(workflow)
         if errs:
             raise ValueError(f"Compiled H3 workflow invalid for {shot.shot_id!r}: {errs}")
@@ -397,6 +420,7 @@ def compile_h3_shot_request(
         "prefix_stream_enabled": eff_prefix_stream,
         "floorplan_locked": bool(floorplan is not None),
         "cinema_plan_applied": bool(cinema_clause),
+        "ref_slots_bound": len(strict_subj_defs),
         "temporal_beat_count": beat_count,
     }
     voice_identity = shot.voice_identity

@@ -104,6 +104,7 @@ def route_h3_shot_profile(
     action_backend: str = "singularity_v3", anime_motion_lora: str | None = DEFAULT_ANIME_ACTION_LORA,
     anime_motion_lora_strength: float = 0.75, min_frames: int = 56,
     speech_tail_pad_s: float = 0.30, target_duration_s: float = 2.0, use_cutoff_marker: bool = False,
+    affirmative_only: bool = True,
 ) -> H3ShotRoute:
     """Route a single shot to its optimal MiniMax-H3 workflow & conditioning contract.
 
@@ -149,7 +150,7 @@ def route_h3_shot_profile(
             retention_analysis=retention_analysis, detailed_description=det_body,
             overall_soundscape=overall_soundscape, non_diegetic_music=non_diegetic_music,
             dialogue_lines=dialogue_lines, use_cutoff_marker=bool(use_cutoff_marker),
-            enforce_no_speech_in_soundscape=True, affirmative_only=True, auto_language=True,
+            enforce_no_speech_in_soundscape=True, affirmative_only=bool(affirmative_only), auto_language=True,
         )
         notes = (f"single_source_audio_bind={bind_mode}", "m1_winner=A2") + (("frame0_image_guide_locked",) if eff_f0_guide else ("frame0_image_guide_unlocked",))
         return H3ShotRoute(

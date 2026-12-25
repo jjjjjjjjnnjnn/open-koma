@@ -98,12 +98,12 @@ def audit_action_dialogue_contradiction(dialogue_text: str, visual_prompt: str, 
     return res
 
 
-def audit_cinema_grammar(shot_plans: Sequence[CinemaShotPlan | Mapping[str, Any]]) -> dict[str, Any]:
-    """Audit shot-scale progression, OTS eyelines, J/L/match bridges, business/Uke, contradictions & closing micro-motion."""
+def audit_cinema_grammar(shot_plans: Sequence[CinemaShotPlan | Mapping[str, Any]], *, max_dialogue_shot_s: float = 5.8) -> dict[str, Any]:
+    """Audit shot-scale progression, OTS eyelines, J/L/match bridges, business/Uke, contradictions, duration cap & closing micro-motion."""
     plans = [_coerce_plan(p) for p in (shot_plans or ())]
     narrative = [p for p in plans if p.scale != "TITLE"]
     if not narrative:
-        return {"passed": False, "defects": ["empty_narrative_shots"], "contradictions": [], "scales_used": []}
+        return {"passed": False, "defects": ["empty_narrative_shots"], "contradictions": [], "overlong_shots": [], "scales_used": []}
     defects: list[str] = []
     scales = [p.scale for p in narrative]
     if len(narrative) >= 4 and len(set(scales)) < 3: defects.append("monotonous_shot_scale")
@@ -121,10 +121,13 @@ def audit_cinema_grammar(shot_plans: Sequence[CinemaShotPlan | Mapping[str, Any]
         if not audit_action_dialogue_contradiction(p.dialogue_text, p.visual_prompt, p.acting_business)["passed"]:
             contradictions.append(p.shot_id)
     if contradictions: defects.append("action_dialogue_contradiction")
+    cap_s = _num(max_dialogue_shot_s, "max_dialogue_shot_s", lo=1.0)
+    overlong = [p.shot_id for p in narrative if (p.dialogue_text or p.scale in ("OTS_A", "OTS_B", "MS", "WS")) and p.duration_s > cap_s]
+    if overlong: defects.append("overlong_dialogue_shot_freeze_risk")
     closing = next((p for p in reversed(narrative) if p.is_closing_shot), narrative[-1])
     if closing.camera_move not in _CLOSING_MOTION_MOVES and not closing.closing_micro_motion:
         defects.append("static_dead_closing_shot")
-    rep = {"passed": not defects, "defects": defects, "contradictions": contradictions, "scales_used": sorted(set(scales)), "has_jl_or_match_bridge": has_bridge, "closing_shot_id": closing.shot_id}
+    rep = {"passed": not defects, "defects": defects, "contradictions": contradictions, "overlong_shots": overlong, "scales_used": sorted(set(scales)), "has_jl_or_match_bridge": has_bridge, "closing_shot_id": closing.shot_id}
     json.dumps(rep, ensure_ascii=False, allow_nan=False)
     return rep
 
@@ -206,8 +209,29 @@ def audit_cut_transition_smoothness(last_frame_a: Any, first_frame_b: Any, *, is
     return rep
 
 
-def apply_wave4_dialogue_ma_and_room_mix(dx_a_stereo: Any, dx_b_stereo: Any, fx_stereo: Any, bgm_stereo: Any, amx_stereo: Any, sr: int, *, floorplan: Any = None, ma_pockets_s: Sequence[tuple[float, float]] = (), pan_a: float = -0.16, pan_b: float = 0.16, prop_mass_class: str = "light_prop") -> tuple[Any, dict[str, Any]]:
-    """Place dual voices + mass-filtered FX in one shared room IR, carve Ma pockets, and true-peak limit."""
+def _apply_scale_distance_acoustics(dx_dry: Any, dx_wet: Any, sr: int, spans: Sequence[Mapping[str, Any]]) -> tuple[Any, bool]:
+    import numpy as np
+    if not spans:
+        return dx_wet, False
+    n = len(dx_dry); wet_arr = np.asarray(dx_wet, dtype=np.float64); dry_arr = np.asarray(dx_dry, dtype=np.float64)
+    out = wet_arr.copy(); gain_env = np.ones(n, dtype=np.float64); mix_env = np.full(n, 0.20, dtype=np.float64)
+    prof = {"EWS": (-3.2, 0.36), "WS": (-3.0, 0.34), "MS": (0.0, 0.18), "OTS_A": (0.0, 0.18), "OTS_B": (0.0, 0.18), "MCU": (0.2, 0.16), "INSERT": (0.6, 0.12), "CU": (0.8, 0.10), "ECU": (0.8, 0.10)}
+    for sp in spans:
+        s0 = max(0, min(n, int(round(_num(sp["start_s"], "span.start_s", lo=0.0) * sr))))
+        s1 = max(s0, min(n, int(round(_num(sp["end_s"], "span.end_s", lo=0.0) * sr))))
+        g_db, w_mix = prof.get(str(sp.get("scale") or "MS").upper(), (0.0, 0.18))
+        gain_env[s0:s1] = 10.0 ** (g_db / 20.0); mix_env[s0:s1] = w_mix
+    win = max(1, int(round(0.04 * sr)))
+    if win > 1 and n > win:
+        k = np.ones(win, dtype=np.float64) / float(win)
+        gain_env = np.convolve(np.pad(gain_env, (win // 2, win - 1 - win // 2), mode="edge"), k, mode="valid")
+        mix_env = np.convolve(np.pad(mix_env, (win // 2, win - 1 - win // 2), mode="edge"), k, mode="valid")
+    wet_only = (wet_arr - dry_arr * 0.78) * 1.4
+    out = (dry_arr * (1.0 - mix_env)[:, None] + (dry_arr + wet_only) * mix_env[:, None]) * gain_env[:, None]
+    return out, True
+
+def apply_wave4_dialogue_ma_and_room_mix(dx_a_stereo: Any, dx_b_stereo: Any, fx_stereo: Any, bgm_stereo: Any, amx_stereo: Any, sr: int, *, floorplan: Any = None, ma_pockets_s: Sequence[tuple[float, float]] = (), pan_a: float = -0.16, pan_b: float = 0.16, prop_mass_class: str = "light_prop", shot_scale_spans: Sequence[Mapping[str, Any]] = ()) -> tuple[Any, dict[str, Any]]:
+    """Place dual voices + mass-filtered FX in one shared room IR (optionally distance-coupled by shot scale), carve Ma pockets, and true-peak limit."""
     import numpy as np
     from koma_h3.audio_acting.adr_dsp import AcousticPreset, apply_acoustic_preset_to_array, apply_true_peak_ceiling
     from koma_h3.audio_acting.stem_beds import apply_layered_ma_pocket, blend_native_h3_foley_stem
@@ -222,9 +246,17 @@ def apply_wave4_dialogue_ma_and_room_mix(dx_a_stereo: Any, dx_b_stereo: Any, fx_
     fx_rm, fxrm_r = apply_acoustic_preset_to_array(fx_hp, sr, preset, pan=0.0)
     n = min(len(da), len(db), len(fx_rm), len(bgm_stereo), len(amx_stereo))
     dx_sum = np.asarray(da[:n], dtype=np.float64) + np.asarray(db[:n], dtype=np.float64)
+    # Apply optional scale-coupled distance acoustics (WS far/wet vs ECU close/dry)
+    da_dry = np.asarray(dx_a_stereo[:n], dtype=np.float64); db_dry = np.asarray(dx_b_stereo[:n], dtype=np.float64)
+    if da_dry.ndim == 1: da_dry = np.stack([da_dry, da_dry], axis=1)
+    if db_dry.ndim == 1: db_dry = np.stack([db_dry, db_dry], axis=1)
+    pan_a_vec = np.array([math.sqrt(max(0.0, 1.0 - pan_a)), math.sqrt(max(0.0, 1.0 + pan_a))], dtype=np.float64)
+    pan_b_vec = np.array([math.sqrt(max(0.0, 1.0 - pan_b)), math.sqrt(max(0.0, 1.0 + pan_b))], dtype=np.float64)
+    dx_dry_panned = da_dry * pan_a_vec[None, :] + db_dry * pan_b_vec[None, :]
+    dx_sum, dist_applied = _apply_scale_distance_acoustics(dx_dry_panned, dx_sum, sr, shot_scale_spans)
     stems, ma_rep = apply_layered_ma_pocket(dx_sum, np.asarray(bgm_stereo[:n], dtype=np.float64), np.asarray(fx_rm[:n], dtype=np.float64), np.asarray(amx_stereo[:n], dtype=np.float64), sr, ma_pockets_s, dx_mx_floor_db=-54.0, amx_floor_db=-46.0, fade_ms=22.0)
     mix = apply_true_peak_ceiling(stems["dx"] + stems["mx"] + stems["fx"] + stems["amx"], limit_dbfs=-1.5, sample_rate_hz=sr).astype(np.float32)
-    report = {"space_name": space_name, "room_t60_s": t60_s, "room_wet_mix": wet_mix, "pan_a": pan_a, "pan_b": pan_b, "prop_highpass_hz": PROP_MASS_HPF_HZ[prop_mass_class], "ma_pockets_applied": ma_rep["pockets_applied"], "dx_a_peak_dbfs": ra["output_stats"]["peak_dbfs"], "dx_b_peak_dbfs": rb["output_stats"]["peak_dbfs"], "fx_after_rms_dbfs": fxhp_r["after_rms_dbfs"], "fx_room_preset": fxrm_r["preset"], "samples": int(mix.shape[0])}
+    report = {"space_name": space_name, "room_t60_s": t60_s, "room_wet_mix": wet_mix, "pan_a": pan_a, "pan_b": pan_b, "prop_highpass_hz": PROP_MASS_HPF_HZ[prop_mass_class], "ma_pockets_applied": ma_rep["pockets_applied"], "dx_a_peak_dbfs": ra["output_stats"]["peak_dbfs"], "dx_b_peak_dbfs": rb["output_stats"]["peak_dbfs"], "fx_after_rms_dbfs": fxhp_r["after_rms_dbfs"], "fx_room_preset": fxrm_r["preset"], "distance_acoustics_applied": dist_applied, "samples": int(mix.shape[0])}
     json.dumps(report, ensure_ascii=False, allow_nan=False)
     return mix, report
 

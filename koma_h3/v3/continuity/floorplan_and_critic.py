@@ -141,11 +141,14 @@ class SceneFloorplanLock:
             if key not in data: raise ValueError(f"SceneFloorplanLock.{key} is required")
         known = ("scene_id", "axis_180_camera_side", "practical_light_anchor", "practical_light_side", "prop_state_machine", "forbidden_clutter_props", "visual_evidence_requirements", "acoustic_space_preset", "room_t60_s", "room_wet_mix")
         return cls(**{k: data[k] for k in known if k in data})
-    def to_prompt_lock_clause(self, shot_id: str = "", prop_overrides: Mapping[str, Mapping[str, str]] | None = None) -> str:
+    def to_prompt_lock_clause(self, shot_id: str = "", prop_overrides: Mapping[str, Mapping[str, str]] | None = None, *, active_props: Sequence[str] | None = None) -> str:
         """Return an affirmative, path-free spatial lock clause for H3 prompts."""
         axis, anchor = _clean_frag(self.axis_180_camera_side) or "camera-left", _clean_frag(self.practical_light_anchor) or "practical lamp"
+        allowed_props = {str(p).strip() for p in active_props if str(p).strip()} if active_props is not None else None
         props: dict[str, dict[str, str]] = {}
         for k, v in self.prop_state_machine.items():
+            if allowed_props is not None and k not in allowed_props:
+                continue
             nk = _clean_frag(k)
             if nk and isinstance(v, Mapping): props[nk] = {str(sk).strip(): str(sv).strip() for sk, sv in v.items()}
         if prop_overrides:
@@ -353,4 +356,40 @@ def apply_unified_room_acoustics_plan(dx_stereo: Any, fx_stereo: Any, sr: int, *
     dx_out, fx_out = np.asarray(dx_room, dtype=np.float32), np.asarray(fx_room, dtype=np.float32)
     report = {"space_name": space_name, "room_t60_s": t60_s, "room_wet_mix": wet_mix, "prop_mass_class": prop_mass_class, "prop_highpass_hz": PROP_MASS_HPF_HZ[prop_mass_class], "speaker_cx": round(float(speaker_cx), 4), "dx_pan": round(pan, 4), "fx_pan": fx_pan, "preset": {"name": preset.name, "peaking_hz": preset.peaking_hz, "peaking_db": preset.peaking_db, "peaking_q": preset.peaking_q, "high_shelf_hz": preset.high_shelf_hz, "high_shelf_db": preset.high_shelf_db, "early_taps_ms": [[t, a] for t, a in preset.early_taps_ms], "t60_s": preset.t60_s, "bandpass_hz": list(preset.bandpass_hz), "wet_mix": preset.wet_mix, "default_pan": preset.default_pan}, "shared_room_preset_for_dx_and_fx": True, "dx_report": dx_report, "fx_highpass_report": fx_hp_report, "fx_room_report": fx_room_report, "dx_samples": int(dx_out.shape[0]), "fx_samples": int(fx_out.shape[0])}
     json.dumps(report, ensure_ascii=False, allow_nan=False); return dx_out, fx_out, report
-__all__ = ["ALL_CRITIC_AXES", "CRITIC_AXES", "CRITIC_PATCH_WHITELIST", "DIRECTOR_CRITIC_AXES", "PROP_MASS_HPF_HZ", "VALID_LIGHT_SIDES", "MultimodalCriticProtocol", "MultimodalCriticVerdict", "SceneFloorplanLock", "apply_critic_patches_to_graph", "apply_unified_room_acoustics_plan", "build_draft_review_packet", "build_qwen_omni_critic_prompt", "parse_multimodal_critic_response"]
+def extract_first_json_object(raw: str) -> tuple[str, bool]:
+    """Extract first balanced JSON object from raw model text, flagging any trailing garbage."""
+    text = _strip_json_fences(raw)
+    start = text.find("{")
+    if start < 0:
+        return text, False
+    depth = 0; in_str = False; esc = False
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if in_str:
+            if esc: esc = False
+            elif ch == "\\": esc = True
+            elif ch == '"': in_str = False
+            continue
+        if ch == '"': in_str = True
+        elif ch == "{": depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                blob = text[start:idx + 1]
+                trailing = text[idx + 1:].strip()
+                if trailing == "```":
+                    trailing = ""
+                return blob, bool(trailing)
+    return text[start:], True
+def build_per_shot_vlm_audit_prompt(shot_spec: Mapping[str, Any], *, expected_headcount: int, character_wardrobes: Mapping[str, str], required_props: Sequence[str] = (), forbidden_props: Sequence[str] = ()) -> str:
+    """Build a focused binary per-shot VLM inspection prompt preventing 30s overload & hallucinations."""
+    sid = _nonempty(shot_spec.get("shot_id"), "shot_spec.shot_id")
+    schema = {"shot_id": sid, "observed_headcount": int(expected_headcount), "wardrobe_match": True, "sleeve_color_bleed": False, "footwear_match": True, "night_bg_consistent": True, "prop_state_valid": True, "defects": [], "summary": ""}
+    ctx = {"shot_id": sid, "scale": str(shot_spec.get("scale", "")), "dialogue_text": str(shot_spec.get("dialogue_text", "")), "expected_headcount": int(expected_headcount), "character_wardrobes": {str(k): str(v) for k, v in character_wardrobes.items()}, "required_props": [str(p) for p in required_props], "forbidden_props": [str(p) for p in forbidden_props]}
+    return (
+        f"Inspect ONLY shot {sid} from the attached frames/clip. Do NOT mention or invent any other shot ID.\n"
+        "Answer concretely: count visible human figures (observed_headcount), verify each character's gender/hair/outfit matches character_wardrobes (wardrobe_match), check if one character's sleeve color bleeds onto the other character (sleeve_color_bleed), verify visible footwear matches dialogue/wardrobe (footwear_match), verify the background remains consistent night lighting across all frames (night_bg_consistent), and verify required/forbidden props & states such as sealed cans not steaming (prop_state_valid).\n"
+        "Return ONLY one strict RFC-8259 JSON object and STOP immediately after the closing brace:\n"
+        + json.dumps(schema, ensure_ascii=False, allow_nan=False) + "\nCONTEXT:\n" + json.dumps(ctx, ensure_ascii=False, allow_nan=False)
+    )
+__all__ = ["ALL_CRITIC_AXES", "CRITIC_AXES", "CRITIC_PATCH_WHITELIST", "DIRECTOR_CRITIC_AXES", "PROP_MASS_HPF_HZ", "VALID_LIGHT_SIDES", "MultimodalCriticProtocol", "MultimodalCriticVerdict", "SceneFloorplanLock", "apply_critic_patches_to_graph", "apply_unified_room_acoustics_plan", "build_draft_review_packet", "build_per_shot_vlm_audit_prompt", "build_qwen_omni_critic_prompt", "extract_first_json_object", "parse_multimodal_critic_response"]
