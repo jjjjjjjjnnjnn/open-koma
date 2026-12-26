@@ -44,9 +44,13 @@ def _version_at_least(installed: str | None, minimum: str) -> bool:
         return False
     try:
         from packaging.version import InvalidVersion, Version  # type: ignore[import-not-found]
-        return bool(Version(installed) >= Version(minimum))
-    except (ImportError, InvalidVersion):
+    except ImportError:
         pass
+    else:
+        try:
+            return bool(Version(installed) >= Version(minimum))
+        except InvalidVersion:
+            pass
     def _key(ver: str) -> tuple[Any, ...] | None:
         m = _PEP440_RE.match(ver)
         if not m:

@@ -374,6 +374,17 @@ class TestPostR33P2CriticCompatAndDoctor(unittest.TestCase):
             self.assertTrue(pr["fallback_triggered"], f"{pre} should trigger fallback")
             self.assertFalse(pr["compatible"], pre)
 
+        # Pure-stdlib fallback when `packaging` is unavailable (zero UnboundLocalError)
+        with mock.patch.dict(sys.modules, {"packaging": None, "packaging.version": None}):
+            for pre in ("5.2.0.dev0", "5.2.0a1", "5.2.0rc1", "5.2.0rc1.dev2"):
+                pr = resolve_critic_runtime_compat("Qwen/Qwen3.5-9B", installed_transformers_version=pre)
+                self.assertFalse(pr["compatible"], f"stdlib fallback failed for {pre}")
+                self.assertTrue(pr["fallback_triggered"], pre)
+            for ok_ver in ("5.2.0", "5.10.0", "5.2.0.post1"):
+                ok_r = resolve_critic_runtime_compat("Qwen/Qwen3.5-9B", installed_transformers_version=ok_ver)
+                self.assertTrue(ok_r["compatible"], f"stdlib fallback failed for {ok_ver}")
+                self.assertFalse(ok_r["fallback_triggered"], ok_ver)
+
         prof = select_critic_profile(16.0, require_audio=False, installed_transformers_version="4.51.0")
         self.assertTrue(prof["runtime_compat"]["fallback_triggered"])
 
