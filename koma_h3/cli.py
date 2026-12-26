@@ -176,7 +176,7 @@ def collect_doctor_report() -> dict[str, Any]:
     gpu = _check_gpu()
     g0 = gpu["gpus"][0] if gpu.get("gpus") else {}
     tot, free = g0.get("memory_total_mib"), g0.get("memory_free_mib")
-    used = max(0.0, float(tot) - float(free)) if isinstance(tot, (int, float)) and isinstance(free, (int, float)) else None
+    used = max(0.0, float(tot) - float(free)) if (isinstance(tot, (int, float)) and not isinstance(tot, bool) and isinstance(free, (int, float)) and not isinstance(free, bool)) else None
     return {"schema_version": "1.0", "command": "doctor", "open_koma_version": __version__, "python": {"version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}", "implementation": platform.python_implementation()}, "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()}, "optional_dependencies": _check_optional_dependencies(), "ffmpeg": _check_ffmpeg(), "gpu": gpu, "local_models": _scan_local_models(), "critic_runtime_compat": resolve_critic_runtime_compat("Qwen/Qwen3.5-9B"), "local_8gb_preflight": evaluate_local_8gb_preflight(used_mib=used), "torch_loaded": "torch" in sys.modules}
 
 

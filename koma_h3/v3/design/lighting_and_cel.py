@@ -311,11 +311,13 @@ def audit_lofi_real_cel_frame(
     pure_black_ratio = float(np.mean((rgb[..., 0] <= 0.02) & (rgb[..., 1] <= 0.02) & (rgb[..., 2] <= 0.02)))
     lit_mask = val >= 0.08
     hsv_sat_p90 = float(np.percentile(sat[lit_mask], 90)) if lit_mask.any() else 0.0
+    rim_cap = float(cap.backlit_to_lit_rim_max)
     halo = audit_ref_sheet_anti_halo(
         rgb,
-        RefSheetAntiHaloSpec(max_backlit_to_lit_rim=cap.backlit_to_lit_rim_max),
+        RefSheetAntiHaloSpec(max_backlit_to_lit_rim=max(rim_cap, 1e-6)),
     )
     pink_ratio = float(halo["metrics"]["pink_backlit_to_lit_ratio"])
+    rim_ratio = float(halo["metrics"]["backlit_to_lit_rim_ratio"])
     metrics: dict[str, Any] = {
         "mean_v": round(mean_v, 4),
         "mean_s": round(mean_s, 4),
@@ -333,6 +335,8 @@ def audit_lofi_real_cel_frame(
     for d in halo["defects"]:
         if d not in defects:
             defects.append(d)
+    if rim_cap == 0.0 and rim_ratio > 0.0 and "symmetric_wrap_rim_exceeds_directional_ratio" not in defects:
+        defects.append("symmetric_wrap_rim_exceeds_directional_ratio")
     return {
         "passed": not defects,
         "capsule_id": cap.capsule_id,

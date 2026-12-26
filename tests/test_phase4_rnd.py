@@ -129,6 +129,28 @@ class TestPhase4DialogueNaturalness(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit_dialogue_naturalness(bad_inp)
 
+    def test_review_regressions_parallelism_colloquial_and_mixed_wps(self) -> None:
+        # Blocker 1: intra-line ZH robotic parallelism caught (prefix + predicate triple)
+        for line in ("你很棒，你很努力，你很温暖", "它既轻，它既稳，它既暖", "他很忙，我很累，你很烦"):
+            rep = audit_dialogue_naturalness([line])
+            self.assertFalse(rep["passed"], f"missed parallelism: {line}")
+            self.assertIn("robotic_parallel_symmetry", rep["defects"])
+        # Blocker 2: ordinary colloquial ZH lines must NOT false-reject
+        for ok_line in ("那更是麻烦了。", "我不是生你气，而是太困了。", "嘶……好烫。……再晾两秒就回你。", "唔……被看见了？"):
+            rep = audit_dialogue_naturalness([ok_line])
+            self.assertTrue(rep["passed"], f"false reject on {ok_line}: {rep}")
+        # Explicit AI-slop templates still caught
+        for slop_line in ("这不仅仅是咖啡，更是态度。", "不只是工具，更是生活美学。", "不仅是助手，更是一种陪伴。"):
+            rep = audit_dialogue_naturalness([slop_line])
+            self.assertFalse(rep["passed"], f"missed slop: {slop_line}")
+            self.assertIn("ai_slop_slogan_closer", rep["defects"])
+        # Nit 6: mixed CJK+EN turn checks EN wps independently (cps=5.0 OK, wps=4.0 > 3.5 FAIL)
+        mixed = [{"turn_id": "M1", "speaker_id": "a", "text": "嗯，run away right now", "duration_s": 1.0}]
+        r_mix = audit_dialogue_naturalness(mixed)
+        self.assertFalse(r_mix["passed"], r_mix)
+        self.assertIn("cps_exceeds_cap", r_mix["defects"])
+        self.assertEqual([v["metric"] for v in r_mix["cps_violations"]], ["wps"])
+
     def test_open_koma_qa_dialogue_cli_pass_and_fail(self) -> None:
         qa_script = str(REPO_ROOT / "scripts" / "open_koma_qa.py")
         with tempfile.TemporaryDirectory() as tmp:
@@ -233,12 +255,34 @@ class TestPhase4LofiRealCelPreset(unittest.TestCase):
         c_res = audit_lofi_real_cel_frame(clean, has_foreground_occluder=True, diegetic_ambient_only=True)
         self.assertTrue(c_res["passed"], c_res)
 
+        # Nit 3: nested-only dict with canonical or alias key must not fall back to 0.035
+        nested_canon = {"capsule_id": "n1", "display_name": "N1", "mood_axis": "m", "lofi_real_cel_craft": {"pure_black_lineart_ratio_max": 0.02}}
+        nested_alias = {"capsule_id": "n2", "display_name": "N2", "mood_axis": "m", "lofi_real_cel_craft": {"pure_black_lineart_max": 0.015}}
+        self.assertEqual(VideoDesignCapsule.from_dict(nested_canon).pure_black_lineart_ratio_max, 0.02)
+        self.assertEqual(VideoDesignCapsule.from_dict(nested_alias).pure_black_lineart_ratio_max, 0.015)
+
+        # Nit 7: backlit_to_lit_rim_max == 0.0 handled cleanly without ValueError
+        zero_rim_cap = VideoDesignCapsule(
+            capsule_id="zero_rim", display_name="Zero Rim", mood_axis="m",
+            backlit_to_lit_rim_max=0.0, pure_black_lineart_ratio_max=0.03,
+            mean_v_band=(0.26, 0.44), mean_s_max=0.32, shadow_p10_v_min=0.05,
+        )
+        z_ok = audit_lofi_real_cel_frame(clean, has_foreground_occluder=True, diegetic_ambient_only=True, capsule=zero_rim_cap)
+        self.assertTrue(z_ok["passed"], z_ok)
+        bilat = clean.copy()
+        bilat[12:54, 19:22] = [0.95, 0.15, 0.80]
+        bilat[12:54, 46:49] = [0.95, 0.15, 0.80]
+        z_bad = audit_lofi_real_cel_frame(bilat, has_foreground_occluder=True, diegetic_ambient_only=True, capsule=zero_rim_cap)
+        self.assertFalse(z_bad["passed"], z_bad)
+        self.assertIn("symmetric_wrap_rim_exceeds_directional_ratio", z_bad["defects"])
+
 
 class TestPhase4Sm120ProfilesAndDoctor(unittest.TestCase):
     def test_verified_contracts_and_preflight_guard(self) -> None:
         self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["ring3_sync"]["speedup_vs_naive"], 3.05)
         self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["ring3_sync"]["peak_wddm_rss_gib"], 12.26)
         self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["ring3_sync"]["full_pin_rss_gib"], 19.27)
+        self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["ring3_sync"]["rss_delta_pct"], -36.4)
         self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["liteca_k3_h3_bf16"]["compressed_mib"], 541.5)
         self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["liteca_k3_h3_bf16"]["baseline_mib"], 8640.0)
         self.assertEqual(SM120_8GB_VERIFIED_CONTRACTS["int8_convrot_fused"]["peak_vram_alloc_mib"], 2471.86)
@@ -292,6 +336,13 @@ class TestPhase4Sm120ProfilesAndDoctor(unittest.TestCase):
         self.assertEqual(pf["used_mib"], 5151.0)
         self.assertIn("resident_vram_exceeds_budget", pf["defects"])
         self.assertFalse(doc["torch_loaded"])
+
+        # Nit 5: bool values in gpu memory fields must be treated as unmeasured, not 0/1 MiB
+        bool_gpu = {"gpus": [{"name": "RTX 5060", "memory_total_mib": True, "memory_free_mib": False}]}
+        with mock.patch("koma_h3.cli._check_gpu", return_value=bool_gpu):
+            bdoc = collect_doctor_report()
+        self.assertIsNone(bdoc["local_8gb_preflight"]["used_mib"])
+        self.assertEqual(bdoc["local_8gb_preflight"]["vram_guard_status"], "unmeasured")
 
     def test_zero_top_level_heavy_imports_in_phase4_modules(self) -> None:
         probe = (

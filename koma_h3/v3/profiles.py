@@ -27,7 +27,7 @@ SM120_8GB_VERIFIED_CONTRACTS: dict[str, Any] = {
         "speedup_vs_exact": 1.62,
         "peak_wddm_rss_gib": 12.26,
         "full_pin_rss_gib": 19.27,
-        "rss_delta_pct": -34.9,
+        "rss_delta_pct": -36.4,
         "ms_per_step": 749.08,
         "bitwise_equal": True,
     },

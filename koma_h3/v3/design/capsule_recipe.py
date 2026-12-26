@@ -160,7 +160,7 @@ class VideoDesignCapsule:
             forbid_full_wrap_rim_halo=bool(_pick("forbid_full_wrap_rim_halo", (data, color, flat_fb), True)),
             prop_conservation_required=bool(_pick("prop_conservation_required", (data, cont, flat_fb), True)),
             chekhov_micro_prop_ban=bool(_pick("chekhov_micro_prop_ban", (data, rhythm, flat_fb), True)),
-            pure_black_lineart_ratio_max=float(_pick("pure_black_lineart_ratio_max", (data, lofi, ext, color, flat_fb), 0.035)),
+            pure_black_lineart_ratio_max=float(_pick("pure_black_lineart_ratio_max", (data, lofi, ext, color, flat_fb), _pick("pure_black_lineart_max", (lofi, ext, color), 0.035))),
             tail_brake_last_1s_over_peak_min=float(
                 data.get("tail_brake_last_1s_over_peak_min", ma_cfg.get("tail_brake_sec_last_1s_over_peak_min", 0.55))
             ),

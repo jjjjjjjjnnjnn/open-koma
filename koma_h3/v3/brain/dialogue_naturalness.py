@@ -24,7 +24,7 @@ _PAUSE_SPLIT_RE = re.compile(r"[，,。！？!?；;：:…—\n]+|\.{2,}|-{2,}")
 SLOP_CLOSER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("zh_feel_warmth", re.compile(r"感受生活的温暖|治愈了(?:整个|所有|彼此)?|灵魂的共鸣|值得被铭记")),
     ("zh_fast_paced_era", re.compile(r"在这个快节奏的时代|在这个充满[^。！？]{1,12}的时代|让我们一起|让我们共同")),
-    ("zh_not_only_but_also", re.compile(r"不仅仅是|不只是[^。！？!?]{0,24}更是|更是|不是[^。！？!?]{1,20}[，,]?\s*而是")),
+    ("zh_not_only_but_also", re.compile(r"不仅仅?是[^。！？!?]{1,20}[，,]\s*更是|不只是[^。！？!?]{0,24}[，,]?\s*更是|不仅是[^。！？!?]{1,20}[，,]\s*更(?:是一种|在于|代表|值得|关于|对)|不仅仅是")),
     ("zh_marketing_cliche", re.compile(r"重新定义|赋能|颠覆|这一刻[，,]?(?:一切|我们|彼此)")),
     ("en_at_end_of_day", re.compile(r"\bat the end of the day\b", re.IGNORECASE)),
     ("en_testament_delve", re.compile(r"\b(?:a testament to|delve into|tapestry of|beacon of|ever-evolving)\b", re.IGNORECASE)),
@@ -44,6 +44,7 @@ _INTRA_PARALLEL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("zh_parallel_ye_shi", re.compile(r"是[^，,。！？]{1,10}[，,]\s*也是[^，,。！？]{1,10}")),
     ("zh_parallel_bu_jin", re.compile(r"不仅[^，,。！？]{1,12}[，,]\s*(?:而且|还|更)[^，,。！？]{1,12}")),
     ("zh_parallel_you_shi", re.compile(r"有时[^，,。！？]{1,10}[，,]\s*有时[^，,。！？]{1,10}[，,]\s*有时")),
+    ("zh_parallel_predicate_triple", re.compile(r"(?:[\u3400-\u9fff](很|是|能|会)[^，,；;。！？!?]{1,8}[，,；;]\s*){2,}[\u3400-\u9fff]\1[^，,；;。！？!?]{1,8}")),
     ("en_parallel_we_triple", re.compile(r"\b(we|you|they)\s+\w+[^,;.!?]{0,18},\s*\1\s+\w+[^,;.!?]{0,18},\s*(?:and\s+)?\1\s+\w+", re.IGNORECASE)),
 )
 
@@ -191,6 +192,17 @@ def audit_dialogue_naturalness(
         for code, pat in _INTRA_PARALLEL_PATTERNS:
             if m := pat.search(line):
                 symmetry_hits.append({"turn_id": tid, "code": code, "term": m.group(0)})
+        for sent in (st.strip() for st in re.split(r"[。！？!?]+", line) if st.strip()):
+            clauses = [c.strip() for c in re.split(r"[，,；;]+", sent) if c.strip()]
+            c_keys = [_prefix_key(c) for c in clauses]
+            c_streak = 1
+            for ci in range(1, len(c_keys)):
+                if c_keys[ci] and c_keys[ci] == c_keys[ci - 1]:
+                    c_streak += 1
+                    if c_streak == 3:
+                        symmetry_hits.append({"turn_id": tid, "code": "zh_parallel_clause_prefix", "term": c_keys[ci]})
+                else:
+                    c_streak = 1
         for seg in (s.strip() for s in _PAUSE_SPLIT_RE.split(line) if s.strip()):
             scjk, sen, _ = _spoken_units(seg)
             if scjk > max_cjk_clause or sen > max_en_clause_words:
@@ -198,9 +210,10 @@ def audit_dialogue_naturalness(
                 break
         if turn.get("duration_s") is not None:
             dur_s = _validate_pos_finite(turn["duration_s"], f"{tid}.duration_s")
-            metric, rate, cap = ("cps", units / dur_s, zh_cap) if cjk_n > 0 else ("wps", en_n / dur_s, en_cap)
-            if rate > cap:
-                cps_violations.append({"turn_id": tid, "metric": metric, "value": round(rate, 3), "cap": cap})
+            if cjk_n > 0 and (units / dur_s) > zh_cap:
+                cps_violations.append({"turn_id": tid, "metric": "cps", "value": round(units / dur_s, 3), "cap": zh_cap})
+            if (cjk_n == 0 or en_n >= 3) and (en_n / dur_s) > en_cap:
+                cps_violations.append({"turn_id": tid, "metric": "wps", "value": round(en_n / dur_s, 3), "cap": en_cap})
         if turn.get("target_cps_max") is not None:
             tcps = _validate_pos_finite(turn["target_cps_max"], f"{tid}.target_cps_max")
             if tcps > zh_hard:

@@ -32,7 +32,7 @@
     "mean_s_max": 0.32,
     "hsv_sat_p90_max": 0.64,
     "shadow_p10_v_min": 0.05,
-    "pure_black_lineart_max": 0.03,
+    "pure_black_lineart_ratio_max": 0.03,
     "max_pink_backlit_to_lit_ratio": 0.18,
     "foreground_occluder_required": true,
     "diegetic_ambient_only": true
@@ -91,7 +91,7 @@
         "speedup_vs_exact": 1.62,
         "peak_wddm_rss_gib": 12.26,
         "full_pin_rss_gib": 19.27,
-        "rss_delta_vs_full_pin_2slot_pct": -34.9,
+        "rss_delta_vs_full_pin_2slot_pct": -36.4,
         "bitwise_equal": true
       },
       "int8_convrot_fused": {
