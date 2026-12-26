@@ -113,7 +113,17 @@ def _validate_graph(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
             for shot in graph.shots:
                 assert_backend_allowed(shot.backend_id, "apache_only", graph.region)
                 bid = shot.backend_id.lower()
-                if not (bid.startswith("wan22") or bid in ("hyperframes_html", "svg_canvas_2d", "liveportrait_silent")):
+                if not (
+                    bid.startswith("wan22")
+                    or bid in (
+                        "hyperframes_html",
+                        "svg_canvas_2d",
+                        "liveportrait_silent",
+                        "google_flow_veo",
+                        "framepack_local",
+                        "byo_multishot_api",
+                    )
+                ):
                     errors.append(f"non_apache_backend:{shot.backend_id}")
         preflight = run_graph_design_preflight(graph)
         pacing = rehearse_shot_graph_pacing(graph)
@@ -205,12 +215,75 @@ def _validate_preset(path: Path, *, apache_only: bool = False) -> dict[str, Any]
     return {"kind": "preset", "target": path.name, "passed": not errors, "errors": errors}
 
 
+def _validate_provenance(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
+    from koma_h3.v3.ir.capabilities import assert_backend_allowed
+    from koma_h3.v3.qa.real_video_gate import audit_video_provenance
+
+    text, errors = _load_strict_text(path)
+    if text is None:
+        return {"kind": "provenance", "target": path.name, "passed": False, "errors": errors}
+    try:
+        raw = json.loads(text, parse_constant=_reject_const)
+    except ValueError as exc:
+        return {"kind": "provenance", "target": path.name, "passed": False, "errors": errors + [f"invalid_json:{exc}"]}
+
+    deliverable_kind = "final_video"
+    min_ratio = 1.0
+    output_name = ""
+    if isinstance(raw, list):
+        manifest: Any = raw
+    elif isinstance(raw, dict):
+        manifest = raw["shot_manifest"] if "shot_manifest" in raw else raw.get("shots")
+        if "deliverable_kind" in raw:
+            deliverable_kind = raw["deliverable_kind"]
+        if "min_real_video_ratio" in raw:
+            min_ratio = raw["min_real_video_ratio"]
+        if "output_name" in raw:
+            output_name = raw["output_name"]
+    else:
+        return {"kind": "provenance", "target": path.name, "passed": False, "errors": errors + ["provenance_root_must_be_object_or_array"]}
+
+    try:
+        rep = audit_video_provenance(
+            manifest,
+            deliverable_kind=deliverable_kind,
+            min_real_video_ratio=min_ratio,
+            output_name=output_name,
+        )
+        if not rep["passed"]:
+            errors.extend(f"provenance:{d}" for d in rep["defects"])
+        if apache_only:
+            for shot in manifest:
+                bid = shot.get("backend_id", "") if isinstance(shot, dict) else ""
+                reg = shot.get("region", "") if isinstance(shot, dict) and isinstance(shot.get("region", ""), str) else ""
+                try:
+                    assert_backend_allowed(str(bid or ""), "apache_only", reg)
+                except (PermissionError, ValueError):
+                    err_tok = f"non_apache_backend:{bid}"
+                    if err_tok not in errors:
+                        errors.append(err_tok)
+        return {
+            "kind": "provenance",
+            "target": path.name,
+            "passed": not errors,
+            "errors": errors,
+            "shot_count": rep["shot_count"],
+            "real_video_count": rep["real_video_count"],
+            "used_fallback_count": rep["used_fallback_count"],
+            "real_video_ratio": rep["real_video_ratio"],
+            "deliverable_kind": rep["deliverable_kind"],
+        }
+    except (ValueError, TypeError) as exc:
+        return {"kind": "provenance", "target": path.name, "passed": False, "errors": errors + [f"provenance_validation_error:{exc}"]}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, and preset packs offline.")
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
     ap.add_argument("--dialogue", type=Path, default=None, help="Path to dialogue script (.txt/.md/.json) for naturalness audit.")
+    ap.add_argument("--provenance", type=Path, default=None, help="Path to shot provenance manifest JSON.")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -224,9 +297,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_preset(args.preset, apache_only=bool(args.apache_only)))
     if args.dialogue is not None:
         checks.append(_validate_dialogue(args.dialogue))
+    if args.provenance is not None:
+        checks.append(_validate_provenance(args.provenance, apache_only=bool(args.apache_only)))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, or --dialogue."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, or --provenance."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

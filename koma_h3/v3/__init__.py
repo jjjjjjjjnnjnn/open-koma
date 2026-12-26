@@ -150,6 +150,11 @@ from koma_h3.v3.mcp_receipt import JOB_STATES, AsyncJobStore, build_retry_scene_
 from koma_h3.v3.mcp_server import MCP_TOOL_SPECS, handle_jsonrpc_request, serve_stdio
 from koma_h3.v3.nle_jianying import JIANYING_EXPORT_LIMITATIONS, build_jianying_draft_spec, export_jianying_draft
 from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
+from koma_h3.v3.qa import (
+    audit_non_affine_interior_motion,
+    audit_video_provenance,
+    compile_anti_stiffness_video_prompt,
+)
 from koma_h3.v3.satsuei import (
     DEFAULT_AUDIO_SAMPLE_RATE,
     DEFAULT_CONCAT_PROTOCOL_WHITELIST,
@@ -201,13 +206,14 @@ __all__ = [
     "audit_cel_saturation_and_cleanliness", "audit_centered_portrait_bbox", "audit_cinema_grammar", "audit_composition_and_staging",
     "audit_compound_morph_verbs", "audit_cut_transition_smoothness", "audit_ending_breath", "audit_episode_against_capsule", "audit_expression_sheet",
     "audit_handover_continuity", "audit_keyframe_anchor_binding", "audit_keyframe_motion_contradiction", "audit_ma_silence_pocket", "audit_mono_phone_compat", "audit_multiregion_consistency",
+    "audit_non_affine_interior_motion",
     "audit_outfit_sleeve_bleed", "audit_per_shot_vlm_veto", "audit_prop_card", "audit_prop_conservation", "audit_prop_subtraction",
     "audit_pure_black_lineart_ratio", "audit_ref_image_craft", "audit_ref_sheet_anti_halo", "audit_resolution_authenticity",
     "audit_seam_sharpness_step", "audit_shot_acting_and_motion", "audit_shot_edit_handles", "audit_shot_pair_axis_and_sun_side", "audit_shot_ref_binding", "audit_spatial_continuity_and_axis",
-    "audit_static_bg_pixel_ratio", "audit_subtext_dialogue_bible", "audit_tail_braking", "audit_video_design_bundle", "audit_ycbcr_color_burn", "bridge_to_otio_shot_graph", "build_critic_gbnf_grammar", "build_critic_json_schema", "build_draft_review_packet",
+    "audit_static_bg_pixel_ratio", "audit_subtext_dialogue_bible", "audit_tail_braking", "audit_video_design_bundle", "audit_video_provenance", "audit_ycbcr_color_burn", "bridge_to_otio_shot_graph", "build_critic_gbnf_grammar", "build_critic_json_schema", "build_draft_review_packet",
     "build_ffmpeg_concat_command", "build_ffmpeg_concat_manifest", "build_ffmpeg_trim_command", "build_h3_tail_closure_guides", "build_halo_free_sharpen_filter", "build_jianying_draft_spec", "build_per_shot_vlm_audit_prompt",
     "build_qwen_omni_critic_prompt", "build_retry_scene_contract", "build_video_receipt", "build_voxcpm2_guardrail_kwargs", "classify_on_twos_cadence",
-    "compile_directional_lighting_clause", "compile_neutral_ref_sheet_prompt",
+    "compile_anti_stiffness_video_prompt", "compile_directional_lighting_clause", "compile_neutral_ref_sheet_prompt",
     "compile_strict_subject_definitions", "compose_bg_rife_char_hold", "composite_warped_signage", "compute_movie_timescale", "compute_net_frame_budget",
     "create_anime_landmark_roi_provider", "describe_anime_roi_plugin", "diff_bible_vs_storyboard", "diff_shot_graphs",
     "evaluate_gpu_lease", "evaluate_whole_film_release", "execute_ffmpeg_trim_or_concat", "export_jianying_draft", "extract_first_json_object",

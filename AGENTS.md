@@ -12,6 +12,12 @@ Operational rules for contributors and coding agents working inside `open-koma`.
 6. **Domain isolation**: Never mix `code_render_isolated` programmatic specs into `raster_only` anime masters. Never enable personal or biometric voice cloning when `require_synthetic_or_cc0_anchor=True`.
 7. **Syncable node constants**: Keep ComfyUI custom-node class names as module-level constants in `koma_h3/runtime/pi_h3_graph.py` and `koma_h3/runtime/prefix_stream_graph.py`.
 
+## Real-Video Authenticity Invariants (Zero-Slideshow Law)
+
+1. **No fake-video fallbacks in final deliverables**: Ban `pillow_affine`, `static_keyframe`, `2.5d_parallax`, `pil_imagedraw`, `ken_burns_fallback`, `animatic_draft`, and `sticker_composite` sources for any `final_video`. Animatics must declare `deliverable_kind="animatic"` with `"animatic"` or `"draft"` in the output filename.
+2. **Fail-closed authenticity gates**: Require both `audit_video_provenance()` and `audit_non_affine_interior_motion()` (and pass `real_video_authenticity_report` into `evaluate_whole_film_release()`) before releasing any final video.
+3. **Unified full-frame generation**: Compile diffusion prompts via `compile_anti_stiffness_video_prompt()` with momentum/weight-transfer verbs, secondary hair-cloth follow-through, and `max_clip_s <= 6.0` on `google_flow_veo`. Zero fixed-background cutout or sticker compositing.
+
 ## Do Not Modify Without Approval
 
 - `README.md`, `README.de.md`, `README.zh-CN.md`, `README.ja.md`

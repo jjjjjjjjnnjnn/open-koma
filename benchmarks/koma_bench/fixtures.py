@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 11 koma-bench defect classes plus controls."""
+"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 13 koma-bench defect classes plus controls."""
 from __future__ import annotations
 
 import json
@@ -17,6 +17,8 @@ DEFECT_CLASSES: tuple[str, ...] = (
     "f0_polarity_swap",
     "ai_slop_dialogue",
     "lofi_real_cel_overglow",
+    "pillow_affine_slideshow",
+    "stiff_veo_mannequin",
 )
 
 __all__ = ["DEFECT_CLASSES", "run_koma_bench"]
@@ -358,8 +360,122 @@ def _case_lofi_real_cel_overglow() -> tuple[dict[str, Any], dict[str, Any]]:
     )
 
 
+def _synth_cel_base_plate(np: Any, h: int = 96, w: int = 128) -> Any:
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    r = 42.0 + 38.0 * (yy / h) + 18.0 * np.sin(xx * 0.14) * np.cos(yy * 0.11)
+    g = 54.0 + 30.0 * (xx / w) + 20.0 * np.cos(xx * 0.11 + yy * 0.08)
+    b = 76.0 + 44.0 * (1.0 - yy / h) + 16.0 * np.sin(yy * 0.19)
+    img = np.stack([r, g, b], axis=-1)
+    # Architectural window grid + roof stripes for unambiguous global registration.
+    for x0 in range(10, w - 10, 22):
+        img[8:h - 8, x0:x0 + 3] = [28.0, 32.0, 46.0]
+        img[22:42, x0 + 6:x0 + 16] = [175.0, 148.0, 112.0]
+    for y0 in (18, 48, 76):
+        img[y0:y0 + 3, 6:w - 6] = [24.0, 28.0, 40.0]
+    return np.clip(img, 0.0, 255.0)
+
+
+def _synth_deforming_motion_seq(np: Any, t_len: int = 16, h: int = 96, w: int = 128) -> Any:
+    base = _synth_cel_base_plate(np, h=h, w=w)
+    seq = np.repeat(base[None, ...], t_len, axis=0)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    for t in range(t_len):
+        ph = 2.0 * np.pi * t / float(t_len)
+        # Leaning torso block shifting counter to background.
+        cx = 64.0 + 9.0 * np.sin(ph)
+        cy = 52.0 + 4.0 * np.cos(ph)
+        torso = (np.abs(xx - cx - 0.18 * (yy - cy) * np.sin(ph)) < 14.0) & (yy > 30) & (yy < 84)
+        seq[t][torso] = [188.0, 88.0, 92.0]
+        # Swinging arm sweeping a distinct arc.
+        ax = cx + 22.0 * np.cos(ph * 1.5 - 0.4)
+        ay = 48.0 + 18.0 * np.sin(ph * 1.5 - 0.4)
+        arm = ((xx - ax) ** 2 + (yy - ay) ** 2) < 9.0 ** 2
+        seq[t][arm] = [225.0, 194.0, 152.0]
+        # Fluttering hair/scarf ribbon wave.
+        ribbon_y = 32.0 + 11.0 * np.sin(xx * 0.16 - ph * 2.0)
+        ribbon = (xx > 18) & (xx < 110) & (np.abs(yy - ribbon_y) < 5.0)
+        seq[t][ribbon] = [232.0, 178.0, 82.0]
+    return np.clip(np.rint(seq), 0.0, 255.0).astype(np.uint8)
+
+
+def _case_pillow_affine_slideshow() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from PIL import Image
+    from koma_h3.v3.qa.real_video_gate import audit_non_affine_interior_motion
+
+    t_len, h, w = 16, 180, 240
+    base = np.clip(np.rint(_synth_cel_base_plate(np, h=h, w=w)), 0.0, 255.0).astype(np.uint8)
+    # Crisp 2px dark cel ink lines stress-testing anti-aliased 6-DOF affine rejection.
+    for x0 in range(30, w - 20, 42):
+        base[:, x0 : x0 + 2] = [18, 22, 34]
+    for y0 in (36, 90, 144):
+        base[y0 : y0 + 2, :] = [18, 22, 34]
+    pil_base = Image.fromarray(base)
+    frames = []
+    for t in range(t_len):
+        sc = 1.0 + 0.015 * t
+        nw, nh = int(round(w * sc)), int(round(h * sc))
+        big = pil_base.resize((nw, nh), resample=Image.BICUBIC)
+        ox, oy = (nw - w) // 2, (nh - h) // 2
+        frames.append(np.asarray(big.crop((ox, oy, ox + w, oy + h))))
+    bad_u8 = np.stack(frames, axis=0)
+    clean_u8 = _synth_deforming_motion_seq(np, t_len=t_len, h=96, w=128)
+
+    bad_res = audit_non_affine_interior_motion(bad_u8, fps=24.0)
+    clean_res = audit_non_affine_interior_motion(clean_u8, fps=24.0)
+    return (
+        {
+            "defect_class": "pillow_affine_slideshow",
+            "detected": (not bool(bad_res["passed"])) and ("affine_slideshow_detected" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+            "median_residual_to_raw_ratio": bad_res.get("median_residual_to_raw_ratio"),
+            "median_env_residual_mae_255": bad_res.get("median_env_residual_mae_255"),
+        },
+        {
+            "defect_class": "pillow_affine_slideshow",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+            "median_residual_mae_255": clean_res.get("median_residual_mae_255"),
+        },
+    )
+
+
+def _case_stiff_veo_mannequin() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from koma_h3.v3.qa.real_video_gate import audit_non_affine_interior_motion
+
+    t_len, h, w = 16, 96, 128
+    base = _synth_cel_base_plate(np, h=h, w=w)
+    bad = np.repeat(base[None, ...], t_len, axis=0)
+    for t in range(t_len):
+        # Near-frozen mannequin: tiny 1px-wide mouth flicker only, zero body deformation.
+        if t % 2 == 0:
+            bad[t, 44:48, 60:66] = [210.0, 110.0, 115.0]
+        else:
+            bad[t, 44:48, 60:66] = [196.0, 96.0, 102.0]
+    bad_u8 = np.clip(np.rint(bad), 0.0, 255.0).astype(np.uint8)
+    clean_u8 = _synth_deforming_motion_seq(np, t_len=t_len, h=h, w=w)
+
+    bad_res = audit_non_affine_interior_motion(bad_u8, fps=24.0)
+    clean_res = audit_non_affine_interior_motion(clean_u8, fps=24.0)
+    return (
+        {
+            "defect_class": "stiff_veo_mannequin",
+            "detected": (not bool(bad_res["passed"])) and ("stiff_mannequin_low_nonrigid_motion" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+            "median_deforming_pixel_frac": bad_res.get("median_deforming_pixel_frac"),
+        },
+        {
+            "defect_class": "stiff_veo_mannequin",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+            "median_deforming_pixel_frac": clean_res.get("median_deforming_pixel_frac"),
+        },
+    )
+
+
 def run_koma_bench() -> dict[str, Any]:
-    """Run all 11 deterministic defect fixtures and 11 clean controls."""
+    """Run all 13 deterministic defect fixtures and 13 clean controls."""
     runners = (
         _case_360_rim_halo,
         _case_sleeve_bleed,
@@ -372,6 +488,8 @@ def run_koma_bench() -> dict[str, Any]:
         _case_f0_polarity_swap,
         _case_ai_slop_dialogue,
         _case_lofi_real_cel_overglow,
+        _case_pillow_affine_slideshow,
+        _case_stiff_veo_mannequin,
     )
     defect_results: list[dict[str, Any]] = []
     clean_results: list[dict[str, Any]] = []
