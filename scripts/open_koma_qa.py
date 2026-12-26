@@ -277,13 +277,46 @@ def _validate_provenance(path: Path, *, apache_only: bool = False) -> dict[str, 
         return {"kind": "provenance", "target": path.name, "passed": False, "errors": errors + [f"provenance_validation_error:{exc}"]}
 
 
+def _validate_edit_continuity(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.qa.continuity_edit_gate import audit_edit_timeline_continuity
+
+    text, errors = _load_strict_text(path)
+    if text is None:
+        return {"kind": "edit_continuity", "target": path.name, "passed": False, "errors": errors}
+    try:
+        data = json.loads(text, parse_constant=_reject_const)
+    except ValueError as exc:
+        return {"kind": "edit_continuity", "target": path.name, "passed": False, "errors": errors + [f"invalid_json:{exc}"]}
+    if not isinstance(data, (dict, list)):
+        return {"kind": "edit_continuity", "target": path.name, "passed": False, "errors": errors + ["edit_continuity_root_must_be_object_or_array"]}
+    try:
+        rep = audit_edit_timeline_continuity(data)
+        if not rep["passed"]:
+            errors.extend(f"edit_continuity:{d}" for d in rep["defects"])
+        return {
+            "kind": "edit_continuity",
+            "target": path.name,
+            "passed": not errors,
+            "errors": errors,
+            "story_shot_count": rep["story_shot_count"],
+            "duration_cv": rep["duration_cv"],
+            "bridge_count": rep["bridge_count"],
+            "bridge_ratio": rep["bridge_ratio"],
+            "origins": rep["origins"],
+            "jump_cut_shots": rep["jump_cut_shots"],
+        }
+    except (ValueError, TypeError) as exc:
+        return {"kind": "edit_continuity", "target": path.name, "passed": False, "errors": errors + [f"edit_continuity_validation_error:{exc}"]}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, and preset packs offline.")
+    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, preset packs, dialogue, provenance, and edit continuity offline.")
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
     ap.add_argument("--dialogue", type=Path, default=None, help="Path to dialogue script (.txt/.md/.json) for naturalness audit.")
     ap.add_argument("--provenance", type=Path, default=None, help="Path to shot provenance manifest JSON.")
+    ap.add_argument("--edit-continuity", type=Path, default=None, help="Path to edit timeline manifest JSON for continuity audit.")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -299,9 +332,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_dialogue(args.dialogue))
     if args.provenance is not None:
         checks.append(_validate_provenance(args.provenance, apache_only=bool(args.apache_only)))
+    if args.edit_continuity is not None:
+        checks.append(_validate_edit_continuity(args.edit_continuity))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, or --provenance."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, or --edit-continuity."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

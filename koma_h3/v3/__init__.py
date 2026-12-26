@@ -151,6 +151,9 @@ from koma_h3.v3.mcp_server import MCP_TOOL_SPECS, handle_jsonrpc_request, serve_
 from koma_h3.v3.nle_jianying import JIANYING_EXPORT_LIMITATIONS, build_jianying_draft_spec, export_jianying_draft
 from koma_h3.v3.profiles import RUNTIME_PROFILES, resolve_runtime_profile
 from koma_h3.v3.qa import (
+    audit_cross_shot_boundary_metrics,
+    audit_cut_audio_continuity,
+    audit_edit_timeline_continuity,
     audit_non_affine_interior_motion,
     audit_video_provenance,
     compile_anti_stiffness_video_prompt,
@@ -204,7 +207,7 @@ __all__ = [
     "audit_action_dialogue_contradiction", "audit_blocking_sketch",
     "audit_audio_gravity_and_space", "audit_audio_mood_and_layers", "audit_background_night_consistency",
     "audit_cel_saturation_and_cleanliness", "audit_centered_portrait_bbox", "audit_cinema_grammar", "audit_composition_and_staging",
-    "audit_compound_morph_verbs", "audit_cut_transition_smoothness", "audit_ending_breath", "audit_episode_against_capsule", "audit_expression_sheet",
+    "audit_compound_morph_verbs", "audit_cross_shot_boundary_metrics", "audit_cut_audio_continuity", "audit_cut_transition_smoothness", "audit_edit_timeline_continuity", "audit_ending_breath", "audit_episode_against_capsule", "audit_expression_sheet",
     "audit_handover_continuity", "audit_keyframe_anchor_binding", "audit_keyframe_motion_contradiction", "audit_ma_silence_pocket", "audit_mono_phone_compat", "audit_multiregion_consistency",
     "audit_non_affine_interior_motion",
     "audit_outfit_sleeve_bleed", "audit_per_shot_vlm_veto", "audit_prop_card", "audit_prop_conservation", "audit_prop_subtraction",
