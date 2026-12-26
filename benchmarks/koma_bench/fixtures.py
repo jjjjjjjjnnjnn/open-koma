@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 6 koma-bench defect classes plus controls."""
+"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 11 koma-bench defect classes plus controls."""
 from __future__ import annotations
 
 import json
@@ -15,6 +15,8 @@ DEFECT_CLASSES: tuple[str, ...] = (
     "checkerboard_s05",
     "prop_3can_s06",
     "f0_polarity_swap",
+    "ai_slop_dialogue",
+    "lofi_real_cel_overglow",
 )
 
 __all__ = ["DEFECT_CLASSES", "run_koma_bench"]
@@ -290,8 +292,74 @@ def _case_f0_polarity_swap() -> tuple[dict[str, Any], dict[str, Any]]:
     )
 
 
+def _case_ai_slop_dialogue() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.brain.dialogue_naturalness import audit_dialogue_naturalness
+
+    bad_turns = [
+        {"turn_id": "T01", "speaker_id": "a", "text": "正如你所知我们必须把今天晚上发生的全部事情都一字不差讲清楚。"},
+        {"turn_id": "T02", "speaker_id": "b", "text": "在这个快节奏的时代，让我们一起感受生活的温暖。"},
+        {"turn_id": "T03", "speaker_id": "a", "text": "这不仅仅是热可可，更是灵魂的共鸣。"},
+        {"turn_id": "T04", "speaker_id": "b", "text": "At the end of the day, it is a testament to our bond."},
+    ]
+    clean_turns = [
+        {"turn_id": "T01", "speaker_id": "a", "text": "嘶，风真大。"},
+        {"turn_id": "T02", "speaker_id": "b", "text": "……你也没拉拉链啊，站这儿吹半天了。"},
+        {"turn_id": "T03", "speaker_id": "a", "text": "嗯？"},
+        {"turn_id": "T04", "speaker_id": "b", "text": "诺，最后一杯热的，再凉就真没法喝了嘛。"},
+    ]
+    bad_res = audit_dialogue_naturalness(bad_turns)
+    clean_res = audit_dialogue_naturalness(clean_turns)
+    return (
+        {
+            "defect_class": "ai_slop_dialogue",
+            "detected": (not bool(bad_res["passed"])) and ("ai_slop_slogan_closer" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+        },
+        {
+            "defect_class": "ai_slop_dialogue",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+            "cadence_marker_count": clean_res["cadence_marker_count"],
+        },
+    )
+
+
+def _case_lofi_real_cel_overglow() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from koma_h3.v3.design.lighting_and_cel import audit_lofi_real_cel_frame
+
+    # Bad: overlit, saturated plate with bilateral magenta-pink wrap halo and no occluder.
+    bad = np.full((64, 64, 3), [0.68, 0.52, 0.74], dtype=np.float32)
+    bad[12:52, 18:46] = [0.76, 0.62, 0.80]
+    bad[12:52, 16:19] = [0.98, 0.14, 0.82]
+    bad[12:52, 45:48] = [0.98, 0.14, 0.82]
+    bad_res = audit_lofi_real_cel_frame(bad, has_foreground_occluder=False, diegetic_ambient_only=False)
+
+    # Clean: low-key dusk lo-fi plate with foreground occluder, matte cel silhouette, single-side key light.
+    clean = np.full((64, 64, 3), [0.24, 0.27, 0.34], dtype=np.float32)
+    clean[:, :10] = [0.12, 0.13, 0.16]
+    clean[12:54, 22:46] = [0.30, 0.28, 0.31]
+    clean[12:54, 21:23] = [0.11, 0.09, 0.08]
+    clean[12:54, 44:47] = [0.43, 0.39, 0.33]
+    clean_res = audit_lofi_real_cel_frame(clean, has_foreground_occluder=True, diegetic_ambient_only=True)
+
+    return (
+        {
+            "defect_class": "lofi_real_cel_overglow",
+            "detected": (not bool(bad_res["passed"])) and ("capsule_mean_v_out_of_band" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+        },
+        {
+            "defect_class": "lofi_real_cel_overglow",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+            "metrics": dict(clean_res["metrics"]),
+        },
+    )
+
+
 def run_koma_bench() -> dict[str, Any]:
-    """Run all 9 deterministic defect fixtures and 9 clean controls."""
+    """Run all 11 deterministic defect fixtures and 11 clean controls."""
     runners = (
         _case_360_rim_halo,
         _case_sleeve_bleed,
@@ -302,6 +370,8 @@ def run_koma_bench() -> dict[str, Any]:
         _case_checkerboard_s05,
         _case_prop_3can_s06,
         _case_f0_polarity_swap,
+        _case_ai_slop_dialogue,
+        _case_lofi_real_cel_overglow,
     )
     defect_results: list[dict[str, Any]] = []
     clean_results: list[dict[str, Any]] = []

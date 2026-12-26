@@ -56,6 +56,7 @@ _RETIRED_FACADES = (
 _PRESETS = (
     "presets/yofukashi_night_v1/preset.json",
     "presets/daily_comedy_cel_v1/preset.json",
+    "presets/lofi_real_cel_v1/preset.json",
 )
 
 
@@ -157,20 +158,22 @@ class TestPhase3V060(unittest.TestCase):
         self.assertIn("minimax_h3_prefix_stream", h3_data["backends_used"])
         self.assertNotIn("wan22_ti2v_5b", h3_data["backends_used"])
 
-    def test_koma_bench_catches_all_9_defects_with_zero_false_rejects(self) -> None:
+    def test_koma_bench_catches_all_11_defects_with_zero_false_rejects(self) -> None:
         proc = _run_py(str(REPO_ROOT / "scripts" / "run_koma_bench.py"), "--json")
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         rep = json.loads(proc.stdout, parse_constant=_reject_nonfinite)
         self.assertTrue(rep["passed"])
-        self.assertEqual(rep["caught"], 9)
-        self.assertEqual(rep["total_defects"], 9)
-        self.assertEqual(rep["clean_passed"], 9)
+        self.assertEqual(rep["caught"], 11)
+        self.assertEqual(rep["total_defects"], 11)
+        self.assertEqual(rep["clean_passed"], 11)
         self.assertEqual(rep["false_rejects"], 0)
         self.assertEqual(rep["awe"], 0.0)
         by_cls = {item["defect_class"]: item for item in rep["defect_results"]}
         self.assertEqual(by_cls["on_2s_vs_stutter"]["cadence_class"], "irregular_stutter_glitch")
         self.assertIn("hallucinated_shot_id", by_cls["critic_s07_hallucination"]["defects"])
         self.assertIn("S07", by_cls["critic_s07_hallucination"]["hallucinated_shot_ids"])
+        self.assertIn("ai_slop_slogan_closer", by_cls["ai_slop_dialogue"]["defects"])
+        self.assertIn("capsule_mean_v_out_of_band", by_cls["lofi_real_cel_overglow"]["defects"])
 
     def test_dual_presets_load_via_capsule_and_pacing_rehearsal(self) -> None:
         sample = ModeAFunnelRunner().run(

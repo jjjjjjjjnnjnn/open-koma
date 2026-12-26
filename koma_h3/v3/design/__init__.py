@@ -35,6 +35,7 @@ from koma_h3.v3.design.cadence_and_seam import (
     classify_on_twos_cadence,
 )
 from koma_h3.v3.design.capsule_recipe import (
+    LOFI_REAL_CEL_CAPSULE,
     YOFUKASHI_NIGHT_CAPSULE,
     VideoDesignCapsule,
     audit_episode_against_capsule,
@@ -53,6 +54,7 @@ from koma_h3.v3.design.lighting_and_cel import (
     RefSheetAntiHaloSpec,
     ShotAxisAnchorSpec,
     audit_cel_saturation_and_cleanliness,
+    audit_lofi_real_cel_frame,
     audit_ref_sheet_anti_halo,
     audit_shot_pair_axis_and_sun_side,
     compile_directional_lighting_clause,
@@ -80,6 +82,7 @@ __all__ = [
     "EndingBreathSpec",
     "ExpressionSheet2x3Spec",
     "FAUX_TEXT_PAPER_PATTERNS",
+    "LOFI_REAL_CEL_CAPSULE",
     "MicroFeatureSpec",
     "PropCardSpec",
     "PropConservationLedger",
@@ -101,6 +104,7 @@ __all__ = [
     "audit_expression_sheet",
     "audit_keyframe_anchor_binding",
     "audit_keyframe_motion_contradiction",
+    "audit_lofi_real_cel_frame",
     "audit_prop_card",
     "audit_prop_conservation",
     "audit_prop_subtraction",

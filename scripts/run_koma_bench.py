@@ -15,7 +15,7 @@ if str(REPO_ROOT) not in sys.path:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Run koma-bench 9-defect + clean-control deterministic suite.")
+    ap = argparse.ArgumentParser(description="Run koma-bench 11-defect + clean-control deterministic suite.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report to stdout.")
     args = ap.parse_args(list(argv) if argv is not None else None)
 

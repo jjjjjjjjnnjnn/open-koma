@@ -34,7 +34,7 @@ def _reject_const(token: str) -> Any:
     raise ValueError(f"Non-RFC-8259 JSON constant rejected: {token}")
 
 
-def _load_strict_json(path: Path) -> tuple[dict[str, Any] | None, list[str]]:
+def _load_strict_text(path: Path) -> tuple[str | None, list[str]]:
     errors: list[str] = []
     if not path.is_file():
         return None, [f"missing_file:{path.name}"]
@@ -51,6 +51,13 @@ def _load_strict_json(path: Path) -> tuple[dict[str, Any] | None, list[str]]:
         errors.append("pii_home_path_leak")
     if _BANNED_BIOMETRIC_RE.search(text):
         errors.append("banned_biometric_token")
+    return text, errors
+
+
+def _load_strict_json(path: Path) -> tuple[dict[str, Any] | None, list[str]]:
+    text, errors = _load_strict_text(path)
+    if text is None:
+        return None, errors
     try:
         data = json.loads(text, parse_constant=_reject_const)
     except ValueError as exc:
@@ -58,6 +65,36 @@ def _load_strict_json(path: Path) -> tuple[dict[str, Any] | None, list[str]]:
     if not isinstance(data, dict):
         return None, errors + ["json_root_must_be_object"]
     return data, errors
+
+
+def _validate_dialogue(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.brain.dialogue_naturalness import audit_dialogue_naturalness
+
+    text, errors = _load_strict_text(path)
+    if text is None:
+        return {"kind": "dialogue", "target": path.name, "passed": False, "errors": errors}
+    payload: Any = text
+    if path.suffix.lower() == ".json":
+        try:
+            payload = json.loads(text, parse_constant=_reject_const)
+        except ValueError as exc:
+            return {"kind": "dialogue", "target": path.name, "passed": False, "errors": errors + [f"invalid_json:{exc}"]}
+    try:
+        nat = audit_dialogue_naturalness(payload)
+        if not nat["passed"]:
+            errors.extend(f"dialogue:{d}" for d in nat["defects"])
+        return {
+            "kind": "dialogue",
+            "target": path.name,
+            "passed": not errors,
+            "errors": errors,
+            "warnings": list(nat.get("warnings") or ()),
+            "turn_count": nat["turn_count"],
+            "turn_length_cv": nat["turn_length_cv"],
+            "cadence_marker_count": nat["cadence_marker_count"],
+        }
+    except (ValueError, TypeError) as exc:
+        return {"kind": "dialogue", "target": path.name, "passed": False, "errors": errors + [f"dialogue_validation_error:{exc}"]}
 
 
 def _validate_graph(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
@@ -173,6 +210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
+    ap.add_argument("--dialogue", type=Path, default=None, help="Path to dialogue script (.txt/.md/.json) for naturalness audit.")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -184,9 +222,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_capsule(args.capsule))
     if args.preset is not None:
         checks.append(_validate_preset(args.preset, apache_only=bool(args.apache_only)))
+    if args.dialogue is not None:
+        checks.append(_validate_dialogue(args.dialogue))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, or --preset."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, or --dialogue."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

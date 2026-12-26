@@ -91,10 +91,7 @@ def _check_optional_dependencies() -> dict[str, dict[str, Any]]:
 
 def _check_ffmpeg() -> dict[str, Any]:
     exe = find_ffmpeg()
-    return {
-        "available": exe is not None,
-        "executable": _mask_home(str(exe)) if exe is not None else None,
-    }
+    return {"available": exe is not None, "executable": _mask_home(str(exe)) if exe is not None else None}
 
 
 def _check_gpu() -> dict[str, Any]:
@@ -175,14 +172,12 @@ def _scan_local_models() -> dict[str, Any]:
 
 def collect_doctor_report() -> dict[str, Any]:
     from koma_h3.v3.continuity.structured_critic_v3 import resolve_critic_runtime_compat
-    return {
-        "schema_version": "1.0", "command": "doctor", "open_koma_version": __version__,
-        "python": {"version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}", "implementation": platform.python_implementation()},
-        "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()},
-        "optional_dependencies": _check_optional_dependencies(), "ffmpeg": _check_ffmpeg(), "gpu": _check_gpu(),
-        "local_models": _scan_local_models(), "critic_runtime_compat": resolve_critic_runtime_compat("Qwen/Qwen3.5-9B"),
-        "torch_loaded": "torch" in sys.modules,
-    }
+    from koma_h3.v3.profiles import evaluate_local_8gb_preflight
+    gpu = _check_gpu()
+    g0 = gpu["gpus"][0] if gpu.get("gpus") else {}
+    tot, free = g0.get("memory_total_mib"), g0.get("memory_free_mib")
+    used = max(0.0, float(tot) - float(free)) if isinstance(tot, (int, float)) and isinstance(free, (int, float)) else None
+    return {"schema_version": "1.0", "command": "doctor", "open_koma_version": __version__, "python": {"version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}", "implementation": platform.python_implementation()}, "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()}, "optional_dependencies": _check_optional_dependencies(), "ffmpeg": _check_ffmpeg(), "gpu": gpu, "local_models": _scan_local_models(), "critic_runtime_compat": resolve_critic_runtime_compat("Qwen/Qwen3.5-9B"), "local_8gb_preflight": evaluate_local_8gb_preflight(used_mib=used), "torch_loaded": "torch" in sys.modules}
 
 
 def build_doctor_arg_parser() -> argparse.ArgumentParser:
@@ -227,8 +222,8 @@ def _run_doctor(argv: list[str]) -> int:
             f"torch_loaded={report['torch_loaded']}"
         )
         model_flags = {n: ("ready" if m["has_complete_snapshot"] else ("partial" if m["found"] else "missing")) for n, m in report["local_models"]["targets"].items()}
-        cc = report["critic_runtime_compat"]
-        print(f"[doctor] local_models={model_flags} critic_compat={cc['requested_model']}->{cc['resolved_model']}(fallback={cc['fallback_triggered']})")
+        cc, p8 = report["critic_runtime_compat"], report["local_8gb_preflight"]
+        print(f"[doctor] local_models={model_flags} critic_compat={cc['requested_model']}->{cc['resolved_model']}(fallback={cc['fallback_triggered']}) sm120_vram={p8['vram_guard_status']}(used_mib={p8['used_mib']})")
     return 0
 
 

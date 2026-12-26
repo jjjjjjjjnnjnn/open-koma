@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "v3_core_max_loc": 13100,
+  "v3_core_max_loc": 13650,
   "v3_per_file_max_loc": 450,
   "legacy_max_loc": 49645,
   "legacy_phase3_target_band": [12000, 16000],

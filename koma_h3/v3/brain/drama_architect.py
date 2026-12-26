@@ -182,7 +182,11 @@ class CharacterSubtextBible:
         return cls(bible_id=data["bible_id"], scene_premise=data["scene_premise"], relationship_tension=data["relationship_tension"], characters=chars, turns=turns, polarity_before=data["polarity_before"], polarity_after=data["polarity_after"], turning_point_turn_id=data["turning_point_turn_id"], callback_prop=data["callback_prop"])
 
 
-def audit_subtext_dialogue_bible(bible: CharacterSubtextBible | Mapping[str, Any]) -> dict[str, Any]:
+def audit_subtext_dialogue_bible(
+    bible: CharacterSubtextBible | Mapping[str, Any],
+    *,
+    include_naturalness: bool = False,
+) -> dict[str, Any]:
     """Audit anti-AI slop, subtext gap, dual-speaker rhythm, Ma pocket, and pitch separation."""
     b = bible if isinstance(bible, CharacterSubtextBible) else CharacterSubtextBible.from_dict(bible)
     defects: list[str] = []
@@ -219,8 +223,27 @@ def audit_subtext_dialogue_bible(bible: CharacterSubtextBible | Mapping[str, Any
     if len(unique_speakers) >= 2 and max_f0_gap < 25.0: defects.append("insufficient_voice_pitch_contrast")
     cps_warnings = [t.turn_id for t in b.turns if t.target_cps_max > 5.0]
     report = {"passed": not defects, "defects": defects, "warnings": [f"cps_target_above_5:{tid}" for tid in cps_warnings], "slop_hits": slop_hits, "weak_subtext_turns": weak_subtext, "bloated_turns": bloated_turns, "distinct_speakers": len(unique_speakers), "speaker_switches": switches, "turn_length_range": length_range, "ma_before_turn_s": round(max_ma_turn, 3), "max_f0_gap_hz": round(max_f0_gap, 2), "target_cps_max_default": 5.0, "hard_cps_ceiling": 8.0}
+    if include_naturalness:
+        nat = audit_bible_naturalness(b)
+        report["naturalness_audit"] = nat
+        if not nat["passed"]:
+            for code in nat["defects"]:
+                if code not in report["defects"]:
+                    report["defects"].append(code)
+            report["passed"] = False
     json.dumps(report, ensure_ascii=False, allow_nan=False)
     return report
+
+
+def audit_bible_naturalness(
+    bible: CharacterSubtextBible | Mapping[str, Any],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Run ZH/EN anti-AI dialogue naturalness audit on a CharacterSubtextBible."""
+    from koma_h3.v3.brain.dialogue_naturalness import audit_dialogue_naturalness
+
+    b = bible if isinstance(bible, CharacterSubtextBible) else CharacterSubtextBible.from_dict(bible)
+    return audit_dialogue_naturalness(b, **kwargs)
 
 
 def audit_shot_edit_handles(
@@ -310,4 +333,4 @@ class DramaArchitect:
         return bible, {**audit_subtext_dialogue_bible(bible), "writer_mode": "offline_drama"}
 
 
-__all__ = ["VALID_AGE_BANDS", "VALID_TACTICS", "CharacterSubtextBible", "CharacterVoiceProfile", "DramaArchitect", "SubtextDialogueTurn", "audit_shot_edit_handles", "audit_subtext_dialogue_bible"]
+__all__ = ["VALID_AGE_BANDS", "VALID_TACTICS", "CharacterSubtextBible", "CharacterVoiceProfile", "DramaArchitect", "SubtextDialogueTurn", "audit_bible_naturalness", "audit_shot_edit_handles", "audit_subtext_dialogue_bible"]

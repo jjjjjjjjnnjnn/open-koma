@@ -17,6 +17,7 @@ __all__ = [
     "compile_directional_lighting_clause",
     "audit_ref_sheet_anti_halo",
     "audit_cel_saturation_and_cleanliness",
+    "audit_lofi_real_cel_frame",
     "audit_shot_pair_axis_and_sun_side",
 ]
 
@@ -287,4 +288,54 @@ def audit_shot_pair_axis_and_sun_side(
         "hflip_recommended": hflip_recommended,
         "target_hflip_shot_id": curr_anchor.shot_id if hflip_recommended else None,
         "motivated_axis_cut": motivated,
+    }
+
+
+def audit_lofi_real_cel_frame(
+    image_rgb: Any,
+    *,
+    has_foreground_occluder: bool | None = None,
+    diegetic_ambient_only: bool | None = None,
+    capsule: Any = None,
+) -> dict[str, Any]:
+    """Audit a frame against low-key lo-fi plate x matte sketchy-ink cel thresholds."""
+    import numpy as np
+    from koma_h3.v3.design.capsule_recipe import LOFI_REAL_CEL_CAPSULE, audit_episode_against_capsule
+
+    cap = capsule if capsule is not None else LOFI_REAL_CEL_CAPSULE
+    rgb = to_rgb_f32_01(image_rgb, min_hw=4)
+    _, sat, val = rgb_to_hsv_np(rgb, hue_scale=360.0)
+    mean_v = float(np.mean(val))
+    mean_s = float(np.mean(sat))
+    shadow_p10_v = float(np.percentile(val, 10))
+    pure_black_ratio = float(np.mean((rgb[..., 0] <= 0.02) & (rgb[..., 1] <= 0.02) & (rgb[..., 2] <= 0.02)))
+    lit_mask = val >= 0.08
+    hsv_sat_p90 = float(np.percentile(sat[lit_mask], 90)) if lit_mask.any() else 0.0
+    halo = audit_ref_sheet_anti_halo(
+        rgb,
+        RefSheetAntiHaloSpec(max_backlit_to_lit_rim=cap.backlit_to_lit_rim_max),
+    )
+    pink_ratio = float(halo["metrics"]["pink_backlit_to_lit_ratio"])
+    metrics: dict[str, Any] = {
+        "mean_v": round(mean_v, 4),
+        "mean_s": round(mean_s, 4),
+        "hsv_sat_p90": round(hsv_sat_p90, 4),
+        "shadow_p10_v": round(shadow_p10_v, 4),
+        "pure_black_lineart_ratio": round(pure_black_ratio, 4),
+        "pink_backlit_to_lit_ratio": round(pink_ratio, 4),
+    }
+    if has_foreground_occluder is not None:
+        metrics["has_foreground_occluder"] = bool(has_foreground_occluder)
+    if diegetic_ambient_only is not None:
+        metrics["diegetic_ambient_only"] = bool(diegetic_ambient_only)
+    cap_res = audit_episode_against_capsule(cap, metrics)
+    defects = list(cap_res["defects"])
+    for d in halo["defects"]:
+        if d not in defects:
+            defects.append(d)
+    return {
+        "passed": not defects,
+        "capsule_id": cap.capsule_id,
+        "defects": defects,
+        "metrics": metrics,
     }

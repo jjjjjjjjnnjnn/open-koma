@@ -9,6 +9,7 @@ import math
 from typing import Any
 
 __all__ = [
+    "LOFI_REAL_CEL_CAPSULE",
     "VideoDesignCapsule",
     "YOFUKASHI_NIGHT_CAPSULE",
     "audit_episode_against_capsule",
@@ -39,6 +40,12 @@ class VideoDesignCapsule:
     tail_brake_last_1s_over_peak_min: float = 0.55
     tail_brake_sec_4_to_5_over_0_to_4_min: float = 0.65
     intentional_ma_tome: bool = False
+    mean_v_band: tuple[float, float] | None = None
+    mean_s_max: float | None = None
+    shadow_p10_v_min: float | None = None
+    max_pink_backlit_to_lit_ratio: float | None = None
+    foreground_occluder_required: bool = False
+    diegetic_ambient_only: bool = False
     schema_version: str = "1.0"
     r32_anti_regression_guards: tuple[str, ...] = (
         "forbid_360_magenta_sticker_rim_halo",
@@ -75,10 +82,26 @@ class VideoDesignCapsule:
             raise ValueError("tail_brake_last_1s_over_peak_min must be in [0, 1]")
         if not (0.0 <= self.tail_brake_sec_4_to_5_over_0_to_4_min <= 1.0):
             raise ValueError("tail_brake_sec_4_to_5_over_0_to_4_min must be in [0, 1]")
+        if self.mean_v_band is not None:
+            if not isinstance(self.mean_v_band, (tuple, list)) or len(self.mean_v_band) != 2:
+                raise ValueError("mean_v_band must be a (lo, hi) pair")
+            v_lo, v_hi = float(self.mean_v_band[0]), float(self.mean_v_band[1])
+            if not (math.isfinite(v_lo) and math.isfinite(v_hi) and 0.0 <= v_lo <= v_hi <= 1.0):
+                raise ValueError("mean_v_band entries must be finite in [0, 1] with lo <= hi")
+            object.__setattr__(self, "mean_v_band", (v_lo, v_hi))
+        for opt_name in ("mean_s_max", "shadow_p10_v_min", "max_pink_backlit_to_lit_ratio"):
+            raw_opt = getattr(self, opt_name)
+            if raw_opt is not None:
+                fv = float(raw_opt)
+                if not (math.isfinite(fv) and 0.0 <= fv <= 1.0):
+                    raise ValueError(f"{opt_name} must be finite in [0, 1]")
+                object.__setattr__(self, opt_name, fv)
 
     def to_dict(self) -> dict[str, Any]:
         payload = asdict(self)
         payload["r32_anti_regression_guards"] = list(self.r32_anti_regression_guards)
+        if self.mean_v_band is not None:
+            payload["mean_v_band"] = [self.mean_v_band[0], self.mean_v_band[1]]
         return payload
 
     def to_json(self) -> str:
@@ -95,6 +118,7 @@ class VideoDesignCapsule:
         cont = data.get("continuity_and_props") if isinstance(data.get("continuity_and_props"), dict) else {}
         ending = data.get("ending_breath") if isinstance(data.get("ending_breath"), dict) else {}
         ext = data.get("empirical_extensions") if isinstance(data.get("empirical_extensions"), dict) else {}
+        lofi = data.get("lofi_real_cel_craft") if isinstance(data.get("lofi_real_cel_craft"), dict) else (ext.get("lofi_real_cel_craft") if isinstance(ext.get("lofi_real_cel_craft"), dict) else {})
         ma_cfg = ext.get("ma_pause_and_cadence_tagging") if isinstance(ext.get("ma_pause_and_cadence_tagging"), dict) else {}
         note = ext.get("open_koma_adapter_note") if isinstance(ext.get("open_koma_adapter_note"), dict) else {}
         flat_fb = note.get("flat_adapter_payload") if isinstance(note.get("flat_adapter_payload"), dict) else {}
@@ -112,11 +136,18 @@ class VideoDesignCapsule:
         guards_t = tuple(str(g) for g in guards) if isinstance(guards, (list, tuple)) else ()
         raw_ma = _pick("intentional_ma_tome", (data, ext, ma_cfg, flat_fb), False)
         ma_bool = raw_ma if isinstance(raw_ma, bool) else False
+        raw_vband = _pick("mean_v_band", (data, lofi, flat_fb), None)
+        vband = (float(raw_vband[0]), float(raw_vband[1])) if isinstance(raw_vband, (list, tuple)) and len(raw_vband) == 2 else None
+        raw_smax = _pick("mean_s_max", (data, lofi, flat_fb), None)
+        raw_p10 = _pick("shadow_p10_v_min", (data, lofi, flat_fb), None)
+        raw_pink = _pick("max_pink_backlit_to_lit_ratio", (data, lofi, flat_fb), None)
+        raw_occ = _pick("foreground_occluder_required", (data, lofi, flat_fb), False)
+        raw_dieg = _pick("diegetic_ambient_only", (data, lofi, flat_fb), False)
         return cls(
             capsule_id=str(_pick("capsule_id", (data, flat_fb), "")),
             display_name=str(_pick("display_name", (data, flat_fb), "")),
             mood_axis=str(_pick("mood_axis", (data, flat_fb), "")),
-            hsv_sat_p90_max=float(_pick("hsv_sat_p90_max", (data, color, flat_fb), 0.65)),
+            hsv_sat_p90_max=float(_pick("hsv_sat_p90_max", (data, lofi, color, flat_fb), 0.65)),
             flat_region_pct_min=float(_pick("flat_region_pct_min", (data, color, flat_fb), 88.0)),
             r3_over_r1_max=float(_pick("r3_over_r1_max", (data, color, flat_fb), 2.4)),
             backlit_to_lit_rim_max=float(_pick("backlit_to_lit_rim_max", (data, color, flat_fb), 0.55)),
@@ -129,7 +160,7 @@ class VideoDesignCapsule:
             forbid_full_wrap_rim_halo=bool(_pick("forbid_full_wrap_rim_halo", (data, color, flat_fb), True)),
             prop_conservation_required=bool(_pick("prop_conservation_required", (data, cont, flat_fb), True)),
             chekhov_micro_prop_ban=bool(_pick("chekhov_micro_prop_ban", (data, rhythm, flat_fb), True)),
-            pure_black_lineart_ratio_max=float(_pick("pure_black_lineart_ratio_max", (data, ext, color, flat_fb), 0.035)),
+            pure_black_lineart_ratio_max=float(_pick("pure_black_lineart_ratio_max", (data, lofi, ext, color, flat_fb), 0.035)),
             tail_brake_last_1s_over_peak_min=float(
                 data.get("tail_brake_last_1s_over_peak_min", ma_cfg.get("tail_brake_sec_last_1s_over_peak_min", 0.55))
             ),
@@ -137,6 +168,12 @@ class VideoDesignCapsule:
                 data.get("tail_brake_sec_4_to_5_over_0_to_4_min", ma_cfg.get("tail_brake_sec_4_to_5_over_0_to_4_min", 0.65))
             ),
             intentional_ma_tome=ma_bool,
+            mean_v_band=vband,
+            mean_s_max=float(raw_smax) if raw_smax is not None else None,
+            shadow_p10_v_min=float(raw_p10) if raw_p10 is not None else None,
+            max_pink_backlit_to_lit_ratio=float(raw_pink) if raw_pink is not None else None,
+            foreground_occluder_required=bool(raw_occ),
+            diegetic_ambient_only=bool(raw_dieg),
             schema_version=str(_pick("schema_version", (data, flat_fb), "1.0")),
             r32_anti_regression_guards=guards_t,
         )
@@ -154,6 +191,31 @@ YOFUKASHI_NIGHT_CAPSULE = VideoDesignCapsule(
     capsule_id="yofukashi_night_v1",
     display_name="Yofukashi Night Cel Design Capsule",
     mood_axis="night_neon_intimacy_with_breathing_room",
+)
+
+LOFI_REAL_CEL_CAPSULE = VideoDesignCapsule(
+    capsule_id="lofi_real_cel_v1",
+    display_name="Lo-Fi Real Plate x Matte Cel Design Capsule",
+    mood_axis="low_key_lofi_plate_with_matte_sketchy_ink_cel",
+    hsv_sat_p90_max=0.64,
+    flat_region_pct_min=84.0,
+    r3_over_r1_max=2.2,
+    backlit_to_lit_rim_max=0.18,
+    negative_space_pct_min=38.0,
+    pure_black_lineart_ratio_max=0.03,
+    mean_v_band=(0.26, 0.44),
+    mean_s_max=0.32,
+    shadow_p10_v_min=0.05,
+    max_pink_backlit_to_lit_ratio=0.18,
+    foreground_occluder_required=True,
+    diegetic_ambient_only=True,
+    r32_anti_regression_guards=(
+        "forbid_360_magenta_sticker_rim_halo",
+        "forbid_tiny_pebble_micro_prop_hallucination",
+        "forbid_last_can_quantifier_contradiction",
+        "forbid_zero_second_abrupt_ending_cut",
+        "forbid_overlit_glossy_plate_mismatch",
+    ),
 )
 
 
@@ -221,6 +283,31 @@ def audit_episode_against_capsule(
     tail_r = _num("tail_brake_last_1s_over_peak")
     if tail_r is not None and not capsule.intentional_ma_tome and tail_r < capsule.tail_brake_last_1s_over_peak_min:
         defects.append("capsule_tail_braking_freeze_detected")
+
+    mean_v = _num("mean_v")
+    if mean_v is not None and capsule.mean_v_band is not None:
+        if not (capsule.mean_v_band[0] <= mean_v <= capsule.mean_v_band[1]):
+            defects.append("capsule_mean_v_out_of_band")
+
+    mean_s = _num("mean_s")
+    if mean_s is not None and capsule.mean_s_max is not None and mean_s > capsule.mean_s_max:
+        defects.append("capsule_mean_s_exceeded")
+
+    sh_p10 = _num("shadow_p10_v")
+    if sh_p10 is not None and capsule.shadow_p10_v_min is not None and sh_p10 < capsule.shadow_p10_v_min:
+        defects.append("capsule_shadow_p10_crushed")
+
+    pink_r = _num("pink_backlit_to_lit_ratio")
+    if pink_r is not None and capsule.max_pink_backlit_to_lit_ratio is not None and pink_r > capsule.max_pink_backlit_to_lit_ratio:
+        defects.append("capsule_pink_backlit_rim_exceeded")
+
+    if capsule.foreground_occluder_required and metrics.get("has_foreground_occluder") is False:
+        checked.append("has_foreground_occluder")
+        defects.append("capsule_missing_foreground_occluder")
+
+    if capsule.diegetic_ambient_only and metrics.get("diegetic_ambient_only") is False:
+        checked.append("diegetic_ambient_only")
+        defects.append("capsule_non_diegetic_glow_detected")
 
     return {
         "passed": not defects,
