@@ -23,8 +23,8 @@ __all__ = [
 ]
 
 EXCLUSIVE_QUANTIFIER_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"最后一[罐瓶个杯把支份件]"),
-    re.compile(r"最后[两二2三3][罐瓶个杯把支份件]?"),
+    re.compile(r"(?<![\d.])最后一[罐瓶个杯把支份件]"),
+    re.compile(r"(?<![\d.])最后[两二2三3][罐瓶个杯把支份件]"),
     re.compile(r"唯一[一的]?[罐瓶个杯把支份件]?"),
     re.compile(r"\b(?:last|only|final|sole)\s+(?:one|can|bottle|cup|key|letter|item)\b", re.IGNORECASE),
     re.compile(r"\bthe\s+only\b", re.IGNORECASE),

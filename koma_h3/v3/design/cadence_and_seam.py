@@ -133,10 +133,12 @@ def classify_on_twos_cadence(
     if hold_diffs.size == 0:
         holds_clean = True
     else:
-        p80_cap = max(float(hold_diff_thresh_255), min(float(min_move_diff_255), float(hold_diff_thresh_255) * 2.0))
+        p80_cap = max(float(hold_diff_thresh_255), min(float(min_move_diff_255) * 0.80, float(hold_diff_thresh_255) * 1.75))
+        spike_cap = max(float(hold_diff_thresh_255) * 2.0, float(min_move_diff_255) * 0.90)
         holds_clean = bool(
             float(np.median(hold_diffs)) <= float(hold_diff_thresh_255)
             and float(np.percentile(hold_diffs, 80)) <= p80_cap
+            and float(np.max(hold_diffs)) <= spike_cap
         )
     coherent = (move_cv <= 0.35) and (move_coherence >= 0.15)
 

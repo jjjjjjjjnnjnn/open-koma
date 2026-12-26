@@ -71,9 +71,10 @@ def audit_checkerboard_artifact(
     fy_idx, fx_idx = np.indices((ts, ts))
     fx_abs = np.minimum(fx_idx, ts - fx_idx)
     fy_abs = np.minimum(fy_idx, ts - fy_idx)
-    # Paired off-axis region: BOTH horizontal and vertical high frequencies are active.
-    off_axis_mask = (fx_abs >= min_bin) & (fy_abs >= min_bin)
-    # Quad-symmetric positive-positive and positive-negative partner coords in unshifted FFT.
+    # Interior off-axis excludes Nyquist row/col AND its 1-bin Hann main-lobe skirt (half-1, half)
+    # where Hermitian symmetry + Hann leakage cause false pairing on 1D diagonal waves/hatching.
+    interior_off_axis = (fx_abs >= min_bin) & (fx_abs < half - 1) & (fy_abs >= min_bin) & (fy_abs < half - 1)
+    nyquist_corner_mask = (fx_abs >= half - 1) & (fy_abs >= half - 1)
     fy_neg = (ts - fy_idx) % ts
     fx_pos = fx_idx
     hf_bg_mask = (fx_abs >= 2) | (fy_abs >= 2)
@@ -100,30 +101,34 @@ def audit_checkerboard_artifact(
                 mag = np.abs(spec)
                 power = mag * mag
                 total_ac_power = float(np.sum(power[hf_bg_mask])) + 1e-12
-                off_axis_power = float(np.sum(power[off_axis_mask]))
-                off_share = off_axis_power / total_ac_power
-                off_axis_share_max = max(off_axis_share_max, off_share)
+                bg_floor = max(float(np.median(mag[hf_bg_mask])), 0.05 * tile_std, 1e-2)
 
-                bg_med = float(np.median(mag[hf_bg_mask])) + 1e-6
-                # Require paired energy at both (fx, +fy) and (fx, -fy) to prove true 2D modulation.
+                # Case A: True interior 2D modulation has DISTINCT paired peaks at (fx, +fy) AND (fx, -fy).
                 paired_mag = np.minimum(mag, mag[fy_neg, fx_pos])
-                if not np.any(off_axis_mask):
-                    continue
-                off_vals = paired_mag[off_axis_mask]
-                peak_val = float(np.max(off_vals))
-                ratio = peak_val / bg_med
-                peak_ratio_max = max(peak_ratio_max, ratio)
+                int_share = float(np.sum(power[interior_off_axis])) / total_ac_power
+                int_ratio = (float(np.max(paired_mag[interior_off_axis])) / bg_floor) if np.any(interior_off_axis) else 0.0
 
-                if ratio >= float(min_peak_ratio) and off_share >= float(min_off_axis_share):
-                    flat_i = int(np.argmax(np.where(off_axis_mask, paired_mag, -1.0)))
-                    py, px = divmod(flat_i, ts)
+                # Case B: Exact period-2 checkerboard energy concentrates dominantly in Nyquist corner lobe.
+                corner_share = float(np.sum(power[nyquist_corner_mask])) / total_ac_power
+                corner_ratio = float(np.max(mag[nyquist_corner_mask])) / bg_floor
+                corner_hit = (corner_ratio >= float(min_peak_ratio)) and (corner_share >= max(0.55, float(min_off_axis_share)))
+                interior_hit = (int_ratio >= float(min_peak_ratio)) and (int_share >= float(min_off_axis_share))
+
+                best_share = max(int_share, corner_share)
+                best_ratio = max(int_ratio, corner_ratio if corner_hit else 0.0)
+                off_axis_share_max = max(off_axis_share_max, best_share)
+                peak_ratio_max = max(peak_ratio_max, best_ratio)
+
+                if interior_hit or corner_hit:
+                    if interior_hit and (not corner_hit or int_share >= corner_share):
+                        flat_i = int(np.argmax(np.where(interior_off_axis, paired_mag, -1.0)))
+                        py, px = divmod(flat_i, ts)
+                        r_hit, s_hit = int_ratio, int_share
+                    else:
+                        py, px, r_hit, s_hit = half, half, corner_ratio, corner_share
                     flagged_tiles.append({
-                        "frame_idx": t,
-                        "tile_xy": [x0, y0],
-                        "fx_bin": int(fx_abs[py, px]),
-                        "fy_bin": int(fy_abs[py, px]),
-                        "paired_peak_ratio": round(ratio, 2),
-                        "off_axis_power_share": round(off_share, 4),
+                        "frame_idx": t, "tile_xy": [x0, y0], "fx_bin": int(fx_abs[py, px]), "fy_bin": int(fy_abs[py, px]),
+                        "paired_peak_ratio": round(r_hit, 2), "off_axis_power_share": round(s_hit, 4),
                         "tile_luma_mean": round(tile_mean, 2),
                     })
 

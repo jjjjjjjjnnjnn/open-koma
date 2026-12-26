@@ -268,7 +268,7 @@ def audit_ending_breath(
     start_luma = lumas[0]
     end_luma = lumas[-1]
     peak_luma = max(lumas)
-    # Measure contiguous tail span below 90% of peak luma down to final frame
+    # Measure contiguous tail span below 97% of peak luma down to final frame
     fade_idx = len(lumas) - 1
     threshold = max(peak_luma * 0.97, cfg.final_luma_max + 4.0)
     for i in range(len(lumas) - 1, -1, -1):
@@ -276,11 +276,15 @@ def audit_ending_breath(
             fade_idx = i
             break
     fade_duration_s = float(len(lumas) - 1 - fade_idx) / fps
+    fade_seg = lumas[fade_idx:]
+    max_step_drop = max((fade_seg[i - 1] - fade_seg[i] for i in range(1, len(fade_seg))), default=0.0)
+    plateau_frac = (sum(1 for v in fade_seg[:-1] if v >= peak_luma * 0.90) / max(1, len(fade_seg) - 1)) if len(fade_seg) > 2 else 0.0
+    abrupt_cliff = bool(len(fade_seg) >= 2 and (max_step_drop > max(peak_luma * 0.35, 25.0) or plateau_frac >= 0.40))
 
     defects: list[str] = []
     if end_luma > cfg.final_luma_max:
         defects.append("ending_not_faded_to_black")
-    if fade_duration_s < cfg.min_fade_s:
+    if fade_duration_s < cfg.min_fade_s or abrupt_cliff:
         defects.append("ending_fade_too_short_or_abrupt")
     if audio_tail_reverb_s is not None and float(audio_tail_reverb_s) < cfg.min_reverb_tail_s:
         defects.append("ending_audio_reverb_tail_too_short")
@@ -293,6 +297,8 @@ def audit_ending_breath(
             "peak_luma": round(peak_luma, 3),
             "end_luma": round(end_luma, 3),
             "estimated_fade_s": round(fade_duration_s, 4),
+            "max_step_drop": round(max_step_drop, 3),
+            "fade_plateau_frac": round(plateau_frac, 4),
             "audio_tail_reverb_s": None if audio_tail_reverb_s is None else round(float(audio_tail_reverb_s), 4),
         },
     }

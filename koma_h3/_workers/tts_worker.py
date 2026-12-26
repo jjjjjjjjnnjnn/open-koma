@@ -174,7 +174,7 @@ def run_tts_job(job_path: Path | str) -> dict[str, Any]:
             newline="\n",
         )
 
-        if not (design_then_lock and base_cached):
+        if not design_then_lock:
             for ln in job["lines"]:
                 ts = time.monotonic()
                 wavs, sr = vd_model.generate_voice_design(

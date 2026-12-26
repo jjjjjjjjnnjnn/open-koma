@@ -73,6 +73,26 @@ class TestPostR33P1VisualPropCountGate(unittest.TestCase):
         self.assertFalse(res["passed"])
         self.assertIn("exclusive_quantifier_contradiction", res["defects"])
 
+        # Negative cases: "最后两分钟" (time unit) and "最后20罐" (2-digit count) must NOT false-trigger.
+        neg_time = PropConservationLedger(
+            episode_id="neg_time",
+            entries=(PropInventoryEntry("cocoa_can", "cocoa can", initial_count=4, initial_holders=("a",)),),
+            usages=(ShotPropUsage("S01", "cocoa_can", "a", count_visible=4, state="held", dialogue_text="最后两分钟了，桌上有四罐。"),),
+        )
+        self.assertTrue(audit_prop_conservation(neg_time)["passed"])
+        neg_20 = PropConservationLedger(
+            episode_id="neg_20",
+            entries=(PropInventoryEntry("cocoa_can", "cocoa can", initial_count=20, initial_holders=("a",)),),
+            usages=(ShotPropUsage("S01", "cocoa_can", "a", count_visible=4, state="held", dialogue_text="最后20罐了，先搬四罐。"),),
+        )
+        self.assertTrue(audit_prop_conservation(neg_20)["passed"])
+        neg_12 = PropConservationLedger(
+            episode_id="neg_12",
+            entries=(PropInventoryEntry("cocoa_can", "cocoa can", initial_count=12, initial_holders=("a",)),),
+            usages=(ShotPropUsage("S01", "cocoa_can", "a", count_visible=4, state="held", dialogue_text="最后12罐了。"),),
+        )
+        self.assertTrue(audit_prop_conservation(neg_12)["passed"])
+
     def test_visual_prop_count_passes_2_cans_and_fails_3_cans_and_ignores_right_margin(self) -> None:
         import numpy as np
         from koma_h3.v3.design.prop_ledger import audit_visual_prop_count
@@ -169,13 +189,27 @@ class TestPostR33P1F0PolarityAndSpeakerLock(unittest.TestCase):
         self.assertTrue(clean["passed"], clean)
         self.assertEqual(clean["defects"], [])
 
+        # Missing/zero F0 must fail closed (never silently pass).
+        zero_f0 = audit_per_turn_f0_polarity(
+            [{"turn_id": "T01", "speaker_id": "lin_you", "f0_median_hz": 0.0}],
+            speaker_f0_bands=bands,
+        )
+        self.assertFalse(zero_f0["passed"])
+        self.assertIn("missing_f0_extraction", zero_f0["defects"])
+        self.assertEqual(zero_f0["missing_f0_turns"], ["T01"])
+
     def test_base_speaker_lock_fails_closed(self) -> None:
         from koma_h3.v3.audio.prosody_audit import resolve_base_speaker_lock, validate_base_lock_ready
 
         with self.assertRaises(RuntimeError):
             validate_base_lock_ready(True, "Qwen/Qwen3-TTS-12Hz-1.7B-Base", False)
+        with self.assertRaises(RuntimeError):
+            validate_base_lock_ready(True, "", False)
+        with self.assertRaises(RuntimeError):
+            validate_base_lock_ready(True, "   ", True)
         validate_base_lock_ready(True, "Qwen/Qwen3-TTS-12Hz-1.7B-Base", True)
         validate_base_lock_ready(False, "Qwen/Qwen3-TTS-12Hz-1.7B-Base", False)
+        validate_base_lock_ready(False, "", False)
 
         # Must never silently fall back to another speaker's prompt
         with self.assertRaises(RuntimeError):
@@ -193,15 +227,21 @@ class TestPostR33P1F0PolarityAndSpeakerLock(unittest.TestCase):
         sr = 16000
         t = np.arange(int(sr * 1.2), dtype=np.float64) / sr
         f0 = 220.0
-        wav = 0.4 * np.sin(2.0 * np.pi * f0 * t)
-        res = apply_pitch_preserving_stretch(
-            wav, sr, target_speed_factor=1.25, stretched_for_cps=True,
-            expected_f0_band_hz=(190.0, 260.0), ffmpeg_exe=None,
-        )
-        tel = res["telemetry"]
-        self.assertTrue(tel["passed"], tel)
-        self.assertLess(abs(tel["f0_drift_st"]), 1.0)
-        self.assertLess(tel["duration_after_s"], tel["duration_before_s"])
+        wav = 0.9 * np.sin(2.0 * np.pi * f0 * t)
+        for spd in (0.8, 1.0, 1.5, 2.5, 4.0):
+            res = apply_pitch_preserving_stretch(
+                wav, sr, target_speed_factor=spd, stretched_for_cps=True,
+                expected_f0_band_hz=(190.0, 260.0), ffmpeg_exe=None,
+            )
+            tel = res["telemetry"]
+            self.assertTrue(tel["passed"], f"spd={spd}: {tel}")
+            self.assertFalse(tel["clipped"], f"spd={spd}: {tel}")
+            self.assertLessEqual(float(np.max(np.abs(res["samples"]))), 0.98, f"spd={spd}")
+            self.assertLess(abs(tel["f0_drift_st"]), 1.0, f"spd={spd}")
+            if spd > 1.0:
+                self.assertLess(tel["duration_after_s"], tel["duration_before_s"])
+            elif spd < 1.0:
+                self.assertGreater(tel["duration_after_s"], tel["duration_before_s"])
 
     def test_score_lines_by_speaker_bible_uses_each_speakers_own_band(self) -> None:
         import numpy as np
@@ -224,6 +264,11 @@ class TestPostR33P1F0PolarityAndSpeakerLock(unittest.TestCase):
         self.assertTrue(rep["f0_polarity_audit"]["passed"], rep["f0_polarity_audit"])
         self.assertIn("lin_you", rep["per_speaker_reports"])
         self.assertIn("shen_xing", rep["per_speaker_reports"])
+        # Unmatched non-empty speaker_id fails closed when multi-speaker bibles are supplied.
+        um = score_lines_by_speaker_bible([(wav_hi, sr)], ["  unknown_spk  "], bibles, bibles["lin_you"])
+        self.assertFalse(um["timbre_consistent"])
+        self.assertEqual(um["unmatched_speakers"], ["unknown_spk"])
+        self.assertIn("unmatched_speaker_bible", um["f0_polarity_audit"]["defects"])
 
 
 class TestPostR33P1P2SeedsRerollAndCheckerboard(unittest.TestCase):
@@ -296,6 +341,16 @@ class TestPostR33P1P2SeedsRerollAndCheckerboard(unittest.TestCase):
             bars[:, x : x + 2] = 165
         self.assertTrue(audit_checkerboard_artifact(bars)["passed"])
 
+        # Adversarial 1D diagonal patterns (Hermitian Nyquist false-positive regression guards)
+        diag6 = np.clip(128.0 + 60.0 * np.sin(2.0 * math.pi * (xx + yy) / 6.0), 0, 255).astype(np.uint8)[..., None].repeat(3, axis=-1)
+        self.assertTrue(audit_checkerboard_artifact(diag6)["passed"], "diag wave p=6 false-rejected")
+        tilt20 = np.clip(128.0 + 60.0 * np.sin(2.0 * math.pi * (xx * math.cos(math.radians(20.0)) + yy * math.sin(math.radians(20.0))) / 4.0), 0, 255).astype(np.uint8)[..., None].repeat(3, axis=-1)
+        self.assertTrue(audit_checkerboard_artifact(tilt20)["passed"], "tilted 20deg blinds false-rejected")
+        hatch4 = np.where(((yy + xx) % 4) == 0, 180, 28).astype(np.uint8)[..., None].repeat(3, axis=-1)
+        self.assertTrue(audit_checkerboard_artifact(hatch4)["passed"], "45deg hatching p=4 false-rejected")
+        hatch6 = np.where(((yy + xx) % 6) == 0, 180, 28).astype(np.uint8)[..., None].repeat(3, axis=-1)
+        self.assertTrue(audit_checkerboard_artifact(hatch6)["passed"], "45deg hatching p=6 false-rejected")
+
 
 class TestPostR33P2CriticCompatAndDoctor(unittest.TestCase):
     def test_qwen35_9b_compat_telemetry_and_doctor_field(self) -> None:
@@ -312,6 +367,12 @@ class TestPostR33P2CriticCompatAndDoctor(unittest.TestCase):
         self.assertFalse(new["fallback_triggered"])
         self.assertEqual(new["resolved_model"], "Qwen/Qwen3.5-9B")
         self.assertEqual(new["fallback_reason"], "")
+
+        # PEP 440 pre-release / dev versions must NOT be treated as >= 5.2.0
+        for pre in ("5.2.0.dev0", "5.2.0a1", "5.2.0rc1"):
+            pr = resolve_critic_runtime_compat("Qwen/Qwen3.5-9B", installed_transformers_version=pre)
+            self.assertTrue(pr["fallback_triggered"], f"{pre} should trigger fallback")
+            self.assertFalse(pr["compatible"], pre)
 
         prof = select_critic_profile(16.0, require_audio=False, installed_transformers_version="4.51.0")
         self.assertTrue(prof["runtime_compat"]["fallback_triggered"])
@@ -334,6 +395,12 @@ class TestPostR33P3ThresholdsAndHoldNoise(unittest.TestCase):
         res = audit_ending_breath(faded, fps=24.0, spec=EndingBreathSpec(min_fade_s=0.8))
         self.assertTrue(res["passed"], res)
         self.assertGreaterEqual(res["metrics"]["estimated_fade_s"], 0.8)
+
+        # Abrupt cliff (140 -> 135 flat for 0.83s -> 0) must fail smoothness check
+        cliff = [np.full((16, 16, 3), 140, dtype=np.uint8)] + [np.full((16, 16, 3), 135, dtype=np.uint8) for _ in range(20)] + [np.zeros((16, 16, 3), dtype=np.uint8)]
+        c_res = audit_ending_breath(cliff, fps=24.0, spec=EndingBreathSpec(min_fade_s=0.8))
+        self.assertFalse(c_res["passed"], c_res)
+        self.assertIn("ending_fade_too_short_or_abrupt", c_res["defects"])
 
     def test_dark_noise_masked_for_sat_p90_and_720p_flat_scale_and_preset(self) -> None:
         import numpy as np
@@ -376,6 +443,12 @@ class TestPostR33P3ThresholdsAndHoldNoise(unittest.TestCase):
         res_bad = classify_on_twos_cadence(judder, fps=24.0)
         self.assertFalse(res_bad["passed"])
         self.assertEqual(res_bad["cadence_class"], "irregular_stutter_glitch")
+
+        # Single 1.99 hold spike must NOT falsely pass on_2s_stable
+        spike = [6.0, 0.5, 6.2, 1.99, 5.9, 0.5, 6.1, 0.5, 6.0, 0.5, 6.2, 0.5, 6.1, 0.4]
+        res_spike = classify_on_twos_cadence(spike, fps=24.0)
+        self.assertFalse(res_spike["passed"], res_spike)
+        self.assertEqual(res_spike["cadence_class"], "irregular_stutter_glitch")
 
         # Freeze stays static_hold
         freeze = [0.2] * 12

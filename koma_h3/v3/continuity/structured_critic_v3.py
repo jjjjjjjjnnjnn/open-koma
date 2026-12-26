@@ -28,16 +28,49 @@ _MODEL_MIN_TRANSFORMERS: dict[str, str] = {
 _DEFAULT_COMPAT_FALLBACK_MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
 
 
-def _parse_version_tuple(raw: str | None) -> tuple[int, ...]:
-    if not raw:
-        return ()
-    parts: list[int] = []
-    for tok in str(raw).strip().split("."):
-        m = re.match(r"^(\d+)", tok)
+_PEP440_PRE_RANK = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2, "c": 2, "pre": 2, "preview": 2}
+_PEP440_RE = re.compile(
+    r"^\s*v?(?P<rel>\d+(?:\.\d+)*)"
+    r"(?:[-._]?(?P<pre_l>alpha|beta|preview|pre|rc|a|b)[-._]?(?P<pre_n>\d+)?)?"
+    r"(?:[-._]?(?:post|rev|r)[-._]?(?P<post_n>\d+)?)?"
+    r"(?:[-._]?dev[-._]?(?P<dev_n>\d+)?)?",
+    re.IGNORECASE,
+)
+
+
+def _version_at_least(installed: str | None, minimum: str) -> bool:
+    """Compare PEP 440 versions handling pre/dev/post suffixes (e.g. `5.2.0rc1 < 5.2.0`)."""
+    if not installed:
+        return False
+    try:
+        from packaging.version import InvalidVersion, Version  # type: ignore[import-not-found]
+        return bool(Version(installed) >= Version(minimum))
+    except (ImportError, InvalidVersion):
+        pass
+    def _key(ver: str) -> tuple[Any, ...] | None:
+        m = _PEP440_RE.match(ver)
         if not m:
-            break
-        parts.append(int(m.group(1)))
-    return tuple(parts)
+            return None
+        rel = tuple(int(p) for p in m.group("rel").split("."))
+        rel = rel + (0,) * max(0, 3 - len(rel))
+        pre_l, pre_n = m.group("pre_l"), m.group("pre_n")
+        post_n, dev_n = m.group("post_n"), m.group("dev_n")
+        # Order: dev-only < pre+dev < pre < final < post+dev < post
+        if pre_l:
+            pre_tag = (_PEP440_PRE_RANK[pre_l.lower()], int(pre_n or 0))
+            dev_tag = (0, int(dev_n)) if dev_n is not None else (1, 0)
+        elif post_n is not None:
+            pre_tag = (4, int(post_n))
+            dev_tag = (0, int(dev_n)) if dev_n is not None else (1, 0)
+        elif dev_n is not None:
+            pre_tag = (-1, 0)
+            dev_tag = (0, int(dev_n))
+        else:
+            pre_tag = (3, 0)
+            dev_tag = (1, 0)
+        return (rel, pre_tag, dev_tag)
+    ik, mk = _key(str(installed)), _key(str(minimum))
+    return bool(ik is not None and mk is not None and ik >= mk)
 
 
 def resolve_critic_runtime_compat(
@@ -67,13 +100,11 @@ def resolve_critic_runtime_compat(
     fallback_reason = ""
     resolved = req
     if min_ver is not None:
-        inst_t = _parse_version_tuple(installed_ver)
-        min_t = _parse_version_tuple(min_ver)
-        if not inst_t:
+        if not installed_ver:
             fallback_triggered = True
             fallback_reason = f"transformers_not_installed_requires>={min_ver}"
             resolved = str(fallback_model).strip() or _DEFAULT_COMPAT_FALLBACK_MODEL
-        elif inst_t + (0,) * max(0, len(min_t) - len(inst_t)) < min_t + (0,) * max(0, len(inst_t) - len(min_t)):
+        elif not _version_at_least(installed_ver, min_ver):
             fallback_triggered = True
             fallback_reason = f"transformers_version_incompatible:{installed_ver}<{min_ver}"
             resolved = str(fallback_model).strip() or _DEFAULT_COMPAT_FALLBACK_MODEL

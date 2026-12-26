@@ -88,66 +88,34 @@ def audit_per_turn_f0_polarity(
     by_spk: dict[str, list[dict[str, Any]]] = {}
     defects: list[str] = []
     band_violations: list[dict[str, Any]] = []
+    missing_f0_turns: list[str] = []
     retry_feedback: list[dict[str, Any]] = []
-    retry_allowed = attempt < max_retries
-    remaining_retries = max(0, max_retries - attempt)
+    retry_allowed, remaining_retries = attempt < max_retries, max(0, max_retries - attempt)
 
     for idx, turn in enumerate(turns):
         sid = str(_turn_field(turn, "speaker_id", "") or "").strip()
-        if not sid:
-            raise ValueError(f"turns[{idx}] missing non-empty speaker_id")
+        if not sid: raise ValueError(f"turns[{idx}] missing non-empty speaker_id")
         tid = str(_turn_field(turn, "turn_id", "") or f"T{idx + 1:02d}").strip()
         f0_hz = _extract_turn_f0(turn)
         stretched = bool(_turn_field(turn, "stretched_for_cps", False))
         band = _parse_band(_turn_field(turn, "expected_f0_band_hz")) or band_map.get(sid)
-        if band is not None and sid not in band_map:
-            band_map[sid] = band
-
-        in_band = True
-        direction = "ok"
-        if band is not None and f0_hz > 0.0:
-            if f0_hz < band[0]:
-                in_band, direction = False, "too_low"
-            elif f0_hz > band[1]:
-                in_band, direction = False, "too_high"
-        entry = {
-            "turn_id": tid,
-            "speaker_id": sid,
-            "f0_median_hz": round(f0_hz, 2),
-            "expected_f0_band_hz": [round(band[0], 1), round(band[1], 1)] if band else None,
-            "in_band": in_band,
-            "stretched_for_cps": stretched,
-        }
-        per_turn.append(entry)
-        by_spk.setdefault(sid, []).append(entry)
-
-        if not in_band and band is not None:
-            if "speaker_f0_out_of_band" not in defects:
-                defects.append("speaker_f0_out_of_band")
-            band_violations.append({
-                "turn_id": tid,
-                "speaker_id": sid,
-                "f0_median_hz": round(f0_hz, 2),
-                "expected_f0_band_hz": [round(band[0], 1), round(band[1], 1)],
-                "direction": direction,
-            })
-            action = (
-                "use_atempo_pitch_preserving_stretch"
-                if stretched
-                else ("reroll_voice_seed_shift_higher" if direction == "too_low" else "reroll_voice_seed_shift_lower")
-            )
-            retry_feedback.append({
-                "turn_id": tid,
-                "speaker_id": sid,
-                "reason": f"f0_{direction}",
-                "observed_f0_hz": round(f0_hz, 2),
-                "target_f0_band_hz": [round(band[0], 1), round(band[1], 1)],
-                "action": action,
-                "retry_allowed": retry_allowed,
-                "attempt": attempt,
-                "max_retries": max_retries,
-                "remaining_retries": remaining_retries,
-            })
+        if band is not None and sid not in band_map: band_map[sid] = band
+        in_band, direction = True, "ok"
+        if f0_hz <= 0.0:
+            in_band, direction = False, "missing_f0"
+            missing_f0_turns.append(tid)
+            if "missing_f0_extraction" not in defects: defects.append("missing_f0_extraction")
+            retry_feedback.append({"turn_id": tid, "speaker_id": sid, "reason": "missing_f0", "observed_f0_hz": 0.0, "target_f0_band_hz": [round(band[0], 1), round(band[1], 1)] if band else None, "action": "reroll_voice_seed_or_check_audio", "retry_allowed": retry_allowed, "attempt": attempt, "max_retries": max_retries, "remaining_retries": remaining_retries})
+        elif band is not None:
+            if f0_hz < band[0]: in_band, direction = False, "too_low"
+            elif f0_hz > band[1]: in_band, direction = False, "too_high"
+        entry = {"turn_id": tid, "speaker_id": sid, "f0_median_hz": round(f0_hz, 2), "expected_f0_band_hz": [round(band[0], 1), round(band[1], 1)] if band else None, "in_band": in_band, "stretched_for_cps": stretched}
+        per_turn.append(entry); by_spk.setdefault(sid, []).append(entry)
+        if not in_band and f0_hz > 0.0 and band is not None:
+            if "speaker_f0_out_of_band" not in defects: defects.append("speaker_f0_out_of_band")
+            band_violations.append({"turn_id": tid, "speaker_id": sid, "f0_median_hz": round(f0_hz, 2), "expected_f0_band_hz": [round(band[0], 1), round(band[1], 1)], "direction": direction})
+            action = "use_atempo_pitch_preserving_stretch" if stretched else ("reroll_voice_seed_shift_higher" if direction == "too_low" else "reroll_voice_seed_shift_lower")
+            retry_feedback.append({"turn_id": tid, "speaker_id": sid, "reason": f"f0_{direction}", "observed_f0_hz": round(f0_hz, 2), "target_f0_band_hz": [round(band[0], 1), round(band[1], 1)], "action": action, "retry_allowed": retry_allowed, "attempt": attempt, "max_retries": max_retries, "remaining_retries": remaining_retries})
 
     polarity_violations: list[dict[str, Any]] = []
     speakers_with_f0 = sorted(
@@ -198,27 +166,21 @@ def audit_per_turn_f0_polarity(
                     })
 
     return _dump({
-        "passed": not defects,
-        "defects": defects,
-        "turns_checked": len(per_turn),
-        "per_turn": per_turn,
-        "band_violations": band_violations,
-        "polarity_violations": polarity_violations,
-        "retry_feedback": retry_feedback,
-        "attempt": attempt,
-        "max_retries": max_retries,
-        "retry_allowed": retry_allowed,
-        "remaining_retries": remaining_retries,
+        "passed": not defects, "defects": defects, "turns_checked": len(per_turn), "per_turn": per_turn,
+        "band_violations": band_violations, "missing_f0_turns": missing_f0_turns,
+        "polarity_violations": polarity_violations, "retry_feedback": retry_feedback,
+        "attempt": attempt, "max_retries": max_retries, "retry_allowed": retry_allowed, "remaining_retries": remaining_retries,
     })
 
 
 def validate_base_lock_ready(design_then_lock: bool, base_model_id: str, base_cached: bool) -> None:
-    """Fail closed when VoiceDesign->Base lock is configured but the Base ref model is missing."""
-    if design_then_lock and str(base_model_id or "").strip() and not base_cached:
-        raise RuntimeError(
-            f"Fail-closed VoiceDesign->Base speaker lock violated: "
-            f"base_model_id={base_model_id!r} is configured but not cached locally."
-        )
+    """Fail closed when VoiceDesign->Base lock is enabled and Base model ID is empty or uncached."""
+    if not design_then_lock:
+        return
+    if not str(base_model_id or "").strip():
+        raise RuntimeError("Fail-closed VoiceDesign->Base speaker lock violated: base_model_id is empty.")
+    if not base_cached:
+        raise RuntimeError(f"Fail-closed VoiceDesign->Base speaker lock violated: base_model_id={base_model_id!r} is not cached locally.")
 
 
 def resolve_base_speaker_lock(
@@ -286,11 +248,13 @@ def _wsola_stretch_np(mono: Any, speed_factor: float, sr: int, np: Any) -> Any:
                         best_corr = c
                         best_in = cand
         y[out_pos : out_pos + win_len] += x[best_in : best_in + win_len] * win
-        norm[out_pos : out_pos + win_len] += win * win
+        norm[out_pos : out_pos + win_len] += win
         out_pos += hop_s
         in_pos += hop_a
+    # Convex linear-Hann normalization guarantees |y[i]| <= max(|x|) including leading/trailing edges.
     valid = norm > 1e-6
     y[valid] /= norm[valid]
+    y[~valid] = 0.0
     target_n = max(1, int(round(x.size / speed_factor)))
     return y[: min(y.size, target_n)]
 
@@ -341,26 +305,24 @@ def apply_pitch_preserving_stretch(
             method = "numpy_wsola_pitch_preserving"
 
     post_audit = audit_pcm_array(out_mono, sr)
+    max_abs = float(np.max(np.abs(out_mono))) if out_mono.size else 0.0
+    clipped = bool(max_abs > 1.0 or not math.isfinite(max_abs))
     pre_f0, post_f0 = float(pre_audit.f0_median_hz), float(post_audit.f0_median_hz)
     drift_st = (12.0 * math.log2(post_f0 / pre_f0)) if (pre_f0 > 0.0 and post_f0 > 0.0) else 0.0
     defects: list[str] = []
+    if clipped:
+        defects.append("post_stretch_clipping")
     if pre_f0 > 0.0 and post_f0 > 0.0 and abs(drift_st) > float(max_f0_drift_st):
         defects.append("post_stretch_f0_drift")
     band = _parse_band(expected_f0_band_hz)
     if band is not None and post_f0 > 0.0 and (post_f0 < band[0] or post_f0 > band[1]):
         defects.append("post_stretch_f0_out_of_band")
     telemetry = _dump({
-        "passed": not defects,
-        "defects": defects,
-        "stretched_for_cps": bool(stretched_for_cps),
-        "speed_factor": round(spd, 4),
-        "stretch_method": method,
-        "atempo_filter": filter_chain,
-        "pre_f0_hz": round(pre_f0, 2),
-        "post_f0_hz": round(post_f0, 2),
-        "f0_drift_st": round(drift_st, 3),
-        "duration_before_s": round(float(mono.size) / float(sr), 4),
-        "duration_after_s": round(float(out_mono.size) / float(sr), 4),
+        "passed": not defects, "defects": defects, "stretched_for_cps": bool(stretched_for_cps),
+        "speed_factor": round(spd, 4), "stretch_method": method, "atempo_filter": filter_chain,
+        "pre_f0_hz": round(pre_f0, 2), "post_f0_hz": round(post_f0, 2), "f0_drift_st": round(drift_st, 3),
+        "max_abs": round(max_abs, 4) if math.isfinite(max_abs) else -1.0, "clipped": clipped,
+        "duration_before_s": round(float(mono.size) / float(sr), 4), "duration_after_s": round(float(out_mono.size) / float(sr), 4),
     })
     return {"samples": out_mono, "sample_rate": sr, "telemetry": telemetry}
 
@@ -377,59 +339,53 @@ def score_lines_by_speaker_bible(
     """Score every dialogue turn against its own voice bible and attach polarity audit."""
     from koma_h3.audio_acting.audition_scorer import score_cross_line_naturalness
 
-    bmap = dict(speaker_bibles or {})
+    bmap = {str(k).strip(): v for k, v in (speaker_bibles or {}).items() if str(k).strip()}
     groups: dict[str, list[int]] = {}
     speaker_bands: dict[str, tuple[float, float]] = {}
+    unmatched_speakers: list[str] = []
     for idx in range(len(wav_with_sr)):
-        sid = str(line_speaker_ids[idx] if idx < len(line_speaker_ids) else "") or getattr(primary_bible, "speaker_id", "default")
+        raw_sid = str(line_speaker_ids[idx] if idx < len(line_speaker_ids) else "").strip()
+        sid = raw_sid or str(getattr(primary_bible, "speaker_id", None) or (primary_bible.get("speaker_id") if isinstance(primary_bible, Mapping) else "default") or "default").strip()
         groups.setdefault(sid, []).append(idx)
+        if raw_sid and bmap and raw_sid not in bmap:
+            if raw_sid not in unmatched_speakers: unmatched_speakers.append(raw_sid)
+            continue
         bible = bmap.get(sid, primary_bible)
         band = bible["expected_f0_band_hz"] if isinstance(bible, Mapping) else bible.expected_f0_band_hz
         speaker_bands[sid] = (float(band[0]), float(band[1]))
 
     per_line: list[dict[str, Any]] = [{} for _ in range(len(wav_with_sr))]
     per_speaker: dict[str, dict[str, Any]] = {}
-    stiff: list[int] = []
-    f0_cvs: list[float] = []
-    centroid_cvs: list[float] = []
-    scores: list[float] = []
-    consistent_all = True
-    turns: list[dict[str, Any]] = []
-
+    stiff, f0_cvs, centroid_cvs, scores, turns = [], [], [], [], []
+    consistent_all = not unmatched_speakers
     for sid, idxs in groups.items():
+        if sid not in speaker_bands:
+            for global_i in idxs:
+                per_line[global_i] = {"line_index": global_i, "speaker_id": sid, "unmatched_speaker": True, "line_score": 0.0}
+                turns.append({"turn_id": (line_turn_ids[global_i] if line_turn_ids and global_i < len(line_turn_ids) else f"T{global_i + 1:02d}"), "speaker_id": sid, "f0_median_hz": 0.0, "stretched_for_cps": bool(line_stretched_flags[global_i]) if (line_stretched_flags and global_i < len(line_stretched_flags)) else False})
+            continue
         subset = [wav_with_sr[i] for i in idxs]
         rep = score_cross_line_naturalness(subset, expected_f0_band_hz=speaker_bands[sid])
         per_speaker[sid] = {"expected_f0_band_hz": [round(speaker_bands[sid][0], 1), round(speaker_bands[sid][1], 1)], **rep}
         scores.append(float(rep["naturalness_score"]) * len(idxs))
-        f0_cvs.append(float(rep["speaker_f0_cv"]))
-        centroid_cvs.append(float(rep["centroid_cv"]))
+        f0_cvs.append(float(rep["speaker_f0_cv"])); centroid_cvs.append(float(rep["centroid_cv"]))
         consistent_all = consistent_all and bool(rep["timbre_consistent"])
         for local_i, global_i in enumerate(idxs):
-            row = dict(rep["per_line"][local_i])
-            row["line_index"] = global_i
-            row["speaker_id"] = sid
+            row = dict(rep["per_line"][local_i]); row["line_index"] = global_i; row["speaker_id"] = sid
             per_line[global_i] = row
-            if row.get("is_stiff"):
-                stiff.append(global_i)
-            turns.append({
-                "turn_id": (line_turn_ids[global_i] if line_turn_ids and global_i < len(line_turn_ids) else f"T{global_i + 1:02d}"),
-                "speaker_id": sid,
-                "f0_median_hz": float(row.get("f0_median_hz", 0.0)),
-                "expected_f0_band_hz": speaker_bands[sid],
-                "stretched_for_cps": bool(line_stretched_flags[global_i]) if (line_stretched_flags and global_i < len(line_stretched_flags)) else False,
-            })
+            if row.get("is_stiff"): stiff.append(global_i)
+            turns.append({"turn_id": (line_turn_ids[global_i] if line_turn_ids and global_i < len(line_turn_ids) else f"T{global_i + 1:02d}"), "speaker_id": sid, "f0_median_hz": float(row.get("f0_median_hz", 0.0)), "expected_f0_band_hz": speaker_bands[sid], "stretched_for_cps": bool(line_stretched_flags[global_i]) if (line_stretched_flags and global_i < len(line_stretched_flags)) else False})
 
     total_n = max(1, len(wav_with_sr))
     turns.sort(key=lambda t: t["turn_id"])
     polarity = audit_per_turn_f0_polarity(turns, speaker_f0_bands=speaker_bands)
+    if unmatched_speakers:
+        polarity = {**polarity, "passed": False, "defects": list(dict.fromkeys([*polarity["defects"], "unmatched_speaker_bible"])), "unmatched_speakers": unmatched_speakers}
     result = {
-        "per_line": per_line,
-        "per_speaker_reports": per_speaker,
-        "speaker_f0_cv": round(max(f0_cvs) if f0_cvs else 0.0, 4),
-        "centroid_cv": round(max(centroid_cvs) if centroid_cvs else 0.0, 4),
+        "per_line": per_line, "per_speaker_reports": per_speaker, "unmatched_speakers": unmatched_speakers,
+        "speaker_f0_cv": round(max(f0_cvs) if f0_cvs else 0.0, 4), "centroid_cv": round(max(centroid_cvs) if centroid_cvs else 0.0, 4),
         "naturalness_score": round(sum(scores) / float(total_n), 2) if wav_with_sr else 0.0,
         "timbre_consistent": bool(consistent_all and bool(wav_with_sr)),
-        "stiff_line_indices": sorted(stiff),
-        "f0_polarity_audit": polarity,
+        "stiff_line_indices": sorted(stiff), "f0_polarity_audit": polarity,
     }
     return _dump(result)

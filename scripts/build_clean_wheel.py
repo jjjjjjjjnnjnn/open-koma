@@ -34,16 +34,22 @@ def _git_ls_koma_py(root: Path) -> list[str]:
 
 def _safe_extract_tar(tar_bytes: bytes, dest: Path) -> None:
     dest_resolved = dest.resolve()
+    use_data_filter = hasattr(tarfile, "data_filter")
     with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:") as tf:
         for member in tf.getmembers():
-            if member.issym() or member.islnk():
-                raise ValueError(f"Refusing symlink/hardlink in git archive: {member.name}")
+            if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                raise ValueError(f"Refusing special file/link in git archive: {member.name}")
+            if not (member.isfile() or member.isdir()):
+                raise ValueError(f"Refusing unsupported tar member type in git archive: {member.name}")
             if member.name.startswith(("/", "\\")) or ":" in member.name.split("/")[0]:
                 raise ValueError(f"Refusing absolute path in git archive: {member.name}")
             target = (dest_resolved / member.name).resolve()
             if target != dest_resolved and dest_resolved not in target.parents:
                 raise ValueError(f"Refusing path traversal in git archive: {member.name}")
-            tf.extract(member, path=dest_resolved)
+            if use_data_filter:
+                tf.extract(member, path=dest_resolved, filter="data")
+            else:
+                tf.extract(member, path=dest_resolved)
 
 
 def _inspect_wheel(wheel_path: Path) -> tuple[list[dict[str, Any]], set[str]]:
