@@ -174,23 +174,13 @@ def _scan_local_models() -> dict[str, Any]:
 
 
 def collect_doctor_report() -> dict[str, Any]:
+    from koma_h3.v3.continuity.structured_critic_v3 import resolve_critic_runtime_compat
     return {
-        "schema_version": "1.0",
-        "command": "doctor",
-        "open_koma_version": __version__,
-        "python": {
-            "version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
-            "implementation": platform.python_implementation(),
-        },
-        "platform": {
-            "system": platform.system(),
-            "release": platform.release(),
-            "machine": platform.machine(),
-        },
-        "optional_dependencies": _check_optional_dependencies(),
-        "ffmpeg": _check_ffmpeg(),
-        "gpu": _check_gpu(),
-        "local_models": _scan_local_models(),
+        "schema_version": "1.0", "command": "doctor", "open_koma_version": __version__,
+        "python": {"version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}", "implementation": platform.python_implementation()},
+        "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()},
+        "optional_dependencies": _check_optional_dependencies(), "ffmpeg": _check_ffmpeg(), "gpu": _check_gpu(),
+        "local_models": _scan_local_models(), "critic_runtime_compat": resolve_critic_runtime_compat("Qwen/Qwen3.5-9B"),
         "torch_loaded": "torch" in sys.modules,
     }
 
@@ -236,11 +226,9 @@ def _run_doctor(argv: list[str]) -> int:
             f"cuda_disabled={gpu['cuda_visible_devices_disabled']} "
             f"torch_loaded={report['torch_loaded']}"
         )
-        model_flags = {
-            name: ("ready" if meta["has_complete_snapshot"] else ("partial" if meta["found"] else "missing"))
-            for name, meta in report["local_models"]["targets"].items()
-        }
-        print(f"[doctor] local_models={model_flags}")
+        model_flags = {n: ("ready" if m["has_complete_snapshot"] else ("partial" if m["found"] else "missing")) for n, m in report["local_models"]["targets"].items()}
+        cc = report["critic_runtime_compat"]
+        print(f"[doctor] local_models={model_flags} critic_compat={cc['requested_model']}->{cc['resolved_model']}(fallback={cc['fallback_triggered']})")
     return 0
 
 

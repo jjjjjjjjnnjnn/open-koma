@@ -153,19 +153,35 @@ def audit_ref_sheet_anti_halo(
     return {"passed": not defects, "defects": defects, "metrics": metrics}
 
 
+def _downsample_gray_for_flat(gray255: Any, target_h: int, np: Any) -> Any:
+    """Block-average grayscale frame down toward `target_h` (e.g. 720p) for scale-invariant flatness."""
+    h, w = gray255.shape[:2]
+    if target_h <= 0 or h <= target_h:
+        return gray255
+    factor = max(1, int(round(float(h) / float(target_h))))
+    if factor <= 1:
+        return gray255
+    hc, wc = (h // factor) * factor, (w // factor) * factor
+    if hc < 4 * factor or wc < 4 * factor:
+        return gray255
+    return gray255[:hc, :wc].reshape(hc // factor, factor, wc // factor, factor).mean(axis=(1, 3))
+
+
 def audit_cel_saturation_and_cleanliness(
     image_rgb: Any,
     *,
     max_hsv_sat_p90: float = 0.65,
     min_flat_pct: float = 88.0,
     max_r3_over_r1: float = 2.4,
+    dark_val_mask_thresh: float = 0.08,
+    normalize_flat_scale_h: int = 720,
 ) -> dict[str, Any]:
-    """Audit anime cel flatness, speckle ratio (r3/r1), and HSV P90 saturation without cv2."""
+    """Audit anime cel flatness (720p-normalized), speckle ratio (r3/r1), and dark-masked HSV P90 saturation."""
     import numpy as np
 
     rgb = to_rgb_f32_01(image_rgb, min_hw=4)
-    gray255 = luma_bt601(rgb) * 255.0
-    _, sat, _ = rgb_to_hsv_np(rgb, hue_scale=360.0)
+    gray255 = _downsample_gray_for_flat(luma_bt601(rgb) * 255.0, int(normalize_flat_scale_h), np)
+    _, sat, val = rgb_to_hsv_np(rgb, hue_scale=360.0)
 
     m1 = box_mean_2d(gray255, 1)
     s1 = np.sqrt(np.maximum(box_mean_2d(gray255 * gray255, 1) - m1 * m1, 0.0))
@@ -177,8 +193,15 @@ def audit_cel_saturation_and_cleanliness(
     r1_med = float(np.median(s1[flat_mask])) if flat_mask.any() else 0.0
     r3_med = float(np.median(s3[flat_mask])) if flat_mask.any() else 0.0
     r3_over_r1 = (r3_med / r1_med) if r1_med > 1e-4 else 1.0
-    sat_p50 = float(np.percentile(sat, 50))
-    sat_p90 = float(np.percentile(sat, 90))
+    lit_mask = val >= float(dark_val_mask_thresh)
+    dark_masked_frac = float(1.0 - lit_mask.mean())
+    if lit_mask.any():
+        sat_vals = sat[lit_mask]
+        sat_p50 = float(np.percentile(sat_vals, 50))
+        sat_p90 = float(np.percentile(sat_vals, 90))
+    else:
+        sat_p50 = 0.0
+        sat_p90 = 0.0
 
     if not all(math.isfinite(x) for x in (flat_pct, r3_over_r1, sat_p50, sat_p90)):
         raise ValueError("Non-finite cel cleanliness metrics computed")
@@ -200,6 +223,8 @@ def audit_cel_saturation_and_cleanliness(
             "r3_over_r1_ratio": round(r3_over_r1, 4),
             "hsv_sat_p50": round(sat_p50, 4),
             "hsv_sat_p90": round(sat_p90, 4),
+            "dark_pixels_masked_frac": round(dark_masked_frac, 4),
+            "flat_eval_shape": [int(gray255.shape[0]), int(gray255.shape[1])],
         },
     }
 

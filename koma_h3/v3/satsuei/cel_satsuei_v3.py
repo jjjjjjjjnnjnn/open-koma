@@ -113,6 +113,7 @@ def apply_directional_irotresu_and_para(
     irotresu_strength: float = 0.22,
     para_strength: float = 0.08,
     tint_rgb: tuple[int, int, int] = (36, 46, 86),
+    sat_p90_ceiling: float | None = None,
 ) -> Any:
     """Apply subtle colored lineart (irotresu) + single-side shadow integration (para)."""
     import numpy as np
@@ -133,7 +134,10 @@ def apply_directional_irotresu_and_para(
     shadow_ramp = (1.0 - xs) if key_side == "right" else xs
     para = shadow_ramp[None, :, None] * float(np.clip(para_strength, 0.0, 0.45))
     out = out * (1.0 - para) + (tint[None, None, :] * 0.45) * para
-    return restore_rgb_dtype(out, is_u8)
+    graded = restore_rgb_dtype(out, is_u8)
+    if sat_p90_ceiling is not None:
+        return apply_saturation_ceiling(graded, sat_p90_ceiling=float(sat_p90_ceiling))
+    return graded
 
 
 def apply_ending_breath_fade(

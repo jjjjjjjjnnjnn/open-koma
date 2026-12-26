@@ -148,6 +148,19 @@ _PHONE_RE = re.compile(r"\b1[3-9]\d{9}\b")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 _TOP_LEVEL_TORCH_RE = re.compile(r"^(?:import\s+torch\b|from\s+torch\b)", re.MULTILINE)
 
+
+def _check_stale_build_lib(root: Path) -> list[str]:
+    """Return any `.py` files left in stale `build/lib/koma_h3` missing from `koma_h3/`."""
+    build_koma = root / "build" / "lib" / "koma_h3"
+    if not build_koma.is_dir():
+        return []
+    stale: list[str] = []
+    for py_path in sorted(build_koma.rglob("*.py")):
+        rel = Path("koma_h3") / py_path.relative_to(build_koma)
+        if not (root / rel).is_file():
+            stale.append(rel.as_posix())
+    return stale
+
 _SLOP_TERMS = (
     "颠覆",
     "赋能",
@@ -349,6 +362,11 @@ def run_audit(
     if pending_hits:
         errors.append(f"pending_wave6_markers_remaining:{pending_hits}")
 
+    # 3b. Stale retired files inside build/lib/koma_h3 (if build/lib exists)
+    stale_build_files = _check_stale_build_lib(REPO_ROOT)
+    if stale_build_files:
+        errors.append(f"stale_build_lib_files:{stale_build_files}")
+
     # 4. All 4 READMEs mutually linked
     readme_link_errors: list[str] = []
     for rm in READMES:
@@ -464,6 +482,7 @@ def run_audit(
         "curated_binary_mib": round(curated_total_bytes / (1024 * 1024), 3),
         "curated_binary_breakdown": curated_breakdown,
         "pending_marker_count": len(pending_hits),
+        "stale_build_lib_files": stale_build_files,
         "json_checked": json_checked,
         "yaml_status": yaml_status,
         "yaml_checked": yaml_checked,

@@ -18,6 +18,7 @@ from typing import Any
 from koma_h3.audio_acting.acting_dynamics import trim_leading_breath_artifact
 from koma_h3.audio_acting.audio_common import sanitize_ascii_audition_slug
 from koma_h3.audio_acting.audition_scorer import score_cross_line_naturalness
+from koma_h3.v3.audio.prosody_audit import resolve_base_speaker_lock, validate_base_lock_ready
 
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -67,9 +68,9 @@ def run_tts_job(job_path: Path | str) -> dict[str, Any]:
     design_then_lock = bool(job.get("design_then_lock", True))
     emotion_anchor_bank = bool(job.get("emotion_anchor_bank", True))
     audition_takes = max(1, int(job.get("audition_takes", 3)))
-    base_ref, base_cached = (
-        _resolve_local_model(str(job.get("base_model_id", ""))) if design_then_lock else ("", False)
-    )
+    base_id = str(job.get("base_model_id", ""))
+    base_ref, base_cached = _resolve_local_model(base_id) if design_then_lock else ("", False)
+    validate_base_lock_ready(design_then_lock, base_id, base_cached)
 
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
     dtype = torch.bfloat16 if device.startswith("cuda") else torch.float32
@@ -226,7 +227,7 @@ def run_tts_job(job_path: Path | str) -> dict[str, Any]:
                 ts = time.monotonic()
                 sid = str(ln.get("speaker_id", ""))
                 ak = str(ln.get("anchor_key", ""))
-                p_items = prompt_cache.get(ak) or spk_prompt_cache.get(sid) or next(iter(prompt_cache.values()))
+                p_items = resolve_base_speaker_lock(prompt_cache, spk_prompt_cache, ak, sid)
                 wavs, sr = base_model.generate_voice_clone(
                     text=ln["text"],
                     language=ln["language"],
@@ -265,11 +266,8 @@ def run_tts_job(job_path: Path | str) -> dict[str, Any]:
         "emotion_anchor_bank": emotion_anchor_bank,
         "anchor_count": len(winners),
         "audition_winner_id": first_win,
-        "audition_scores_path": str(job["audition_scores_path"]),
-        "speaker_slugs": speaker_slugs,
-        "base_cache_hit": bool(base_cached),
-        "biometric_clones": 0,
-        "items": items,
+        "audition_scores_path": str(job["audition_scores_path"]), "speaker_slugs": speaker_slugs,
+        "base_cache_hit": bool(base_cached), "biometric_clones": 0, "items": items,
     }
     Path(job["result_path"]).write_text(
         json.dumps(result, ensure_ascii=False, allow_nan=False) + "\n",

@@ -29,7 +29,7 @@ from koma_h3.audio_acting.audio_common import (
     write_pcm16_wav,
 )
 from koma_h3.audio_acting.prosody_audit import assert_audio_stream_present
-from koma_h3.audio_acting.audition_scorer import score_cross_line_naturalness
+from koma_h3.v3.audio.prosody_audit import apply_pitch_preserving_stretch, score_lines_by_speaker_bible
 from koma_h3.audio_acting.scene_audio_profile import synthesize_scene_acoustic_preset
 from koma_h3.contracts_types import StageExecutionReport
 from koma_h3.core.paths import find_ffmpeg
@@ -219,6 +219,7 @@ def master_voice_output(
     backend_id: str,
     mix_four_bed: bool,
     emotion_anchor_bank: bool,
+    bibles: Mapping[str, Any] | None = None,
 ) -> StageExecutionReport:
     """Run pure-NumPy mastering, 4-bed immutability check, naturalness & arc audit."""
     import numpy as np
@@ -231,34 +232,32 @@ def master_voice_output(
     )
 
     line_meta = {ln["block_id"]: ln for ln in lines}
-    wav_arrays, wav_with_sr, line_texts, line_emotions, line_artifacts = [], [], [], [], []
+    wav_arrays, wav_with_sr, line_texts, line_emotions, line_artifacts, line_spks, line_tids, line_str = [], [], [], [], [], [], [], []
     sample_rate = MASTER_SAMPLE_RATE_HZ
+    ff_exe = resolve_ffmpeg_executable()
     for item in worker_result.get("items") or []:
-        wp = Path(str(item["wav_path"]))
-        arr, sr = read_wav_mono_float(wp)
+        wp = Path(str(item["wav_path"])); arr, sr = read_wav_mono_float(wp)
         arr_clean, trim_info = trim_leading_breath_artifact(arr, sr)
         if trim_info["trimmed"]:
-            arr = arr_clean.astype(np.float64)
-            write_pcm16_wav(wp, arr, sr, stereo=False)
-        sample_rate = sr
-        bid = str(item["block_id"])
-        lmeta = line_meta.get(bid, {})
-        wav_arrays.append(arr.astype(np.float32))
-        wav_with_sr.append((arr, sr))
-        line_texts.append(str(lmeta.get("text") or ""))
-        line_emotions.append(str(item.get("emotion") or lmeta.get("emotion") or ""))
-        line_artifacts.append({
-            "block_id": bid, "emotion": str(item.get("emotion") or lmeta.get("emotion") or ""),
-            "emotion_bucket": str(item.get("emotion_bucket") or lmeta.get("emotion_bucket") or ""),
-            "anchor_key": str(item.get("anchor_key") or lmeta.get("anchor_key") or ""),
-            "wav_path": str(wp), "sha256": sha256_file(wp),
-            "duration_s": round(float(arr.shape[0]) / float(sr), 4),
-            "leading_breath_trimmed": bool(trim_info["trimmed"]),
-        })
+            arr = arr_clean.astype(np.float64); write_pcm16_wav(wp, arr, sr, stereo=False)
+        bid = str(item["block_id"]); lmeta = line_meta.get(bid, {})
+        sid = str(item.get("speaker_id") or lmeta.get("speaker_id") or getattr(primary_bible, "speaker_id", "default"))
+        sp_bible = (bibles or {}).get(sid, primary_bible)
+        sp_band = sp_bible["expected_f0_band_hz"] if isinstance(sp_bible, Mapping) else sp_bible.expected_f0_band_hz
+        stretched, stretch_tel = bool(item.get("stretched_for_cps") or lmeta.get("stretched_for_cps")), None
+        if stretched:
+            sr_res = apply_pitch_preserving_stretch(arr, sr, target_speed_factor=float(item.get("speed_factor") or lmeta.get("speed_factor") or 1.0), stretched_for_cps=True, expected_f0_band_hz=sp_band, ffmpeg_exe=ff_exe)
+            arr, stretch_tel = sr_res["samples"], sr_res["telemetry"]; write_pcm16_wav(wp, arr, sr, stereo=False)
+        sample_rate = sr; wav_arrays.append(arr.astype(np.float32)); wav_with_sr.append((arr, sr))
+        line_texts.append(str(lmeta.get("text") or "")); line_emotions.append(str(item.get("emotion") or lmeta.get("emotion") or ""))
+        line_spks.append(sid); line_tids.append(bid); line_str.append(stretched)
+        art = {"block_id": bid, "speaker_id": sid, "emotion": line_emotions[-1], "emotion_bucket": str(item.get("emotion_bucket") or lmeta.get("emotion_bucket") or ""), "anchor_key": str(item.get("anchor_key") or lmeta.get("anchor_key") or ""), "wav_path": str(wp), "sha256": sha256_file(wp), "duration_s": round(float(arr.shape[0]) / float(sr), 4), "leading_breath_trimmed": bool(trim_info["trimmed"]), "stretched_for_cps": stretched}
+        if stretch_tel is not None: art["stretch_telemetry"] = stretch_tel
+        line_artifacts.append(art)
 
     from koma_h3.critic.thresholds import CANONICAL_TRUE_PEAK_CEILING_DBTP
 
-    nat_report = score_cross_line_naturalness(wav_with_sr, expected_f0_band_hz=primary_bible.expected_f0_band_hz)
+    nat_report = score_lines_by_speaker_bible(wav_with_sr, line_spks, bibles, primary_bible, line_turn_ids=line_tids, line_stretched_flags=line_str)
     arc_audit = audit_dramatic_arc_contrast(wav_with_sr, line_texts, expected_emotions=line_emotions)
     ceil_dbtp = float(CANONICAL_TRUE_PEAK_CEILING_DBTP)
     matched, rms_stats = match_block_audio_rms(wav_arrays, target_dbfs=-18.0, max_gain_db=10.0, peak_ceiling_dbtp=ceil_dbtp, pre_aac_headroom_db=0.5)

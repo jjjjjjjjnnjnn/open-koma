@@ -115,6 +115,8 @@ def audit_per_shot_vlm_veto(
     shot_id: str,
     expected_headcount: int,
     valid_shot_ids: Sequence[str] = (),
+    observed_prop_counts: Mapping[str, int] | None = None,
+    max_prop_count: int = 2,
 ) -> dict[str, Any]:
     """Fail-closed per-shot VLM veto on headcount, wardrobe, sleeve bleed, footwear, night bg & prop state."""
     if not isinstance(vlm_payload, Mapping):
@@ -146,14 +148,26 @@ def audit_per_shot_vlm_veto(
         defects.append("night_bg_inconsistent")
     if vlm_payload.get("prop_state_valid") is False:
         defects.append("prop_state_invalid")
+    prop_overflow: dict[str, int] = {}
+    if observed_prop_counts is not None:
+        for pk, cnt in observed_prop_counts.items():
+            if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 0:
+                raise ValueError(f"observed_prop_counts[{pk!r}] must be a non-bool int >= 0")
+            if cnt > int(max_prop_count):
+                prop_overflow[str(pk)] = cnt
+        if prop_overflow:
+            defects.append("visual_prop_count_overflow")
 
-    rep = {
+    rep: dict[str, Any] = {
         "shot_id": sid,
         "passed": not defects,
         "defects": defects,
         "expected_headcount": expected_headcount,
         "observed_headcount": obs_hc if (not isinstance(obs_hc, bool) and isinstance(obs_hc, int)) else None,
     }
+    if observed_prop_counts is not None:
+        rep["observed_prop_counts"] = {str(k): int(v) for k, v in observed_prop_counts.items()}
+        rep["prop_count_overflow"] = prop_overflow
     json.dumps(rep, ensure_ascii=False, allow_nan=False)
     return rep
 

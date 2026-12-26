@@ -64,6 +64,7 @@ from koma_h3.v3.design.prop_ledger import (
     PropInventoryEntry,
     ShotPropUsage,
     audit_prop_conservation,
+    audit_visual_prop_count,
 )
 
 __all__ = [
@@ -109,6 +110,7 @@ __all__ = [
     "audit_shot_pair_axis_and_sun_side",
     "audit_static_bg_pixel_ratio",
     "audit_tail_braking",
+    "audit_visual_prop_count",
     "classify_on_twos_cadence",
     "compile_directional_lighting_clause",
     "compile_neutral_ref_sheet_prompt",

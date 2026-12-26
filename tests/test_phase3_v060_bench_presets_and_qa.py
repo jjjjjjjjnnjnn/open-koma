@@ -157,14 +157,14 @@ class TestPhase3V060(unittest.TestCase):
         self.assertIn("minimax_h3_prefix_stream", h3_data["backends_used"])
         self.assertNotIn("wan22_ti2v_5b", h3_data["backends_used"])
 
-    def test_koma_bench_catches_all_6_defects_with_zero_false_rejects(self) -> None:
+    def test_koma_bench_catches_all_9_defects_with_zero_false_rejects(self) -> None:
         proc = _run_py(str(REPO_ROOT / "scripts" / "run_koma_bench.py"), "--json")
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         rep = json.loads(proc.stdout, parse_constant=_reject_nonfinite)
         self.assertTrue(rep["passed"])
-        self.assertEqual(rep["caught"], 6)
-        self.assertEqual(rep["total_defects"], 6)
-        self.assertEqual(rep["clean_passed"], 6)
+        self.assertEqual(rep["caught"], 9)
+        self.assertEqual(rep["total_defects"], 9)
+        self.assertEqual(rep["clean_passed"], 9)
         self.assertEqual(rep["false_rejects"], 0)
         self.assertEqual(rep["awe"], 0.0)
         by_cls = {item["defect_class"]: item for item in rep["defect_results"]}

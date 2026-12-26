@@ -270,7 +270,7 @@ def audit_ending_breath(
     peak_luma = max(lumas)
     # Measure contiguous tail span below 90% of peak luma down to final frame
     fade_idx = len(lumas) - 1
-    threshold = max(peak_luma * 0.92, cfg.final_luma_max + 4.0)
+    threshold = max(peak_luma * 0.97, cfg.final_luma_max + 4.0)
     for i in range(len(lumas) - 1, -1, -1):
         if lumas[i] >= threshold:
             fade_idx = i

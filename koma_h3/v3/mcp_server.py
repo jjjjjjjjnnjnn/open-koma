@@ -41,6 +41,7 @@ _PATCH_PROPERTIES: dict[str, dict[str, Any]] = {
     "audio_in_offset_ms": {"type": "integer"}, "audio_out_tail_ms": {"type": "integer"},
     "listener_silent_action": {"type": "string"}, "end_state_ongoing_motion": {"type": "string"},
     "continuity_ambient_bed": {"type": "string"}, "director_rationale": {"type": "string"},
+    "seed": {"type": ["integer", "null"], "minimum": 0},
 }
 PATCH_WHITELIST: tuple[str, ...] = tuple(_PATCH_PROPERTIES)
 MCP_TOOL_SPECS: tuple[dict[str, Any], ...] = (

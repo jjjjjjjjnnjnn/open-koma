@@ -395,7 +395,7 @@ class NativeVoiceSynthesisExecutor:
             ir=ir, voice_dir=voice_dir, voice_plan=voice_plan, lines=lines, worker_result=worker_result,
             primary_bible=primary_bible, blueprint=blueprint, bible_summary=bible_summary,
             blueprint_summary=blueprint_summary, exec_status=exec_status, backend_id=backend_id,
-            mix_four_bed=self.mix_four_bed, emotion_anchor_bank=self.emotion_anchor_bank,
+            mix_four_bed=self.mix_four_bed, emotion_anchor_bank=self.emotion_anchor_bank, bibles=bibles,
         )
 
 

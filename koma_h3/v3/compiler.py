@@ -140,6 +140,7 @@ def _default_diffusion_handler(shot: ShotNodeV3, graph: ShotGraphV3, ctx: dict[s
 
         eff_policy = str(ctx.get("license_policy", graph.license_policy))
         eff_region = str(ctx.get("region", graph.region) or "")
+        seed_kw = {"seed": shot.seed} if shot.seed is not None else {}
         res = dict(
             compile_h3_shot_request(
                 shot,
@@ -147,6 +148,7 @@ def _default_diffusion_handler(shot: ShotNodeV3, graph: ShotGraphV3, ctx: dict[s
                 region=eff_region,
                 style_preset_id=graph.style_preset_id,
                 asset_vault=graph.asset_vault,
+                **seed_kw,
             )
         )
         res.setdefault("status", "planned")
@@ -242,6 +244,7 @@ class HybridShotGraphCompiler:
         rendered_shots: list[str] = []
         upscale_bypassed_shots: list[str] = []
         shot_results: dict[str, dict[str, Any]] = {}
+        shot_seeds: dict[str, int | None] = {s.shot_id: s.seed for s in graph.shots}
 
         for sid in render_order:
             shot = shot_by_id[sid]
@@ -316,6 +319,7 @@ class HybridShotGraphCompiler:
             "cached_shots": cached_shots,
             "rendered_shots": rendered_shots,
             "upscale_bypassed_shots": upscale_bypassed_shots,
+            "shot_seeds": shot_seeds,
             "audio_spans": audio_spans,
             "design_preflight": design_preflight,
             "shot_results": shot_results,

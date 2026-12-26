@@ -76,6 +76,7 @@ from koma_h3.v3.continuity.structured_critic_v3 import (
     build_critic_json_schema,
     evaluate_gpu_lease,
     parse_and_validate_critic_response,
+    resolve_critic_runtime_compat,
     select_critic_profile,
 )
 from koma_h3.v3.continuity.surgical_repair_v3 import (
@@ -103,5 +104,5 @@ __all__ = [
     "create_anime_landmark_roi_provider", "describe_anime_roi_plugin", "evaluate_gpu_lease", "evaluate_whole_film_release",
     "extract_first_json_object", "extract_rois_from_28_landmarks", "format_multi_speaker_dialogue_lines",
     "parse_and_validate_critic_response", "parse_multimodal_critic_response", "repair_silent_tail_mouth_freeze",
-    "sanitize_camera_move_clause", "select_critic_profile",
+    "resolve_critic_runtime_compat", "sanitize_camera_move_clause", "select_critic_profile",
 ]

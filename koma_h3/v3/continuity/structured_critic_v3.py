@@ -4,21 +4,89 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+import importlib.metadata
 import json
 import math
 import re
 from typing import Any
 
-__all__ = ["CRITIC_AXES_ENUM", "CRITIC_SEVERITY_ENUM", "CRITIC_MODEL_TIERS", "ExclusiveGpuLeaseSpec", "build_critic_json_schema", "build_critic_gbnf_grammar", "select_critic_profile", "parse_and_validate_critic_response", "evaluate_gpu_lease"]
+__all__ = ["CRITIC_AXES_ENUM", "CRITIC_SEVERITY_ENUM", "CRITIC_MODEL_TIERS", "ExclusiveGpuLeaseSpec", "build_critic_json_schema", "build_critic_gbnf_grammar", "select_critic_profile", "resolve_critic_runtime_compat", "parse_and_validate_critic_response", "evaluate_gpu_lease"]
 
 CRITIC_SEVERITY_ENUM: tuple[str, ...] = ("info", "warn", "fail")
 CRITIC_AXES_ENUM: tuple[str, ...] = ("identity", "continuity", "lighting", "motion", "props", "lip_sync", "audio", "framing")
 CRITIC_MODEL_TIERS: dict[str, dict[str, Any]] = {
     "vram_8gb_visual": {"model_id": "Qwen/Qwen3.5-4B", "quant": "bf16_or_q4", "modalities": ["vision", "text"]},
     "vram_8gb_av": {"model_id": "google/gemma-4-E4B-it", "quant": "bf16_or_q4", "modalities": ["vision", "audio", "text"]},
-    "vram_16gb_visual": {"model_id": "Qwen/Qwen3.5-9B", "quant": "fp8", "modalities": ["vision", "text"]},
+    "vram_16gb_visual": {"model_id": "Qwen/Qwen3.5-9B", "quant": "fp8", "modalities": ["vision", "text"], "min_transformers_version": "5.2.0", "architecture": "qwen3_5"},
     "vram_16gb_av": {"model_id": "openbmb/MiniCPM-o-4_5", "quant": "fp8", "modalities": ["vision", "audio", "text"]},
 }
+_MODEL_MIN_TRANSFORMERS: dict[str, str] = {
+    str(spec["model_id"]): str(spec["min_transformers_version"])
+    for spec in CRITIC_MODEL_TIERS.values()
+    if spec.get("min_transformers_version")
+}
+_DEFAULT_COMPAT_FALLBACK_MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
+
+
+def _parse_version_tuple(raw: str | None) -> tuple[int, ...]:
+    if not raw:
+        return ()
+    parts: list[int] = []
+    for tok in str(raw).strip().split("."):
+        m = re.match(r"^(\d+)", tok)
+        if not m:
+            break
+        parts.append(int(m.group(1)))
+    return tuple(parts)
+
+
+def resolve_critic_runtime_compat(
+    requested_model: str = "Qwen/Qwen3.5-9B",
+    *,
+    installed_transformers_version: str | None = None,
+    fallback_model: str = _DEFAULT_COMPAT_FALLBACK_MODEL,
+) -> dict[str, Any]:
+    """Lazily check `transformers` compatibility for critic models (zero heavy imports)."""
+    req = str(requested_model or "").strip() or "Qwen/Qwen3.5-9B"
+    if installed_transformers_version is None:
+        try:
+            installed_ver: str | None = importlib.metadata.version("transformers")
+        except importlib.metadata.PackageNotFoundError:
+            installed_ver = None
+        except Exception:
+            installed_ver = None
+    else:
+        s = str(installed_transformers_version).strip()
+        installed_ver = s or None
+
+    min_ver = _MODEL_MIN_TRANSFORMERS.get(req)
+    if min_ver is None and ("qwen3.5-9b" in req.lower() or "qwen3_5" in req.lower()):
+        min_ver = "5.2.0"
+
+    fallback_triggered = False
+    fallback_reason = ""
+    resolved = req
+    if min_ver is not None:
+        inst_t = _parse_version_tuple(installed_ver)
+        min_t = _parse_version_tuple(min_ver)
+        if not inst_t:
+            fallback_triggered = True
+            fallback_reason = f"transformers_not_installed_requires>={min_ver}"
+            resolved = str(fallback_model).strip() or _DEFAULT_COMPAT_FALLBACK_MODEL
+        elif inst_t + (0,) * max(0, len(min_t) - len(inst_t)) < min_t + (0,) * max(0, len(inst_t) - len(min_t)):
+            fallback_triggered = True
+            fallback_reason = f"transformers_version_incompatible:{installed_ver}<{min_ver}"
+            resolved = str(fallback_model).strip() or _DEFAULT_COMPAT_FALLBACK_MODEL
+
+    return _dump({
+        "requested_model": req,
+        "resolved_model": resolved,
+        "fallback_triggered": fallback_triggered,
+        "fallback_reason": fallback_reason,
+        "installed_transformers_version": installed_ver,
+        "min_transformers_version": min_ver,
+        "compatible": not fallback_triggered,
+    })
 _ROOT_KEYS = frozenset({"overall_pass", "findings", "summary"})
 _FINDING_KEYS = frozenset({"shot_id", "severity", "axis", "issue", "fix_hint"})
 _THINK_RE = re.compile(r"</?think\b[^>]*>", re.IGNORECASE)
@@ -95,13 +163,19 @@ def build_critic_gbnf_grammar(valid_shot_ids: Sequence[str]) -> str:
     ]) + "\n"
 
 
-def select_critic_profile(vram_gb: float, *, require_audio: bool = False) -> dict[str, Any]:
+def select_critic_profile(
+    vram_gb: float,
+    *,
+    require_audio: bool = False,
+    installed_transformers_version: str | None = None,
+) -> dict[str, Any]:
     """Select VRAM-tiered critic model, always forcing `enable_thinking=False` and `mmproj_dtype='f16'`."""
     if isinstance(vram_gb, bool) or not math.isfinite(float(vram_gb)) or float(vram_gb) <= 0.0:
         raise ValueError(f"vram_gb must be finite and > 0, got {vram_gb!r}")
     vram = float(vram_gb)
     tier_key = ("vram_16gb_av" if require_audio else "vram_16gb_visual") if vram >= 16.0 else ("vram_8gb_av" if require_audio else "vram_8gb_visual")
     spec = CRITIC_MODEL_TIERS[tier_key]
+    compat = resolve_critic_runtime_compat(spec["model_id"], installed_transformers_version=installed_transformers_version)
     return _dump({
         "tier": tier_key,
         "vram_gb": round(vram, 2),
@@ -112,6 +186,8 @@ def select_critic_profile(vram_gb: float, *, require_audio: bool = False) -> dic
         "enable_thinking": False,
         "mmproj_dtype": "f16",
         "structured_output": "json_schema_and_gbnf",
+        "min_transformers_version": spec.get("min_transformers_version"),
+        "runtime_compat": compat,
     })
 
 

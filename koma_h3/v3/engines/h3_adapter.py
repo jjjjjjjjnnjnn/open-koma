@@ -353,7 +353,7 @@ def compile_h3_shot_request(
         for p_uri in portrait_sel.get("ref_images", ()):
             if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
                 ref_imgs.append(str(p_uri))
-    eff_cfg = float(cfg)
+    eff_cfg = float(cfg); eff_seed = int(shot.seed) if shot.seed is not None else int(seed)
     if manifest is not None and eff_prefix_stream:
         from koma_h3.runtime.prefix_stream_graph import build_prefix_stream_workflow
 
@@ -361,7 +361,7 @@ def compile_h3_shot_request(
         eff_sa = float(shift_audio) if shift_audio is not None else 3.0
         workflow = build_prefix_stream_workflow(
             manifest, compiled_prompt, width=w, height=h, length=authoritative_frames,
-            overlap_frames=int(overlap_frames), steps=route.steps, cfg=eff_cfg, seed=int(seed),
+            overlap_frames=int(overlap_frames), steps=route.steps, cfg=eff_cfg, seed=eff_seed,
             shift_video=eff_sv, shift_audio=eff_sa, sampler_name=route.sampler_name,
             scheduler=route.scheduler, use_turbo=route.use_turbo,
             prev_latent_file=str(prev_latent_file or ""), prev_clip_index=int(prev_clip_index),
@@ -376,14 +376,14 @@ def compile_h3_shot_request(
         if route.workflow_kind == "fl2va" and has_frame0:
             workflow = build_fl2va_workflow(
                 manifest, compiled_prompt, first_frame=str(frame0_image), width=w, height=h,
-                length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=eff_cfg,
+                length=authoritative_frames, steps=route.steps, seed=eff_seed, cfg=eff_cfg,
                 shift_video=route.shift_video, shift_audio=route.shift_audio, sampler_name=route.sampler_name,
                 scheduler=route.scheduler, use_turbo=route.use_turbo, filename_prefix=str(filename_prefix),
                 extra_loras=eff_loras,
             )
         else:
             ref_kwargs: dict[str, Any] = dict(
-                width=w, height=h, length=authoritative_frames, steps=route.steps, seed=int(seed), cfg=eff_cfg,
+                width=w, height=h, length=authoritative_frames, steps=route.steps, seed=eff_seed, cfg=eff_cfg,
                 shift_video=route.shift_video, shift_audio=route.shift_audio, sampler_name=route.sampler_name,
                 scheduler=route.scheduler, use_turbo=route.use_turbo, allow_turbo_at_12=bool(allow_turbo_at_12),
                 filename_prefix=str(filename_prefix), extra_loras=eff_loras, ref_images=ref_imgs,
@@ -426,7 +426,7 @@ def compile_h3_shot_request(
         "h3_route": route_dict,
         "compiled_prompt": compiled_prompt,
         "signage_isolated_count": len(shot.signage_overlays),
-        "workflow": workflow,
+        "workflow": workflow, "seed": eff_seed,
         "content_hash": shot.content_hash,
         "prefix_stream_enabled": eff_prefix_stream,
         "floorplan_locked": bool(floorplan is not None),

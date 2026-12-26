@@ -12,6 +12,9 @@ DEFECT_CLASSES: tuple[str, ...] = (
     "axis_180_flip",
     "tail_braking_freeze",
     "critic_s07_hallucination",
+    "checkerboard_s05",
+    "prop_3can_s06",
+    "f0_polarity_swap",
 )
 
 __all__ = ["DEFECT_CLASSES", "run_koma_bench"]
@@ -191,8 +194,104 @@ def _case_critic_s07_hallucination() -> tuple[dict[str, Any], dict[str, Any]]:
     )
 
 
+def _case_checkerboard_s05() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from koma_h3.v3.qa.artifact_gates import audit_checkerboard_artifact
+
+    # Bad: dark S05 background with periodic 2D checkerboard modulation (period 2).
+    yy, xx = np.indices((128, 128))
+    cb = ((yy + xx) % 2).astype(np.float32) * 14.0
+    bad = np.clip(28.0 + cb, 0, 255).astype(np.uint8)[..., None].repeat(3, axis=-1)
+    bad_res = audit_checkerboard_artifact(bad)
+
+    # Clean: dark background with 1D horizontal vending-machine shelves (zero 2D off-axis peaks).
+    clean = np.full((128, 128, 3), 28, dtype=np.uint8)
+    for y in range(12, 120, 16):
+        clean[y : y + 2, :] = 140
+    clean_res = audit_checkerboard_artifact(clean)
+
+    return (
+        {
+            "defect_class": "checkerboard_s05",
+            "detected": (not bool(bad_res["passed"])) and ("checkerboard_2d_fft_artifact" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+            "peak_ratio_max": bad_res.get("peak_ratio_max"),
+        },
+        {
+            "defect_class": "checkerboard_s05",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+            "peak_ratio_max": clean_res.get("peak_ratio_max"),
+        },
+    )
+
+
+def _case_prop_3can_s06() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from koma_h3.v3.design.prop_ledger import audit_visual_prop_count
+
+    # Bad: 3 separated coral-red cans in lower/mid hold ROI (x <= 0.75, y in [0.42, 0.96]).
+    bad = np.full((128, 128, 3), [22, 26, 48], dtype=np.uint8)
+    for x0 in (10, 38, 66):
+        bad[76:96, x0 : x0 + 12] = [230, 52, 46]
+    bad_res = audit_visual_prop_count(bad, max_expected_count=2)
+
+    # Clean: 2 coral-red cans held in lower/mid ROI.
+    clean = np.full((128, 128, 3), [22, 26, 48], dtype=np.uint8)
+    for x0 in (18, 52):
+        clean[76:96, x0 : x0 + 12] = [230, 52, 46]
+    clean_res = audit_visual_prop_count(clean, max_expected_count=2)
+
+    return (
+        {
+            "defect_class": "prop_3can_s06",
+            "detected": (not bool(bad_res["passed"])) and ("visual_prop_count_overflow" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+            "median_blobs": bad_res.get("median_blobs"),
+        },
+        {
+            "defect_class": "prop_3can_s06",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+            "median_blobs": clean_res.get("median_blobs"),
+        },
+    )
+
+
+def _case_f0_polarity_swap() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.audio.prosody_audit import audit_per_turn_f0_polarity
+
+    bands = {"lin_you": (200.0, 290.0), "shen_xing": (110.0, 165.0)}
+    # Bad: speaker polarity swapped (T01 hi speaker lower than T02 lo speaker).
+    bad_turns = [
+        {"turn_id": "T01", "speaker_id": "lin_you", "f0_median_hz": 140.0},
+        {"turn_id": "T02", "speaker_id": "shen_xing", "f0_median_hz": 235.0},
+    ]
+    bad_res = audit_per_turn_f0_polarity(bad_turns, speaker_f0_bands=bands)
+
+    # Clean: both speakers strictly inside their bands with min(hi) > max(lo).
+    clean_turns = [
+        {"turn_id": "T01", "speaker_id": "lin_you", "f0_median_hz": 238.0},
+        {"turn_id": "T02", "speaker_id": "shen_xing", "f0_median_hz": 136.0},
+    ]
+    clean_res = audit_per_turn_f0_polarity(clean_turns, speaker_f0_bands=bands)
+
+    return (
+        {
+            "defect_class": "f0_polarity_swap",
+            "detected": (not bool(bad_res["passed"])) and ("f0_polarity_swap" in bad_res["defects"]),
+            "defects": list(bad_res["defects"]),
+        },
+        {
+            "defect_class": "f0_polarity_swap",
+            "passed": bool(clean_res["passed"]),
+            "defects": list(clean_res["defects"]),
+        },
+    )
+
+
 def run_koma_bench() -> dict[str, Any]:
-    """Run all 6 deterministic defect fixtures and 6 clean controls."""
+    """Run all 9 deterministic defect fixtures and 9 clean controls."""
     runners = (
         _case_360_rim_halo,
         _case_sleeve_bleed,
@@ -200,6 +299,9 @@ def run_koma_bench() -> dict[str, Any]:
         _case_axis_180_flip,
         _case_tail_braking_freeze,
         _case_critic_s07_hallucination,
+        _case_checkerboard_s05,
+        _case_prop_3can_s06,
+        _case_f0_polarity_swap,
     )
     defect_results: list[dict[str, Any]] = []
     clean_results: list[dict[str, Any]] = []

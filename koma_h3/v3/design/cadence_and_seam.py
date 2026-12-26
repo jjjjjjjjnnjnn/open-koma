@@ -128,9 +128,16 @@ def classify_on_twos_cadence(
     two_three_share = on_2s_share + on_3s_share
     dominant_step = max(hist.keys(), key=lambda k: (hist[k], -k))
     regularity = hist[dominant_step] / total_steps
-    holds_clean = bool(
-        all(float(diffs[i]) <= float(hold_diff_thresh_255) for i in range(int(diffs.size)) if i not in set(int(x) for x in move_idxs))
-    )
+    move_set = set(int(x) for x in move_idxs)
+    hold_diffs = np.array([float(diffs[i]) for i in range(int(diffs.size)) if i not in move_set], dtype=np.float64)
+    if hold_diffs.size == 0:
+        holds_clean = True
+    else:
+        p80_cap = max(float(hold_diff_thresh_255), min(float(min_move_diff_255), float(hold_diff_thresh_255) * 2.0))
+        holds_clean = bool(
+            float(np.median(hold_diffs)) <= float(hold_diff_thresh_255)
+            and float(np.percentile(hold_diffs, 80)) <= p80_cap
+        )
     coherent = (move_cv <= 0.35) and (move_coherence >= 0.15)
 
     if dominant_step == 1 and on_1s_share >= min_regularity and move_cv <= 0.50:

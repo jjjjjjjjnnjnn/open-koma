@@ -161,6 +161,7 @@ class ShotNodeV3:
     listener_silent_action: str = ""
     end_state_ongoing_motion: str = ""
     continuity_ambient_bed: str = ""
+    seed: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "shot_id", _nonempty(self.shot_id, "ShotNodeV3.shot_id"))
@@ -222,12 +223,14 @@ class ShotNodeV3:
                 raise ValueError(f"Shot {self.shot_id!r} voice_identity requires has_dialogue=True and matching speaker_id {spk!r}")
         for _f in ("listener_silent_action", "end_state_ongoing_motion", "continuity_ambient_bed"):
             object.__setattr__(self, _f, str(getattr(self, _f) or "").strip())
+        if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0):
+            raise ValueError(f"ShotNodeV3.seed must be None or a non-bool int >= 0, got {self.seed!r}")
         # PaperContract: exclude director_rationale so prose edits never trigger rerenders.
         chash = _sha256_json(self._canonical_render_payload())
         object.__setattr__(self, "content_hash", chash)
 
     def _canonical_render_payload(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "shot_id": self.shot_id, "beat_role": self.beat_role, "frame_count": self.frame_count,
             "engine_tier": self.engine_tier, "backend_id": self.backend_id, "cadence_mode": self.cadence_mode,
             "impact_frame_at_ms": list(self.impact_frame_at_ms), "hitstop_frames": self.hitstop_frames,
@@ -245,6 +248,9 @@ class ShotNodeV3:
             "listener_silent_action": self.listener_silent_action, "end_state_ongoing_motion": self.end_state_ongoing_motion,
             "continuity_ambient_bed": self.continuity_ambient_bed,
         }
+        if self.seed is not None:
+            payload["seed"] = self.seed
+        return payload
 
     @property
     def net_frame_count(self) -> int:

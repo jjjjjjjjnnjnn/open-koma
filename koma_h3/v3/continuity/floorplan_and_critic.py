@@ -8,7 +8,7 @@ from typing import Any, Protocol
 from koma_h3.v3.ir.shot_graph_v3 import ShotGraphV3, ShotNodeV3, diff_shot_graphs
 VALID_LIGHT_SIDES: tuple[str, ...] = ("screen-left", "screen-right", "center")
 PROP_MASS_HPF_HZ: dict[str, float] = {"light_prop": 250.0, "medium_prop": 100.0, "heavy_impact": 35.0}
-CRITIC_PATCH_WHITELIST: tuple[str, ...] = ("frame_count", "clean_visual_prompt", "keyframe_instant_prompt", "motion_process_prompt", "dialogue_text", "emotion_arc_tag", "cadence_mode", "trim_head_frames", "trim_tail_frames", "audio_in_offset_ms", "audio_out_tail_ms", "listener_silent_action", "end_state_ongoing_motion", "continuity_ambient_bed", "director_rationale")
+CRITIC_PATCH_WHITELIST: tuple[str, ...] = ("frame_count", "clean_visual_prompt", "keyframe_instant_prompt", "motion_process_prompt", "dialogue_text", "emotion_arc_tag", "cadence_mode", "trim_head_frames", "trim_tail_frames", "audio_in_offset_ms", "audio_out_tail_ms", "listener_silent_action", "end_state_ongoing_motion", "continuity_ambient_bed", "director_rationale", "seed")
 CRITIC_AXES: tuple[str, ...] = ("freeze_and_stutter", "spatial_and_prop_continuity", "blocking_and_dialogue_alignment", "audio_gravity_and_space")
 DIRECTOR_CRITIC_AXES: tuple[str, ...] = ("story_turn_and_stakes", "dialogue_subtext_and_voice", "cinematography_and_pacing", "acting_business_and_reaction")
 ALL_CRITIC_AXES: tuple[str, ...] = CRITIC_AXES + DIRECTOR_CRITIC_AXES
@@ -173,8 +173,8 @@ class SceneFloorplanLock:
         if prop_bits: segments.append("prop continuity keeps " + " and ".join(prop_bits))
         segments.append("the setting stays clean and uncluttered with open breathing room")
         return ", ".join(segments) + "."
-    def audit_shot_script_evidence(self, shots: Sequence[Any]) -> dict[str, Any]:
-        """Audit shot visual/motion prompts for required evidence and dialogue-command blocking."""
+    def audit_shot_script_evidence(self, shots: Sequence[Any], *, observed_prop_counts: Mapping[str, int] | None = None, max_prop_count: int = 2) -> dict[str, Any]:
+        """Audit shot visual/motion prompts for required evidence, dialogue-command blocking, and optional visual prop counts."""
         shot_list = list(shots or ()); corpus = _visual_corpus_low(shot_list)
         missing = [req for req in self.visual_evidence_requirements if not _requirement_matches(req, corpus)]
         defects: list[str] = []
@@ -182,7 +182,20 @@ class SceneFloorplanLock:
         has_command = any(str(_shot_field(s, "dialogue_text") or "").strip() and any(p.search(str(_shot_field(s, "dialogue_text"))) for p in _DIALOGUE_COMMAND_PATTERNS) for s in shot_list)
         if has_command and (any(p.search(corpus) for p in _VISUAL_CONTRADICTION_PATTERNS) or not any(p.search(corpus) for p in _VISUAL_REVEAL_PATTERNS)):
             defects.append("blocking_dialogue_mismatch")
-        result = {"passed": not defects, "defects": defects, "missing_evidence": missing, "checked_shots": len(shot_list)}
+        prop_violations: list[dict[str, Any]] = []
+        if observed_prop_counts is not None:
+            for key, raw_cnt in observed_prop_counts.items():
+                if isinstance(raw_cnt, bool) or not isinstance(raw_cnt, int) or raw_cnt < 0:
+                    raise ValueError(f"observed_prop_counts[{key!r}] must be a non-bool int >= 0")
+                psm_entry = self.prop_state_machine.get(str(key), {})
+                cap = int(psm_entry["max_count"]) if "max_count" in psm_entry and str(psm_entry["max_count"]).isdigit() else int(max_prop_count)
+                if raw_cnt > cap:
+                    prop_violations.append({"key": str(key), "observed": raw_cnt, "max_expected": cap})
+            if prop_violations:
+                defects.append("visual_prop_count_overflow")
+        result: dict[str, Any] = {"passed": not defects, "defects": defects, "missing_evidence": missing, "checked_shots": len(shot_list)}
+        if observed_prop_counts is not None:
+            result["prop_count_violations"] = prop_violations
         json.dumps(result, ensure_ascii=False, allow_nan=False); return result
 class MultimodalCriticProtocol(Protocol):
     """Protocol for critics that watch draft video and listen to draft audio directly."""
@@ -329,8 +342,10 @@ def apply_critic_patches_to_graph(graph: Any, verdict: MultimodalCriticVerdict |
         if sid not in index: raise ValueError(f"targeted_patch_ops[{pos}] references unknown shot_id {sid!r}")
         patch = {k: val for k, val in op.items() if k != "shot_id"}; cur = shots[index[sid]]
         for fname, val in patch.items():
-            if fname in int_fields and (isinstance(val, bool) or not isinstance(val, int)): raise ValueError(f"patch field {fname} for shot {sid!r} must be a non-bool int")
-            if fname not in int_fields and not isinstance(val, str): raise ValueError(f"patch field {fname} for shot {sid!r} must be a string")
+            if fname == "seed":
+                if val is not None and (isinstance(val, bool) or not isinstance(val, int) or val < 0): raise ValueError(f"patch field seed for shot {sid!r} must be None or non-bool int >= 0")
+            elif fname in int_fields and (isinstance(val, bool) or not isinstance(val, int)): raise ValueError(f"patch field {fname} for shot {sid!r} must be a non-bool int")
+            elif fname not in int_fields and not isinstance(val, str): raise ValueError(f"patch field {fname} for shot {sid!r} must be a string")
         try: shots[index[sid]] = replace(cur, **patch)
         except ValueError as exc: raise ValueError(f"patch op {pos} for shot {sid!r} rejected: {exc}") from exc
         applied.append({"shot_id": sid, "fields": sorted(patch)})
