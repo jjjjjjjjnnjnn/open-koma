@@ -6,15 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.10-dev0">
-    <img src="docs/images/hero-live-demo.webp" alt="open-koma 4-cut golden-hour anime showcase (1280x720 @ 12fps on-2s, supersampled from Real-CUGAN 4K)" width="100%"/>
+  <a href="#verified-benchmarks-and-honest-residuals">
+    <img src="docs/images/hero-live-demo.webp" alt="open-koma fused 8-cut showcase (1280x720, 106f @ 12fps, 8.80s): 4 golden-hour cuts (50f) + 4 pure-local RTX 5060 8 GB cel-comedy cuts (56f)" width="100%"/>
   </a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-388160?style=flat-square" alt="License: Apache-2.0"/></a>
-  <a href="https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.5.10-dev0"><img src="https://img.shields.io/badge/release-v0.5.10--dev0-a65d37?style=flat-square" alt="Release v0.5.10-dev0"/></a>
-  <a href="#verified-benchmarks-and-honest-residuals"><img src="https://img.shields.io/badge/CPU%20tests-682%2F682%20PASS-567846?style=flat-square" alt="CPU tests: 682/682 PASS"/></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-v0.6.0a0-a65d37?style=flat-square" alt="Release v0.6.0a0"/></a>
+  <a href="#verified-benchmarks-and-honest-residuals"><img src="https://img.shields.io/badge/CPU%20tests-756%2F756%20PASS-567846?style=flat-square" alt="CPU tests: 756/756 PASS"/></a>
+  <a href="#verified-benchmarks-and-honest-residuals"><img src="https://img.shields.io/badge/koma--bench-13%2F13%20PASS-2f5d50?style=flat-square" alt="koma-bench: 13/13 PASS"/></a>
   <a href="#verified-benchmarks-and-honest-residuals"><img src="https://img.shields.io/badge/critic%20AWE-0.0-7a634b?style=flat-square" alt="Critic AWE: 0.0"/></a>
   <a href="#maturity-license-and-region-policy"><img src="https://img.shields.io/badge/insightface-zero-2f5d50?style=flat-square" alt="Zero InsightFace"/></a>
   <a href="#verified-benchmarks-and-honest-residuals"><img src="https://img.shields.io/badge/VRAM-8%20GB%20RTX%205060%20%2F%20L4-496eaa?style=flat-square" alt="VRAM: 8 GB RTX 5060 / L4"/></a>
@@ -38,7 +39,7 @@
 
 ## Why `open-koma`
 
-| Axis | Closed Video APIs | Manual 40-Node Graphs | `open-koma` (`0.5.10.dev0`) |
+| Axis | Closed Video APIs | Manual 40-Node Graphs | `open-koma` (`v0.6.0a0`) |
 | :--- | :--- | :--- | :--- |
 | **Cost per 10 takes** | Billed per clip and retry | Electricity plus manual graph wiring | Electricity only; `Apache-2.0` kernel, zero weights bundled |
 | **Fixing 1 bad frame, prop, or line** | Re-pay and hope the rest holds | Manual masks, swaps, and rewiring | `19` deterministic repair routes (`surgical_repair.py`) plus `v3/design/` pre-flight |
@@ -51,12 +52,30 @@
   <a href="docs/images/gallery-03-ribbon-wind.webp"><img src="docs/images/gallery-03-ribbon-wind.webp" alt="03 macro crimson bow and wind-swept hair" width="24%"/></a>
   <a href="docs/images/gallery-04-smile-4k.webp"><img src="docs/images/gallery-04-smile-4k.webp" alt="04 Real-CUGAN 4K sunset smile close-up" width="24%"/></a>
 </p>
+<p align="center">
+  <a href="docs/images/gallery-05-local-zap-chain.webp"><img src="docs/images/gallery-05-local-zap-chain.webp" alt="05 pure-local Frame-0-chained static zap (f86)" width="24%"/></a>
+  <a href="docs/images/gallery-06-local-chase-rl.webp"><img src="docs/images/gallery-06-local-chase-rl.webp" alt="06 pure-local RIGHT-to-LEFT chase with yellow slipper (f180)" width="24%"/></a>
+  <a href="docs/images/gallery-07-local-parry-afro.webp"><img src="docs/images/gallery-07-local-parry-afro.webp" alt="07 pure-local slipper parry cyan starburst afro gag (f262)" width="24%"/></a>
+  <a href="docs/images/gallery-08-local-boop-finale.webp"><img src="docs/images/gallery-08-local-boop-finale.webp" alt="08 pure-local sunlit kitchen counter cheek boop smile (f426)" width="24%"/></a>
+</p>
+<p align="center">
+  <sub>Row 1: original golden-hour plates (<code>gallery-01..04</code>). Row 2: pure-local RTX 5060 8 GB cel-comedy cuts (<code>gallery-05..08</code>, non-commercial community mascot fan-art previews, <strong>not</strong> re-licensed under <code>Apache-2.0</code>; see <a href="THIRD_PARTY_LICENSES.md#6-demo-showcase-previews-community-mascot-fan-art-carveout"><code>THIRD_PARTY_LICENSES.md</code> Section 6</a>).</sub>
+</p>
 
 ---
 
 ## Architecture and 6-Stage Video Design Layer
 
-With `v0.5.9-dev0`, the base `v3` video chassis graduated after closing multi-character prompt-token, identity, and voice-lock bugs across a `28.96s` 1080p duel. `v0.5.10.dev0` adds a clean-room **Video Design Layer** (`koma_h3/v3/design/` and `koma_h3/v3/satsuei/cel_satsuei_v3.py`) with zero top-level heavy imports (`numpy` loaded lazily inside pixel checks).
+With `v0.5.9-dev0`, the base `v3` video chassis graduated after closing multi-character prompt-token, identity, and voice-lock bugs across a `28.96s` 1080p duel. `v0.5.10.dev0`–`v0.6.0a0` add the clean-room **Video Design Layer** (`koma_h3/v3/design/`, `koma_h3/v3/satsuei/cel_satsuei_v3.py`), retire all `30` legacy compat facades (`30 -> 0`), and ship real-video provenance & continuity QA gates (`koma_h3/v3/qa/`) with zero top-level heavy imports (`numpy` loaded lazily inside pixel checks).
+
+### `v0.6.0a0` QA, Provenance & Preset Additions
+
+- **`koma_h3/v3/qa/real_video_gate.py` (`2d4d1fb`)**: 6-DOF affine IRLS anti-slideshow gate, dual Gaussian anti-aliasing, provenance validation, and EN/ZH negation-aware anti-stiffness prompt compiler.
+- **`koma_h3/v3/qa/continuity_edit_gate.py` (`9814979`)**: Cross-shot timeline, boundary, jump-cut, sharpness-step, and cut-audio continuity audits, calibrated for `on-2s`/`on-3s` held frames (`active_mads` baseline) and `motivated_insert_cuts`.
+- **`koma-bench` (`13/13` PASS)**: `scripts/run_koma_bench.py` covers `6` core + `7` extended defect detectors (`13/13` caught, `13/13` clean controls, `0` false rejects, `AWE = 0.0`).
+- **Declarative presets & standalone QA CLI**: `presets/daily_comedy_cel_v1/preset.json` (plus `yofukashi_night_v1`) validated via `scripts/open_koma_qa.py` (`--graph`, `--capsule`, `--preset`, `--provenance`, `--edit-continuity`, `--apache-only`, `--json`).
+- **Full 6-generation retrospective**: [`docs/WORKFLOW_RETROSPECTIVE_AND_UPGRADE.md`](docs/WORKFLOW_RETROSPECTIVE_AND_UPGRADE.md) documents the RTX 5060 8 GB `chibi-static-thor-v2` recipe, `continuity_edit_gate.py` calibration, and open `v0.6.1` gaps.
+- **Fused hero & teaser**: `docs/images/hero-live-demo.webp` (`1280x720`, `106f @ 12fps`, `8.80s`, `4.503 MiB`) merges 4 golden-hour cuts (`50f`) + 4 local RTX 5060 cel-comedy cuts (`56f`); `promo_video/dist/open_koma_readme_teaser_12s.gif` (`640x360`, `120f`, `12.0s`, `2.677 MiB`) adds `34f` local comedy cuts while preserving original opening/golden-hour/end-card bytes.
 
 <p align="center">
   <img src="docs/images/method.webp" alt="open-koma end-to-end architecture diagram" width="100%"/>
@@ -122,8 +141,10 @@ open-koma run "古天文台日晷悬案" \
 # Start the pure-stdlib stdio MCP server
 open-koma mcp
 
-# Run the offline CPU test suite and clean-room preflight audit
+# Run the offline CPU test suite, koma-bench, preset QA, and clean-room preflight audit
 CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests
+CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B scripts/run_koma_bench.py
+CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B scripts/open_koma_qa.py --preset presets/daily_comedy_cel_v1/preset.json --apache-only --json
 python -X utf8 -B scripts/oss_preflight_audit.py --skip-tests --json
 ```
 
@@ -154,7 +175,8 @@ python -X utf8 -B scripts/oss_preflight_audit.py --skip-tests --json
 
 | Run / Gate | Hardware / Mode | Verified Result | Honest Limits / Follow-Up |
 | :--- | :--- | :--- | :--- |
-| **`0.5.10.dev0` offline CPU suite** | CPU (`CUDA_VISIBLE_DEVICES=-1`) | **`682/682` PASS** (`135.1s`), `zero_trust --strict PASS` (`files=280, active_errors=0`), `loc_ratchet --strict PASS` (`v3=9,512<=9,800`, `legacy=51,180<=51,200`, `islands=0`), `oss_preflight PASS` (`error_count=0`, `14.352 MiB`), `critic_fuzz AWE=0.0` (`25/25`, `wave_d=9/9`, `false_rejects=0`) | Live GPU validation of `v3/design/` (`R33`) is scheduled next |
+| **`v0.6.0a0` offline CPU suite** | CPU (`CUDA_VISIBLE_DEVICES=-1`) | **`756/756` PASS** (`128.136s`), `zero_trust --phase 3 --strict PASS` (`files=269, configs=6, total_loc=67864, active_errors=0`), `loc_ratchet --strict PASS` (`v3=14,231<=14,250`, `legacy=49,625<=49,645`, `facades=0`, `islands=0`), `koma-bench` **`13/13`** (`13/13` clean, `0` false rejects, `AWE=0.0`), `critic_fuzz AWE=0.0` (`25/25`, `wave_d=9/9`), `oss_preflight PASS` (`error_count=0`, `27` curated binaries, `14.457 MiB <= 18.000 MiB`) | `v0.6.1` plans `on-2s`-aware `shot_acting`, `ChainedWindowPlanner`, ComfyUI `<Picture 1..N>` adapter & audio ducking linter |
+| **Pure-local cel-comedy `v2` (`chibi-static-thor-v2`)** | RTX 5060 `8 GB` (`$0`, zero Colab/API) | `1920x1080`, `24fps`, `464f / 19.333s`, `final_luma=0.000`, `0` internal jump cuts, `duration_cv=0.4222`, `1` `0.92s` scene-break card, `S01A->S01B` `Frame-0` chain seam `MAD=8.198`, kitchen `S04->S05` `luma -0.83 / hist 0.989` & `S05->S06` `luma +7.35 / hist 0.976`, `lap_var_ratio 1.04-1.70x`, `pure_black_edge=0.07%`, `6/6` non-affine PASS, `6/6` sharpness PASS, `-18.5 LUFS` / `LRA 9.0 LU` / `-1.6 dBTP`, `silence_lt36db=33.68%`, `cut_cliff_fraction=0.0`, `open_koma_qa.py --provenance --edit-continuity` exit `0` | Honest residuals: `on-2s/3s` `hold>=4f=3.9%` (vs reference `30.9%`); `S01_continuous [74, 76]` zap-dash frames still trip `interior_locked_camera_jump_cut` (`30 -> 2` after calibration); `shot_acting` flags `on-2s` holds on `S01/S04/S06`; `S04` omits direct fridge impact-contact frame; `gallery-06` hair strand kisses top edge; `gallery-07` puffball covers face (intended gag) |
 | **`R32` Wave 5 (`v0.5.9-dev0`)** | Colab L4 `22 GB` (deleted post-run) | `1920x1080`, `695f`, `28.958s`, `-15.5 LUFS / -1.4 dBTP`, `sharpness=0.5022`; `ref_binding 6/6`, `Qwen2.5-Omni-7B` veto `6/6` (headcount `2/2/2/1/2/2`, `trailing=False`), `sleeve_bleed_s06=0.0463`, `cuts 5/5`, `cons 4/4`, `frz=0.0s` all 6 shots, `47.0 Hz` synthetic F0 gap | 6 unrelaxed numeric flags (`on-2s` stutter on `S02/S04A/S04B`, `S06` ambient light-side, `Ma -33.36 dBFS`, `S06` border luma span `28.77`) plus 4 visual design items addressed by `v3/design/` (anti-halo sheet, speckle/sat cap, pebble ban, prop ledger, `0.9s` fade) |
 | **`R30` Wave 3 (`0.5.7.dev0`)** | Colab L4 `22 GB` | Same-seed freeze cut **`-95%` (`2.458s -> 0.125s`)**; Draft-480p -> VLM patch -> `1920x1080` `313f`, `13.04s`, `-16.5 LUFS`, `PrefixStream 39f` `seam_mae=3.41` | `on-2s` cadence triggers strict `3.5x` judder warning |
 | **`R28` Fusion W1 (`0.5.5.dev0`)** | Colab L4 `22 GB` | `3840x2160` 4K, `266f`, `11.08s`, **`12/12` gates PASS** (`S03 av=+0.624`, `S05 av=+0.727`, `hair_delta_e=0.0`, `hysts` 28-pt ROI) | Follow-up human inspection motivated Wave 2–5 motion/continuity checks |
@@ -166,7 +188,8 @@ python -X utf8 -B scripts/oss_preflight_audit.py --skip-tests --json
 
 - **Works out of the box (CPU, zero weights)**: `ShotGraphV3`, `QDCreativeBrain`, `DramaArchitect`, all 6 Video Design contracts + `cel_satsuei_v3.py`, `G1-G6` / Wave D critics, `19`-route repair planner, `stdio` MCP (`8` tools), `VIDEO.md` probe, and 4 original `Apache-2.0` templates (`examples/templates/01..04*.json`).
 - **Requires user-fetched local/cloud weights & optional extras**: `native` (`torch`, `diffusers`, `spandrel`), `voice` (`voxcpm`, `qwen-tts`, `soundfile`), `audio` (`scipy`), `media` (`opencv-python-headless`, `Pillow`).
-- **Zero bundled weights & zero `insightface`**: Core code, configs, schemas, tests, and original CC0 diagram plates are `Apache-2.0` ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)). Every `insightface` reference in `koma_h3/` is a runtime ban-guard; anime ROI uses MIT `hysts/anime-face-detector-hrnetv2`.
+- **Zero bundled weights & zero `insightface`**: Core code, configs, schemas, tests, and original CC0 diagram plates (`method.webp`, `step01..04`, `gallery-01..04`) are `Apache-2.0` ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)). Every `insightface` reference in `koma_h3/` is a runtime ban-guard; anime ROI uses MIT `hysts/anime-face-detector-hrnetv2`.
+- **Demo showcase fan-art carveout**: Row-2 stills (`gallery-05..08`) and fused local cel-comedy cuts in `hero-live-demo.webp` / `open_koma_readme_teaser_12s.gif` are non-commercial community mascot fan-art previews, **not** re-licensed under `Apache-2.0`, and excluded from Python wheels (`pyproject.toml` sets `include = ["koma_h3*"]` and excludes `docs*`). See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) Section 6.
 - **Opt-in community backends**: `minimax_h3_*` is excluded under `--apache-only` and blocked fail-closed for `EU/DE/UK/US/KR` and unknown/empty regions. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) before downloading external weights.
 
 ---
@@ -178,7 +201,7 @@ python -X utf8 -B scripts/oss_preflight_audit.py --skip-tests --json
   title   = {open-koma: Local Wish-to-Video and Video Design harness for 8 GB GPUs},
   author  = {open-koma contributors},
   year    = {2026},
-  version = {0.5.10.dev0},
+  version = {0.6.0a0},
   license = {Apache-2.0},
   url     = {https://github.com/jjjjjjjjnnjnn/open-koma}
 }

@@ -1,13 +1,13 @@
 type: promotion_project
 quality: A
 status: verified
-last_review: '2026-12-22'
-ai_summary: 'open-koma: Wish-to-Video, locally. Break closed-model paywalls. Apache-2.0 director harness for 8 GB GPUs (code only, zero weights).'
+last_review: '2026-12-27'
+ai_summary: 'open-koma v0.6.0a0: Local Wish-to-Video & Video Design harness for 8 GB GPUs (Apache-2.0 code, zero weights, 756/756 CPU tests, koma-bench 13/13).'
 project_id: open-koma
 name: open-koma
 local_path: <LOCAL_REPO_PATH>/open-koma
 repo: https://github.com/jjjjjjjjnnjnn/open-koma
-one_liner: Wish-to-Video, locally. Break closed-model paywalls. One sentence in, directed shots out on an 8 GB GPU (Apache-2.0).
+one_liner: Local Wish-to-Video and Video Design harness for 8 GB GPUs (Apache-2.0, zero bundled weights, zero API rent).
 audience:
 - Local open-weight video creators (ComfyUI / MiniMax-H3 / Wan 2.2 / SeedVR2)
 - Indie anime directors tired of closed-API per-reroll billing
@@ -50,22 +50,28 @@ assets:
   path: docs/images/method.webp
 - kind: loupe_4k_compare
   path: docs/images/step04-4k-loupe.webp
+- kind: gallery_local_comedy
+  path: docs/images/gallery-05-local-zap-chain.webp
+- kind: workflow_retrospective
+  path: docs/WORKFLOW_RETROSPECTIVE_AND_UPGRADE.md
 - kind: demo_video_script
   path: docs/promotion/draft_bilibili_youtube_script.md
 boundaries:
-- Zero model weights or media binaries committed in repo; users fetch weights directly from upstream
-- open-koma code is Apache-2.0; external MiniMax-H3 weights use MiniMax-H3 Community License (not Apache-2.0)
-- Honest v0.4.2 execution boundary: Stage 3 (Qwen3-TTS 4-bed audio + spandrel Real-CUGAN 4K) runs zero-daemon via Protocol executors (R17-001 partial_executed), while stage_2_av_diffusion remains plan_only until v0.5
-- Verified RTX 5060 8 GB runs use fast_disk=False (host RAM peaks at 31.7-32.3 GiB on Ref2VA); Real-CUGAN 4K fits 8 GB, SeedVR2-3B INT8 targets 16-24 GB+ GPUs
-- Unfamiliar art styles still require a small few-shot style LoRA (BV1TsUHzjE4g forensics)
+- Zero model weights or datasets committed in repo; users fetch external weights directly from upstream
+- open-koma code, configs, schemas, tests, and original CC0 diagram plates (method.webp, step01..04, gallery-01..04) are Apache-2.0; external MiniMax-H3 weights use MiniMax-H3 Community License (not Apache-2.0); ACE-Step 1.5 Turbo uses upstream license terms; Real-CUGAN 2x is MIT
+- Demo showcase fan-art carveout: gallery-05..08 and the fused local cel-comedy cuts inside hero-live-demo.webp (56/106f) and open_koma_readme_teaser_12s.gif (34/120f) depict non-commercial community mascot fan-art previews, are NOT re-licensed under Apache-2.0, and are excluded from Python wheels (THIRD_PARTY_LICENSES.md Section 6)
+- Honest v0.6.0a0 execution boundary: offline CLI, Video Design Layer, MCP (8 tools), koma-bench (13/13), and open_koma_qa run CPU-only with zero weights; the verified RTX 5060 8 GB chibi-static-thor-v2 1080p master (19.333s, $0) executed via local ComfyUI with opt-in MiniMax-H3 Q4_K + ACE-Step 1.5 Turbo + Real-CUGAN 2x, while --apache-only defaults to wan22*
+- Verified local v2 residuals: hold>=4f 3.9% (vs ref 30.9%), S01_continuous [74, 76] zap-dash jump-cut spikes (30 -> 2), shot_acting on-2s flags on S01/S04/S06, S04 omits direct fridge impact-contact frame, gallery-06 hair strand kisses top edge, gallery-07 puffball covers face (intended gag)
+- Region gate: minimax_h3_* is excluded under --apache-only and blocked fail-closed for EU/DE/UK/US/KR and unknown/empty regions
 legacy_docs:
 - docs/promotion/LAUNCH_PLAYBOOK.md
 - docs/huggingface/HF_README.md
 promo_status: ready_for_staggered_human_launch
 notes: >-
-  Clean-room v0.4.2 synced with R12-001, R14-001, R15-001, R16-001, and R17-001 verified numbers
-  (162/162 standalone CPU tests, 349/349 upstream studio tests, AWE=0.0 across 25/25 G1-G5 + 9/9 Wave D).
-  HF Hub README.md uses resolve/main/docs/images/*.webp absolute URLs (10/10 HTTP 200 image/webp).
+  Synced to v0.6.0a0 (756/756 offline CPU tests, 0 facades, v3_loc=14231<=14250, legacy_loc=49625<=49645,
+  koma-bench 13/13 caught / 13/13 clean / 0 false rejects / AWE=0.0, 27 curated binaries / 14.457 MiB <= 18.000 MiB).
+  Retains historical R32/R30/R28/R21-R23 benchmarks alongside pure-local RTX 5060 8 GB chibi-static-thor-v2 (19.333s, $0).
+  HF Hub HF_README.md uses https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/<filename>.
 tags:
 - promotion
 - project

@@ -1,6 +1,6 @@
 # Third-Party Licenses & Weight Non-Redistribution Notice
 
-This repository contains **zero model weights, checkpoints, datasets, or media binaries**. Code and configuration schemas authored inside `open-koma` are licensed under **Apache-2.0** (see [`LICENSE`](LICENSE)).
+This repository contains **zero model weights, checkpoints, or datasets**. Code and configuration schemas authored inside `open-koma` are licensed under **Apache-2.0** (see [`LICENSE`](LICENSE)). Curated showcase preview images are governed separately as noted in Section 6 below.
 
 When running live GPU inference outside the offline CPU test suite, users fetch external weights directly from upstream repositories. Each external component remains governed by its own upstream license.
 
@@ -63,3 +63,25 @@ SOFTWARE.
 ```
 
 Upstream acknowledgment: `showheyohtaki/motion-prompt`'s `THIRD-PARTY-NOTICES.md` credits `Seokwoooo/lucian-uxui` (`MIT License`, `Copyright (c) 2026 Seokwoooo`) for the catalog layout and CLI design pattern. No `lucian-uxui` element, style, or script is included in `open-koma`.
+
+## 6. Demo Showcase Previews (Community Mascot Fan-Art Carveout)
+
+The following curated preview assets depict **non-commercial open-source community mascot fan-art** rendered locally on an RTX 5060 `8 GB` GPU:
+
+- `docs/images/gallery-05-local-zap-chain.webp`
+- `docs/images/gallery-06-local-chase-rl.webp`
+- `docs/images/gallery-07-local-parry-afro.webp`
+- `docs/images/gallery-08-local-boop-finale.webp`
+- The local cel-comedy cuts fused into `docs/images/hero-live-demo.webp` (`56` of `106` frames) and `promo_video/dist/open_koma_readme_teaser_12s.gif` (`34` of `120` frames)
+
+Generation toolchain used locally for these preview frames (no weights bundled here):
+
+- Opt-in `MiniMax-H3` (`MiniMax-H3 Community License` — **not** `Apache-2.0`)
+- Opt-in `ACE-Step 1.5 Turbo` (upstream license; check upstream terms before use)
+- `Real-CUGAN 2x` (`MIT`)
+
+**License boundary**:
+
+- These fan-art preview assets are **NOT re-licensed under `Apache-2.0`** and carry a non-commercial attribution caveat. Do not redistribute them as `Apache-2.0` assets or use them for commercial endorsement.
+- They are **excluded from the Python wheel**: `pyproject.toml` sets `include = ["koma_h3*"]` and excludes `docs*` (and `promo_video/` is outside `koma_h3*`), so built wheels contain zero `docs/` or `promo_video/` media files.
+- Original diagram plates and golden-hour showcase previews (`method.webp`, `step01..04-*.webp`, `gallery-01..04-*.webp`) remain separate from this fan-art carveout.

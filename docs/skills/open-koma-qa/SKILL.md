@@ -14,10 +14,18 @@ Standalone preflight validator (`scripts/open_koma_qa.py`) that exits `0` on pas
 python -X utf8 -B scripts/open_koma_qa.py --graph path/to/draft_graph_v3.json --json
 python -X utf8 -B scripts/open_koma_qa.py --capsule path/to/capsule.json --json
 python -X utf8 -B scripts/open_koma_qa.py --preset presets/yofukashi_night_v1/preset.json --json
+python -X utf8 -B scripts/open_koma_qa.py --provenance path/to/provenance.json --apache-only --json
+python -X utf8 -B scripts/open_koma_qa.py --edit-continuity path/to/edit_manifest.json --json
 python -X utf8 -B scripts/open_koma_qa.py --graph draft_graph_v3.json --preset presets/daily_comedy_cel_v1/preset.json --apache-only --json
 ```
 
-Exit codes: `0` when all requested artifacts pass; `1` on missing files, BOM/CRLF, non-finite JSON (`NaN`/`Infinity`), PII home-path leaks, invalid schemas, `--apache-only` license violations, or failed design/pacing checks.
+Exit codes: `0` when all requested artifacts pass; `1` on missing files, BOM/CRLF, non-finite JSON (`NaN`/`Infinity`), PII home-path leaks, invalid schemas, `--apache-only` license violations, or failed design/pacing/provenance/edit-continuity checks.
+
+## New Continuity & Provenance Flags
+
+- `--provenance <manifest.json>`: runs `audit_video_provenance()` on shot arrays or `{"shot_manifest": [...]}`/`{"shots": [...]}` objects (optional `deliverable_kind`, `min_real_video_ratio`, `output_name`), rejecting fallback slideshows and non-real video shots in `final_video` deliverables.
+- `--edit-continuity <edit_manifest.json>`: runs `audit_edit_timeline_continuity()` on timeline arrays or `{"timeline": [...]}`/`{"shots": [...]}` objects, checking `same_camera_internal_jump_cut`, `uniform_shot_rhythm_low_cv`, `excessive_black_bridge_crutch`, and `mixed_render_origin_mismatch`.
+- `--apache-only`: enforces Apache-2.0/MIT backend rules on `--graph` (`wan22*` plus Tier-1/allowlisted backends; `minimax_h3*`, `pi_h3*`, `ltx2*` fail closed), requires `apache_only_default: true` with a `wan22*` default on `--preset`, and runs `assert_backend_allowed(..., "apache_only", region)` per shot on `--provenance`.
 
 ## Integration Patterns
 
@@ -39,4 +47,4 @@ Validate the shot graph before calling `koma_h3.v3.engines.graph_accel_nodes.pat
 
 ## Regression Suite
 
-Run `python -X utf8 -B scripts/run_koma_bench.py --json` to verify all 6 deterministic defect detectors (`360_rim_halo`, `sleeve_bleed`, `on_2s_vs_stutter`, `axis_180_flip`, `tail_braking_freeze`, `critic_s07_hallucination`) maintain `6/6` recall, `0` false rejects, and `AWE=0.0`.
+Run `python -X utf8 -B scripts/run_koma_bench.py --json` to verify all 13 deterministic defect detectors (6 core: `360_rim_halo`, `sleeve_bleed`, `on_2s_vs_stutter`, `axis_180_flip`, `tail_braking_freeze`, `critic_s07_hallucination`; 7 extended: `checkerboard_s05`, `prop_3can_s06`, `f0_polarity_swap`, `ai_slop_dialogue`, `lofi_real_cel_overglow`, `pillow_affine_slideshow`, `stiff_veo_mannequin`) maintain `13/13` recall, `13/13` clean controls, `0` false rejects, and `AWE=0.0`.

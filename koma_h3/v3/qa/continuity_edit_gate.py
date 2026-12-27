@@ -104,7 +104,7 @@ def audit_edit_timeline_continuity(timeline: Sequence[Mapping[str, Any]] | Mappi
     if require_single_origin and len(origins) > 1: _add(defects, "mixed_render_origin_mismatch")
     return _dump({"passed": not defects, "defects": defects, "story_shot_count": len(story_durs), "duration_cv": round(dur_cv, 4), "bridge_count": len(bridge_durs), "bridge_ratio": round(br_ratio, 4), "origins": origins, "jump_cut_shots": jump_cut_shots})
 
-def audit_cross_shot_boundary_metrics(shot_clips: Mapping[str, Any] | Sequence[tuple[str, Any]], *, max_luma_jump: float = 18.0, max_tint_jump: float = 10.0, max_lap_var_ratio: float = 2.0, min_hist_sim: float = 0.65, locked_cam_hist_thr: float = 0.992, locked_cam_mad_thr: float = 6.0, locked_cam_spike_mult: float = 3.0, motivated_scene_cuts: Sequence[str] = ()) -> dict[str, Any]:
+def audit_cross_shot_boundary_metrics(shot_clips: Mapping[str, Any] | Sequence[tuple[str, Any]], *, max_luma_jump: float = 18.0, max_tint_jump: float = 10.0, max_lap_var_ratio: float = 2.0, min_hist_sim: float = 0.65, locked_cam_hist_thr: float = 0.992, locked_cam_mad_thr: float = 6.0, locked_cam_spike_mult: float = 3.0, motivated_scene_cuts: Sequence[str] = (), motivated_insert_cuts: Sequence[str] = ()) -> dict[str, Any]:
     """Audit interior locked-camera jump cuts and cross-shot luma/tint/hist/sharpness steps."""
     import numpy as np
     max_luma, max_tint = _num(max_luma_jump, "max_luma_jump", lo=0.0), _num(max_tint_jump, "max_tint_jump", lo=0.0)
@@ -112,6 +112,9 @@ def audit_cross_shot_boundary_metrics(shot_clips: Mapping[str, Any] | Sequence[t
     lc_hsim, lc_mad, lc_mult = _num(locked_cam_hist_thr, "locked_cam_hist_thr", lo=0.0, hi=1.0), _num(locked_cam_mad_thr, "locked_cam_mad_thr", lo=0.0), _num(locked_cam_spike_mult, "locked_cam_spike_mult", lo=0.0)
     mot_seq = _seq(motivated_scene_cuts, "motivated_scene_cuts")
     if not all(isinstance(x, str) for x in mot_seq): raise ValueError("motivated_scene_cuts items must be str")
+    ins_seq = _seq(motivated_insert_cuts, "motivated_insert_cuts")
+    if not all(isinstance(x, str) for x in ins_seq): raise ValueError("motivated_insert_cuts items must be str")
+    ins_cuts = set(ins_seq)
     if isinstance(shot_clips, Mapping): raw_pairs = list(shot_clips.items())
     else:
         raw_pairs = []
@@ -131,9 +134,11 @@ def audit_cross_shot_boundary_metrics(shot_clips: Mapping[str, Any] | Sequence[t
             mads = [float(np.mean(np.abs(arr[i] - arr[i - 1]))) for i in range(1, t_len)]
             hsims = [_hist_sim(arr[i - 1], arr[i]) for i in range(1, t_len)]
             med_mad, max_mad = float(np.median(mads)), max(mads)
-            thr = max(lc_mad, lc_mult * max(med_mad, 0.5))
+            active_mads = [m for m in mads if m >= 1.0]
+            base_mad = float(np.median(active_mads)) if len(active_mads) >= 3 else 0.5
+            thr = max(lc_mad, lc_mult * max(base_mad, 0.5))
             # Note: small (~4%) high-contrast patches can dip hist_sim below 0.992; rely on diff/visual checks too.
-            jumps = [i + 1 for i, (m, hs) in enumerate(zip(mads, hsims)) if hs >= lc_hsim and m >= thr]
+            jumps = [k + 1 for k, (m, hs) in enumerate(zip(mads, hsims)) if hs >= lc_hsim and m >= thr and not any(0 <= j <= len(mads) - 3 and min(mads[j], mads[j + 1], mads[j + 2]) >= lc_mad for j in (k - 2, k - 1, k))]
             if jumps: _add(defects, "interior_locked_camera_jump_cut")
         per_shot[sid_raw] = {"frame_count": t_len, "lap_var": round(lap_med, 3), "median_mad": round(med_mad, 3), "max_mad": round(max_mad, 3), "interior_jump_frames": jumps}
         loaded.append((sid_raw, arr[0].copy(), arr[-1].copy(), lap_med)); del arr
@@ -144,10 +149,10 @@ def audit_cross_shot_boundary_metrics(shot_clips: Mapping[str, Any] | Sequence[t
         tint_d = float(np.mean(b_first[..., 2] - b_first[..., 0])) - float(np.mean(a_last[..., 2] - a_last[..., 0]))
         hsim = _hist_sim(a_last, b_first)
         lap_ratio = max(lap_a, lap_b, 1.0) / max(min(lap_a, lap_b), 1.0)
-        b_def: list[str] = []; mot = sid_b in motivated
+        b_def: list[str] = []; mot = sid_b in motivated; ins = sid_a in ins_cuts or sid_b in ins_cuts
         if not mot:
-            if abs(luma_d) > max_luma: _add(b_def, "cross_shot_luma_jump"); _add(defects, "cross_shot_luma_jump")
-            if abs(tint_d) > max_tint: _add(b_def, "cross_shot_color_tint_shift"); _add(defects, "cross_shot_color_tint_shift")
+            if not ins and abs(luma_d) > max_luma: _add(b_def, "cross_shot_luma_jump"); _add(defects, "cross_shot_luma_jump")
+            if not ins and abs(tint_d) > max_tint: _add(b_def, "cross_shot_color_tint_shift"); _add(defects, "cross_shot_color_tint_shift")
             if hsim < min_hsim: _add(b_def, "cross_shot_hist_discontinuity"); _add(defects, "cross_shot_hist_discontinuity")
         if lap_ratio > max_lap: _add(b_def, "cross_shot_sharpness_step"); _add(defects, "cross_shot_sharpness_step")
         boundaries.append({"from": sid_a, "to": sid_b, "motivated": mot, "luma_delta": round(luma_d, 3), "tint_delta": round(tint_d, 3), "hist_sim": round(hsim, 4), "lap_var_ratio": round(lap_ratio, 4), "defects": b_def})

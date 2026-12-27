@@ -1,38 +1,41 @@
 # Draft: X Thread (`x`)
 
-> **Verified media checklist** (attach directly via web composer; all return `HTTP 200 image/webp`):
-> - Post 1: `docs/images/hero-live-demo.webp` (`https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/hero-live-demo.webp`)
-> - Post 2: `docs/images/method.webp` (`https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/method.webp`)
-> - Post 4: `docs/images/step04-4k-loupe.webp` (`https://huggingface.co/JiajunRong/open-koma/resolve/main/docs/images/step04-4k-loupe.webp`)
+> **Verified media checklist** (attach directly via web composer):
+> - Post 1: `docs/images/hero-live-demo.webp` (`1280x720`, `106f @ 12fps`, `8.80s`, `4.503 MiB`: 4 golden-hour cuts + 4 pure-local RTX 5060 8 GB cel-comedy cuts)
+> - Post 2: `docs/images/method.webp`
+> - Post 4: `docs/images/gallery-05-local-zap-chain.webp` .. `gallery-08-local-boop-finale.webp` (or `docs/images/step04-4k-loupe.webp`)
 
 **1/5 (Root)**
-Wish-to-Video, locally. Break closed-model paywalls.
+Local Wish-to-Video & Video Design harness for 8 GB GPUs.
 
-One sentence in, directed shots out on your own 8 GB GPU — `open-koma v0.4.2` (`Apache-2.0`, zero weights bundled, zero per-reroll API rent).
-Repo: https://github.com/jjjjjjjjnnjnn/open-koma/releases/tag/v0.4.2
-Live explorer: https://huggingface.co/spaces/JiajunRong/open-koma-demo
+`open-koma v0.6.0a0` (`Apache-2.0`, zero bundled weights, zero API rent): pure-stdlib shot graph, 6-stage Video Design contracts, 8-tool MCP server, and real-video/continuity QA gates.
+Repo: https://github.com/jjjjjjjjnnjnn/open-koma
+HF card: https://huggingface.co/JiajunRong/open-koma
 
 **2/5**
 Why split directing from pixel sampling?
-- Closed APIs charge again when one hairpin flips or a listener freezes
-- `open-koma` runs 5-step `StoryRoom`, 3-plane `ShotDirector` (`DepthPlaneParallaxSpec`), 4 prompt dialects, and `19` deterministic repair routes (blind reroll disabled)
-- Pure-stdlib `L0` contracts & Protocol DI keep `critic` decoupled from `harness`
+- Closed APIs charge again when one prop flips, an axis jumps, or a shot turns into a slideshow
+- `open-koma` retired all `30` legacy compat facades (`30 -> 0`; `v3_loc = 14,231 <= 14,250`, `legacy_loc = 49,625 <= 49,645`, `islands = 0`)
+- New `koma_h3/v3/qa/`: `real_video_gate.py` (`2d4d1fb`, 6-DOF affine IRLS + EN/ZH negation-aware prompt compiler) & `continuity_edit_gate.py` (`9814979`, calibrated for `on-2s`/`on-3s` holds and `motivated_insert_cuts`)
 
 **3/5**
-Verification runs pure CPU (zero `torch`):
-- `162/162` standalone tests pass (`349/349` upstream studio)
-- Adversarial critic fuzzer: `25/25` G1-G5 + `9/9` Wave D exploits caught, `AWE = 0.0`, `0` false rejects
-- New in `v0.4.2`: pure-NumPy WCAG `4.5:1` overlay contrast audit + `eval_flywheel` defect clustering & exact Cohen's kappa
+Offline CPU verification (zero `torch`, zero GPU):
+- `756/756` unit tests pass (`CUDA_VISIBLE_DEVICES=-1`)
+- `koma-bench`: `13/13` defect detectors caught, `13/13` clean controls pass, `0` false rejects, `AWE = 0.0`
+- `critic_fuzz`: `25/25` G1-G5 + `9/9` Wave D caught, `AWE = 0.0`
+- Standalone validator: `scripts/open_koma_qa.py --provenance --edit-continuity --preset presets/daily_comedy_cel_v1/preset.json --apache-only --json`
 
 **4/5**
-Real RTX 5060 8 GB numbers (`fast_disk=False`, `LISTEN_8188=0`):
-- `R17-001` zero-daemon Stage 3 (`0` HTTP/socket calls): `Qwen3-TTS` `4` lines (RMS `4.681->0.0 dB`, `-2.5578 dBTP`, `4,095.58 MiB`) + `spandrel` `Real-CUGAN 4K` `12f` (`58.432s`, `2,010.91 MiB`, `2.446x` vs bicubic 4K)
-- `R12-001` `PrefixStream 39f`: seam luma `5.454 -> 0.810` (`-85.1%`)
-- Skipped dead ends: `--fast-disk` (`3.7x` slower), `12-step CFG=1.0` (`-39.772 dBFS`)
+Pure-local RTX 5060 8 GB cel-comedy `v2` (`chibi-static-thor-v2`, `$0` Colab/API):
+- `1920x1080`, `24fps`, `464f / 19.333s`, `final_luma = 0.000`, `0` internal jump cuts, `duration_cv = 0.4222`, `1` `0.92s` scene-break card
+- `S01A->S01B` `Frame-0` chain seam `MAD = 8.198`; kitchen `S04->S05` `luma -0.83 / hist 0.989` & `S05->S06` `luma +7.35 / hist 0.976`
+- `6/6` non-affine PASS, `6/6` sharpness PASS, `lap_var_ratio 1.04-1.70x`, `pure_black_edge = 0.07%`
+- `-18.5 LUFS` / `LRA 9.0 LU` / `-1.6 dBTP`, `silence_lt36db = 33.68%`, `cut_cliff_fraction = 0.0`
+(Historical `R32`/`R30`/`R28`/`R21-R23` benchmarks retained in `README.md`.)
 
 **5/5**
-Honest limits & licenses:
-- `stage_2_av_diffusion` stays `plan_only` in `native` mode until `v0.5` (opt-in ComfyUI `external_legacy` renders DiT today).
-- `CosyVoice3` is `BLOCKED_RUNTIME_DEP` (`torch==2.3.1+cu121`); `R15-001` hit `eff_dps=5.51`.
-- Code: `Apache-2.0` (0 weights). External `MiniMax-H3` weights: `MiniMax-H3 Community License`.
-Try without a GPU: `CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests -v`
+Honest residuals & licenses:
+- `hold >= 4f = 3.9%` (vs reference `30.9%`); `S01_continuous [74, 76]` zap-dash frames still trip `interior_locked_camera_jump_cut` (`30 -> 2`); `shot_acting` flags `on-2s` holds on `S01/S04/S06`; `S04` omits direct fridge impact-contact frame; `gallery-06` hair strand kisses top edge; `gallery-07` puffball covers face (intended gag).
+- Code & CC0 plates (`method.webp`, `step01..04`, `gallery-01..04`): `Apache-2.0`. Row-2 previews (`gallery-05..08`) & fused local cuts are non-commercial community mascot fan-art, NOT re-licensed under `Apache-2.0`, excluded from wheels (`THIRD_PARTY_LICENSES.md` Sec. 6).
+- Opt-in `MiniMax-H3` uses `MiniMax-H3 Community License` and is blocked under `--apache-only` and `EU/DE/UK/US/KR`.
+Check offline: `CUDA_VISIBLE_DEVICES=-1 python -X utf8 -B -m unittest discover -s tests`

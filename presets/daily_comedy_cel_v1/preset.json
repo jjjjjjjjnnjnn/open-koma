@@ -100,6 +100,21 @@
       "bg_rife_char_hold": {
         "output_fps": 48,
         "inner_char_unique_step_ratio": 0.25
+      },
+      "verified_local_8gb_cel_comedy_v2_reference": {
+        "resolution": "1920x1080",
+        "frames": 464,
+        "duration_s": 19.333,
+        "duration_cv": 0.4222,
+        "pure_black_edge_ratio": 0.0007,
+        "lufs": -18.5,
+        "lra_lu": 9.0,
+        "true_peak_dbtp": -1.6,
+        "silence_lt36db_ratio": 0.3368,
+        "cut_cliff_fraction": 0.0,
+        "s01_frame0_chain_seam_mad": 8.198,
+        "comfyui_ref_marker": "<Picture 1..N>",
+        "zero_api_cost": true
       }
     },
     "colab_l4_22gb": {

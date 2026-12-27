@@ -440,6 +440,111 @@ class TestContinuityEditGate(unittest.TestCase):
             self.assertEqual(pr_sc.returncode, 1)
             self.assertIn("edit_continuity_root_must_be_object_or_array", json.loads(pr_sc.stdout)["checks"][0]["errors"])
 
+    def test_on_twos_holds_and_multiframe_flash_no_false_jump_cut(self) -> None:
+        import numpy as np
+
+        base = _textured_plate(np, h=64, w=96, base=(96.0, 100.0, 104.0), amp=32.0)
+        # Authentic on-2s cel sequence with brief lead-in hold: >50% 0-diff frames so raw median_mad == 0.0.
+        frames = [base.copy() for _ in range(6)] + [np.roll(base, shift=(idx // 2) * 2, axis=1) for idx in range(18)]
+        # Insert a 3-frame impact flash burst (adjacent high-MAD frames keeping identical histogram via spatial mirror/roll).
+        frames[16] = np.flip(frames[15], axis=1)
+        frames[17] = np.roll(frames[16], shift=12, axis=1)
+        frames[18] = np.flip(frames[17], axis=1)
+        clip = np.stack(frames, axis=0)
+        rep = audit_cross_shot_boundary_metrics({"S01_on2s": clip})
+        self.assertEqual(rep["per_shot"]["S01_on2s"]["median_mad"], 0.0)
+        self.assertGreater(rep["per_shot"]["S01_on2s"]["max_mad"], 12.0)
+        self.assertTrue(rep["passed"], rep)
+        self.assertEqual(rep["per_shot"]["S01_on2s"]["interior_jump_frames"], [])
+
+    def test_isolated_jump_cut_in_active_shot_still_fails(self) -> None:
+        import numpy as np
+
+        base = _textured_plate(np, h=64, w=96, base=(96.0, 100.0, 104.0), amp=32.0).astype(np.int16)
+        # Continuous mild motion (MAD == 2.0/255) with one isolated high-MAD horizontal flip+roll at frame 6.
+        frames = []
+        for idx in range(12):
+            cur = np.clip(base + (2 if idx % 2 else 0), 0, 255).astype(np.uint8)
+            frames.append(cur if idx < 6 else np.roll(np.flip(cur, axis=1), shift=7, axis=1))
+        clip = np.stack(frames, axis=0)
+        rep = audit_cross_shot_boundary_metrics({"S01_active": clip})
+        self.assertAlmostEqual(rep["per_shot"]["S01_active"]["median_mad"], 2.0, delta=0.1)
+        self.assertGreater(rep["per_shot"]["S01_active"]["max_mad"], 12.0)
+        self.assertFalse(rep["passed"], rep)
+        self.assertIn("interior_locked_camera_jump_cut", rep["defects"])
+        self.assertEqual(rep["per_shot"]["S01_active"]["interior_jump_frames"], [6])
+
+        # PoC B1: 2 consecutive jump cuts (not a 3+-frame burst) MUST still fail.
+        b1_frames = []
+        for idx in range(12):
+            cur = np.clip(base + (2 if idx % 2 else 0), 0, 255).astype(np.uint8)
+            if idx == 6:
+                b1_frames.append(np.roll(cur, shift=12, axis=1))
+            elif idx >= 7:
+                b1_frames.append(np.roll(np.flip(cur, axis=1), shift=27, axis=1))
+            else:
+                b1_frames.append(cur)
+        rep_b1 = audit_cross_shot_boundary_metrics({"S01_b1": np.stack(b1_frames, axis=0)})
+        self.assertFalse(rep_b1["passed"], rep_b1)
+        self.assertIn("interior_locked_camera_jump_cut", rep_b1["defects"])
+        self.assertEqual(rep_b1["per_shot"]["S01_b1"]["interior_jump_frames"], [6, 7])
+
+        # PoC B3: 1-frame A->B->A corrupt glitch (2 adjacent high-MAD edges) MUST still fail.
+        b3_frames = [np.clip(base + (2 if idx % 2 else 0), 0, 255).astype(np.uint8) for idx in range(12)]
+        b3_frames[6] = np.roll(np.flip(b3_frames[6], axis=1), shift=7, axis=1)
+        rep_b3 = audit_cross_shot_boundary_metrics({"S01_b3": np.stack(b3_frames, axis=0)})
+        self.assertFalse(rep_b3["passed"], rep_b3)
+        self.assertIn("interior_locked_camera_jump_cut", rep_b3["defects"])
+        self.assertEqual(rep_b3["per_shot"]["S01_b3"]["interior_jump_frames"], [6, 7])
+
+    def test_motivated_insert_cuts_and_validation(self) -> None:
+        import numpy as np
+
+        wide_a = _textured_plate(np, h=64, w=96, base=(92.0, 95.0, 97.0), amp=55.0)
+        # Macro cutaway: big luma (+22.7) and tint (+10.6) shift, matching sharpness (amp=55.0) and hist_sim >= 0.65.
+        wide_b = _textured_plate(np, h=64, w=96, base=(111.0, 118.1, 126.6), amp=55.0)
+        clip_a = np.repeat(wide_a[None, ...], 4, axis=0)
+        clip_b = np.repeat(wide_b[None, ...], 4, axis=0)
+        rep_ins = audit_cross_shot_boundary_metrics({"S01": clip_a, "S02": clip_b}, motivated_insert_cuts=("S02",))
+        self.assertGreater(abs(rep_ins["boundaries"][0]["luma_delta"]), 18.0)
+        self.assertGreater(abs(rep_ins["boundaries"][0]["tint_delta"]), 10.0)
+        self.assertGreaterEqual(rep_ins["boundaries"][0]["hist_sim"], 0.65)
+        self.assertTrue(rep_ins["passed"], rep_ins)
+
+        # Sharpness step (2.3x) MUST still fail even when S02 is in motivated_insert_cuts.
+        wide_sharp = _textured_plate(np, h=64, w=96, base=(111.0, 118.1, 126.6), amp=55.0 * math.sqrt(2.3))
+        rep_sharp = audit_cross_shot_boundary_metrics(
+            {"S01": clip_a, "S02": np.repeat(wide_sharp[None, ...], 4, axis=0)},
+            motivated_insert_cuts=("S02",),
+        )
+        self.assertFalse(rep_sharp["passed"], rep_sharp)
+        self.assertIn("cross_shot_sharpness_step", rep_sharp["defects"])
+        self.assertNotIn("cross_shot_luma_jump", rep_sharp["defects"])
+        self.assertNotIn("cross_shot_color_tint_shift", rep_sharp["defects"])
+
+        # Low hist_sim MUST still fail even when S02 is in motivated_insert_cuts (also covers sid_a in ins_cuts).
+        clip_hist_bad = np.repeat(_textured_plate(np, h=64, w=96, base=(210.0, 40.0, 30.0), amp=8.0)[None, ...], 4, axis=0)
+        rep_hist = audit_cross_shot_boundary_metrics({"S02": clip_a, "S03": clip_hist_bad}, motivated_insert_cuts=("S02",))
+        self.assertFalse(rep_hist["passed"], rep_hist)
+        self.assertIn("cross_shot_hist_discontinuity", rep_hist["defects"])
+        self.assertNotIn("cross_shot_luma_jump", rep_hist["defects"])
+        self.assertNotIn("cross_shot_color_tint_shift", rep_hist["defects"])
+
+        # Invalid motivated_insert_cuts (string "S02" or non-str item [123]) must raise ValueError.
+        with self.assertRaises(ValueError):
+            audit_cross_shot_boundary_metrics({"S01": clip_a, "S02": clip_b}, motivated_insert_cuts="S02")
+        with self.assertRaises(ValueError):
+            audit_cross_shot_boundary_metrics({"S01": clip_a, "S02": clip_b}, motivated_insert_cuts=[123])  # type: ignore[list-item]
+
+    def test_daily_comedy_cel_preset_apache_only_cli(self) -> None:
+        qa_script = str(REPO_ROOT / "scripts" / "open_koma_qa.py")
+        preset_path = str(REPO_ROOT / "presets" / "daily_comedy_cel_v1" / "preset.json")
+        pr = _run_py(qa_script, "--preset", preset_path, "--apache-only", "--json")
+        self.assertEqual(pr.returncode, 0, pr.stderr or pr.stdout)
+        payload = json.loads(pr.stdout, parse_constant=_reject_nonfinite)
+        self.assertTrue(payload["passed"], payload)
+        self.assertEqual(payload["checks"][0]["kind"], "preset")
+
 
 if __name__ == "__main__":
     unittest.main()
