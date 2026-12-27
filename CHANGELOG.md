@@ -2,6 +2,23 @@
 
 All notable changes to `open-koma` are documented in this file. Dates follow ISO-8601 (`YYYY-MM-DD`).
 
+## [Unreleased] - 2026-12-27 (Post-v0.6.0a0: Local Continuity Gates, on-2s Acting, ChainedWindowPlanner & Audio Mix Spec)
+
+> Unreleased `v0.6.1` additions on top of `v0.6.0a0` (package version remains `"0.6.0a0"`). Local commits only (`9814979`, `9be7c13`, `1e61dd6`, plus uncommitted Gap 4), zero GPU spend, zero top-level heavy imports (`numpy`/`scipy`/`torch`/`cv2`/`PIL`).
+
+### Added
+- **Cross-Shot Continuity, Jump-Cut & Cut-Audio Gates (`9814979`, `koma_h3/v3/qa/continuity_edit_gate.py`)**: Added `audit_edit_timeline_continuity()`, `audit_cross_shot_boundary_metrics()`, and `audit_cut_audio_continuity()` plus `scripts/open_koma_qa.py --edit-continuity` and `tests/test_continuity_edit_gate.py`.
+- **`on-2s`-Aware Acting Gate (`1e61dd6`, `koma_h3/v3/design/cadence_and_seam.py`, `koma_h3/v3/continuity/release_audit_v3.py`)**: Added `audit_cel_ping_pong_vs_limited_cadence()` wired into `audit_shot_acting_and_motion(..., allow_on_twos_cadence=True)` to distinguish rhythmic `on-2s`/`on-3s` holds from `A -> B -> A` oscillation and noisy holds. On `chibi-static-thor-v2`, `shot_acting` improved `3/6 -> 5/6` PASS while `S04` remains honestly flagged as `noisy_hold_judder`.
+- **ChainedWindowPlanner, Session Barriers, Marker Adapter & Ledger Linter (`1e61dd6`, `koma_h3/v3/engines/chained_window_planner.py`, `koma_h3/v3/engines/h3_adapter.py`)**: Added `ChainedWindowSpec`, `plan_chained_h3_windows()` (`Frame-0` handoffs, duplicate-`f0` drops, `17k+5` / `56f` cutaways), `build_chained_edit_timeline_plan()`, `plan_comfyui_multi_model_session()` (`/free` unload barriers, low-VRAM flag guards, port-shutdown assertion), `validate_continuity_ledger()`, `adapt_h3_ref_markers_for_comfyui()` (`compile_h3_shot_request(..., comfyui_picture_markers=...)`), `scripts/open_koma_qa.py --ledger`, and `tests/test_v061_on_twos_acting_and_chained_planner.py`.
+- **Declarative Comedy Audio Mix Spec & Envelope (`koma_h3/v3/audio/comedy_mix_spec.py`, `scripts/open_koma_qa.py --audio-mix`, `tests/test_v061_comedy_audio_mix_spec.py`)**: Added `DEFAULT_COMEDY_MIX_DEFAULTS`, `VALID_BRIDGE_KINDS`, `VALID_MASS_CLASSES`, `JlCutBridgeSpec`, `MaDropPocketSpec`, `FoleyMassCueSpec`, `build_comedy_audio_mix_plan()`, fail-closed `validate_comedy_audio_mix_plan()` (cut monotonicity, BGM glue/HPF/carve bounds, `Ma` overlap/duplicate/ratio guards, J/L-cut anchor bounds, `PROP_MASS_HPF_HZ` filters, tail fade, stereo room-reverb, LUFS/true-peak caps, `allow_intentional_ma_cuts`), and lazy-NumPy `synthesize_bgm_ducking_envelope()`.
+
+### Changed
+- **Calibrated `continuity_edit_gate.py` & Fused Local Showcase (`9be7c13`)**: Computed `base_mad` from `active_mads` (`m >= 1.0`, fallback `0.5` when `< 3` active transitions), suppressed only `3+`-frame flash bursts while keeping 1-frame and 2-frame glitches caught, added `motivated_insert_cuts` skipping luma/tint checks on macro/ECU inserts while preserving sharpness/histogram checks, archived `chibi-static-thor-v2` telemetry in `presets/daily_comedy_cel_v1/preset.json`, and updated `docs/WORKFLOW_RETROSPECTIVE_AND_UPGRADE.md` and `docs/skills/open-koma-qa/SKILL.md`.
+- **LOC Ratchet Budget (`config/loc_ratchet_budget.json`)**: Raised `v3_core_max_loc` to `14950` for Gap 4 while keeping `v3_per_file_max_loc: 450`, `legacy_max_loc: 49645`, and `allow_legacy_facade_growth: false` unchanged.
+
+### Verified
+- `773/773` offline CPU tests (`CUDA_VISIBLE_DEVICES=-1`); `zero_trust --phase 3 --strict PASS` (`files=271, configs=6, total_loc=68598, over550=2, active_errors=0`); `loc_ratchet --strict PASS` (`v3_loc=14907<=14950, legacy_loc=49625<=49645, total_koma_loc=64532, adoption=0.2310, facades=0, islands=0, violations=0`); `oss_preflight --skip-tests PASS` (`file_count=485, error_count=0, curated_binary_mib=14.457`); `koma-bench PASS` (`13/13` caught, `13/13` clean, `false_rejects=0`, `AWE=0.0`); `open_koma_qa.py --preset presets/daily_comedy_cel_v1/preset.json --apache-only --json` exit `0`.
+
 ## [0.6.0a0] - 2026-12-25 (Phase 3: Compat Facade Retirement, v3 `wish.py` Default, `koma-bench`, Dual Presets & `open-koma-qa`)
 
 > Pre-release `v0.6.0a0` built on top of `0.5.12.dev0` (`0888478`; GitHub Actions CI run `51818565764` passed 4/4 matrix jobs). Local commit only, zero GPU spend, zero top-level heavy imports (including `numpy`).

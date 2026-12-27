@@ -16,15 +16,19 @@ python -X utf8 -B scripts/open_koma_qa.py --capsule path/to/capsule.json --json
 python -X utf8 -B scripts/open_koma_qa.py --preset presets/yofukashi_night_v1/preset.json --json
 python -X utf8 -B scripts/open_koma_qa.py --provenance path/to/provenance.json --apache-only --json
 python -X utf8 -B scripts/open_koma_qa.py --edit-continuity path/to/edit_manifest.json --json
+python -X utf8 -B scripts/open_koma_qa.py --ledger path/to/continuity_ledger.json --json
+python -X utf8 -B scripts/open_koma_qa.py --audio-mix path/to/audio_mix_plan.json --json
 python -X utf8 -B scripts/open_koma_qa.py --graph draft_graph_v3.json --preset presets/daily_comedy_cel_v1/preset.json --apache-only --json
 ```
 
-Exit codes: `0` when all requested artifacts pass; `1` on missing files, BOM/CRLF, non-finite JSON (`NaN`/`Infinity`), PII home-path leaks, invalid schemas, `--apache-only` license violations, or failed design/pacing/provenance/edit-continuity checks.
+Exit codes: `0` when all requested artifacts pass; `1` on missing files, BOM/CRLF, non-finite JSON (`NaN`/`Infinity`), PII home-path leaks, invalid schemas, `--apache-only` license violations, or failed design/pacing/provenance/edit-continuity/ledger/audio-mix checks.
 
 ## New Continuity & Provenance Flags
 
 - `--provenance <manifest.json>`: runs `audit_video_provenance()` on shot arrays or `{"shot_manifest": [...]}`/`{"shots": [...]}` objects (optional `deliverable_kind`, `min_real_video_ratio`, `output_name`), rejecting fallback slideshows and non-real video shots in `final_video` deliverables.
 - `--edit-continuity <edit_manifest.json>`: runs `audit_edit_timeline_continuity()` on timeline arrays or `{"timeline": [...]}`/`{"shots": [...]}` objects, checking `same_camera_internal_jump_cut`, `uniform_shot_rhythm_low_cv`, `excessive_black_bridge_crutch`, and `mixed_render_origin_mismatch`.
+- `--ledger <continuity_ledger.json>`: runs `validate_continuity_ledger()` on strict JSON ledgers, checking `floorplan_empty_or_missing`, `floorplan_empty_room`, `invalid_practical_light_side`, `missing_screen_axis`, `prop_scene_contradiction`, `contaminated_base_ref_used`, and `planned_rhythm_low_cv`.
+- `--audio-mix <audio_mix_plan.json>`: runs `validate_comedy_audio_mix_plan()` on declarative audio mix specs, checking cut monotonicity, BGM glue/HPF/vocal carve bounds, `Ma` drop overlap/duplicate/duration/ratio limits, J/L-cut anchor bounds, `PROP_MASS_HPF_HZ` foley filters, dialogue span bounds, tail fade range, stereo room-reverb risk, and LUFS/true-peak ceilings. Returns `allow_intentional_ma_cuts` for handoff to `audit_cut_audio_continuity()`.
 - `--apache-only`: enforces Apache-2.0/MIT backend rules on `--graph` (`wan22*` plus Tier-1/allowlisted backends; `minimax_h3*`, `pi_h3*`, `ltx2*` fail closed), requires `apache_only_default: true` with a `wan22*` default on `--preset`, and runs `assert_backend_allowed(..., "apache_only", region)` per shot on `--provenance`.
 
 ## Integration Patterns

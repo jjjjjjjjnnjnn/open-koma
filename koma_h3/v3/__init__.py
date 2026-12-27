@@ -1,6 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """open-koma v3 strangler package: Typed Shot-Graph IR, hybrid engines, and compiler."""
 
+from koma_h3.v3.audio import (
+    DEFAULT_COMEDY_MIX_DEFAULTS,
+    VALID_BRIDGE_KINDS,
+    VALID_MASS_CLASSES,
+    FoleyMassCueSpec,
+    JlCutBridgeSpec,
+    MaDropPocketSpec,
+    build_comedy_audio_mix_plan,
+    synthesize_bgm_ducking_envelope,
+    validate_comedy_audio_mix_plan,
+)
 from koma_h3.v3.brain import (
     VALID_AGE_BANDS, VALID_TACTICS, CharacterSubtextBible, CharacterVoiceProfile,
     CreativeProposal, DramaArchitect, PlayableLintReport, QDBrainResult, QDCreativeBrain,
@@ -195,18 +206,18 @@ __all__ = [
     "ALL_CRITIC_AXES", "ANIME_28_LANDMARK_GROUPS", "ActionPhysicsSpec", "ActingChoreographySpec", "AsyncJobStore",
     "BANNED_DESKTOP_APPLIANCE_PATTERNS", "BlockingSketchSpec", "CAMERA_MOVES", "CHEKHOV_MICRO_PROP_PATTERNS", "COMPOUND_MORPH_PATTERNS", "CRITIC_AXES", "CRITIC_AXES_ENUM", "CRITIC_MODEL_TIERS", "CRITIC_PATCH_WHITELIST", "CRITIC_SEVERITY_ENUM", "CanonicalAssetLock",
     "CelSatsueiConfig", "ChainedWindowSpec", "CharacterPortraitEntry", "CharacterPortraitRegistry", "CharacterSubtextBible", "CharacterVoiceProfile",
-    "CinemaShotPlan", "CompositionDesignSpec", "CreativeProposal", "DEFAULT_AUDIO_SAMPLE_RATE", "DEFAULT_CONCAT_PROTOCOL_WHITELIST", "DIRECTOR_CRITIC_AXES", "DependencyEdgeV3",
+    "CinemaShotPlan", "CompositionDesignSpec", "CreativeProposal", "DEFAULT_AUDIO_SAMPLE_RATE", "DEFAULT_COMEDY_MIX_DEFAULTS", "DEFAULT_CONCAT_PROTOCOL_WHITELIST", "DIRECTOR_CRITIC_AXES", "DependencyEdgeV3",
     "DiegeticSignageSpec", "DirectionalLightingSpec",
     "DramaArchitect", "EDIT_BRIDGES", "EMOTION_STATES_6", "ENGINE_CAPABILITY_REGISTRY", "EXCLUSIVE_QUANTIFIER_PATTERNS",
-    "EYELINE_DIRS", "EndingBreathSpec", "ExclusiveGpuLeaseSpec", "ExpressionSheet2x3Spec", "FAUX_TEXT_PAPER_PATTERNS", "FIRST_BLOCK_CACHE_MIN_STEPS", "FIRST_BLOCK_CACHE_NODE_CLASS", "FrameStateReader",
+    "EYELINE_DIRS", "EndingBreathSpec", "ExclusiveGpuLeaseSpec", "ExpressionSheet2x3Spec", "FAUX_TEXT_PAPER_PATTERNS", "FIRST_BLOCK_CACHE_MIN_STEPS", "FIRST_BLOCK_CACHE_NODE_CLASS", "FoleyMassCueSpec", "FrameStateReader",
     "GatedWorldStateStore", "H3_REF_IMAGE_NODE_CLASS", "H3_REF_IMAGE_SHORT_EDGE", "HYSTS_HRNETV2_REPO", "HystsAnimeLandmarkDetector", "JIANYING_EXPORT_LIMITATIONS",
-    "JOB_STATES", "LITECA_NODE_CLASS", "LITECA_SUPPORTED_MODES", "LayeredSurgicalRepairer", "MAX_H3_REF_IMAGES", "MCP_TOOL_SPECS", "MicroFeatureSpec", "ModeAFunnelRunner",
+    "JOB_STATES", "JlCutBridgeSpec", "LITECA_NODE_CLASS", "LITECA_SUPPORTED_MODES", "LayeredSurgicalRepairer", "MAX_H3_REF_IMAGES", "MCP_TOOL_SPECS", "MaDropPocketSpec", "MicroFeatureSpec", "ModeAFunnelRunner",
     "MultimodalCriticProtocol", "MultimodalCriticVerdict", "PORTRAIT_VIEWS", "PROP_MASS_HPF_HZ",
     "PlayableLintReport", "PortraitViewRef", "PropCardSpec", "PropConservationLedger", "PropInventoryEntry",
     "QDBrainResult", "QDCreativeBrain", "REFMOD_APPLY_NODE_CLASS", "REFMOD_EXTRACT_NODE_CLASS", "REFMOD_LOAD_NODE_CLASS", "REPAIR_LAYERS",
     "RUNTIME_PROFILES", "RefImageSlot", "RefSheetAntiHaloSpec", "SHOT_SCALES", "STYLE_PRESETS",
     "SceneFloorplanLock", "ShotAxisAnchorSpec", "ShotGraphV3", "ShotNodeV3", "ShotPropUsage",
-    "StylePresetSpec", "SubtextDialogueTurn", "VALID_AGE_BANDS", "VALID_LIGHT_SIDES", "VALID_REF_ROLES", "VALID_TACTICS",
+    "StylePresetSpec", "SubtextDialogueTurn", "VALID_AGE_BANDS", "VALID_BRIDGE_KINDS", "VALID_LIGHT_SIDES", "VALID_MASS_CLASSES", "VALID_REF_ROLES", "VALID_TACTICS",
     "VOXCPM2_GUARDRAIL_DEFAULTS", "VideoDesignCapsule", "VisualStateHandover", "VoiceIdentitySpec", "WAN22_NVFP4_LOADER_NODE_CLASS", "YOFUKASHI_NIGHT_CAPSULE",
     "adapt_h3_ref_markers_for_comfyui", "allocate_versioned_asset_id", "apply_cel_speckle_scrub", "apply_critic_patches_to_graph", "apply_directional_irotresu_and_para",
     "apply_ending_breath_fade", "apply_linear_satsuei_grade", "apply_low_strength_color_match", "apply_saturation_ceiling", "apply_unified_room_acoustics_plan",
@@ -220,7 +231,7 @@ __all__ = [
     "audit_outfit_sleeve_bleed", "audit_per_shot_vlm_veto", "audit_prop_card", "audit_prop_conservation", "audit_prop_subtraction",
     "audit_pure_black_lineart_ratio", "audit_ref_image_craft", "audit_ref_sheet_anti_halo", "audit_resolution_authenticity",
     "audit_seam_sharpness_step", "audit_shot_acting_and_motion", "audit_shot_edit_handles", "audit_shot_pair_axis_and_sun_side", "audit_shot_ref_binding", "audit_spatial_continuity_and_axis",
-    "audit_static_bg_pixel_ratio", "audit_subtext_dialogue_bible", "audit_tail_braking", "audit_video_design_bundle", "audit_video_provenance", "audit_ycbcr_color_burn", "bridge_to_otio_shot_graph", "build_chained_edit_timeline_plan", "build_critic_gbnf_grammar", "build_critic_json_schema", "build_draft_review_packet",
+    "audit_static_bg_pixel_ratio", "audit_subtext_dialogue_bible", "audit_tail_braking", "audit_video_design_bundle", "audit_video_provenance", "audit_ycbcr_color_burn", "bridge_to_otio_shot_graph", "build_chained_edit_timeline_plan", "build_comedy_audio_mix_plan", "build_critic_gbnf_grammar", "build_critic_json_schema", "build_draft_review_packet",
     "build_ffmpeg_concat_command", "build_ffmpeg_concat_manifest", "build_ffmpeg_trim_command", "build_h3_tail_closure_guides", "build_halo_free_sharpen_filter", "build_jianying_draft_spec", "build_per_shot_vlm_audit_prompt",
     "build_qwen_omni_critic_prompt", "build_retry_scene_contract", "build_video_receipt", "build_voxcpm2_guardrail_kwargs", "classify_on_twos_cadence",
     "compile_anti_stiffness_video_prompt", "compile_directional_lighting_clause", "compile_neutral_ref_sheet_prompt",
@@ -233,5 +244,5 @@ __all__ = [
     "parse_and_validate_critic_response", "parse_multimodal_critic_response", "patch_workflow_accel_nodes", "plan_chained_h3_windows", "plan_comfyui_multi_model_session", "rehearse_shot_graph_pacing", "repair_silent_tail_mouth_freeze", "resolve_allowed_backends",
     "resolve_runtime_profile", "run_graph_design_preflight", "run_v3_cli", "sanitize_camera_move_clause",
     "sanitize_voxcpm2_line_for_h3", "select_critic_profile", "select_scene_take", "serve_stdio", "shot_graph_v3_from_dict", "snap_h3_frame_count",
-    "solve_homography_4pt", "suggest_action_match_trim", "topological_render_order", "trim_and_concat_plan", "trim_frames_numpy", "trim_guide_audio_tail_vad", "validate_continuity_ledger", "warp_rgba_homography",
+    "solve_homography_4pt", "suggest_action_match_trim", "synthesize_bgm_ducking_envelope", "topological_render_order", "trim_and_concat_plan", "trim_frames_numpy", "trim_guide_audio_tail_vad", "validate_comedy_audio_mix_plan", "validate_continuity_ledger", "warp_rgba_homography",
 ]

@@ -333,8 +333,36 @@ def _validate_ledger(path: Path) -> dict[str, Any]:
         return {"kind": "ledger", "target": path.name, "passed": False, "errors": errors + [f"ledger_validation_error:{exc}"]}
 
 
+def _validate_audio_mix(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.audio.comedy_mix_spec import validate_comedy_audio_mix_plan
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors}
+    try:
+        rep = validate_comedy_audio_mix_plan(data)
+        if not rep["passed"]:
+            errors.extend(f"audio_mix:{d}" for d in rep["defects"])
+        return {
+            "kind": "audio_mix",
+            "target": path.name,
+            "passed": not errors,
+            "errors": errors,
+            "total_duration_s": rep["total_duration_s"],
+            "cut_count": rep["cut_count"],
+            "ma_drop_count": rep["ma_drop_count"],
+            "ma_drop_ratio": rep["ma_drop_ratio"],
+            "jl_bridge_count": rep["jl_bridge_count"],
+            "foley_cue_count": rep["foley_cue_count"],
+            "dialogue_span_count": rep["dialogue_span_count"],
+            "allow_intentional_ma_cuts": rep["allow_intentional_ma_cuts"],
+        }
+    except (ValueError, TypeError) as exc:
+        return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors + [f"audio_mix_validation_error:{exc}"]}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, preset packs, dialogue, provenance, edit continuity, and continuity ledgers offline.")
+    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, preset packs, dialogue, provenance, edit continuity, continuity ledgers, and comedy audio mix plans offline.")
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
@@ -342,6 +370,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--provenance", type=Path, default=None, help="Path to shot provenance manifest JSON.")
     ap.add_argument("--edit-continuity", type=Path, default=None, help="Path to edit timeline manifest JSON for continuity audit.")
     ap.add_argument("--ledger", type=Path, default=None, help="Path to continuity ledger JSON for validation.")
+    ap.add_argument("--audio-mix", type=Path, default=None, help="Path to declarative comedy audio mix plan JSON.")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -361,9 +390,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_edit_continuity(args.edit_continuity))
     if args.ledger is not None:
         checks.append(_validate_ledger(args.ledger))
+    if args.audio_mix is not None:
+        checks.append(_validate_audio_mix(args.audio_mix))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, or --ledger."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, or --audio-mix."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 
