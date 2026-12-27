@@ -124,10 +124,12 @@ def audit_shot_acting_and_motion(frames: Any, *, mouth_roi: Sequence[int | float
                 if alt >= 5 and med >= max_stutter: stutter_hit = True
         tele["stutter_ratio"] = round(best_med, 4)
         if allow_on_twos_cadence and len(active_f) >= 5:
-            from koma_h3.v3.design.cadence_and_seam import classify_on_twos_cadence
-            cad = classify_on_twos_cadence(active_f, fps=fps_f, max_stutter_ratio=max_stutter)
-            tele["cadence_class"] = cad["cadence_class"]
-            if cad["is_intentional_cadence"]: stutter_hit = False
+            from koma_h3.v3.design.cadence_and_seam import audit_cel_ping_pong_vs_limited_cadence
+            cel = audit_cel_ping_pong_vs_limited_cadence(active_f, fps=fps_f, max_stutter_ratio=max_stutter)
+            tele["cadence_class"] = cel["cadence_class"]; tele["ping_pong_judder_detected"] = cel["ping_pong_judder_detected"]
+            tele["min_window_skip_ratio"] = cel["min_window_skip_ratio"]; tele["hold_noise_median_255"] = cel["hold_noise_median_255"]
+            if cel["is_judder_glitch"]: stutter_hit = True
+            elif cel["is_intentional_limited_cel"]: stutter_hit = False
     defects: list[str] = []
     if not inact["passed"] or eff_dps < min_dps: defects.append("dead_freeze_motion")
     if outer < min_outer or p95_end < min_p95: defects.append("frozen_body_statue")

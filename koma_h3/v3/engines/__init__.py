@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """v3 hybrid multi-engine modules (zero top-level heavy imports)."""
 
+from koma_h3.v3.engines.chained_window_planner import (
+    ChainedWindowSpec,
+    adapt_h3_ref_markers_for_comfyui,
+    build_chained_edit_timeline_plan,
+    plan_chained_h3_windows,
+    plan_comfyui_multi_model_session,
+    validate_continuity_ledger,
+)
 from koma_h3.v3.engines.code_hyperframes import (
     DEFAULT_ACCENT_HEX,
     DEFAULT_BG_HEX,
@@ -43,6 +51,7 @@ from koma_h3.v3.engines.liveportrait_adapter import (
 )
 
 __all__ = [
+    "ChainedWindowSpec",
     "DEFAULT_ACCENT_HEX",
     "DEFAULT_BG_HEX",
     "DEFAULT_FG_HEX",
@@ -62,8 +71,10 @@ __all__ = [
     "SUPPORTED_CODE_SCENE_KINDS",
     "VOXCPM2_GUARDRAIL_DEFAULTS",
     "WAN22_NVFP4_LOADER_NODE_CLASS",
+    "adapt_h3_ref_markers_for_comfyui",
     "assert_accel_backend_allowed",
     "assert_no_insightface",
+    "build_chained_edit_timeline_plan",
     "build_code_scene_manifest",
     "build_h3_tail_closure_guides",
     "build_hyperframes_html",
@@ -71,8 +82,11 @@ __all__ = [
     "build_voxcpm2_guardrail_kwargs",
     "compile_h3_shot_request",
     "patch_workflow_accel_nodes",
+    "plan_chained_h3_windows",
+    "plan_comfyui_multi_model_session",
     "render_code_scene_frames",
     "render_liveportrait_silent_clip",
     "sanitize_voxcpm2_line_for_h3",
     "trim_guide_audio_tail_vad",
+    "validate_continuity_ledger",
 ]

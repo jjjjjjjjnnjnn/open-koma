@@ -31,6 +31,7 @@ from koma_h3.v3.design.consistency_gates import (
     diff_bible_vs_storyboard,
 )
 from koma_h3.v3.design.cadence_and_seam import (
+    audit_cel_ping_pong_vs_limited_cadence,
     audit_seam_sharpness_step,
     classify_on_twos_cadence,
 )
@@ -95,6 +96,7 @@ __all__ = [
     "allocate_versioned_asset_id",
     "audit_acting_choreography_and_rhythm",
     "audit_blocking_sketch",
+    "audit_cel_ping_pong_vs_limited_cadence",
     "audit_cel_saturation_and_cleanliness",
     "audit_centered_portrait_bbox",
     "audit_composition_and_staging",

@@ -9,6 +9,7 @@ from typing import Any
 
 __all__ = [
     "classify_on_twos_cadence",
+    "audit_cel_ping_pong_vs_limited_cadence",
     "audit_seam_sharpness_step",
 ]
 
@@ -251,4 +252,70 @@ def audit_seam_sharpness_step(
         "step_ratio": round(step_ratio, 4),
         "block_median_drift": round(block_drift, 4),
         "blocks_evaluated": len(drifts),
+    })
+
+
+def _chk_num(v: Any, name: str, *, lo: float | None = None, hi: float | None = None, strict_lo: bool = False) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)): raise ValueError(f"{name} must be finite numeric, got {v!r}")
+    fv = float(v)
+    if (lo is not None and (fv <= lo if strict_lo else fv < lo)) or (hi is not None and fv > hi): raise ValueError(f"{name} out of range: {v!r}")
+    return fv
+
+def audit_cel_ping_pong_vs_limited_cadence(
+    frames: Any, *, fps: float = 24.0, max_stutter_ratio: float = 3.5, min_skip_ratio: float = 0.72,
+    max_hold_noise_255: float = 1.25, ping_pong_d2_ratio: float = 0.45, ping_pong_cos_max: float = -0.25,
+    ping_pong_min_step_255: float = 3.0,
+) -> dict[str, Any]:
+    """Distinguish intentional monotonic limited cel cadence (on-2s/on-3s) from 2-frame ping-pong reversals or noisy holds (BT.709 luma; isoluminant chroma swaps out of scope)."""
+    import numpy as np
+    fps_f = _chk_num(fps, "fps", lo=0.0, strict_lo=True); max_stutter = _chk_num(max_stutter_ratio, "max_stutter_ratio", lo=0.0)
+    min_skip = _chk_num(min_skip_ratio, "min_skip_ratio", lo=0.0); max_noise = _chk_num(max_hold_noise_255, "max_hold_noise_255", lo=0.0)
+    pp_d2 = _chk_num(ping_pong_d2_ratio, "ping_pong_d2_ratio", lo=0.0); pp_cos = _chk_num(ping_pong_cos_max, "ping_pong_cos_max", lo=-1.0, hi=1.0)
+    pp_step = _chk_num(ping_pong_min_step_255, "ping_pong_min_step_255", lo=0.0)
+    raw = np.asarray(frames); is_int = np.issubdtype(raw.dtype, np.integer)
+    if raw.dtype == np.bool_ or not (is_int or np.issubdtype(raw.dtype, np.floating)): raise ValueError(f"frames must be real numeric, got dtype {raw.dtype}")
+    if not ((raw.ndim == 3 and raw.shape[0] >= 5 and raw.shape[1] >= 1 and raw.shape[2] >= 1) or (raw.ndim == 4 and raw.shape[0] >= 5 and raw.shape[1] >= 1 and raw.shape[2] >= 1 and raw.shape[3] in (1, 3, 4))):
+        raise ValueError(f"frames must be [T>=5,H,W] or [T>=5,H,W,C in (1,3,4)], got {tuple(raw.shape)}")
+    f = raw.astype(np.float32)
+    if not np.all(np.isfinite(f)): raise ValueError("frames contains non-finite values")
+    f = np.clip(f * np.float32(255.0) if (not is_int and float(np.max(f)) <= 1.5) else f, np.float32(0.0), np.float32(255.0))
+    g = ((np.float32(0.2126) * f[..., 0] + np.float32(0.7152) * f[..., 1] + np.float32(0.0722) * f[..., 2]) if f.shape[-1] >= 3 else f[..., 0]) if f.ndim == 4 else f
+    d1 = np.mean(np.abs(g[1:] - g[:-1]), axis=(1, 2), dtype=np.float32)
+    d2 = np.mean(np.abs(g[2:] - g[:-2]), axis=(1, 2), dtype=np.float32)
+    ping_pong_frames: list[int] = []
+    for t in range(int(g.shape[0]) - 2):
+        a, b, c = float(d1[t]), float(d1[t + 1]), float(d2[t])
+        if a >= pp_step and b >= pp_step and c <= pp_d2 * min(a, b):
+            v0, v1 = (g[t + 1] - g[t]).ravel(), (g[t + 2] - g[t + 1]).ravel()
+            denom = math.sqrt(float(np.sum(v0 * v0, dtype=np.float64)) * float(np.sum(v1 * v1, dtype=np.float64)))
+            if denom > 1e-6 and (float(np.sum(v0 * v1, dtype=np.float64)) / denom) <= pp_cos: ping_pong_frames.append(t)
+    alt_windows = 0; min_win_skip: float | None = None; max_win_noise: float | None = None
+    if int(d1.size) >= 8:
+        plus = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0]); minus = -plus
+        for i0 in range(int(d1.size) - 7):
+            win = d1[i0:i0 + 8]
+            if float(np.mean(win)) < 3.0: continue
+            signs = np.sign(np.diff(win)); alt = max(int(np.sum(signs == plus)), int(np.sum(signs == minus)))
+            ratios = np.maximum(win[:-1], win[1:]) / np.maximum(np.minimum(win[:-1], win[1:]), 0.1)
+            if alt >= 5 and float(np.median(ratios)) >= max_stutter:
+                ws = float(np.median(d2[i0:i0 + 7] / np.maximum(np.maximum(win[:-1], win[1:]), 1e-6)))
+                hn = float(np.median(np.minimum(win[:-1], win[1:])))
+                alt_windows += 1
+                min_win_skip = ws if min_win_skip is None else min(min_win_skip, ws)
+                max_win_noise = hn if max_win_noise is None else max(max_win_noise, hn)
+    pp_det = bool(ping_pong_frames) or (min_win_skip is not None and min_win_skip < min_skip)
+    if ping_pong_frames or (alt_windows > 0 and min_win_skip is not None and min_win_skip < min_skip):
+        ccls, intent, glitch = "ping_pong_judder", False, True
+    elif alt_windows > 0 and max_win_noise is not None and max_win_noise > max_noise:
+        ccls, intent, glitch = "noisy_hold_judder", False, True
+    elif alt_windows > 0:
+        ccls, intent, glitch = "cel_limited_monotonic", True, False
+    else:
+        cad = classify_on_twos_cadence(d1, fps=fps_f, max_stutter_ratio=max_stutter)
+        ccls, intent, glitch = str(cad["cadence_class"]), bool(cad["is_intentional_cadence"]), bool(cad["is_stutter_glitch"])
+    return _dump({
+        "passed": not glitch, "cadence_class": ccls, "is_intentional_limited_cel": intent,
+        "is_judder_glitch": glitch, "ping_pong_judder_detected": pp_det, "ping_pong_frames": ping_pong_frames,
+        "alternating_window_count": alt_windows, "min_window_skip_ratio": None if min_win_skip is None else round(min_win_skip, 4),
+        "hold_noise_median_255": None if max_win_noise is None else round(max_win_noise, 4),
     })

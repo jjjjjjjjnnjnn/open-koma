@@ -309,14 +309,39 @@ def _validate_edit_continuity(path: Path) -> dict[str, Any]:
         return {"kind": "edit_continuity", "target": path.name, "passed": False, "errors": errors + [f"edit_continuity_validation_error:{exc}"]}
 
 
+def _validate_ledger(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.engines.chained_window_planner import validate_continuity_ledger
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "ledger", "target": path.name, "passed": False, "errors": errors}
+    try:
+        rep = validate_continuity_ledger(data)
+        if not rep["passed"]:
+            errors.extend(f"ledger:{d}" for d in rep["defects"])
+        return {
+            "kind": "ledger",
+            "target": path.name,
+            "passed": not errors,
+            "errors": errors,
+            "room_count": rep["room_count"],
+            "prop_count": rep["prop_count"],
+            "banned_ref_count": rep["banned_ref_count"],
+            "planned_duration_cv": rep["planned_duration_cv"],
+        }
+    except (ValueError, TypeError) as exc:
+        return {"kind": "ledger", "target": path.name, "passed": False, "errors": errors + [f"ledger_validation_error:{exc}"]}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, preset packs, dialogue, provenance, and edit continuity offline.")
+    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, preset packs, dialogue, provenance, edit continuity, and continuity ledgers offline.")
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
     ap.add_argument("--dialogue", type=Path, default=None, help="Path to dialogue script (.txt/.md/.json) for naturalness audit.")
     ap.add_argument("--provenance", type=Path, default=None, help="Path to shot provenance manifest JSON.")
     ap.add_argument("--edit-continuity", type=Path, default=None, help="Path to edit timeline manifest JSON for continuity audit.")
+    ap.add_argument("--ledger", type=Path, default=None, help="Path to continuity ledger JSON for validation.")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -334,9 +359,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_provenance(args.provenance, apache_only=bool(args.apache_only)))
     if args.edit_continuity is not None:
         checks.append(_validate_edit_continuity(args.edit_continuity))
+    if args.ledger is not None:
+        checks.append(_validate_ledger(args.ledger))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, or --edit-continuity."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, or --ledger."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

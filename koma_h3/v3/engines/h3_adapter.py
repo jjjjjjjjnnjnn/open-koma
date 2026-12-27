@@ -165,6 +165,7 @@ def compile_h3_shot_request(
     sampler_name: str | None = None,
     affirmative_only: bool = True,
     audio_exclusion_lock: bool = True,
+    comfyui_picture_markers: bool = False,
 ) -> dict[str, Any]:
     """Compile a validated RFC-8259 MiniMax-H3 request spec from a `ShotNodeV3`."""
     cap = assert_backend_allowed(shot.backend_id, license_policy, region)
@@ -353,6 +354,9 @@ def compile_h3_shot_request(
         for p_uri in portrait_sel.get("ref_images", ()):
             if len(ref_imgs) < 9 and str(p_uri) not in ref_imgs:
                 ref_imgs.append(str(p_uri))
+    if comfyui_picture_markers:
+        from koma_h3.v3.engines.chained_window_planner import adapt_h3_ref_markers_for_comfyui
+        compiled_prompt = adapt_h3_ref_markers_for_comfyui(compiled_prompt, ref_count=len(ref_imgs))["prompt"]; route_dict["compiled_prompt"] = compiled_prompt
     eff_cfg = float(cfg); eff_seed = int(shot.seed) if shot.seed is not None else int(seed)
     if manifest is not None and eff_prefix_stream:
         from koma_h3.runtime.prefix_stream_graph import build_prefix_stream_workflow
