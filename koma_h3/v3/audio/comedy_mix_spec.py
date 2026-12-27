@@ -16,6 +16,7 @@ __all__ = [
 ]
 VALID_BRIDGE_KINDS: tuple[str, ...] = ("j_cut", "l_cut")
 VALID_MASS_CLASSES: tuple[str, ...] = ("light_prop", "medium_prop", "heavy_impact")
+_EPS = 1e-9
 DEFAULT_COMEDY_MIX_DEFAULTS: dict[str, float] = {
     "bgm_target_dbfs": -26.0, "bgm_hpf_hz": 128.0, "vocal_carve_hz": 1350.0, "vocal_carve_db": -3.5,
     "tail_fade_s": 1.2, "min_dialogue_stereo_reverb_db": -18.0,
@@ -156,7 +157,7 @@ def validate_comedy_audio_mix_plan(
     total_dur = _fin(mix_plan.get("total_duration_s"), "total_duration_s", lo=0.0, strict_lo=True)
     cuts = [_fin(x, f"cut_times_s[{i}]") for i, x in enumerate(_seq_not_str(mix_plan.get("cut_times_s", ()), "cut_times_s"))]
     has_bgm = _strict_bool(mix_plan.get("has_bgm_bed", True), "has_bgm_bed")
-    if "bgm_bpm" in mix_plan: _fin(mix_plan["bgm_bpm"], "bgm_bpm")
+    bgm_bpm = _fin(mix_plan["bgm_bpm"], "bgm_bpm") if "bgm_bpm" in mix_plan else None
     if "mute_native_h3_audio" in mix_plan: _strict_bool(mix_plan["mute_native_h3_audio"], "mute_native_h3_audio")
     bgm_db = _fin(mix_plan.get("bgm_target_dbfs", d["bgm_target_dbfs"]), "bgm_target_dbfs")
     bgm_hpf = _fin(mix_plan.get("bgm_hpf_hz", d["bgm_hpf_hz"]), "bgm_hpf_hz")
@@ -166,7 +167,7 @@ def validate_comedy_audio_mix_plan(
     req_rev = _strict_bool(mix_plan.get("require_stereo_room_reverb", True), "require_stereo_room_reverb")
     min_rev_db = _fin(mix_plan.get("min_dialogue_stereo_reverb_db", d["min_dialogue_stereo_reverb_db"]), "min_dialogue_stereo_reverb_db")
     target_lufs = _fin(mix_plan.get("target_lufs", d["target_lufs"]), "target_lufs")
-    _fin(mix_plan.get("target_lra_min_lu", d["target_lra_min_lu"]), "target_lra_min_lu")
+    lra_min = _fin(mix_plan.get("target_lra_min_lu", d["target_lra_min_lu"]), "target_lra_min_lu")
     max_tp = _fin(mix_plan.get("max_true_peak_dbtp", d["max_true_peak_dbtp"]), "max_true_peak_dbtp")
     ma_drops = [_norm_ma_drop(x, i) for i, x in enumerate(_seq_not_str(mix_plan.get("ma_drops", ()), "ma_drops"))]
     jl_bridges = [_norm_jl_bridge(x, i, None) for i, x in enumerate(_seq_not_str(mix_plan.get("jl_bridges", ()), "jl_bridges"))]
@@ -177,33 +178,34 @@ def validate_comedy_audio_mix_plan(
     if any(t <= 0.0 or t >= total_dur for t in cuts) or any(cuts[i] <= cuts[i - 1] for i in range(1, len(cuts))):
         _add(defects, "invalid_cut_times")
     if not has_bgm and len(cuts) >= 3: _add(defects, "missing_bgm_glue_for_multicut")
-    if has_bgm and (bgm_db < -36.0 or bgm_db > -14.0 or bgm_hpf < 80.0 or carve_db > 0.0 or carve_hz <= 0.0):
+    if (bgm_bpm is not None and bgm_bpm < 0.0) or (has_bgm and (bgm_db < -36.0 or bgm_db > -14.0 or bgm_hpf < 80.0 or bgm_hpf > 2000.0 or carve_db > 0.0 or carve_hz <= 0.0)):
         _add(defects, "bgm_level_out_of_range")
     seen_ids: set[str] = set(); valid_ma: list[tuple[float, float]] = []
     for drop in ma_drops:
-        if drop["pocket_id"] in seen_ids: _add(defects, "ma_drop_duplicate_id")
+        is_dup = drop["pocket_id"] in seen_ids
+        if is_dup: _add(defects, "ma_drop_duplicate_id")
         seen_ids.add(drop["pocket_id"])
         st, en = drop["start_s"], drop["end_s"]; dur = en - st
-        if st < 0.0 or en > total_dur or en <= st or dur < 0.15 or dur > 2.0 or drop["duck_db"] > -12.0 or drop["ramp_ms"] < 5.0 or (2.0 * drop["ramp_ms"] / 1000.0) > dur:
+        if st < -_EPS or en > total_dur + _EPS or en <= st or dur < 0.15 - _EPS or dur > 2.0 + _EPS or drop["duck_db"] > -12.0 + _EPS or drop["ramp_ms"] < 5.0 - _EPS or (2.0 * drop["ramp_ms"] / 1000.0) > dur + _EPS:
             _add(defects, "ma_drop_out_of_bounds")
-        else: valid_ma.append((st, en))
+        elif not is_dup: valid_ma.append((st, en))
     valid_ma.sort()
-    if any(valid_ma[i][0] < valid_ma[i - 1][1] for i in range(1, len(valid_ma))): _add(defects, "ma_drop_overlap")
+    if any(valid_ma[i][0] < valid_ma[i - 1][1] - _EPS for i in range(1, len(valid_ma))): _add(defects, "ma_drop_overlap")
     ma_ratio = sum(en - st for st, en in valid_ma) / total_dur
-    if ma_ratio > max_ma: _add(defects, "excessive_ma_drop_ratio")
+    if ma_ratio > max_ma + _EPS: _add(defects, "excessive_ma_drop_ratio")
     for br in jl_bridges:
         ci, ct, kind, off = br["cut_index"], br["cut_time_s"], br["bridge_kind"], br["offset_s"]
-        if (kind not in VALID_BRIDGE_KINDS or ci < 0 or ci >= len(cuts) or ct is None or abs(ct - cuts[ci]) > 0.05 or off < 0.05 or off > 0.80
-                or (kind == "j_cut" and ct - off < 0.0) or (kind == "l_cut" and ct + off > total_dur)):
+        if (kind not in VALID_BRIDGE_KINDS or ci < 0 or ci >= len(cuts) or ct is None or abs(ct - cuts[ci]) > 0.05 + _EPS or off < 0.05 - _EPS or off > 0.80 + _EPS
+                or (kind == "j_cut" and ct - off < -_EPS) or (kind == "l_cut" and ct + off > total_dur + _EPS)):
             _add(defects, "jl_bridge_unanchored")
     for cue in foley_cues:
         mc, hpf = cue["mass_class"], cue["hpf_hz"]
-        if mc not in PROP_MASS_HPF_HZ or cue["start_s"] < 0.0 or cue["end_s"] > total_dur or cue["end_s"] <= cue["start_s"] or hpf is None or hpf < PROP_MASS_HPF_HZ[mc]:
+        if mc not in PROP_MASS_HPF_HZ or cue["start_s"] < -_EPS or cue["end_s"] > total_dur + _EPS or cue["end_s"] <= cue["start_s"] or hpf is None or hpf < PROP_MASS_HPF_HZ[mc] - _EPS:
             _add(defects, "foley_mass_hpf_violation")
-    if any(st < 0.0 or en <= st or en > total_dur for st, en in dlg_spans): _add(defects, "dialogue_span_out_of_bounds")
-    if tail_fade < min_fade or tail_fade > min(max_fade, total_dur * 0.5): _add(defects, "tail_fade_out_of_range")
-    if dlg_spans and (not req_rev or min_rev_db < -24.0): _add(defects, "dry_mono_dialogue_risk")
-    if max_tp > -1.0 or target_lufs > -12.0 or target_lufs < -24.0: _add(defects, "loudness_target_out_of_range")
+    if any(st < -_EPS or en <= st or en > total_dur + _EPS for st, en in dlg_spans): _add(defects, "dialogue_span_out_of_bounds")
+    if tail_fade < min_fade - _EPS or tail_fade > min(max_fade, total_dur * 0.5) + _EPS: _add(defects, "tail_fade_out_of_range")
+    if min_rev_db > 0.0 or (dlg_spans and (not req_rev or min_rev_db < -24.0)): _add(defects, "dry_mono_dialogue_risk")
+    if max_tp > -1.0 or target_lufs > -12.0 or target_lufs < -24.0 or lra_min < 0.0 or lra_min > 30.0: _add(defects, "loudness_target_out_of_range")
     allow_cuts = [i for i, ct in enumerate(cuts) if any((st - 0.15) <= ct <= (en + 0.15) for st, en in valid_ma)]
     return _dump({
         "passed": not defects, "defects": defects, "total_duration_s": round(total_dur, 6), "cut_count": len(cuts),
@@ -256,9 +258,12 @@ def synthesize_bgm_ducking_envelope(mix_plan: Mapping[str, Any], *, sr: int = 48
         i1 = max(i0, min(n, int(round(float(drop["end_s"]) * sr_i))))
         if i1 <= i0: continue
         duck_lin = float(10.0 ** (float(drop["duck_db"]) / 20.0)); seg_len = i1 - i0
-        r = max(1, min(seg_len // 2, int(round(float(drop["ramp_ms"]) * 0.001 * sr_i))))
+        r = min(seg_len // 2, int(round(float(drop["ramp_ms"]) * 0.001 * sr_i)))
         seg = np.full(seg_len, duck_lin, dtype=np.float32)
-        if r == 1: seg[0] = np.float32(1.0); seg[-1] = np.float32(1.0)
+        if r == 0 or seg_len <= 2:
+            pass
+        elif r == 1 and seg_len >= 3:
+            seg[0] = np.float32(0.5 * (1.0 + duck_lin)); seg[-1] = np.float32(0.5 * (1.0 + duck_lin))
         else:
             phase = np.linspace(0.0, math.pi, r, dtype=np.float64)
             seg[:r] = (duck_lin + (1.0 - duck_lin) * 0.5 * (1.0 + np.cos(phase))).astype(np.float32)

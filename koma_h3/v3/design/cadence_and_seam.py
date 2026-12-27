@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 import math
 from typing import Any
@@ -21,9 +22,11 @@ def _dump(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _to_gray_seq_255(raw: Any, np: Any) -> Any:
     arr = np.asarray(raw)
+    is_int = np.issubdtype(arr.dtype, np.integer)
+    if arr.dtype == np.bool_ or not (is_int or np.issubdtype(arr.dtype, np.floating)):
+        raise ValueError(f"input must be real numeric, got dtype {arr.dtype}")
     if not np.all(np.isfinite(arr)):
         raise ValueError("input contains non-finite values")
-    is_int = np.issubdtype(arr.dtype, np.integer)
     if arr.ndim == 2:
         arr = arr[None, ..., None]
     elif arr.ndim == 3:
@@ -191,12 +194,23 @@ def audit_seam_sharpness_step(
     max_step_ratio: float = 1.38,
     max_block_median_drift: float = 0.25,
     block_grid: int = 4,
+    roi_box: tuple[int, int, int, int] | None = None,
+    strip_width_px: int | None = None,
+    min_roi_step_ratio: float | None = None,
+    max_roi_step_ratio: float | None = None,
 ) -> dict[str, Any]:
-    """Pure-NumPy 2D discrete Laplacian variance ratio & block-median drift across a chunk/shot seam."""
+    """Pure-NumPy 2D discrete Laplacian variance ratio, block-median drift, and optional ROI/strip seam audits."""
     import numpy as np
 
-    if block_grid < 1:
-        raise ValueError("block_grid must be >= 1")
+    if isinstance(block_grid, bool) or not isinstance(block_grid, int) or block_grid < 1:
+        raise ValueError("block_grid must be int >= 1")
+    min_sr = _chk_num(min_step_ratio, "min_step_ratio", lo=0.0)
+    max_sr = _chk_num(max_step_ratio, "max_step_ratio", lo=min_sr)
+    max_bmd = _chk_num(max_block_median_drift, "max_block_median_drift", lo=0.0)
+    min_roi = min_sr if min_roi_step_ratio is None else _chk_num(min_roi_step_ratio, "min_roi_step_ratio", lo=0.0)
+    max_roi = max_sr if max_roi_step_ratio is None else _chk_num(max_roi_step_ratio, "max_roi_step_ratio", lo=min_roi)
+    if min_roi > max_roi:
+        raise ValueError("min_roi_step_ratio must be <= max_roi_step_ratio")
     pre = _to_gray_seq_255(pre_frames, np)[-3:]
     post = _to_gray_seq_255(post_frames, np)[:3]
     if pre.shape[1:] != post.shape[1:]:
@@ -204,6 +218,15 @@ def audit_seam_sharpness_step(
     h, w = pre.shape[1:]
     if h < 4 or w < 4:
         raise ValueError(f"Seam frames must be >= 4x4, got {(h, w)}")
+    if roi_box is not None:
+        if isinstance(roi_box, (str, bytes)) or not isinstance(roi_box, Sequence) or len(roi_box) != 4 or any(isinstance(x, bool) or not isinstance(x, int) for x in roi_box):
+            raise ValueError(f"roi_box must be (y0, y1, x0, x1) strict ints, got {roi_box!r}")
+        ry0, ry1, rx0, rx1 = roi_box
+        if not (0 <= ry0 < ry1 <= h and 0 <= rx0 < rx1 <= w and (ry1 - ry0) >= 4 and (rx1 - rx0) >= 4):
+            raise ValueError(f"roi_box out of bounds or < 4x4 for {(h, w)}: {roi_box!r}")
+    if strip_width_px is not None:
+        if isinstance(strip_width_px, bool) or not isinstance(strip_width_px, int) or not (4 <= strip_width_px <= min(h, w)):
+            raise ValueError(f"strip_width_px must be int in [4, {min(h, w)}], got {strip_width_px!r}")
 
     pre_lap = _lap_map(pre)
     post_lap = _lap_map(post)
@@ -219,6 +242,10 @@ def audit_seam_sharpness_step(
             "step_ratio": 1.0,
             "block_median_drift": 0.0,
             "blocks_evaluated": 0,
+            "roi_step_ratio": 1.0 if roi_box is not None else None,
+            "min_strip_ratio": None,
+            "max_strip_ratio": None,
+            "worst_strip_box": None,
         })
 
     step_ratio = post_var / max(pre_var, 1e-6)
@@ -237,12 +264,56 @@ def audit_seam_sharpness_step(
     block_drift = float(np.median(drifts)) if drifts else 0.0
 
     defects: list[str] = []
-    if step_ratio < min_step_ratio:
+    if step_ratio < min_sr:
         defects.append("seam_sharpness_drop")
-    elif step_ratio > max_step_ratio:
+    elif step_ratio > max_sr:
         defects.append("seam_sharpness_spike")
-    if block_drift > max_block_median_drift:
+    if block_drift > max_bmd:
         defects.append("seam_block_sharpness_drift")
+
+    roi_ratio: float | None = None
+    if roi_box is not None:
+        ry0, ry1, rx0, rx1 = roi_box
+        rv_pre = float(np.mean(np.var(_lap_map(pre[:, ry0:ry1, rx0:rx1]), axis=(-2, -1))))
+        rv_post = float(np.mean(np.var(_lap_map(post[:, ry0:ry1, rx0:rx1]), axis=(-2, -1))))
+        roi_ratio = 1.0 if (rv_pre < 1e-3 and rv_post < 1e-3) else rv_post / max(rv_pre, 1e-6)
+        if roi_ratio < min_roi:
+            defects.append("seam_roi_sharpness_drop")
+        elif roi_ratio > max_roi:
+            defects.append("seam_roi_sharpness_spike")
+
+    min_strip: float | None = None
+    max_strip: float | None = None
+    worst_box: list[int] | None = None
+    worst_dev = -1.0
+    if strip_width_px is not None:
+        sw = strip_width_px
+        stride = max(1, sw // 2)
+        ys = list(range(0, h - sw + 1, stride))
+        if ys[-1] != h - sw:
+            ys.append(h - sw)
+        xs = list(range(0, w - sw + 1, stride))
+        if xs[-1] != w - sw:
+            xs.append(w - sw)
+        boxes = [(y0, y0 + sw, 0, w) for y0 in ys] + [(0, h, x0, x0 + sw) for x0 in xs]
+        for y0, y1, x0, x1 in boxes:
+            sv_pre = float(np.mean(np.var(_lap_map(pre[:, y0:y1, x0:x1]), axis=(-2, -1))))
+            sv_post = float(np.mean(np.var(_lap_map(post[:, y0:y1, x0:x1]), axis=(-2, -1))))
+            if sv_pre < 1.0 and sv_post < 1.0:
+                continue
+            sr = sv_post / max(sv_pre, 1e-6)
+            dev = abs(math.log(max(sr, 1e-6)))
+            if min_strip is None or sr < min_strip:
+                min_strip = sr
+            if max_strip is None or sr > max_strip:
+                max_strip = sr
+            if dev > worst_dev:
+                worst_dev = dev
+                worst_box = [y0, y1, x0, x1]
+        if min_strip is not None and min_strip < min_roi:
+            defects.append("seam_strip_sharpness_drop")
+        if max_strip is not None and max_strip > max_roi:
+            defects.append("seam_strip_sharpness_spike")
 
     return _dump({
         "passed": not defects,
@@ -252,6 +323,10 @@ def audit_seam_sharpness_step(
         "step_ratio": round(step_ratio, 4),
         "block_median_drift": round(block_drift, 4),
         "blocks_evaluated": len(drifts),
+        "roi_step_ratio": None if roi_ratio is None else round(roi_ratio, 4),
+        "min_strip_ratio": None if min_strip is None else round(min_strip, 4),
+        "max_strip_ratio": None if max_strip is None else round(max_strip, 4),
+        "worst_strip_box": worst_box,
     })
 
 

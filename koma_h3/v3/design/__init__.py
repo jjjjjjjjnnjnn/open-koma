@@ -35,6 +35,10 @@ from koma_h3.v3.design.cadence_and_seam import (
     audit_seam_sharpness_step,
     classify_on_twos_cadence,
 )
+from koma_h3.v3.design.cadence_plan_and_pulse import (
+    audit_motion_coupled_sharpness_drop,
+    evaluate_cadence_against_plan,
+)
 from koma_h3.v3.design.capsule_recipe import (
     LOFI_REAL_CEL_CAPSULE,
     YOFUKASHI_NIGHT_CAPSULE,
@@ -107,6 +111,7 @@ __all__ = [
     "audit_keyframe_anchor_binding",
     "audit_keyframe_motion_contradiction",
     "audit_lofi_real_cel_frame",
+    "audit_motion_coupled_sharpness_drop",
     "audit_prop_card",
     "audit_prop_conservation",
     "audit_prop_subtraction",
@@ -121,6 +126,7 @@ __all__ = [
     "compile_directional_lighting_clause",
     "compile_neutral_ref_sheet_prompt",
     "diff_bible_vs_storyboard",
+    "evaluate_cadence_against_plan",
     "run_graph_design_preflight",
     "suggest_action_match_trim",
 ]

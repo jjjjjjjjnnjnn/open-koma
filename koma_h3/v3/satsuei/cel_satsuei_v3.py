@@ -228,23 +228,33 @@ def compose_bg_rife_char_hold(
 
 def build_halo_free_sharpen_filter(
     *,
-    cas_strength: float = 0.55,
-    unsharp_luma: float = 0.45,
+    cas_strength: float | None = None,
+    unsharp_luma: float | None = None,
     pixel_format: str = "yuv420p10le",
+    cel_cas_only: bool = False,
 ) -> dict[str, Any]:
-    """Return halo-free CAS + luma-only unsharp FFmpeg filter contract targeting 10-bit 4:2:0."""
-    if not (0.0 <= cas_strength <= 1.0) or not math.isfinite(cas_strength):
+    """Return halo-free CAS (+ optional luma-only unsharp) FFmpeg filter contract targeting 10-bit 4:2:0."""
+    if not isinstance(cel_cas_only, bool):
+        raise ValueError("cel_cas_only must be bool")
+    eff_cas = (0.28 if cel_cas_only else 0.55) if cas_strength is None else cas_strength
+    eff_unsharp = (0.0 if cel_cas_only else 0.45) if unsharp_luma is None else unsharp_luma
+    if isinstance(eff_cas, bool) or not isinstance(eff_cas, (int, float)) or not (0.0 <= float(eff_cas) <= 1.0) or not math.isfinite(float(eff_cas)):
         raise ValueError("cas_strength must be finite in [0, 1]")
-    if not (0.0 <= unsharp_luma <= 1.5) or not math.isfinite(unsharp_luma):
+    if isinstance(eff_unsharp, bool) or not isinstance(eff_unsharp, (int, float)) or not (0.0 <= float(eff_unsharp) <= 1.5) or not math.isfinite(float(eff_unsharp)):
         raise ValueError("unsharp_luma must be finite in [0, 1.5]")
+    eff_cas_f, eff_unsharp_f = float(eff_cas), float(eff_unsharp)
+    if cel_cas_only and (eff_unsharp_f != 0.0 or eff_cas_f > 0.35):
+        raise ValueError("cel_cas_only requires unsharp_luma == 0.0 and cas_strength <= 0.35")
     if not isinstance(pixel_format, str) or not pixel_format.strip():
         raise ValueError("pixel_format must be non-empty")
-    vf = f"cas={cas_strength:.2f}:planes=1,unsharp=3:3:{unsharp_luma:.2f}:3:3:0.0"
+    vf = f"cas={eff_cas_f:.2f}:planes=1" if eff_unsharp_f == 0.0 else f"cas={eff_cas_f:.2f}:planes=1,unsharp=3:3:{eff_unsharp_f:.2f}:3:3:0.0"
     return {
         "vf": vf,
         "pix_fmt": pixel_format.strip(),
         "ffmpeg_args": ["-vf", vf, "-pix_fmt", pixel_format.strip()],
         "chroma_sharpen_disabled": True,
+        "unsharp_disabled": eff_unsharp_f == 0.0,
+        "cel_cas_only": cel_cas_only,
     }
 
 

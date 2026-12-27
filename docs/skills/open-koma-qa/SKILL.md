@@ -52,3 +52,5 @@ Validate the shot graph before calling `koma_h3.v3.engines.graph_accel_nodes.pat
 ## Regression Suite
 
 Run `python -X utf8 -B scripts/run_koma_bench.py --json` to verify all 13 deterministic defect detectors (6 core: `360_rim_halo`, `sleeve_bleed`, `on_2s_vs_stutter`, `axis_180_flip`, `tail_braking_freeze`, `critic_s07_hallucination`; 7 extended: `checkerboard_s05`, `prop_3can_s06`, `f0_polarity_swap`, `ai_slop_dialogue`, `lofi_real_cel_overglow`, `pillow_affine_slideshow`, `stiff_veo_mannequin`) maintain `13/13` recall, `13/13` clean controls, `0` false rejects, and `AWE=0.0`.
+
+Verified offline baseline (`CUDA_VISIBLE_DEVICES=-1`): `780/780` CPU unit tests, `zero_trust --phase 3 --strict PASS` (`files=272`, `total_loc=68874`, `active_errors=0`), `loc_ratchet --strict PASS` (`v3_loc=15183<=15250`, `legacy_loc=49625<=49645`, `facades=0`, `islands=0`, `violations=0`), `oss_preflight --skip-tests PASS` (`file_count=487`, `error_count=0`).
