@@ -381,8 +381,46 @@ def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "")
         return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors + [f"bundle_validation_error:{exc}"]}
 
 
+def _validate_director_plan(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.design.director_one_take import (
+        audit_metaphor_emotional_arc, audit_one_take_transition_plan,
+        build_and_audit_storyboard_grid, compile_director_long_take_prompt, score_style_bakeoff_matrix,
+    )
+    from koma_h3.v3.design.previz_3d_contract import audit_previz_3d_contract
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "director_plan", "target": path.name, "passed": False, "errors": errors}
+    handlers = {
+        "metaphor_arc": audit_metaphor_emotional_arc,
+        "storyboard_grid": build_and_audit_storyboard_grid,
+        "one_take_transitions": audit_one_take_transition_plan,
+        "director_prompt": compile_director_long_take_prompt,
+        "style_bakeoff": score_style_bakeoff_matrix,
+        "previz_3d": audit_previz_3d_contract,
+    }
+    sections_run: list[str] = []
+    warnings: list[str] = []
+    try:
+        for k in sorted(set(data) - set(handlers)):
+            errors.append(f"director_plan_unknown_key:{k}")
+        for key, fn in handlers.items():
+            if key not in data:
+                continue
+            if data[key] is None:
+                errors.append(f"director_plan_null_section:{key}"); continue
+            sections_run.append(key)
+            rep = fn(data[key])
+            if not rep["passed"]: errors.extend(f"director_plan:{key}:{d}" for d in rep.get("defects", ()))
+            warnings.extend(f"{key}:{w}" for w in rep.get("warnings", ()))
+        if not sections_run and not errors: errors.append("director_plan_empty_sections")
+        return {"kind": "director_plan", "target": path.name, "passed": not errors, "errors": errors, "warnings": warnings, "sections_run": sections_run}
+    except (ValueError, TypeError) as exc:
+        return {"kind": "director_plan", "target": path.name, "passed": False, "errors": errors + [f"director_plan_validation_error:{exc}"], "sections_run": sections_run}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Validate open-koma graphs, capsules, presets, dialogue, provenance, edit continuity, ledgers, audio mix plans, and production bundles offline.")
+    ap = argparse.ArgumentParser(description="Validate open-koma graphs, capsules, presets, dialogue, provenance, edit continuity, ledgers, audio mix plans, bundles, and director plans offline.")
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
@@ -392,6 +430,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--ledger", type=Path, default=None, help="Path to continuity ledger JSON for validation.")
     ap.add_argument("--audio-mix", type=Path, default=None, help="Path to declarative comedy audio mix plan JSON.")
     ap.add_argument("--bundle", type=Path, default=None, help="Path to unified production bundle JSON.")
+    ap.add_argument("--director-plan", type=Path, default=None, help="Path to Phase 6 director/previz plan JSON.")
     ap.add_argument("--region", type=str, default="", help="Optional region code override (for --bundle).")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph/--preset/--provenance/--bundle.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
@@ -416,9 +455,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_audio_mix(args.audio_mix))
     if args.bundle is not None:
         checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only), region=str(args.region or "")))
+    if args.director_plan is not None:
+        checks.append(_validate_director_plan(args.director_plan))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, --audio-mix, or --bundle."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, --audio-mix, --bundle, or --director-plan."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

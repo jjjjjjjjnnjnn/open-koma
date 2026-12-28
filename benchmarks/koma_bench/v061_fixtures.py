@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Five deterministic v0.6.1 koma-bench fixtures plus clean controls (pure stdlib at import; lazy NumPy)."""
+"""Eight deterministic v0.6.1 koma-bench fixtures plus clean controls (pure stdlib at import; lazy NumPy)."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,6 +10,9 @@ V061_DEFECT_CLASSES: tuple[str, ...] = (
     "seam_28px_blur_strip",
     "motion_coupled_sharpness_drop",
     "tome_and_impact_hitstop",
+    "director_one_take_metaphor_and_grid",
+    "director_prompt_orbit_and_pacing",
+    "previz_3d_contract_drift_and_vcu",
 )
 
 __all__ = ["V061_DEFECT_CLASSES", "V061_RUNNERS"]
@@ -181,10 +184,141 @@ def _case_tome_and_impact_hitstop() -> tuple[dict[str, Any], dict[str, Any]]:
     )
 
 
+def _case_director_one_take_metaphor_and_grid() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.design.director_one_take import (
+        MetaphorArcSpec, StoryboardGridSpec, audit_metaphor_emotional_arc, build_and_audit_storyboard_grid,
+    )
+
+    panels = tuple({"panel_index": i, "character_anchors": ["hero_cream_shirt"], "beat": f"beat {i}"} for i in range(1, 5))
+    bad_arc = MetaphorArcSpec(
+        feeling="loneliness", object_metaphor="dim lantern", transformation_beat="flame catches warm amber",
+        opening_palette_hex=("#1B2A4A", "#2E4057"), closing_palette_hex=("#D97A3E", "#F2C14E"),
+        opening_location_id="station", ending_location_id="station", mirror_callback_present=True,
+        shots=(
+            {"shot_id": "S01", "role": "setup", "metaphor_link": True, "active_states": ["cracked_lens"]},
+            {"shot_id": "S02", "role": "filler", "metaphor_link": False, "active_states": []},
+            {"shot_id": "S03", "role": "payoff", "metaphor_link": True, "active_states": ["cracked_lens"]},
+        ),
+        persistent_states=({"state_id": "cracked_lens", "introduced_at_shot_id": "S01"},),
+    )
+    clean_arc = MetaphorArcSpec(
+        feeling="loneliness", object_metaphor="dim lantern", transformation_beat="flame catches warm amber",
+        opening_palette_hex=("#1B2A4A", "#2E4057"), closing_palette_hex=("#D97A3E", "#F2C14E"),
+        opening_location_id="station", ending_location_id="station", mirror_callback_present=True,
+        shots=(
+            {"shot_id": "S01", "role": "setup", "metaphor_link": True, "active_states": ["cracked_lens"]},
+            {"shot_id": "S02", "role": "turn", "metaphor_link": True, "active_states": ["cracked_lens"]},
+            {"shot_id": "S03", "role": "payoff", "metaphor_link": True, "active_states": ["cracked_lens"]},
+        ),
+        persistent_states=({"state_id": "cracked_lens", "introduced_at_shot_id": "S01"},),
+    )
+    bad_grid = StoryboardGridSpec(2, 2, mode="hard_cut_head_trim", panels=panels, expected_character_anchors=("hero_cream_shirt",), hard_cut_at_0s=False, trim_head_frames=0, forbid_grid_lines_in_output=False)
+    clean_grid = StoryboardGridSpec(2, 2, mode="hard_cut_head_trim", panels=panels, expected_character_anchors=("hero_cream_shirt",), hard_cut_at_0s=True, trim_head_frames=2, forbid_grid_lines_in_output=True)
+    ba, bg = audit_metaphor_emotional_arc(bad_arc), build_and_audit_storyboard_grid(bad_grid)
+    ca, cg = audit_metaphor_emotional_arc(clean_arc), build_and_audit_storyboard_grid(clean_grid)
+    return (
+        {
+            "defect_class": "director_one_take_metaphor_and_grid",
+            "detected": (
+                (not ba["passed"]) and ("persistent_state_vanished" in ba["defects"])
+                and ("S02" in ba["prune_candidates"])
+                and (not bg["passed"]) and ("grid_lines_leak_risk" in bg["defects"])
+                and ("grid_head_trim_required" in bg["defects"])
+            ),
+            "defects": list(ba["defects"]) + list(bg["defects"]),
+        },
+        {
+            "defect_class": "director_one_take_metaphor_and_grid",
+            "passed": bool(ca["passed"]) and bool(cg["passed"]) and not ca["prune_candidates"],
+            "defects": list(ca["defects"]) + list(cg["defects"]),
+        },
+    )
+
+
+def _case_director_prompt_orbit_and_pacing() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.design.director_one_take import DirectorPromptSections, compile_director_long_take_prompt
+
+    bad = compile_director_long_take_prompt(DirectorPromptSections(
+        anti_plastic_texture="",
+        camera_trajectory="360-degree orbit around the desk",
+        micro_physics="coat sleeve catches wind",
+        tempo_cues="fast whip cut",
+        script_duration_s=20.0,
+        target_clip_s=10.0,
+        allow_360_orbit=False,
+    ))
+    clean = compile_director_long_take_prompt(DirectorPromptSections(
+        anti_plastic_texture="Matte gouache impasto brush texture, zero plastic specular sheen.",
+        camera_trajectory="Slow 35mm dolly push forward 1.2 meters from waist-up to close-up.",
+        micro_physics="Left cuff ripples in crosswind while brows tense and fingers tighten on ceramic mug.",
+        tempo_cues="Hold two beats before exhaling into warm rim backlight.",
+        script_duration_s=17.0,
+        target_clip_s=15.0,
+        multi_speaker_scene=True,
+    ))
+    return (
+        {
+            "defect_class": "director_prompt_orbit_and_pacing",
+            "detected": (
+                (not bad["passed"])
+                and ("missing_anti_plastic_guardrail" in bad["defects"])
+                and ("unmotivated_360_orbit_trap" in bad["defects"])
+                and ("duration_over_compressed" in bad["defects"])
+            ),
+            "defects": list(bad["defects"]),
+        },
+        {
+            "defect_class": "director_prompt_orbit_and_pacing",
+            "passed": bool(clean["passed"]) and bool(clean["lip_isolation_injected"]) and bool(clean["orbit_ban_injected"]),
+            "defects": list(clean["defects"]),
+        },
+    )
+
+
+def _case_previz_3d_contract_drift_and_vcu() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.design.previz_3d_contract import (
+        CameraTrackSpec, PrevizRenderPassSpec, VcuBindingSpec, audit_previz_3d_contract,
+    )
+
+    ident = ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    reflect = ((-1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    bad = audit_previz_3d_contract({
+        "camera_track": CameraTrackSpec("opencv_rdf", 0.9, 0.9, 0.5, 0.5, 2, (35.0, 38.0), (ident, reflect)),
+        "render_passes": [PrevizRenderPassSpec("diag1", "lighting_diagnostic", "diag/lgt.png", lighting_diagnostic_only=True, used_in_final_composite=True)],
+        "vcu_binding": VcuBindingSpec(missing_fill_rgb=(0, 0, 0), has_src_mask=True, chunk_duration_s=4.0, firstclip_anchor_uri="clip0.mp4"),
+    })
+    clean = audit_previz_3d_contract({
+        "camera_track": CameraTrackSpec("opencv_rdf", 0.9, 0.9, 0.5, 0.5, 2, (35.0, 35.0), (ident, ident), camera_motion="dolly_forward"),
+        "render_passes": [PrevizRenderPassSpec("diag1", "lighting_diagnostic", "diag/lgt.png", lighting_diagnostic_only=True, used_in_final_composite=False)],
+        "vcu_binding": VcuBindingSpec(missing_fill_rgb=(127, 127, 127), has_src_mask=True, chunk_duration_s=4.0, firstclip_anchor_uri="clip0.mp4", draft_resolution_p=480, target_resolution_p=1080, locked_upscale_params=True, upscale_params={"seed": 7, "denoise": 0.35}),
+    })
+    return (
+        {
+            "defect_class": "previz_3d_contract_drift_and_vcu",
+            "detected": (
+                (not bad["passed"])
+                and ("camera_fov_drift" in bad["defects"])
+                and ("c2w_invalid_rotation_det" in bad["defects"])
+                and ("lighting_diagnostic_used_in_final" in bad["defects"])
+                and ("vcu_missing_fill_not_127_gray" in bad["defects"])
+            ),
+            "defects": list(bad["defects"]),
+        },
+        {
+            "defect_class": "previz_3d_contract_drift_and_vcu",
+            "passed": bool(clean["passed"]),
+            "defects": list(clean["defects"]),
+        },
+    )
+
+
 V061_RUNNERS = (
     _case_internal_jump_cut_timeline,
     _case_cel_ping_pong_vs_on2s,
     _case_seam_28px_blur_strip,
     _case_motion_coupled_sharpness_drop,
     _case_tome_and_impact_hitstop,
+    _case_director_one_take_metaphor_and_grid,
+    _case_director_prompt_orbit_and_pacing,
+    _case_previz_3d_contract_drift_and_vcu,
 )

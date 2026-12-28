@@ -71,6 +71,7 @@ STYLE_PRESETS: dict[str, StylePresetSpec] = {
     "woodblock_fable": StylePresetSpec("woodblock_fable", "Woodblock Fable Print", "layered relief woodblock print animation, matte opaque inks, subtle misregistration texture, graphic silhouette clarity", "carved bold keyblock contours with flat color fills", "on_threes", "limited_four_ink"),
     "modern_tv_cel": StylePresetSpec("modern_tv_cel", "Modern TV Cel", "clean theatrical 2D cel anime, sharp graphic shadows, restrained matte highlights, natural hand-drawn timing", "thin tapered digital-g-pen linework", "on_twos", "balanced_cinematic_cel"),
     "neon_night_cel": StylePresetSpec("neon_night_cel", "Neon Night Cel", "midnight indigo and neon magenta urban night 2D cel anime, flat matte cel color planes, luminous violet-indigo shadows, wide breathing negative space, selective vending-machine neon halation", "crisp fill-relative colored lineart with clean studio paint separation", "on_twos", "yofukashi_neon_matte"),
+    "painterly_npr_25d": StylePresetSpec("painterly_npr_25d", "Painterly NPR 2.5D", "2.5D painterly NPR film still, angular sculptural facial planes, rough oil and gouache impasto matte texture, dual-polarity warm and cool rim with volumetric lighting, neutral color-reflector matte wardrobe", "broken impasto brushstroke edges with sculpted plane transitions", "on_twos", "dual_polarity_painterly_matte"),
 }
 
 
