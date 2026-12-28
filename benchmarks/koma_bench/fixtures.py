@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 13 koma-bench defect classes plus controls."""
+"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 18 koma-bench defect classes plus controls."""
 from __future__ import annotations
 
 import json
 from typing import Any
+
+from benchmarks.koma_bench.v061_fixtures import V061_DEFECT_CLASSES, V061_RUNNERS
 
 DEFECT_CLASSES: tuple[str, ...] = (
     "360_rim_halo",
@@ -19,6 +21,7 @@ DEFECT_CLASSES: tuple[str, ...] = (
     "lofi_real_cel_overglow",
     "pillow_affine_slideshow",
     "stiff_veo_mannequin",
+    *V061_DEFECT_CLASSES,
 )
 
 __all__ = ["DEFECT_CLASSES", "run_koma_bench"]
@@ -475,7 +478,7 @@ def _case_stiff_veo_mannequin() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def run_koma_bench() -> dict[str, Any]:
-    """Run all 13 deterministic defect fixtures and 13 clean controls."""
+    """Run all 18 deterministic defect fixtures and 18 clean controls."""
     runners = (
         _case_360_rim_halo,
         _case_sleeve_bleed,
@@ -490,6 +493,7 @@ def run_koma_bench() -> dict[str, Any]:
         _case_lofi_real_cel_overglow,
         _case_pillow_affine_slideshow,
         _case_stiff_veo_mannequin,
+        *V061_RUNNERS,
     )
     defect_results: list[dict[str, Any]] = []
     clean_results: list[dict[str, Any]] = []

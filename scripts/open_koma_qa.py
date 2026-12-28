@@ -361,8 +361,28 @@ def _validate_audio_mix(path: Path) -> dict[str, Any]:
         return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors + [f"audio_mix_validation_error:{exc}"]}
 
 
+def _validate_bundle(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
+    from koma_h3.v3.qa.production_preflight import audit_production_bundle_preflight
+
+    data, errors = _load_strict_json(path)
+    if data is None:
+        return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors}
+    try:
+        rep = audit_production_bundle_preflight(data, apache_only=apache_only)
+        if not rep["passed"]:
+            errors.extend(f"bundle:{d}" for d in rep["defects"])
+        return {
+            "kind": "bundle", "target": path.name, "passed": not errors, "errors": errors,
+            "checks_run": rep["checks_run"], "story_shot_count": rep["story_shot_count"],
+            "timeline_duration_s": rep["timeline_duration_s"], "audio_duration_s": rep["audio_duration_s"],
+            "cross_check_defects": rep["cross_check_defects"],
+        }
+    except (PermissionError, ValueError, TypeError) as exc:
+        return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors + [f"bundle_validation_error:{exc}"]}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Validate open-koma graphs, design capsules, preset packs, dialogue, provenance, edit continuity, continuity ledgers, and comedy audio mix plans offline.")
+    ap = argparse.ArgumentParser(description="Validate open-koma graphs, capsules, presets, dialogue, provenance, edit continuity, ledgers, audio mix plans, and production bundles offline.")
     ap.add_argument("--graph", type=Path, default=None, help="Path to ShotGraphV3 JSON.")
     ap.add_argument("--capsule", type=Path, default=None, help="Path to VideoDesignCapsule JSON.")
     ap.add_argument("--preset", type=Path, default=None, help="Path to declarative preset.json.")
@@ -371,7 +391,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--edit-continuity", type=Path, default=None, help="Path to edit timeline manifest JSON for continuity audit.")
     ap.add_argument("--ledger", type=Path, default=None, help="Path to continuity ledger JSON for validation.")
     ap.add_argument("--audio-mix", type=Path, default=None, help="Path to declarative comedy audio mix plan JSON.")
-    ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph.")
+    ap.add_argument("--bundle", type=Path, default=None, help="Path to unified production bundle JSON.")
+    ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph/--preset/--provenance/--bundle.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
 
@@ -392,9 +413,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks.append(_validate_ledger(args.ledger))
     if args.audio_mix is not None:
         checks.append(_validate_audio_mix(args.audio_mix))
+    if args.bundle is not None:
+        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only)))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, or --audio-mix."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, --audio-mix, or --bundle."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

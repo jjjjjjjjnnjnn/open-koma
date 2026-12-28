@@ -65,6 +65,13 @@ from koma_h3.v3.design.lighting_and_cel import (
     compile_directional_lighting_clause,
     compile_neutral_ref_sheet_prompt,
 )
+from koma_h3.v3.design.tome_and_beat_cut import (
+    BeatCutSlotSpec,
+    ImpactHitstopSpec,
+    TomeHoldSpec,
+    audit_tome_and_hitstop_craft,
+    plan_beat_synced_mv_cuts,
+)
 from koma_h3.v3.design.prop_ledger import (
     EXCLUSIVE_QUANTIFIER_PATTERNS,
     PropConservationLedger,
@@ -77,6 +84,7 @@ from koma_h3.v3.design.prop_ledger import (
 __all__ = [
     "ActingChoreographySpec",
     "BANNED_DESKTOP_APPLIANCE_PATTERNS",
+    "BeatCutSlotSpec",
     "BlockingSketchSpec",
     "CHEKHOV_MICRO_PROP_PATTERNS",
     "COMPOUND_MORPH_PATTERNS",
@@ -87,6 +95,7 @@ __all__ = [
     "EndingBreathSpec",
     "ExpressionSheet2x3Spec",
     "FAUX_TEXT_PAPER_PATTERNS",
+    "ImpactHitstopSpec",
     "LOFI_REAL_CEL_CAPSULE",
     "MicroFeatureSpec",
     "PropCardSpec",
@@ -95,6 +104,7 @@ __all__ = [
     "RefSheetAntiHaloSpec",
     "ShotAxisAnchorSpec",
     "ShotPropUsage",
+    "TomeHoldSpec",
     "VideoDesignCapsule",
     "YOFUKASHI_NIGHT_CAPSULE",
     "allocate_versioned_asset_id",
@@ -121,12 +131,14 @@ __all__ = [
     "audit_shot_pair_axis_and_sun_side",
     "audit_static_bg_pixel_ratio",
     "audit_tail_braking",
+    "audit_tome_and_hitstop_craft",
     "audit_visual_prop_count",
     "classify_on_twos_cadence",
     "compile_directional_lighting_clause",
     "compile_neutral_ref_sheet_prompt",
     "diff_bible_vs_storyboard",
     "evaluate_cadence_against_plan",
+    "plan_beat_synced_mv_cuts",
     "run_graph_design_preflight",
     "suggest_action_match_trim",
 ]

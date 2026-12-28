@@ -57,6 +57,7 @@ _PRESETS = (
     "presets/yofukashi_night_v1/preset.json",
     "presets/daily_comedy_cel_v1/preset.json",
     "presets/lofi_real_cel_v1/preset.json",
+    "presets/beat_pop_mv_v1/preset.json",
 )
 
 
@@ -158,14 +159,14 @@ class TestPhase3V060(unittest.TestCase):
         self.assertIn("minimax_h3_prefix_stream", h3_data["backends_used"])
         self.assertNotIn("wan22_ti2v_5b", h3_data["backends_used"])
 
-    def test_koma_bench_catches_all_13_defects_with_zero_false_rejects(self) -> None:
+    def test_koma_bench_catches_all_18_defects_with_zero_false_rejects(self) -> None:
         proc = _run_py(str(REPO_ROOT / "scripts" / "run_koma_bench.py"), "--json")
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         rep = json.loads(proc.stdout, parse_constant=_reject_nonfinite)
         self.assertTrue(rep["passed"])
-        self.assertEqual(rep["caught"], 13)
-        self.assertEqual(rep["total_defects"], 13)
-        self.assertEqual(rep["clean_passed"], 13)
+        self.assertEqual(rep["caught"], 18)
+        self.assertEqual(rep["total_defects"], 18)
+        self.assertEqual(rep["clean_passed"], 18)
         self.assertEqual(rep["false_rejects"], 0)
         self.assertEqual(rep["awe"], 0.0)
         by_cls = {item["defect_class"]: item for item in rep["defect_results"]}

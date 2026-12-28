@@ -43,6 +43,10 @@ All four gaps exposed by `chibi-static-thor-v2` QA are now **shipped** offline (
    - Added `audit_motion_coupled_sharpness_drop()` (exempts static low-sharpness frames, catches moving sharpness dips) and `evaluate_cadence_against_plan()` (calibrated quantile abstention or local rolling-window run-length stats, exact vs `±tolerance_frames` matching).
    - Added `cel_cas_only=True` (`cas=0.28:planes=1`, unsharp disabled, cap `0.35`) to `build_halo_free_sharpen_filter()`.
    - Verified CPU baseline (`CUDA_VISIBLE_DEVICES=-1`, package tag `0.6.0a0`): `780/780` PASS, `files=272`, `total_loc=68874`, `v3=15183<=15250`, `legacy=49625<=49645`, `koma-bench=13/13`.
+6. **Phase 5 Tome/Beat-Cut Craft, Unified Bundle & `beat_pop_mv_v1` — Shipped (`tome_and_beat_cut.py`, `production_preflight.py`, `v061_fixtures.py`, `presets/beat_pop_mv_v1/preset.json`)**:
+   - Added `plan_beat_synced_mv_cuts()` (BPM-aligned integer frame cuts, alternating visual modes, WCAG `<= 3` flashes/sec, edit timeline emission) and `audit_tome_and_hitstop_craft()` (`extended_hold_ratio`, planned `tome` holds vs unplanned dead-hold freezes, impact contact spike / flash / hitstop / recoil checks).
+   - Added pure-stdlib `build_production_bundle()` and `audit_production_bundle_preflight()` (`--bundle` on `scripts/open_koma_qa.py`), Preset #4 `presets/beat_pop_mv_v1/preset.json`, and 5 new `koma-bench` cases (`13/13 -> 18/18`).
+   - Verified CPU baseline (`CUDA_VISIBLE_DEVICES=-1`, package tag `0.6.0a0`): `784/784` PASS, `files=274`, `total_loc=69399`, `v3=15685<=15750`, `legacy=49625<=49645`, `koma-bench=18/18`.
 
 ## 4. Honest Remaining Craft Frontier (仍待攻克的工艺边界)
 

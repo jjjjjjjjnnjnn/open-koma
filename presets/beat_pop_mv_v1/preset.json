@@ -1,0 +1,131 @@
+{
+  "preset_schema_version": "1.0",
+  "schema_version": "1.0",
+  "license": "Apache-2.0",
+  "assets_bundled": {
+    "weights_bytes": 0,
+    "copyrighted_frames": 0,
+    "fonts_bytes": 0
+  },
+  "capsule_id": "beat_pop_mv_v1",
+  "display_name": "Beat-Synced Pop MV Capsule",
+  "mood_axis": "alternating_dark_corridor_and_high_contrast_pop_graphic_cuts",
+  "bpm_range": [
+    145,
+    155
+  ],
+  "beats_per_cut": 2,
+  "wcag_max_flashes_per_sec": 3,
+  "hsv_sat_p90_max": 0.68,
+  "flat_region_pct_min": 88.0,
+  "r3_over_r1_max": 2.2,
+  "backlit_to_lit_rim_max": 0.5,
+  "planes_required": 3,
+  "negative_space_pct_min": 35.0,
+  "duration_cv_min": 0.25,
+  "fade_to_black_s_min": 0.6,
+  "fade_to_black_s_max": 1.2,
+  "final_luma_max": 12.0,
+  "forbid_full_wrap_rim_halo": true,
+  "prop_conservation_required": true,
+  "chekhov_micro_prop_ban": true,
+  "pure_black_lineart_ratio_max": 0.03,
+  "tail_brake_last_1s_over_peak_min": 0.55,
+  "tail_brake_sec_4_to_5_over_0_to_4_min": 0.65,
+  "intentional_ma_tome": true,
+  "pacing_rehearsal": {
+    "mode": "text_only_rehearsal",
+    "cost_usd": 0.0,
+    "fps": 24,
+    "bpm_range": [
+      145,
+      155
+    ],
+    "beats_per_cut": 2,
+    "target_cps_max": 5.0,
+    "hard_cps_max": 8.0,
+    "min_handle_s": 1.0,
+    "max_handle_s": 2.5,
+    "cadence_mode": "on_2s_with_hitstop_accents",
+    "intentional_ma_tome": true,
+    "wcag_max_flashes_per_sec": 3
+  },
+  "comfyui_compiler_options": {
+    "apache_only_default": true,
+    "allowed_apache_prefixes": [
+      "wan22"
+    ],
+    "default_backend_apache": "wan22_ti2v_5b",
+    "liteca_mode": "K3",
+    "liteca_dtype": "bf16",
+    "enable_first_block_cache": true,
+    "first_block_cache_min_steps": 9,
+    "fbc_threshold": 0.08,
+    "ref_image_short_edge": 768,
+    "use_nvfp4_for_wan22": true,
+    "halo_free_sharpen": true,
+    "cel_cas_only": true,
+    "cas_strength": 0.28,
+    "color_match_strength_max": 0.25,
+    "satsuei_enable_bloom": false
+  },
+  "hardware_vram_tables": {
+    "rtx_5060_sm120_8gb": {
+      "gpu_arch": "sm_120",
+      "vram_gb": 8,
+      "comfyui_args": [
+        "--reserve-vram",
+        "2",
+        "--disable-pinned-memory"
+      ],
+      "forbidden_flags": [
+        "--highvram",
+        "--normalvram"
+      ],
+      "ring3_sync": {
+        "ms_per_step": 749.08,
+        "speedup_vs_naive": 3.05,
+        "speedup_vs_exact": 1.62,
+        "peak_wddm_rss_gib": 12.26,
+        "rss_delta_vs_full_pin_2slot_pct": -34.9,
+        "bitwise_equal": true
+      },
+      "int8_convrot_fused": {
+        "ms_per_tile_median": 116.54,
+        "speedup_vs_fp16_dequant": 2.83,
+        "peak_vram_delta_pct": -48.4,
+        "peak_vram_alloc_mib": 2471.86,
+        "psnr_db_vs_tensor_peak": 62.02
+      },
+      "liteca_bf16": {
+        "mode": "K3",
+        "history_cache_vram_delta_pct": -93.73,
+        "compressed_mib": 541.5,
+        "baseline_mib": 8640.0,
+        "compression_ratio_x": 15.96,
+        "cosine_similarity": 0.99503
+      },
+      "bg_rife_char_hold": {
+        "output_fps": 48,
+        "inner_char_unique_step_ratio": 0.25
+      }
+    },
+    "colab_l4_22gb": {
+      "gpu_arch": "sm_89",
+      "vram_gb": 22,
+      "comfyui_args": [
+        "--reserve-vram",
+        "1.5",
+        "--fast",
+        "fp16_accumulation"
+      ],
+      "forbidden_flags": [
+        "--highvram",
+        "--normalvram"
+      ],
+      "real_cugan_tile": 1024,
+      "real_cugan_passes": 1,
+      "default_h3_quant": "w6a8"
+    }
+  }
+}
