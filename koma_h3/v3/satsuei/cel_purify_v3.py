@@ -269,7 +269,8 @@ def _clamp_cas_gchr(rgb_f32: Any, pre_y: Any, m: dict[str, Any], cfg: CelPurifyC
         yt = _ycrcb(out)[0]
         bloom = cv2.GaussianBlur(out * np.clip((yt - 195.0) / 60.0, 0.0, 1.0)[..., None], (0, 0), 3.0)
         out = np.clip(out + cfg.touka_strength * (bloom * (1.0 - out / 255.0)), 0.0, 255.0)
-    return out
+    from koma_h3.v3.design._pixel_common import antialias_diagonal_edges_rgb
+    return antialias_diagonal_edges_rgb(out, protect_mask=np.maximum(m["eye"], m["ht"]))
 
 
 def _ema_step(u8: Any, prev_u8: Any, prev_ema: Any, dis: Any, cfg: CelPurifyConfig, m: dict[str, Any], cv2: Any, np: Any) -> tuple[Any, float, bool]:
@@ -381,10 +382,12 @@ def audit_cel_block_cleanliness(
     m_bm, m_pb = _num(max_boil_flat_mad, "max_boil_flat_mad", lo=0.0), _num(max_pure_black_ratio, "max_pure_black_ratio", lo=0.0, hi=1.0)
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_FAST) if (flow_compensate_boil and len(u8_seq) >= 2) else None
     k3, k5, k11 = np.ones((3, 3), np.uint8), np.ones((5, 5), np.uint8), np.ones((11, 11), np.uint8)
-    fstds: list[float] = []; hpstds: list[float] = []; ews: list[float] = []; cws: list[float] = []; hrs: list[float] = []; pbs: list[float] = []
+    fstds: list[float] = []; hpstds: list[float] = []; ews: list[float] = []; cws: list[float] = []; hrs: list[float] = []; pbs: list[float] = []; sats: list[float] = []
     prev_y: Any = None; prev_flat: Any = None; boils: list[float] = []
     for u8 in u8_seq:
         f = u8.astype(np.float32); y, cr, cb = _ycrcb(f)
+        cmax, cmin = np.max(f, axis=-1), np.min(f, axis=-1)
+        sats.append(float(np.percentile((cmax - cmin) / np.maximum(cmax, 1.0), 90)))
         gx, gy = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=3) * 0.125, cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=3) * 0.125
         gm = np.sqrt(gx * gx + gy * gy)
         flat = cv2.erode((gm < 2.0).astype(np.uint8), k3) > 0
@@ -432,4 +435,6 @@ def audit_cel_block_cleanliness(
     elif hr_m > w_hr + 1e-9: warnings.append("cel_halo_touka_warning")
     if bm_m > m_bm + 1e-9: defects.append("cel_flat_boiling")
     if pb_m > m_pb + 1e-9: defects.append("cel_pure_black_excess")
-    return _dump({"passed": not defects, "defects": defects, "warnings": warnings, "frame_count": len(u8_seq), "flat_std_255": fs_m, "hp_std_255": hp_m, "edge_10_90_px": ew_m, "chroma_edge_px": cw_m, "halo_excess_ratio": hr_m, "boil_flat_mad": bm_m, "pure_black_ratio": pb_m})
+    sat90_m = round(float(np.mean(sats)), 4) if sats else 0.0
+    if sat90_m > 0.65 + 1e-9: warnings.append("hsv_sat_p90_warn")
+    return _dump({"passed": not defects, "defects": defects, "warnings": warnings, "frame_count": len(u8_seq), "flat_std_255": fs_m, "hp_std_255": hp_m, "edge_10_90_px": ew_m, "chroma_edge_px": cw_m, "halo_excess_ratio": hr_m, "boil_flat_mad": bm_m, "pure_black_ratio": pb_m, "hsv_sat_p90": sat90_m})

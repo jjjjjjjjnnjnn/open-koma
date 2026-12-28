@@ -2,7 +2,7 @@
 """Shared lazy-NumPy pixel helpers for v3 design, satsuei, and identity guards."""
 from __future__ import annotations
 from typing import Any
-__all__ = ["box_mean_2d", "edge_mag_2d", "hsv_to_rgb_np", "luma_bt601", "norm_rgb_01_with_flag", "restore_rgb_dtype", "rgb_to_hsv_np", "to_rgb_f32_01", "to_rgb_f32_255"]
+__all__ = ["antialias_diagonal_edges_rgb", "box_mean_2d", "edge_mag_2d", "hsv_to_rgb_np", "luma_bt601", "norm_rgb_01_with_flag", "restore_rgb_dtype", "rgb_to_hsv_np", "to_rgb_f32_01", "to_rgb_f32_255"]
 def norm_rgb_01_with_flag(image_rgb: Any, *, name: str = "frame", min_hw: int = 3, require_rgb3: bool = False) -> tuple[Any, bool]:
     """Validate HxWx3(|4) image, convert to float32 in [0, 1], and report uint8 origin."""
     import numpy as np
@@ -78,3 +78,32 @@ def edge_mag_2d(gray: Any) -> Any:
     gx, gy = np.zeros_like(gray), np.zeros_like(gray)
     gx[:, 1:-1], gy[1:-1, :] = (gray[:, 2:] - gray[:, :-2]) * 0.5, (gray[2:, :] - gray[:-2, :]) * 0.5
     return np.hypot(gx, gy)
+
+
+def antialias_diagonal_edges_rgb(rgb_f32: Any, *, threshold: float = 18.0, strength: float = 0.30, protect_mask: Any = None) -> Any:
+    """Lightly smooth stair-stepped diagonal edge pixels in HxWx3 float32 [0,255] RGB (uint8-safe)."""
+    import numpy as np
+    src = np.asarray(rgb_f32, dtype=np.float32)
+    if src.ndim != 3 or src.shape[2] != 3 or min(src.shape[:2]) < 4:
+        return src
+    if protect_mask is not None:
+        pm = np.asarray(protect_mask, dtype=np.float32)
+        if pm.shape != src.shape[:2]:
+            raise ValueError(f"protect_mask shape {pm.shape} must match image shape {src.shape[:2]}")
+    else:
+        pm = None
+    y = luma_bt601(src)
+    gm = edge_mag_2d(y)
+    pad = np.pad(src, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    yp = np.pad(y, ((1, 1), (1, 1)), mode="edge")
+    d1 = np.abs(yp[:-2, :-2] - yp[2:, 2:])
+    d2 = np.abs(yp[:-2, 2:] - yp[2:, :-2])
+    ax = np.maximum(np.abs(yp[:-2, 1:-1] - yp[2:, 1:-1]), np.abs(yp[1:-1, :-2] - yp[1:-1, 2:]))
+    diag_mask = (gm > threshold) & (np.abs(d1 - d2) > threshold * 0.4) & (np.minimum(d1, d2) < ax * 0.65)
+    if not np.any(diag_mask):
+        return src
+    avg_diag = (pad[:-2, :-2] + pad[:-2, 2:] + pad[2:, :-2] + pad[2:, 2:]) * 0.25
+    w = diag_mask.astype(np.float32) * float(max(0.0, min(1.0, strength)))
+    if pm is not None:
+        w = w * (1.0 - np.clip(pm, 0.0, 1.0))
+    return src * (1.0 - w[..., None]) + avg_diag * w[..., None]

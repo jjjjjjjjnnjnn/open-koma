@@ -54,6 +54,11 @@ from koma_h3.v3.satsuei.clip_trimmer_v3 import (
     trim_and_concat_plan,
     trim_frames_numpy,
 )
+from koma_h3.v3.satsuei.graphic_insert_v3 import (
+    render_clock_countdown_frames,
+    render_monitor_alert_frames,
+    render_phone_notification_frames,
+)
 from koma_h3.v3.satsuei.homography_satsuei import (
     apply_linear_satsuei_grade,
     composite_warped_signage,
@@ -100,8 +105,11 @@ __all__ = [
     "purify_cel_frame",
     "purify_cel_sequence",
     "render_beat_fx_shot",
+    "render_clock_countdown_frames",
     "render_diegetic_signage_overlay",
     "render_edl_to_mp4_pipe",
+    "render_monitor_alert_frames",
+    "render_phone_notification_frames",
     "solve_homography_4pt",
     "trim_and_concat_plan",
     "trim_frames_numpy",

@@ -333,14 +333,14 @@ def _validate_ledger(path: Path) -> dict[str, Any]:
         return {"kind": "ledger", "target": path.name, "passed": False, "errors": errors + [f"ledger_validation_error:{exc}"]}
 
 
-def _validate_audio_mix(path: Path) -> dict[str, Any]:
+def _validate_audio_mix(path: Path, *, strict_cinema: bool = False) -> dict[str, Any]:
     from koma_h3.v3.audio.comedy_mix_spec import validate_comedy_audio_mix_plan
 
     data, errors = _load_strict_json(path)
     if data is None:
         return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors}
     try:
-        rep = validate_comedy_audio_mix_plan(data)
+        rep = validate_comedy_audio_mix_plan(data, enforce_jl_bridge_crossing=strict_cinema)
         if not rep["passed"]:
             errors.extend(f"audio_mix:{d}" for d in rep["defects"])
         return {
@@ -361,14 +361,14 @@ def _validate_audio_mix(path: Path) -> dict[str, Any]:
         return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors + [f"audio_mix_validation_error:{exc}"]}
 
 
-def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "") -> dict[str, Any]:
+def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "", strict_cinema: bool = False) -> dict[str, Any]:
     from koma_h3.v3.qa.production_preflight import audit_production_bundle_preflight
 
     data, errors = _load_strict_json(path)
     if data is None:
         return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors}
     try:
-        rep = audit_production_bundle_preflight(data, apache_only=apache_only, region=region)
+        rep = audit_production_bundle_preflight(data, apache_only=apache_only, region=region, strict_cinema=strict_cinema)
         if not rep["passed"]:
             errors.extend(f"bundle:{d}" for d in rep["defects"])
         return {
@@ -377,8 +377,45 @@ def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "")
             "timeline_duration_s": rep["timeline_duration_s"], "audio_duration_s": rep["audio_duration_s"],
             "cross_check_defects": rep["cross_check_defects"],
         }
-    except (PermissionError, ValueError, TypeError) as exc:
+    except (PermissionError, ValueError, TypeError, KeyError) as exc:
         return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors + [f"bundle_validation_error:{exc}"]}
+
+
+def _validate_cinema_narrative(path: Path) -> dict[str, Any]:
+    from koma_h3.v3.brain.drama_architect import audit_subtext_dialogue_bible
+    from koma_h3.v3.continuity.director_craft import audit_cinema_grammar
+    from koma_h3.v3.continuity.spatial_stage_contract import audit_spatial_stage_and_180_axis
+    from koma_h3.v3.design.anime_story_demo import audit_anime_story_demo_arc
+    from koma_h3.v3.design.narrative_causality import audit_narrative_causality_and_grammar
+    from koma_h3.v3.qa.vconte_animatic_gate import audit_post_mix_loudness, audit_real_audio_bridges_and_causality, audit_vconte_pre_gpu_gate
+
+    data, errors = _load_strict_json(path)
+    if data is None: return {"kind": "cinema_narrative", "target": path.name, "passed": False, "errors": errors}
+    def _sp(sp: Any) -> dict[str, Any]:
+        if not isinstance(sp, dict) or "floorplan" not in sp or "stations" not in sp: raise ValueError("spatial_stage requires floorplan and stations")
+        return audit_spatial_stage_and_180_axis(sp["floorplan"], sp["stations"])
+    def _ab(amx: Any) -> dict[str, Any]:
+        cuts = data.get("cut_times_s") if data.get("cut_times_s") is not None else (amx.get("cut_times_s", ()) if isinstance(amx, dict) else ())
+        return audit_real_audio_bridges_and_causality(amx, cuts, dialogue_events=data.get("dialogue_events", ()), foley_events=data.get("foley_events", ()))
+    handlers: dict[str, Any] = {
+        "vconte_gate": audit_vconte_pre_gpu_gate, "narrative_structure": audit_narrative_causality_and_grammar,
+        "spatial_stage": _sp, "audio_mix_plan": _ab, "story_arc": audit_anime_story_demo_arc,
+        "cinema_shots": audit_cinema_grammar, "subtext_bible": audit_subtext_dialogue_bible,
+        "loudnorm_report": lambda ln: audit_post_mix_loudness(ln, quiet_ratio=data.get("quiet_ratio")),
+    }
+    allowed = set(handlers) | {"cut_times_s", "dialogue_events", "foley_events", "quiet_ratio"}
+    sections_run: list[str] = []
+    try:
+        for k in sorted(set(data) - allowed): errors.append(f"cinema_unknown_key:{k}")
+        for key, fn in handlers.items():
+            if key not in data: continue
+            if data[key] is None: errors.append(f"cinema_null_section:{key}"); continue
+            sections_run.append(key); rep = fn(data[key])
+            if not rep["passed"]: errors.extend(f"cinema:{d}" for d in rep.get("defects", ()))
+        if not sections_run and not errors: errors.append("cinema_narrative_empty_sections")
+        return {"kind": "cinema_narrative", "target": path.name, "passed": not errors, "errors": errors, "sections_run": sections_run}
+    except (ValueError, TypeError, KeyError) as exc:
+        return {"kind": "cinema_narrative", "target": path.name, "passed": False, "errors": errors + [f"cinema_validation_error:{exc}"], "sections_run": sections_run}
 
 
 def _validate_director_plan(path: Path) -> dict[str, Any]:
@@ -431,6 +468,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--audio-mix", type=Path, default=None, help="Path to declarative comedy audio mix plan JSON.")
     ap.add_argument("--bundle", type=Path, default=None, help="Path to unified production bundle JSON.")
     ap.add_argument("--director-plan", type=Path, default=None, help="Path to Phase 6 director/previz plan JSON.")
+    ap.add_argument("--cinema-narrative", type=Path, default=None, help="Path to Phase 10 narrative/spatial/vconte JSON.")
+    ap.add_argument("--strict-cinema", action="store_true", help="Require narrative_structure, spatial_stage, and vconte_gate on --bundle.")
     ap.add_argument("--region", type=str, default="", help="Optional region code override (for --bundle).")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph/--preset/--provenance/--bundle.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
@@ -452,14 +491,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.ledger is not None:
         checks.append(_validate_ledger(args.ledger))
     if args.audio_mix is not None:
-        checks.append(_validate_audio_mix(args.audio_mix))
+        checks.append(_validate_audio_mix(args.audio_mix, strict_cinema=bool(args.strict_cinema)))
     if args.bundle is not None:
-        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only), region=str(args.region or "")))
+        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only), region=str(args.region or ""), strict_cinema=bool(args.strict_cinema)))
     if args.director_plan is not None:
         checks.append(_validate_director_plan(args.director_plan))
+    if args.cinema_narrative is not None:
+        checks.append(_validate_cinema_narrative(args.cinema_narrative))
 
     if not checks:
-        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, --audio-mix, --bundle, or --director-plan."}
+        err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, --audio-mix, --bundle, --director-plan, or --cinema-narrative."}
         print(json.dumps(err, ensure_ascii=False, allow_nan=False) if args.json else f"[open-koma-qa] FAIL: {err['error']}")
         return 1
 

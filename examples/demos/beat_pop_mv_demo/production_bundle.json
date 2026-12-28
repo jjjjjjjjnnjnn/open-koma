@@ -578,14 +578,17 @@
     "target_lra_min_lu": 9.0,
     "max_true_peak_dbtp": -1.5,
     "mute_native_h3_audio": true,
+    "loudnorm_two_pass_linear": true,
     "validation": {
       "passed": true,
       "defects": [],
+      "warnings": [],
       "total_duration_s": 16.000002,
       "cut_count": 19,
       "ma_drop_count": 2,
       "ma_drop_ratio": 0.075,
       "jl_bridge_count": 1,
+      "real_bridge_ratio": 0.2632,
       "foley_cue_count": 2,
       "dialogue_span_count": 2,
       "allow_intentional_ma_cuts": [
@@ -735,11 +738,13 @@
     "audio_mix_report": {
       "passed": true,
       "defects": [],
+      "warnings": [],
       "total_duration_s": 16.000002,
       "cut_count": 19,
       "ma_drop_count": 2,
       "ma_drop_ratio": 0.075,
       "jl_bridge_count": 1,
+      "real_bridge_ratio": 0.2632,
       "foley_cue_count": 2,
       "dialogue_span_count": 2,
       "allow_intentional_ma_cuts": [
@@ -840,7 +845,8 @@
         "listen_port_closed": true,
         "max_idle_vram_mib": 1500
       }
-    }
+    },
+    "cinema_reports": {}
   },
   "backend_id": "wan22_ti2v_5b",
   "license_policy": "apache_only",

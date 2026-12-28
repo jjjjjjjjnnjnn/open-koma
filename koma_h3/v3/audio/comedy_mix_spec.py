@@ -46,6 +46,7 @@ class FoleyMassCueSpec:
     end_s: float
     mass_class: str = "light_prop"
     hpf_hz: float | None = None
+    triggers_dialogue_index: int | None = None
     def to_dict(self) -> dict[str, Any]: return asdict(self)
 
 
@@ -131,12 +132,16 @@ def _norm_foley_cue(item: Any, idx: int) -> dict[str, Any]:
     mc = _strict_str(m.get("mass_class", "light_prop"), f"foley_cues[{idx}].mass_class")
     raw_hpf = m.get("hpf_hz")
     hpf = (float(PROP_MASS_HPF_HZ[mc]) if mc in PROP_MASS_HPF_HZ else None) if raw_hpf is None else _fin(raw_hpf, f"foley_cues[{idx}].hpf_hz")
-    return {
+    raw_tdi = m.get("triggers_dialogue_index")
+    tdi = None if raw_tdi is None else _strict_int(raw_tdi, f"foley_cues[{idx}].triggers_dialogue_index", lo=0)
+    out: dict[str, Any] = {
         "label": _strict_str(m.get("label", ""), f"foley_cues[{idx}].label"),
         "start_s": _fin(m.get("start_s"), f"foley_cues[{idx}].start_s"),
         "end_s": _fin(m.get("end_s"), f"foley_cues[{idx}].end_s"),
         "mass_class": mc, "hpf_hz": hpf,
     }
+    if tdi is not None: out["triggers_dialogue_index"] = tdi
+    return out
 
 def _norm_dialogue_spans(raw: Any) -> list[list[float]]:
     out: list[list[float]] = []
@@ -148,17 +153,21 @@ def _norm_dialogue_spans(raw: Any) -> list[list[float]]:
 
 def validate_comedy_audio_mix_plan(
     mix_plan: Mapping[str, Any], *, max_ma_total_ratio: float = 0.35, min_tail_fade_s: float = 0.4, max_tail_fade_s: float = 3.0,
+    require_jl_bridge_ratio: float = 0.0, enforce_jl_bridge_crossing: bool = False,
 ) -> dict[str, Any]:
     """Validate declarative comedy audio mix plan (strict types; domain defects reported deterministically)."""
     if not isinstance(mix_plan, Mapping): raise ValueError("mix_plan must be a mapping")
     d = DEFAULT_COMEDY_MIX_DEFAULTS
     max_ma = _fin(max_ma_total_ratio, "max_ma_total_ratio", lo=0.0, hi=1.0)
+    req_br_ratio = _fin(require_jl_bridge_ratio, "require_jl_bridge_ratio", lo=0.0, hi=1.0)
+    strict_br = _strict_bool(enforce_jl_bridge_crossing, "enforce_jl_bridge_crossing") or req_br_ratio > 0.0
     min_fade = _fin(min_tail_fade_s, "min_tail_fade_s", lo=0.0); max_fade = _fin(max_tail_fade_s, "max_tail_fade_s", lo=min_fade)
     total_dur = _fin(mix_plan.get("total_duration_s"), "total_duration_s", lo=0.0, strict_lo=True)
     cuts = [_fin(x, f"cut_times_s[{i}]") for i, x in enumerate(_seq_not_str(mix_plan.get("cut_times_s", ()), "cut_times_s"))]
     has_bgm = _strict_bool(mix_plan.get("has_bgm_bed", True), "has_bgm_bed")
     bgm_bpm = _fin(mix_plan["bgm_bpm"], "bgm_bpm") if "bgm_bpm" in mix_plan else None
     if "mute_native_h3_audio" in mix_plan: _strict_bool(mix_plan["mute_native_h3_audio"], "mute_native_h3_audio")
+    loudnorm_linear = _strict_bool(mix_plan["loudnorm_two_pass_linear"], "loudnorm_two_pass_linear") if "loudnorm_two_pass_linear" in mix_plan else True
     bgm_db = _fin(mix_plan.get("bgm_target_dbfs", d["bgm_target_dbfs"]), "bgm_target_dbfs")
     bgm_hpf = _fin(mix_plan.get("bgm_hpf_hz", d["bgm_hpf_hz"]), "bgm_hpf_hz")
     carve_hz = _fin(mix_plan.get("vocal_carve_hz", d["vocal_carve_hz"]), "vocal_carve_hz")
@@ -174,7 +183,7 @@ def validate_comedy_audio_mix_plan(
     foley_cues = [_norm_foley_cue(x, i) for i, x in enumerate(_seq_not_str(mix_plan.get("foley_cues", ()), "foley_cues"))]
     dlg_spans = _norm_dialogue_spans(mix_plan.get("dialogue_spans_s", ()))
 
-    defects: list[str] = []
+    defects: list[str] = []; warnings: list[str] = []
     if any(t <= 0.0 or t >= total_dur for t in cuts) or any(cuts[i] <= cuts[i - 1] for i in range(1, len(cuts))):
         _add(defects, "invalid_cut_times")
     if not has_bgm and len(cuts) >= 3: _add(defects, "missing_bgm_glue_for_multicut")
@@ -193,24 +202,39 @@ def validate_comedy_audio_mix_plan(
     if any(valid_ma[i][0] < valid_ma[i - 1][1] - _EPS for i in range(1, len(valid_ma))): _add(defects, "ma_drop_overlap")
     ma_ratio = sum(en - st for st, en in valid_ma) / total_dur
     if ma_ratio > max_ma + _EPS: _add(defects, "excessive_ma_drop_ratio")
+    all_spans = [(float(s[0]), float(s[1])) for s in dlg_spans] + [(float(c["start_s"]), float(c["end_s"])) for c in foley_cues]
+    def _crossed(ct_val: float, min_ov: float = 0.08) -> bool:
+        return any(s0 <= ct_val - min_ov + _EPS and s1 >= ct_val + min_ov - _EPS for s0, s1 in all_spans)
     for br in jl_bridges:
         ci, ct, kind, off = br["cut_index"], br["cut_time_s"], br["bridge_kind"], br["offset_s"]
         if (kind not in VALID_BRIDGE_KINDS or ci < 0 or ci >= len(cuts) or ct is None or abs(ct - cuts[ci]) > 0.05 + _EPS or off < 0.05 - _EPS or off > 0.80 + _EPS
                 or (kind == "j_cut" and ct - off < -_EPS) or (kind == "l_cut" and ct + off > total_dur + _EPS)):
             _add(defects, "jl_bridge_unanchored")
+        elif not _crossed(ct, 0.08):
+            _add(defects if strict_br else warnings, "phantom_jl_bridge_no_crossing_span")
+    real_crossed = sum(1 for ct in cuts if _crossed(ct, 0.08))
+    real_br_ratio = (real_crossed / float(len(cuts))) if cuts else 1.0
+    if req_br_ratio > 0.0 and cuts and real_br_ratio < req_br_ratio - _EPS:
+        _add(defects, "insufficient_real_jl_bridge_ratio")
     for cue in foley_cues:
         mc, hpf = cue["mass_class"], cue["hpf_hz"]
         if mc not in PROP_MASS_HPF_HZ or cue["start_s"] < -_EPS or cue["end_s"] > total_dur + _EPS or cue["end_s"] <= cue["start_s"] or hpf is None or hpf < PROP_MASS_HPF_HZ[mc] - _EPS:
             _add(defects, "foley_mass_hpf_violation")
+        if "triggers_dialogue_index" in cue:
+            tdi = cue["triggers_dialogue_index"]
+            if tdi >= len(dlg_spans) or cue["start_s"] > dlg_spans[tdi][0] + _EPS:
+                _add(defects, "sfx_after_reaction_causal_inversion")
     if any(st < -_EPS or en <= st or en > total_dur + _EPS for st, en in dlg_spans): _add(defects, "dialogue_span_out_of_bounds")
     if tail_fade < min_fade - _EPS or tail_fade > min(max_fade, total_dur * 0.5) + _EPS: _add(defects, "tail_fade_out_of_range")
     if min_rev_db > 0.0 or (dlg_spans and (not req_rev or min_rev_db < -24.0)): _add(defects, "dry_mono_dialogue_risk")
     if max_tp > -1.0 or target_lufs > -12.0 or target_lufs < -24.0 or lra_min < 0.0 or lra_min > 30.0: _add(defects, "loudness_target_out_of_range")
+    if not loudnorm_linear: _add(defects, "loudnorm_two_pass_linear_required")
     allow_cuts = [i for i, ct in enumerate(cuts) if any((st - 0.15) <= ct <= (en + 0.15) for st, en in valid_ma)]
     return _dump({
-        "passed": not defects, "defects": defects, "total_duration_s": round(total_dur, 6), "cut_count": len(cuts),
+        "passed": not defects, "defects": defects, "warnings": warnings, "total_duration_s": round(total_dur, 6), "cut_count": len(cuts),
         "ma_drop_count": len(ma_drops), "ma_drop_ratio": round(ma_ratio, 4), "jl_bridge_count": len(jl_bridges),
-        "foley_cue_count": len(foley_cues), "dialogue_span_count": len(dlg_spans), "allow_intentional_ma_cuts": allow_cuts,
+        "real_bridge_ratio": round(real_br_ratio, 4), "foley_cue_count": len(foley_cues),
+        "dialogue_span_count": len(dlg_spans), "allow_intentional_ma_cuts": allow_cuts,
     })
 
 def build_comedy_audio_mix_plan(
@@ -223,6 +247,7 @@ def build_comedy_audio_mix_plan(
     dialogue_spans_s: Sequence[Sequence[float]] = (),
     tail_fade_s: float = 1.2, require_stereo_room_reverb: bool = True, min_dialogue_stereo_reverb_db: float = -18.0,
     target_lufs: float = -18.5, target_lra_min_lu: float = 9.0, max_true_peak_dbtp: float = -1.5, mute_native_h3_audio: bool = True,
+    require_jl_bridge_ratio: float = 0.0, enforce_jl_bridge_crossing: bool = False, loudnorm_two_pass_linear: bool = True,
 ) -> dict[str, Any]:
     """Build and validate a strict RFC-8259 declarative comedy audio mix plan from an edit timeline."""
     total_dur, seg_count, cuts = _extract_timeline_cuts(timeline)
@@ -240,8 +265,11 @@ def build_comedy_audio_mix_plan(
         "target_lufs": _fin(target_lufs, "target_lufs"), "target_lra_min_lu": _fin(target_lra_min_lu, "target_lra_min_lu"),
         "max_true_peak_dbtp": _fin(max_true_peak_dbtp, "max_true_peak_dbtp"),
         "mute_native_h3_audio": _strict_bool(mute_native_h3_audio, "mute_native_h3_audio"),
+        "loudnorm_two_pass_linear": _strict_bool(loudnorm_two_pass_linear, "loudnorm_two_pass_linear"),
     }
-    plan["validation"] = validate_comedy_audio_mix_plan(plan)
+    plan["validation"] = validate_comedy_audio_mix_plan(
+        plan, require_jl_bridge_ratio=require_jl_bridge_ratio, enforce_jl_bridge_crossing=enforce_jl_bridge_crossing,
+    )
     return _dump(plan)
 
 def synthesize_bgm_ducking_envelope(mix_plan: Mapping[str, Any], *, sr: int = 48000) -> dict[str, Any]:
@@ -269,6 +297,23 @@ def synthesize_bgm_ducking_envelope(mix_plan: Mapping[str, Any], *, sr: int = 48
             seg[:r] = (duck_lin + (1.0 - duck_lin) * 0.5 * (1.0 + np.cos(phase))).astype(np.float32)
             seg[seg_len - r:] = (duck_lin + (1.0 - duck_lin) * 0.5 * (1.0 - np.cos(phase))).astype(np.float32)
         env[i0:i1] = np.minimum(env[i0:i1], seg)
+    # Smooth pre-lap / tail-lap ducking (-3.0 dB) on J/L bridge windows.
+    jl_lin = float(10.0 ** (-3.0 / 20.0))
+    for br in mix_plan.get("jl_bridges") or ():
+        ct = float(br["cut_time_s"]); off = float(br["offset_s"])
+        b_s = (ct - off) if br["bridge_kind"] == "j_cut" else ct
+        b_e = ct if br["bridge_kind"] == "j_cut" else (ct + off)
+        i0 = max(0, min(n, int(round(b_s * sr_i)))); i1 = max(i0, min(n, int(round(b_e * sr_i))))
+        if i1 - i0 >= 4:
+            blen = i1 - i0; r = min(blen // 2, max(1, int(round(0.02 * sr_i))))
+            bseg = np.full(blen, jl_lin, dtype=np.float32)
+            if r == 1 and blen >= 3:
+                bseg[0] = np.float32(0.5 * (1.0 + jl_lin)); bseg[-1] = np.float32(0.5 * (1.0 + jl_lin))
+            else:
+                ph = np.linspace(0.0, math.pi, r, dtype=np.float64)
+                bseg[:r] = (jl_lin + (1.0 - jl_lin) * 0.5 * (1.0 + np.cos(ph))).astype(np.float32)
+                bseg[blen - r:] = (jl_lin + (1.0 - jl_lin) * 0.5 * (1.0 - np.cos(ph))).astype(np.float32)
+            env[i0:i1] = np.minimum(env[i0:i1], bseg)
     fade_n = max(1, min(n, int(round(float(mix_plan["tail_fade_s"]) * sr_i))))
     if fade_n == 1: env[-1] = np.float32(0.0)
     else:

@@ -148,7 +148,13 @@ def build_jianying_draft_spec(
             audio_track.append(aseg)
             text_track.append({"segment_id": f"text_{sid}", "kind": "subtitle", "start_us": a_us, "duration_us": a_dur, "end_us": a_us + a_dur, "text": text, "speaker_id": _redact(it["speaker_id"]), "voice_mode": it["voice_mode"]})
         elif it["audio_path"] is not None and it["duration_frames"] > 0:
-            audio_track.append({"segment_id": f"audio_{sid}", "kind": "clip_audio", "start_us": start_us, "duration_us": dur_us, "end_us": start_us + dur_us, "material": f"audio/{sid}.wav", "audio_path": it["audio_path"], "speaker_id": _redact(it["speaker_id"]), "voice_mode": it["voice_mode"]})
+            a0 = max(0, int(it["audio_start_frame"]))
+            if total > 0 and a0 >= total: continue
+            a1 = max(a0 + 1, int(it["audio_end_frame"]))
+            if total > 0: a1 = min(a1, total)
+            if a1 <= a0: continue
+            a_us, a_dur = _us(a0, fps), _us(a1 - a0, fps)
+            audio_track.append({"segment_id": f"audio_{sid}", "kind": "clip_audio", "start_us": a_us, "duration_us": a_dur, "end_us": a_us + a_dur, "material": f"audio/{sid}.wav", "audio_path": it["audio_path"], "speaker_id": _redact(it["speaker_id"]), "voice_mode": it["voice_mode"]})
     total_us = _us(total, fps)
     if eff_bgm is not None:
         audio_track.append({"segment_id": "bgm_main", "kind": "bgm", "start_us": 0, "duration_us": total_us, "end_us": total_us, "material": "audio/bgm.wav", "audio_path": eff_bgm})

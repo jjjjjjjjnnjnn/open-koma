@@ -11,6 +11,11 @@ from koma_h3.v3.qa.real_video_gate import (
     audit_video_provenance,
     compile_anti_stiffness_video_prompt,
 )
+from koma_h3.v3.qa.vconte_animatic_gate import (
+    audit_post_mix_loudness,
+    audit_real_audio_bridges_and_causality,
+    audit_vconte_pre_gpu_gate,
+)
 
 __all__ = [
     "FORBIDDEN_FINAL_VIDEO_SOURCES",
@@ -20,7 +25,10 @@ __all__ = [
     "audit_cut_audio_continuity",
     "audit_edit_timeline_continuity",
     "audit_non_affine_interior_motion",
+    "audit_post_mix_loudness",
     "audit_production_bundle_preflight",
+    "audit_real_audio_bridges_and_causality",
+    "audit_vconte_pre_gpu_gate",
     "audit_video_provenance",
     "build_production_bundle",
     "compile_anti_stiffness_video_prompt",
