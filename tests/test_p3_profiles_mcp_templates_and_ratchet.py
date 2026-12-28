@@ -101,7 +101,7 @@ class TestRuntimeProfiles(unittest.TestCase):
         self.assertEqual(resolve_runtime_profile("local-8gb")["comfyui_args"], ["--reserve-vram", "1.0"])
 
     def test_fail_closed_license_and_region_gates(self) -> None:
-        blocked_cases = (({"apache_only": True}, ""), ({"region": "DE"}, "EU"), ({"region": "EU"}, "EU"), ({"region": "UK"}, "UK"), ({"region": "US"}, "US"), ({"region": "KR"}, "KR"), ({"apache_only": True, "region": "CN"}, "CN"))
+        blocked_cases = (({"apache_only": True}, ""), ({"region": ""}, ""), ({"region": "DE"}, "EU"), ({"region": "EU"}, "EU"), ({"region": "UK"}, "UK"), ({"region": "US"}, "US"), ({"region": "KR"}, "KR"), ({"apache_only": True, "region": "CN"}, "CN"))
         for profile in RUNTIME_PROFILES:
             for kwargs, expected_region in blocked_cases:
                 with self.subTest(profile=profile, kwargs=kwargs):
@@ -110,7 +110,7 @@ class TestRuntimeProfiles(unittest.TestCase):
                                      (False, "apache_only", [], expected_region, bool(kwargs.get("apache_only")), True))
                     self.assertFalse(any(b.startswith("minimax_h3_") for b in cfg["allowed_backends"]))
                     _strict_dumps(cfg)
-            for region in ("CN", ""):
+            for region in ("CN", "JP", "SG"):
                 with self.subTest(profile=profile, opt_in_region=region):
                     cfg = resolve_runtime_profile(profile, apache_only=False, region=region)
                     self.assertEqual((cfg["h3_permitted"], cfg["license_policy"], cfg["requested_license_policy"]), (True, "regional_community_opt_in", "regional_community_opt_in"))

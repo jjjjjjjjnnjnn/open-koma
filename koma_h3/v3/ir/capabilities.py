@@ -174,7 +174,7 @@ def resolve_allowed_backends(apache_only: bool, region: str = "") -> tuple[str, 
             continue
         if norm_region and norm_region in cap["excluded_regions"]:
             continue
-        if norm_region and cap["license_class"] != "permissive" and norm_region not in _KNOWN_PERMITTED_REGIONS:
+        if cap["license_class"] != "permissive" and norm_region not in _KNOWN_PERMITTED_REGIONS:
             continue
         allowed.append(bid)
     return tuple(allowed)
@@ -200,9 +200,9 @@ def assert_backend_allowed(backend_id: str, license_policy: str, region: str = "
         raise PermissionError(
             f"Backend {bid!r} ({cap['spdx']}) is excluded in region {norm_region!r}; use --apache-only."
         )
-    if norm_region and cap["license_class"] != "permissive" and norm_region not in _KNOWN_PERMITTED_REGIONS:
+    if cap["license_class"] != "permissive" and norm_region not in _KNOWN_PERMITTED_REGIONS:
         raise PermissionError(
-            f"Backend {bid!r} ({cap['spdx']}) is fail-closed for unlisted region {norm_region!r}; use --apache-only."
+            f"Backend {bid!r} ({cap['spdx']}) is fail-closed for empty/unlisted region {norm_region!r}; provide an explicit permitted region or use --apache-only."
         )
     return dict(cap)
 

@@ -178,12 +178,12 @@ class TestTomeAndHitstopCraft(unittest.TestCase):
 
 
 class TestProductionBundleAndCLI(unittest.TestCase):
-    def _build_bundle(self, backend_id: str = "wan22_ti2v_5b", license_policy: str = "apache_only") -> dict[str, object]:
+    def _build_bundle(self, backend_id: str = "wan22_ti2v_5b", license_policy: str = "apache_only", region: str = "") -> dict[str, object]:
         shots = [
-            plan_chained_h3_windows("S01", 3.0, backend_id=backend_id, license_policy=license_policy, vram_gb=8.0),
-            plan_chained_h3_windows("S02", 0.9, backend_id=backend_id, license_policy=license_policy, vram_gb=8.0),
-            plan_chained_h3_windows("S03", 2.5, backend_id=backend_id, license_policy=license_policy, vram_gb=8.0),
-            plan_chained_h3_windows("S04", 2.8, backend_id=backend_id, license_policy=license_policy, vram_gb=8.0),
+            plan_chained_h3_windows("S01", 3.0, backend_id=backend_id, license_policy=license_policy, region=region, vram_gb=8.0),
+            plan_chained_h3_windows("S02", 0.9, backend_id=backend_id, license_policy=license_policy, region=region, vram_gb=8.0),
+            plan_chained_h3_windows("S03", 2.5, backend_id=backend_id, license_policy=license_policy, region=region, vram_gb=8.0),
+            plan_chained_h3_windows("S04", 2.8, backend_id=backend_id, license_policy=license_policy, region=region, vram_gb=8.0),
         ]
         # Build timeline durations matching chained shots + optional act break.
         tl = [
@@ -205,6 +205,7 @@ class TestProductionBundleAndCLI(unittest.TestCase):
             audio_mix_plan=mix,
             session_stages=stages,
             apache_only=(license_policy == "apache_only"),
+            region=region,
         )
 
     def test_bundle_roundtrip_cross_checks_and_cli(self) -> None:
@@ -229,8 +230,15 @@ class TestProductionBundleAndCLI(unittest.TestCase):
         r_port = audit_production_bundle_preflight(bad_port)
         self.assertIn("bundle_session_port_not_closed", r_port["cross_check_defects"])
 
-        # --apache-only rejects minimax_h3_a2; apache_only=False still enforces EU region.
-        h3_b = self._build_bundle(backend_id="minimax_h3_a2", license_policy="regional_community_opt_in")
+        # --apache-only rejects minimax_h3_a2; empty region fails closed; explicit CN passes; EU fails closed.
+        h3_b = self._build_bundle(backend_id="minimax_h3_a2", license_policy="regional_community_opt_in", region="CN")
+        self.assertTrue(h3_b["preflight"]["passed"], msg=str(h3_b["preflight"]))
+        self.assertEqual(h3_b["region"], "CN")
+        h3_empty_reg = json.loads(json.dumps(h3_b, allow_nan=False))
+        h3_empty_reg.pop("region", None)
+        r_h3_empty = audit_production_bundle_preflight(h3_empty_reg, apache_only=False)
+        self.assertFalse(r_h3_empty["passed"])
+        self.assertIn("region_policy_violation:minimax_h3_a2", r_h3_empty["defects"])
         r_h3_ap = audit_production_bundle_preflight(h3_b, apache_only=True)
         self.assertFalse(r_h3_ap["passed"])
         self.assertIn("non_apache_backend:minimax_h3_a2", r_h3_ap["defects"])
@@ -292,8 +300,64 @@ class TestProductionBundleAndCLI(unittest.TestCase):
             p_pii.write_text(json.dumps(pii_b, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
 
             self.assertEqual(_run_qa("--bundle", str(p_ok), "--apache-only", "--json").returncode, 0)
+            self.assertEqual(_run_qa("--bundle", str(p_h3), "--region", "CN", "--json").returncode, 0)
+            self.assertEqual(_run_qa("--bundle", str(p_h3), "--region", "EU", "--json").returncode, 1)
             for p in (p_h3, p_bad, p_bom, p_crlf, p_pii):
                 self.assertEqual(_run_qa("--bundle", str(p), "--apache-only", "--json").returncode, 1, msg=p.name)
+
+            # P0: enforce ALL present regions across CLI, bundle, and shot (no silent downgrade).
+            p_shot_cn = tdp / "shot_cn.json"
+            shot_cn = json.loads(json.dumps(h3_empty_reg, allow_nan=False))
+            shot_cn["timeline"][0]["region"] = "CN"
+            p_shot_cn.write_text(json.dumps(shot_cn, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
+            r_cli_eu = _run_qa("--bundle", str(p_shot_cn), "--region", "EU", "--json")
+            self.assertEqual(r_cli_eu.returncode, 1)
+            self.assertIn("bundle:region_policy_violation:minimax_h3_a2", json.loads(r_cli_eu.stdout)["checks"][0]["errors"])
+
+            p_b_eu = tdp / "b_eu.json"
+            b_eu = json.loads(json.dumps(h3_b, allow_nan=False))
+            b_eu["region"] = "EU"
+            p_b_eu.write_text(json.dumps(b_eu, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
+            r_cli_cn = _run_qa("--bundle", str(p_b_eu), "--region", "CN", "--json")
+            self.assertEqual(r_cli_cn.returncode, 1)
+            self.assertIn("bundle:region_policy_violation:minimax_h3_a2", json.loads(r_cli_cn.stdout)["checks"][0]["errors"])
+
+            b_eu_s_cn = json.loads(json.dumps(b_eu, allow_nan=False))
+            b_eu_s_cn["timeline"][0]["region"] = "CN"
+            r_b_eu_s_cn = audit_production_bundle_preflight(b_eu_s_cn)
+            self.assertFalse(r_b_eu_s_cn["passed"])
+            self.assertIn("region_policy_violation:minimax_h3_a2", r_b_eu_s_cn["defects"])
+
+            # P0/P1: reject control chars, whitespace-only, and non-string regions everywhere.
+            for bad_r in ("CN\n", "   "):
+                self.assertEqual(_run_qa("--bundle", str(p_h3), "--region", bad_r, "--json").returncode, 1)
+                bad_br = json.loads(json.dumps(h3_b, allow_nan=False))
+                bad_br["region"] = bad_r
+                self.assertFalse(audit_production_bundle_preflight(bad_br)["passed"])
+                bad_sr = json.loads(json.dumps(h3_b, allow_nan=False))
+                bad_sr["timeline"][0]["region"] = bad_r
+                self.assertFalse(audit_production_bundle_preflight(bad_sr)["passed"])
+                with self.assertRaises(ValueError):
+                    self._build_bundle(backend_id="wan22_ti2v_5b", license_policy="apache_only", region=bad_r)
+            for bad_type in (123, True):
+                bad_bt = json.loads(json.dumps(h3_b, allow_nan=False))
+                bad_bt["region"] = bad_type
+                self.assertFalse(audit_production_bundle_preflight(bad_bt)["passed"])
+                bad_st = json.loads(json.dumps(h3_b, allow_nan=False))
+                bad_st["timeline"][0]["region"] = bad_type
+                self.assertFalse(audit_production_bundle_preflight(bad_st)["passed"])
+            for bad_build_r in (123, True, None):
+                with self.assertRaises(ValueError):
+                    self._build_bundle(backend_id="wan22_ti2v_5b", license_policy="apache_only", region=bad_build_r)  # type: ignore[arg-type]
+
+            # P1: normalization stored in build_production_bundle ("cn" -> "CN", "DE" -> "EU" fail-closed for H3).
+            norm_cn = self._build_bundle(backend_id="minimax_h3_a2", license_policy="regional_community_opt_in", region="cn")
+            self.assertEqual(norm_cn["region"], "CN")
+            self.assertTrue(norm_cn["preflight"]["passed"])
+            norm_de = self._build_bundle(backend_id="wan22_ti2v_5b", license_policy="apache_only", region="DE")
+            self.assertEqual(norm_de["region"], "EU")
+            with self.assertRaises(PermissionError):
+                self._build_bundle(backend_id="minimax_h3_a2", license_policy="regional_community_opt_in", region="DE")
 
 
 if __name__ == "__main__":

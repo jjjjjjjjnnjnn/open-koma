@@ -361,14 +361,14 @@ def _validate_audio_mix(path: Path) -> dict[str, Any]:
         return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors + [f"audio_mix_validation_error:{exc}"]}
 
 
-def _validate_bundle(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
+def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "") -> dict[str, Any]:
     from koma_h3.v3.qa.production_preflight import audit_production_bundle_preflight
 
     data, errors = _load_strict_json(path)
     if data is None:
         return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors}
     try:
-        rep = audit_production_bundle_preflight(data, apache_only=apache_only)
+        rep = audit_production_bundle_preflight(data, apache_only=apache_only, region=region)
         if not rep["passed"]:
             errors.extend(f"bundle:{d}" for d in rep["defects"])
         return {
@@ -392,6 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--ledger", type=Path, default=None, help="Path to continuity ledger JSON for validation.")
     ap.add_argument("--audio-mix", type=Path, default=None, help="Path to declarative comedy audio mix plan JSON.")
     ap.add_argument("--bundle", type=Path, default=None, help="Path to unified production bundle JSON.")
+    ap.add_argument("--region", type=str, default="", help="Optional region code override (for --bundle).")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph/--preset/--provenance/--bundle.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -414,7 +415,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.audio_mix is not None:
         checks.append(_validate_audio_mix(args.audio_mix))
     if args.bundle is not None:
-        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only)))
+        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only), region=str(args.region or "")))
 
     if not checks:
         err = {"schema_version": "1.0", "passed": False, "checks": [], "error": "Provide at least one of --graph, --capsule, --preset, --dialogue, --provenance, --edit-continuity, --ledger, --audio-mix, or --bundle."}

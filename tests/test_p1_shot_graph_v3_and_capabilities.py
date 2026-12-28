@@ -116,8 +116,15 @@ class TestCapabilitiesAndV3IR(unittest.TestCase):
         self.assertIn("wan22_ti2v_5b", apache_allowed)
         self.assertIn("liveportrait_silent", apache_allowed)
 
+        empty_region_allowed = resolve_allowed_backends(apache_only=False, region="")
+        self.assertNotIn("minimax_h3_a2", empty_region_allowed)
+        self.assertNotIn("minimax_h3_a3", empty_region_allowed)
+        self.assertIn("wan22_ti2v_5b", empty_region_allowed)
+
         with self.assertRaises(PermissionError):
             assert_backend_allowed("minimax_h3_a2", "apache_only")
+        with self.assertRaises(PermissionError):
+            assert_backend_allowed("minimax_h3_a2", "regional_community_opt_in", "")
         for reg in ("EU", "DE", "UK", "US", "KR"):
             with self.assertRaises(PermissionError):
                 assert_backend_allowed("minimax_h3_a3", "regional_community_opt_in", region=reg)

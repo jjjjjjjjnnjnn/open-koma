@@ -81,10 +81,10 @@ class TestComedyMixSpecRoundTrip(unittest.TestCase):
         self.assertEqual(DEFAULT_COMEDY_MIX_DEFAULTS["target_lufs"], -18.5)
 
         shots = [
-            plan_chained_h3_windows("S01", 5.0, vram_gb=8.0),
-            plan_chained_h3_windows("S02", 0.92, vram_gb=8.0),
-            plan_chained_h3_windows("S03", 3.0, vram_gb=8.0),
-            plan_chained_h3_windows("S04", 3.0, vram_gb=8.0),
+            plan_chained_h3_windows("S01", 5.0, region="CN", vram_gb=8.0),
+            plan_chained_h3_windows("S02", 0.92, region="CN", vram_gb=8.0),
+            plan_chained_h3_windows("S03", 3.0, region="CN", vram_gb=8.0),
+            plan_chained_h3_windows("S04", 3.0, region="CN", vram_gb=8.0),
         ]
         chained = build_chained_edit_timeline_plan(shots, act_break_after_shot_id="S02")
         self.assertTrue(chained["edit_continuity_preflight"]["passed"])

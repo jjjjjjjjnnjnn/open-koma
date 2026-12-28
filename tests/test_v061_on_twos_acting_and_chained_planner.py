@@ -236,9 +236,9 @@ class TestV061ChainedWindowPlannerAndMarkers(unittest.TestCase):
             speaker_id="alice",
             dialogue_text="Ready to go.",
         )
-        req_default = compile_h3_shot_request(shot, frame0_image="f0.png")
+        req_default = compile_h3_shot_request(shot, frame0_image="f0.png", region="CN")
         self.assertIn("<Image 1>", req_default["compiled_prompt"])
-        req_pic = compile_h3_shot_request(shot, frame0_image="f0.png", comfyui_picture_markers=True)
+        req_pic = compile_h3_shot_request(shot, frame0_image="f0.png", region="CN", comfyui_picture_markers=True)
         self.assertIn("<Picture 1>", req_pic["compiled_prompt"])
         self.assertNotIn("<Image 1>", req_pic["compiled_prompt"])
         self.assertEqual(req_pic["compiled_prompt"], req_pic["h3_route"]["compiled_prompt"])
@@ -251,18 +251,20 @@ class TestV061ChainedWindowPlannerAndMarkers(unittest.TestCase):
             clean_visual_prompt="Character <Image 2> waves at camera.",
         )
         with self.assertRaises(ValueError):
-            compile_h3_shot_request(bad_shot, frame0_image="f0.png", comfyui_picture_markers=True)
+            compile_h3_shot_request(bad_shot, frame0_image="f0.png", region="CN", comfyui_picture_markers=True)
         with self.assertRaises(ValueError):
-            compile_h3_shot_request(bad_shot, frame0_image="", comfyui_picture_markers=True)
+            compile_h3_shot_request(bad_shot, frame0_image="", region="CN", comfyui_picture_markers=True)
 
     def test_plan_chained_windows_licensing_cutaway_and_apache(self) -> None:
         with self.assertRaises(PermissionError):
             plan_chained_h3_windows("s1", 2.0, backend_id="minimax_h3_a2", license_policy="apache_only")
+        with self.assertRaises(PermissionError):
+            plan_chained_h3_windows("s1", 2.0, backend_id="minimax_h3_a2")
         for reg in ("EU", "DE", "UK", "US", "KR"):
             with self.assertRaises(PermissionError):
                 plan_chained_h3_windows("s1", 2.0, backend_id="minimax_h3_a2", region=reg)
 
-        cutaway = plan_chained_h3_windows("S02", 0.9167, backend_id="minimax_h3_a2", vram_gb=8.0)
+        cutaway = plan_chained_h3_windows("S02", 0.9167, backend_id="minimax_h3_a2", region="CN", vram_gb=8.0)
         self.assertTrue(cutaway["fast_cutaway_used"])
         self.assertFalse(cutaway["is_chained"])
         self.assertEqual(cutaway["windows"][0]["raw_frames"], 56)
@@ -271,7 +273,7 @@ class TestV061ChainedWindowPlannerAndMarkers(unittest.TestCase):
         self.assertGreater(cutaway["windows"][0]["trim_start"], 0)
         self.assertEqual(ChainedWindowSpec(**cutaway["windows"][0]).to_dict(), cutaway["windows"][0])
 
-        chained = plan_chained_h3_windows("S01", 128 / 24.0, backend_id="minimax_h3_a2", vram_gb=8.0)
+        chained = plan_chained_h3_windows("S01", 128 / 24.0, backend_id="minimax_h3_a2", region="CN", vram_gb=8.0)
         self.assertTrue(chained["is_chained"])
         self.assertEqual(chained["total_kept_frames"], 128)
         self.assertTrue(chained["zero_mid_shot_jump_cut"])
@@ -283,7 +285,7 @@ class TestV061ChainedWindowPlannerAndMarkers(unittest.TestCase):
             self.assertIn(w["raw_frames"], (56, 73, 90, 107))
             self.assertGreaterEqual(w["raw_frames"] - w["trim_end_excl"], 24)
 
-        big_h3 = plan_chained_h3_windows("S_big", 110 / 24.0, backend_id="minimax_h3_a2", vram_gb=16.0)
+        big_h3 = plan_chained_h3_windows("S_big", 110 / 24.0, backend_id="minimax_h3_a2", region="CN", vram_gb=16.0)
         self.assertFalse(big_h3["is_chained"])
         self.assertEqual(big_h3["windows"][0]["raw_frames"], 141)
 
@@ -293,20 +295,20 @@ class TestV061ChainedWindowPlannerAndMarkers(unittest.TestCase):
         self.assertLessEqual(wan["windows"][0]["raw_frames"], 81)
 
         with self.assertRaises(ValueError):
-            plan_chained_h3_windows("too_long", 40.0, backend_id="minimax_h3_a2", max_windows=2)
+            plan_chained_h3_windows("too_long", 40.0, backend_id="minimax_h3_a2", region="CN", max_windows=2)
         with self.assertRaises(ValueError):
-            plan_chained_h3_windows("bad_fps", 2.0, fps=25)
+            plan_chained_h3_windows("bad_fps", 2.0, region="CN", fps=25)
         with self.assertRaises(ValueError):
-            plan_chained_h3_windows("bad_dur", float("nan"))
+            plan_chained_h3_windows("bad_dur", float("nan"), region="CN")
 
     def test_end_to_end_plan_to_timeline_preflight_pass(self) -> None:
         plans = [
-            plan_chained_h3_windows("S01", 5.3333, backend_id="minimax_h3_a2"),
-            plan_chained_h3_windows("S02", 0.9167, backend_id="minimax_h3_a2"),
-            plan_chained_h3_windows("S03", 2.9167, backend_id="minimax_h3_a2"),
-            plan_chained_h3_windows("S04", 2.6667, backend_id="minimax_h3_a2"),
-            plan_chained_h3_windows("S05", 3.1667, backend_id="minimax_h3_a2"),
-            plan_chained_h3_windows("S06", 3.4167, backend_id="minimax_h3_a2"),
+            plan_chained_h3_windows("S01", 5.3333, backend_id="minimax_h3_a2", region="CN"),
+            plan_chained_h3_windows("S02", 0.9167, backend_id="minimax_h3_a2", region="CN"),
+            plan_chained_h3_windows("S03", 2.9167, backend_id="minimax_h3_a2", region="CN"),
+            plan_chained_h3_windows("S04", 2.6667, backend_id="minimax_h3_a2", region="CN"),
+            plan_chained_h3_windows("S05", 3.1667, backend_id="minimax_h3_a2", region="CN"),
+            plan_chained_h3_windows("S06", 3.4167, backend_id="minimax_h3_a2", region="CN"),
         ]
         built = build_chained_edit_timeline_plan(plans, act_break_after_shot_id="S03")
         self.assertTrue(built["edit_continuity_preflight"]["passed"])

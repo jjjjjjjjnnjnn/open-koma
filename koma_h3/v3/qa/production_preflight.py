@@ -12,7 +12,7 @@ from koma_h3.v3.engines.chained_window_planner import (
     plan_comfyui_multi_model_session,
     validate_continuity_ledger,
 )
-from koma_h3.v3.ir.capabilities import assert_backend_allowed
+from koma_h3.v3.ir.capabilities import assert_backend_allowed, normalize_region
 from koma_h3.v3.qa.continuity_edit_gate import audit_edit_timeline_continuity
 from koma_h3.v3.qa.real_video_gate import audit_video_provenance
 
@@ -58,17 +58,39 @@ def _cum_cuts(items: Sequence[Any]) -> list[float] | None:
     return out
 
 
+def _parse_reg(raw: Any) -> tuple[str | None, bool]:
+    if raw is None:
+        return None, True
+    if not isinstance(raw, str):
+        return None, False
+    try:
+        norm = normalize_region(raw)
+    except ValueError:
+        return None, False
+    if raw != "" and not norm:
+        return None, False
+    return norm, True
+
+def _strict_caller_region(region: Any) -> str:
+    norm = normalize_region(region)
+    if region != "" and not norm:
+        raise ValueError("region must not be whitespace-only")
+    return norm
+
+
 def audit_production_bundle_preflight(
     bundle: Mapping[str, Any], *, apache_only: bool = False, region: str = "", max_audio_timeline_drift_s: float = 0.15,
 ) -> dict[str, Any]:
     """Run all pre-render production checks plus cross-section duration, cut-count/timestamp, license, region, and session guards."""
     if not isinstance(bundle, Mapping): raise ValueError("bundle must be a mapping")
     if not isinstance(apache_only, bool): raise ValueError("apache_only must be bool")
-    if not isinstance(region, str): raise ValueError("region must be str")
+    norm_caller = _strict_caller_region(region)
     max_drift = _fin(max_audio_timeline_drift_s, "max_audio_timeline_drift_s", lo=0.0)
-    bundle_reg = region.strip() or (bundle["region"].strip() if isinstance(bundle.get("region"), str) else "")
+    b_norm, b_ok = _parse_reg(bundle.get("region"))
 
     defects: list[str] = []; cross_defects: list[str] = []; checks_run: list[str] = []
+    if not b_ok:
+        _add(defects, "invalid_region_value")
     for req_key in ("timeline", "continuity_ledger", "audio_mix_plan"):
         if req_key not in bundle or bundle[req_key] is None:
             _add(defects, "bundle_missing_required_section")
@@ -95,16 +117,21 @@ def audit_production_bundle_preflight(
             for d in prov_rep.get("defects", ()): _add(defects, d)
         except (PermissionError, ValueError, TypeError) as exc:
             prov_rep = {"passed": False, "defects": [f"provenance_error:{exc}"]}; _add(defects, "provenance_validation_error")
-        # Enforce license/region independently so provenance errors never mask policy failures.
+        # Enforce license/region independently across ALL present regions so none can mask another.
         for shot in story_shots:
             bid = str(shot.get("backend_id") or "")
-            sreg = shot["region"].strip() if isinstance(shot.get("region"), str) and shot["region"].strip() else bundle_reg
-            if apache_only:
-                try: assert_backend_allowed(bid, "apache_only", sreg)
-                except (PermissionError, ValueError): _add(defects, f"non_apache_backend:{bid}")
-            elif sreg:
-                try: assert_backend_allowed(bid, "regional_community_opt_in", sreg)
-                except (PermissionError, ValueError): _add(defects, f"region_policy_violation:{bid}")
+            s_norm, s_ok = _parse_reg(shot.get("region"))
+            if not s_ok:
+                _add(defects, "invalid_region_value")
+                _add(defects, f"non_apache_backend:{bid}" if apache_only else f"region_policy_violation:{bid}")
+            if not b_ok:
+                _add(defects, f"non_apache_backend:{bid}" if apache_only else f"region_policy_violation:{bid}")
+            candidates = [r for r in (norm_caller, b_norm, s_norm) if r] or [""]
+            policy = "apache_only" if apache_only else "regional_community_opt_in"
+            err_code = f"non_apache_backend:{bid}" if apache_only else f"region_policy_violation:{bid}"
+            for r in candidates:
+                try: assert_backend_allowed(bid, policy, r)
+                except (PermissionError, ValueError): _add(defects, err_code)
     elif "timeline" in bundle and bundle["timeline"] is not None:
         _add(defects, "bundle_missing_required_section")
 
@@ -193,6 +220,7 @@ def build_production_bundle(
         raise ValueError("project_id must be a non-empty string")
     if not isinstance(continuity_ledger, Mapping) or not isinstance(audio_mix_plan, Mapping):
         raise ValueError("continuity_ledger and audio_mix_plan must be mappings")
+    norm_region = _strict_caller_region(region)
     tl_pack = build_chained_edit_timeline_plan(
         shot_plans, origin=origin,
         act_break_after_shot_id=act_break_after_shot_id,
@@ -206,11 +234,13 @@ def build_production_bundle(
         "continuity_ledger": dict(continuity_ledger),
         "audio_mix_plan": dict(audio_mix_plan),
     }
+    if norm_region:
+        bundle["region"] = norm_region
     if shot_ref_bindings is not None:
         bundle["shot_ref_bindings"] = {str(k): list(v) for k, v in shot_ref_bindings.items()}
     if session_stages:
         bundle["session_plan"] = plan_comfyui_multi_model_session(
             session_stages, vram_budget_gb=vram_budget_gb, reserve_vram_gb=reserve_vram_gb,
         )
-    bundle["preflight"] = audit_production_bundle_preflight(bundle, apache_only=apache_only, region=region)
+    bundle["preflight"] = audit_production_bundle_preflight(bundle, apache_only=apache_only, region=norm_region)
     return _dump(bundle)
