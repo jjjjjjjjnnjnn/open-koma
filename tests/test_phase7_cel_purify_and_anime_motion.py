@@ -157,7 +157,7 @@ class TestPhase7CelPurifyAndAnimeMotion(unittest.TestCase):
             fr = np.full((64, 64, 3), 210, dtype=np.uint8)
             fr[16:48, 22:42] = np.uint8(80 + t * 5)
             bad.append(fr)
-        br = audit_anime_motion_fluidity(bad)
+        br = audit_anime_motion_fluidity(bad, strict_border_sym=True)
         self.assertFalse(br["passed"])
         self.assertIn("linear_jelly_stiff_motion", br["defects"])
         self.assertIn("dead_center_frontal_twinning", br["defects"])

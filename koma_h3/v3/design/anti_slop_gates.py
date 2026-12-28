@@ -238,41 +238,54 @@ def audit_centered_portrait_bbox(
     allow_centered_symmetry: bool = False,
     min_area_frac: float = 0.04,
     max_area_frac: float = 0.85,
+    diagnostic_only: bool = False,
 ) -> dict[str, Any]:
-    """Catch dead-center portrait framing via subject bbox even when gradient centroid looks off-center."""
+    """Catch dead-center portrait framing via subject bbox (supports diagnostic_only when mask absent)."""
     import numpy as np
 
-    arr = np.asarray(frame_rgb)
-    if arr.ndim != 3 or arr.shape[2] not in (3, 4) or arr.shape[0] < 4 or arr.shape[1] < 4:
-        raise ValueError(f"Expected HxWx3/4 frame, got {tuple(arr.shape)}")
-    h, w = arr.shape[:2]
+    if not isinstance(diagnostic_only, bool):
+        raise ValueError("diagnostic_only must be bool")
+    rgb = to_rgb_f32_255(frame_rgb, name="frame_rgb", min_hw=4)
+    h, w = rgb.shape[:2]
     if subject_mask is not None:
+        if isinstance(subject_mask, (str, bytes)):
+            raise ValueError("subject_mask must be a 2D or HxWx1 numeric/bool array")
         m = np.asarray(subject_mask)
-        if m.ndim == 3:
+        if m.dtype != np.bool_ and not np.issubdtype(m.dtype, np.integer) and not np.issubdtype(m.dtype, np.floating):
+            raise ValueError(f"invalid subject_mask dtype: {m.dtype}")
+        if m.ndim == 3 and m.shape[2] == 1:
             m = m[..., 0]
-        if m.shape != (h, w):
+        if m.ndim != 2 or m.shape != (h, w):
             raise ValueError(f"subject_mask shape {m.shape} must match {(h, w)}")
+        if np.issubdtype(m.dtype, np.floating) and not bool(np.all(np.isfinite(m))):
+            raise ValueError("subject_mask contains NaN/Inf")
         fg = m > (0.5 if np.issubdtype(m.dtype, np.floating) else 0)
     else:
-        rgb = to_rgb_f32_255(frame_rgb, name="frame_rgb", min_hw=4)
         border = np.concatenate([rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]], axis=0)
         bg = np.median(border, axis=0)
         dist = np.linalg.norm(rgb - bg.reshape(1, 1, 3), axis=-1)
         fg = dist > max(20.0, float(np.percentile(dist, 50)) + 12.0)
 
     area_frac = float(np.mean(fg))
-    if area_frac < min_area_frac or area_frac > max_area_frac:
-        return _dump({"passed": True, "defects": [], "bbox_detected": False, "area_frac": round(area_frac, 4),
+    if area_frac < min_area_frac or area_frac > max_area_frac or not bool(np.any(fg)):
+        return _dump({"passed": True, "defects": [], "warnings": [], "bbox_detected": False, "area_frac": round(area_frac, 4),
                       "bbox_cx": None, "bbox_cy": None, "bbox_xyxy": None})
     ys, xs = np.nonzero(fg)
     x0, x1, y0, y1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
     cx = (0.5 * (x0 + x1)) / max(w - 1, 1)
     cy = (0.5 * (y0 + y1)) / max(h - 1, 1)
     is_centered = (abs(cx - 0.5) <= center_tol_x) and (abs(cy - 0.5) <= center_tol_y)
-    defects = ["centered_portrait_bbox_violation"] if (is_centered and not allow_centered_symmetry) else []
+    defects: list[str] = []
+    warnings: list[str] = []
+    if is_centered and not allow_centered_symmetry:
+        if subject_mask is None and diagnostic_only:
+            warnings.append("centered_portrait_bbox_diagnostic")
+        else:
+            defects.append("centered_portrait_bbox_violation")
     return _dump({
         "passed": not defects,
         "defects": defects,
+        "warnings": warnings,
         "bbox_detected": True,
         "area_frac": round(area_frac, 4),
         "bbox_cx": round(cx, 4),

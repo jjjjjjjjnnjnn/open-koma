@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Eleven deterministic v0.6.1+ koma-bench fixtures plus clean controls (pure stdlib at import; lazy NumPy)."""
+"""Fourteen deterministic v0.6.1+ koma-bench fixtures plus clean controls (pure stdlib at import; lazy NumPy)."""
 from __future__ import annotations
 
 from typing import Any
@@ -16,6 +16,9 @@ V061_DEFECT_CLASSES: tuple[str, ...] = (
     "cel_purify_fuzzy_and_boiling",
     "anime_motion_linear_jelly_and_twinning",
     "longhair_acting_and_bob_ban",
+    "anime_story_demo_two_act_arc",
+    "real_anime_calibrated_gates",
+    "beat_fx_edl_recycling_and_flash",
 )
 
 __all__ = ["V061_DEFECT_CLASSES", "V061_RUNNERS"]
@@ -365,8 +368,8 @@ def _case_anime_motion_linear_jelly_and_twinning() -> tuple[dict[str, Any], dict
         hy = 34 + (t % 4) * 3
         fr[hy:hy + 8, 42:54] = (90, 60, 130)
         clean.append(fr)
-    b = audit_anime_motion_fluidity(bad)
-    c = audit_anime_motion_fluidity(clean)
+    b = audit_anime_motion_fluidity(bad, strict_border_sym=True)
+    c = audit_anime_motion_fluidity(clean, strict_border_sym=True)
     return (
         {
             "defect_class": "anime_motion_linear_jelly_and_twinning",
@@ -407,6 +410,96 @@ def _case_longhair_acting_and_bob_ban() -> tuple[dict[str, Any], dict[str, Any]]
     )
 
 
+def _case_anime_story_demo_two_act_arc() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.design.anime_story_demo import TwoActStoryArcSpec, audit_anime_story_demo_arc
+
+    bad = TwoActStoryArcSpec(
+        primary_location_id="studio", act1_palette_hex=("#1B2A4A",), act2_palette_hex=("#1B2A4A",),
+        pivot_blackout_shot_id="", reveal_shot_id="S04", recurring_props=("mug",),
+        cast_voice_profiles=("v1",), target_lra_lu=3.0,
+        shots=(
+            {"shot_id": "S01", "act": 1, "location_id": "beach", "cadence": "on-1s", "duration_s": 2.0, "props": ["mug"]},
+            {"shot_id": "S02", "act": 1, "location_id": "forest", "cadence": "on-1s", "duration_s": 2.0, "props": []},
+            {"shot_id": "S03", "act": 2, "location_id": "space", "cadence": "on-1s", "duration_s": 2.0, "props": []},
+            {"shot_id": "S04", "act": 2, "location_id": "studio", "cadence": "on-1s", "duration_s": 2.0, "props": []},
+        ),
+        characters=({"hair_style": "short_bob"},),
+    )
+    clean = TwoActStoryArcSpec(
+        primary_location_id="studio", act1_palette_hex=("#1B2A4A", "#2E4057"), act2_palette_hex=("#D97A3E", "#F2C14E"),
+        pivot_blackout_shot_id="S03", reveal_shot_id="S05", recurring_props=("mug",),
+        cast_voice_profiles=("v1", "v2"), target_lra_lu=9.2,
+        shots=(
+            {"shot_id": "S01", "act": 1, "location_id": "studio", "cadence": "tome", "duration_s": 1.2, "props": ["mug"]},
+            {"shot_id": "S02", "act": 1, "location_id": "studio", "cadence": "on-1s", "duration_s": 0.9, "props": []},
+            {"shot_id": "S03", "act": 1, "location_id": "studio", "cadence": "tome", "duration_s": 0.8, "is_blackout": True, "props": []},
+            {"shot_id": "S04", "act": 2, "location_id": "studio", "cadence": "on-1s", "duration_s": 1.0, "props": ["mug"]},
+            {"shot_id": "S05", "act": 2, "location_id": "studio", "cadence": "on-2s", "duration_s": 3.8, "props": ["mug"]},
+        ),
+        characters=({"hair_style": "waist_straight"},),
+    )
+    b, c = audit_anime_story_demo_arc(bad), audit_anime_story_demo_arc(clean)
+    return (
+        {
+            "defect_class": "anime_story_demo_two_act_arc",
+            "detected": (not b["passed"]) and ("stage_teleporting_excess" in b["defects"]) and ("two_act_palette_flip_missing" in b["defects"]) and ("banned_short_bob_hair" in b["defects"]),
+            "defects": list(b["defects"]),
+        },
+        {"defect_class": "anime_story_demo_two_act_arc", "passed": bool(c["passed"]), "defects": list(c["defects"])},
+    )
+
+
+def _case_real_anime_calibrated_gates() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from koma_h3.v3.design.anime_acting_and_staging import audit_anime_motion_fluidity
+    from koma_h3.v3.design.lighting_and_cel import audit_cel_saturation_and_cleanliness
+
+    # Bad: noisy high-frequency checkerboard image fails even composed_scene=True flatness.
+    rng = np.random.default_rng(11)
+    noisy_bad = rng.random((64, 64, 3), dtype=np.float32)
+    b_cel = audit_cel_saturation_and_cleanliness(noisy_bad, composed_scene=True)
+    # Clean: rich composed frame (70% flat + saturated accent) passes composed_scene=True, pan passes sakuga_pan_action.
+    comp = np.full((64, 64, 3), 0.72, dtype=np.float32)
+    comp[8:56, 12:36] = (0.85, 0.25, 0.25)
+    c_cel = audit_cel_saturation_and_cleanliness(comp, composed_scene=True)
+    pan_seq = [np.roll(comp, t * 2, axis=1) for t in range(12)]
+    c_pan = audit_anime_motion_fluidity(pan_seq, motion_mode="sakuga_pan_action", strict_border_sym=False)
+    return (
+        {
+            "defect_class": "real_anime_calibrated_gates",
+            "detected": (not b_cel["passed"]) and ("flat_region_pct_below_cel_floor" in b_cel["defects"]),
+            "defects": list(b_cel["defects"]),
+        },
+        {"defect_class": "real_anime_calibrated_gates", "passed": bool(c_cel["passed"]) and bool(c_pan["passed"]), "defects": list(c_cel["defects"]) + list(c_pan["defects"])},
+    )
+
+
+def _case_beat_fx_edl_recycling_and_flash() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.satsuei.beat_fx_compositor_v3 import BeatFxShotSpec, audit_beat_fx_edl
+
+    # 120 BPM => 0.5s beat spacing.
+    bad = [
+        BeatFxShotSpec(f"s{i}", "act1", i * 0.2 + 0.13, 0.2, "clipA", bloom_flash=0.6)
+        for i in range(5)
+    ]
+    clean = [
+        BeatFxShotSpec("s0", "act1", 0.0, 0.5, "c0", bloom_flash=0.5),
+        BeatFxShotSpec("s1", "act1", 0.5, 0.5, "c1", bloom_flash=0.0),
+        BeatFxShotSpec("s2", "act2", 1.0, 0.5, "c2", bloom_flash=0.5),
+        BeatFxShotSpec("s3", "act2", 1.5, 0.5, "c3", bloom_flash=0.0),
+    ]
+    b = audit_beat_fx_edl(bad, bpm=120.0)
+    c = audit_beat_fx_edl(clean, bpm=120.0)
+    return (
+        {
+            "defect_class": "beat_fx_edl_recycling_and_flash",
+            "detected": (not b["passed"]) and ("beat_fx_excess_shot_recycling" in b["defects"]) and ("beat_fx_wcag_flash_violation" in b["defects"]) and ("beat_fx_single_act_flat" in b["defects"]),
+            "defects": list(b["defects"]),
+        },
+        {"defect_class": "beat_fx_edl_recycling_and_flash", "passed": bool(c["passed"]), "defects": list(c["defects"])},
+    )
+
+
 V061_RUNNERS = (
     _case_internal_jump_cut_timeline,
     _case_cel_ping_pong_vs_on2s,
@@ -419,4 +512,7 @@ V061_RUNNERS = (
     _case_cel_purify_fuzzy_and_boiling,
     _case_anime_motion_linear_jelly_and_twinning,
     _case_longhair_acting_and_bob_ban,
+    _case_anime_story_demo_two_act_arc,
+    _case_real_anime_calibrated_gates,
+    _case_beat_fx_edl_recycling_and_flash,
 )

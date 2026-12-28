@@ -171,17 +171,33 @@ def _downsample_gray_for_flat(gray255: Any, target_h: int, np: Any) -> Any:
 def audit_cel_saturation_and_cleanliness(
     image_rgb: Any,
     *,
-    max_hsv_sat_p90: float = 0.65,
-    min_flat_pct: float = 88.0,
+    max_hsv_sat_p90: float | None = None,
+    min_flat_pct: float | None = None,
     max_r3_over_r1: float = 2.4,
     dark_val_mask_thresh: float = 0.08,
     normalize_flat_scale_h: int = 720,
+    composed_scene: bool = False,
 ) -> dict[str, Any]:
     """Audit anime cel flatness (720p-normalized), speckle ratio (r3/r1), and dark-masked HSV P90 saturation."""
     import numpy as np
 
+    if not isinstance(composed_scene, bool):
+        raise ValueError("composed_scene must be bool")
+    if isinstance(normalize_flat_scale_h, bool) or not isinstance(normalize_flat_scale_h, int):
+        raise ValueError("normalize_flat_scale_h must be int")
+    def _vnum(v: Any, name: str, lo: float, hi: float | None = None) -> float:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+            raise ValueError(f"{name} must be finite numeric, got {v!r}")
+        fv = float(v)
+        if fv < lo or (hi is not None and fv > hi):
+            raise ValueError(f"{name} out of range: {fv}")
+        return fv
+    eff_sat_max = (0.85 if composed_scene else 0.65) if max_hsv_sat_p90 is None else _vnum(max_hsv_sat_p90, "max_hsv_sat_p90", 0.0, 1.0)
+    eff_flat_min = (62.0 if composed_scene else 88.0) if min_flat_pct is None else _vnum(min_flat_pct, "min_flat_pct", 0.0, 100.0)
+    max_r3_r1 = _vnum(max_r3_over_r1, "max_r3_over_r1", 1e-6)
+    dark_thr = _vnum(dark_val_mask_thresh, "dark_val_mask_thresh", 0.0, 1.0)
     rgb = to_rgb_f32_01(image_rgb, min_hw=4)
-    gray255 = _downsample_gray_for_flat(luma_bt601(rgb) * 255.0, int(normalize_flat_scale_h), np)
+    gray255 = _downsample_gray_for_flat(luma_bt601(rgb) * 255.0, normalize_flat_scale_h, np)
     _, sat, val = rgb_to_hsv_np(rgb, hue_scale=360.0)
 
     m1 = box_mean_2d(gray255, 1)
@@ -194,7 +210,7 @@ def audit_cel_saturation_and_cleanliness(
     r1_med = float(np.median(s1[flat_mask])) if flat_mask.any() else 0.0
     r3_med = float(np.median(s3[flat_mask])) if flat_mask.any() else 0.0
     r3_over_r1 = (r3_med / r1_med) if r1_med > 1e-4 else 1.0
-    lit_mask = val >= float(dark_val_mask_thresh)
+    lit_mask = val >= dark_thr
     dark_masked_frac = float(1.0 - lit_mask.mean())
     if lit_mask.any():
         sat_vals = sat[lit_mask]
@@ -208,16 +224,23 @@ def audit_cel_saturation_and_cleanliness(
         raise ValueError("Non-finite cel cleanliness metrics computed")
 
     defects: list[str] = []
-    if sat_p90 > max_hsv_sat_p90:
+    warnings: list[str] = []
+    if sat_p90 > eff_sat_max:
         defects.append("hsv_sat_p90_exceeds_ceiling")
-    if flat_pct < min_flat_pct:
+    elif composed_scene and sat_p90 > 0.75:
+        warnings.append("hsv_sat_p90_composed_warning")
+    if flat_pct < eff_flat_min:
         defects.append("flat_region_pct_below_cel_floor")
-    if r3_over_r1 > max_r3_over_r1:
+    elif composed_scene and flat_pct < 68.0:
+        warnings.append("flat_region_pct_composed_warning")
+    if r3_over_r1 > max_r3_r1:
         defects.append("speckle_r3_over_r1_excessive")
 
     return {
         "passed": not defects,
         "defects": defects,
+        "warnings": warnings,
+        "composed_scene": composed_scene,
         "metrics": {
             "flat_region_pct": round(flat_pct, 4),
             "flat_std_r1": round(r1_med, 4),

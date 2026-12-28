@@ -9,6 +9,12 @@ from koma_h3.v3.satsuei.anime_vfx_overlay import (
     build_storyboard_collage_ref,
     render_diegetic_signage_overlay,
 )
+from koma_h3.v3.satsuei.beat_fx_compositor_v3 import (
+    VALID_COLOR_GRADES,
+    BeatFxShotSpec,
+    audit_beat_fx_edl,
+    render_beat_fx_shot,
+)
 from koma_h3.v3.satsuei.cel_purify_v3 import (
     VALID_DIS_PRESETS,
     VALID_FLAT_MODES,
@@ -48,10 +54,12 @@ from koma_h3.v3.satsuei.homography_satsuei import (
 )
 
 __all__ = [
+    "BeatFxShotSpec",
     "CelPurifyConfig",
     "CelSatsueiConfig",
     "DEFAULT_AUDIO_SAMPLE_RATE",
     "DEFAULT_CONCAT_PROTOCOL_WHITELIST",
+    "VALID_COLOR_GRADES",
     "VALID_DIS_PRESETS",
     "VALID_FLAT_MODES",
     "apply_anime_speed_lines",
@@ -62,6 +70,7 @@ __all__ = [
     "apply_linear_satsuei_grade",
     "apply_low_strength_color_match",
     "apply_saturation_ceiling",
+    "audit_beat_fx_edl",
     "audit_cel_block_cleanliness",
     "audit_ycbcr_color_burn",
     "build_ffmpeg_concat_command",
@@ -76,6 +85,7 @@ __all__ = [
     "order_quad_corners",
     "purify_cel_frame",
     "purify_cel_sequence",
+    "render_beat_fx_shot",
     "render_diegetic_signage_overlay",
     "solve_homography_4pt",
     "trim_and_concat_plan",

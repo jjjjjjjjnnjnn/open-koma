@@ -83,6 +83,7 @@ class CelPurifyConfig:
     darken_deadzone: float = 1.0
     clamp_highlights: bool = True
     cas_sharpness: float = 0.0
+    touka_strength: float = 0.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip(): raise ValueError("name must be non-empty str")
@@ -90,7 +91,7 @@ class CelPurifyConfig:
         if self.ema_dis_preset not in VALID_DIS_PRESETS: raise ValueError(f"invalid ema_dis_preset: {self.ema_dis_preset!r}")
         for b in ("ema_enabled", "chroma_guided_align", "finedehalo_enabled", "clamp_highlights"):
             _bool(getattr(self, b), b)
-        for nm, lo, hi in (("ema_flow_scale", 0.25, 1.0), ("ema_max_alpha", 0.0, 0.9), ("ema_sigma_sad", 0.5, 40.0), ("ema_fb_thresh_px", 0.1, 10.0), ("ema_cut_thr", 1.0, 120.0), ("rgf_sigma_color", 0.5, 120.0), ("rgf_sigma_space", 0.5, 20.0), ("bilat_sigma_color", 0.5, 150.0), ("bilat_sigma_space", 0.5, 30.0), ("guided_eps", 1.0, 10000.0), ("guided_scale", 0.25, 1.0), ("l0_lambda", 1e-5, 0.1), ("l0_kappa", 1.05, 8.0), ("l0_blend", 0.0, 1.0), ("ink_protect_strength", 0.0, 1.0), ("eye_protect_strength", 0.0, 1.0), ("halftone_protect_strength", 0.0, 1.0), ("awarp_luma_depth", 0.0, 4.0), ("awarp_chroma_depth", 0.0, 6.0), ("awarp_mask_sigma", 0.5, 8.0), ("awarp_thresh", 1.0, 255.0), ("chroma_guided_eps", 1.0, 10000.0), ("shock_dt", 0.0, 0.5), ("shock_grad_thr", 0.0, 80.0), ("finedehalo_bright_str", 0.0, 1.5), ("finedehalo_dark_str", 0.0, 1.5), ("darken_strength", 0.0, 1.5), ("darken_deadzone", 0.0, 15.0), ("cas_sharpness", 0.0, 1.0)):
+        for nm, lo, hi in (("ema_flow_scale", 0.25, 1.0), ("ema_max_alpha", 0.0, 0.9), ("ema_sigma_sad", 0.5, 40.0), ("ema_fb_thresh_px", 0.1, 10.0), ("ema_cut_thr", 1.0, 120.0), ("rgf_sigma_color", 0.5, 120.0), ("rgf_sigma_space", 0.5, 20.0), ("bilat_sigma_color", 0.5, 150.0), ("bilat_sigma_space", 0.5, 30.0), ("guided_eps", 1.0, 10000.0), ("guided_scale", 0.25, 1.0), ("l0_lambda", 1e-5, 0.1), ("l0_kappa", 1.05, 8.0), ("l0_blend", 0.0, 1.0), ("ink_protect_strength", 0.0, 1.0), ("eye_protect_strength", 0.0, 1.0), ("halftone_protect_strength", 0.0, 1.0), ("awarp_luma_depth", 0.0, 4.0), ("awarp_chroma_depth", 0.0, 6.0), ("awarp_mask_sigma", 0.5, 8.0), ("awarp_thresh", 1.0, 255.0), ("chroma_guided_eps", 1.0, 10000.0), ("shock_dt", 0.0, 0.5), ("shock_grad_thr", 0.0, 80.0), ("finedehalo_bright_str", 0.0, 1.5), ("finedehalo_dark_str", 0.0, 1.5), ("darken_strength", 0.0, 1.5), ("darken_deadzone", 0.0, 15.0), ("cas_sharpness", 0.0, 1.0), ("touka_strength", 0.0, 0.25)):
             _num(getattr(self, nm), nm, lo=lo, hi=hi)
         for nm, lo, hi in (("rgf_iters", 1, 8), ("bilat_d", 1, 21), ("guided_radius", 1, 16), ("chroma_guided_radius", 1, 12), ("shock_iters", 0, 5)):
             _int(getattr(self, nm), nm, lo=lo, hi=hi)
@@ -264,6 +265,10 @@ def _clamp_cas_gchr(rgb_f32: Any, pre_y: Any, m: dict[str, Any], cfg: CelPurifyC
         al = xip.guidedFilter(np.clip(np.round(y), 0, 255).astype(np.uint8), np.stack([cr, cb], axis=-1), radius=cfg.chroma_guided_radius, eps=cfg.chroma_guided_eps, scale=1.0)
         safe = 1.0 - np.clip(np.maximum(m["eye"], m["ht"]), 0.0, 1.0)
         out = _ycrcb_to_rgb(y, cr * (1.0 - safe) + al[..., 0] * safe, cb * (1.0 - safe) + al[..., 1] * safe, np)
+    if cfg.touka_strength > 0.0:
+        yt = _ycrcb(out)[0]
+        bloom = cv2.GaussianBlur(out * np.clip((yt - 195.0) / 60.0, 0.0, 1.0)[..., None], (0, 0), 3.0)
+        out = np.clip(out + cfg.touka_strength * (bloom * (1.0 - out / 255.0)), 0.0, 255.0)
     return out
 
 
@@ -275,6 +280,7 @@ def _ema_step(u8: Any, prev_u8: Any, prev_ema: Any, dis: Any, cfg: CelPurifyConf
     if float(np.mean(np.abs(yc - yp))) > cfg.ema_cut_thr: return curr_f, 0.0, True
     gc, gp = np.clip(np.round(yc), 0, 255).astype(np.uint8), np.clip(np.round(yp), 0, 255).astype(np.uint8)
     h, w = gc.shape
+    if max(h, w) < 12: return curr_f, 0.0, False
     if cfg.ema_flow_scale >= 0.99:
         fb, ff = dis.calc(gc, gp, None), dis.calc(gp, gc, None)
     else:
@@ -327,6 +333,7 @@ def purify_cel_sequence(
     is_4d = isinstance(frames, np.ndarray) and frames.ndim == 4
     if not is_4d and (not isinstance(frames, Sequence) or not frames): raise ValueError("frames must be a non-empty sequence or 4D array")
     seq_in = [frames[i] for i in range(frames.shape[0])] if is_4d else list(frames)
+    if not seq_in: raise ValueError("frames must be non-empty")
     is_flt = np.issubdtype(np.asarray(seq_in[0]).dtype, np.floating)
     u8_seq, is_unit = _normalize_frame_seq(seq_in, np)
     n = len(u8_seq)
@@ -358,34 +365,37 @@ def purify_cel_sequence(
 
 def audit_cel_block_cleanliness(
     frames: Any, *, max_flat_std_255: float = 1.2, max_edge_10_90_px: float = 2.3,
-    max_halo_excess_ratio: float = 0.18, max_boil_flat_mad: float = 0.45, max_pure_black_ratio: float = 0.035,
+    max_halo_excess_ratio: float = 0.25, halo_warn_ratio: float | None = None,
+    max_boil_flat_mad: float = 0.45, max_pure_black_ratio: float = 0.035,
+    flow_compensate_boil: bool = True,
 ) -> dict[str, Any]:
-    """Measure flat-zone noise, normalized Sobel 0.125 luma/chroma edge width, halo excess, boiling, pure black."""
+    """Measure flat-zone noise, normalized Sobel 0.125 edge width, halo warn/fail, flow-compensated boil, pure black."""
     cv2, np = _cv_np()
     if isinstance(frames, (str, bytes)): raise ValueError("frames must be non-empty")
     u8_seq, _ = _normalize_frame_seq(frames, np)
-    m_fs = _num(max_flat_std_255, "max_flat_std_255", lo=0.0); m_ew = _num(max_edge_10_90_px, "max_edge_10_90_px", lo=0.1)
-    m_hr = _num(max_halo_excess_ratio, "max_halo_excess_ratio", lo=0.0, hi=1.0); m_bm = _num(max_boil_flat_mad, "max_boil_flat_mad", lo=0.0); m_pb = _num(max_pure_black_ratio, "max_pure_black_ratio", lo=0.0, hi=1.0)
+    _bool(flow_compensate_boil, "flow_compensate_boil")
+    m_fs, m_ew = _num(max_flat_std_255, "max_flat_std_255", lo=0.0), _num(max_edge_10_90_px, "max_edge_10_90_px", lo=0.1)
+    m_hr = _num(max_halo_excess_ratio, "max_halo_excess_ratio", lo=0.0, hi=1.0)
+    w_hr = min(0.18, m_hr) if halo_warn_ratio is None else _num(halo_warn_ratio, "halo_warn_ratio", lo=0.0, hi=1.0)
+    if w_hr > m_hr: raise ValueError("halo_warn_ratio must be <= max_halo_excess_ratio")
+    m_bm, m_pb = _num(max_boil_flat_mad, "max_boil_flat_mad", lo=0.0), _num(max_pure_black_ratio, "max_pure_black_ratio", lo=0.0, hi=1.0)
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_FAST) if (flow_compensate_boil and len(u8_seq) >= 2) else None
     k3, k5, k11 = np.ones((3, 3), np.uint8), np.ones((5, 5), np.uint8), np.ones((11, 11), np.uint8)
     fstds: list[float] = []; hpstds: list[float] = []; ews: list[float] = []; cws: list[float] = []; hrs: list[float] = []; pbs: list[float] = []
     prev_y: Any = None; prev_flat: Any = None; boils: list[float] = []
     for u8 in u8_seq:
-        f = u8.astype(np.float32)
-        y, cr, cb = _ycrcb(f)
+        f = u8.astype(np.float32); y, cr, cb = _ycrcb(f)
         gx, gy = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=3) * 0.125, cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=3) * 0.125
         gm = np.sqrt(gx * gx + gy * gy)
         flat = cv2.erode((gm < 2.0).astype(np.uint8), k3) > 0
         if np.any(flat):
             mu = cv2.boxFilter(y, cv2.CV_32F, (5, 5), normalize=True)
-            var = np.maximum(cv2.boxFilter(y * y, cv2.CV_32F, (5, 5), normalize=True) - mu * mu, 0.0)
-            fstds.append(float(np.median(np.sqrt(var[flat]))))
+            fstds.append(float(np.median(np.sqrt(np.maximum(cv2.boxFilter(y * y, cv2.CV_32F, (5, 5), normalize=True) - mu * mu, 0.0)[flat]))))
             hpstds.append(float(np.std((y - cv2.GaussianBlur(y, (0, 0), 1.0))[flat])))
-        else:
-            fstds.append(0.0); hpstds.append(0.0)
+        else: fstds.append(0.0); hpstds.append(0.0)
         e_mask = gm > max(12.0, float(np.max(gm)) * 0.5)
         if np.any(e_mask):
-            dl = cv2.dilate(y, k11) - cv2.erode(y, k11)
-            ews.append(float(np.median(np.clip(0.8 * dl[e_mask] / np.maximum(gm[e_mask], 1e-4), 0.5, 12.0))))
+            ews.append(float(np.median(np.clip(0.8 * (cv2.dilate(y, k11) - cv2.erode(y, k11))[e_mask] / np.maximum(gm[e_mask], 1e-4), 0.5, 12.0))))
             collar = (cv2.dilate(e_mask.astype(np.uint8), k5) > 0) & (~e_mask)
             if np.any(collar):
                 ymed = cv2.medianBlur(np.clip(np.round(y), 0, 255).astype(np.uint8), 5).astype(np.float32)
@@ -403,14 +413,23 @@ def audit_cel_block_cleanliness(
         else: cws.append(1.0)
         pbs.append(float(np.mean(np.max(f, axis=-1) < 5.0)))
         if prev_y is not None and prev_y.shape == y.shape and float(np.mean(np.abs(y - prev_y))) <= 22.0:
-            bf = flat & prev_flat
-            if np.any(bf): boils.append(float(np.mean(np.abs(y[bf] - prev_y[bf]))))
+            py_cmp, pf_cmp = prev_y, prev_flat
+            if dis is not None and max(y.shape) >= 12:
+                h, w = y.shape
+                fb = dis.calc(np.clip(np.round(y), 0, 255).astype(np.uint8), np.clip(np.round(prev_y), 0, 255).astype(np.uint8), None)
+                gx0, gy0 = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+                mx, my = gx0 + fb[..., 0], gy0 + fb[..., 1]
+                py_cmp = cv2.remap(prev_y, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+                pf_cmp = (cv2.remap(prev_flat.astype(np.float32), mx, my, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.5) & (mx >= 1.0) & (mx <= w - 2.0) & (my >= 1.0) & (my <= h - 2.0)
+            bf = flat & pf_cmp
+            if np.any(bf): boils.append(float(np.mean(np.abs(y[bf] - py_cmp[bf]))))
         prev_y, prev_flat = y, flat
     fs_m, hp_m, ew_m, cw_m, hr_m, bm_m, pb_m = (round(float(np.mean(x)), 4) if x else 0.0 for x in (fstds, hpstds, ews, cws, hrs, boils, pbs))
-    defects: list[str] = []
+    defects: list[str] = []; warnings: list[str] = []
     if fs_m > m_fs + 1e-9: defects.append("cel_flat_noise_high")
     if ew_m > m_ew + 1e-9: defects.append("cel_edge_too_fuzzy")
     if hr_m > m_hr + 1e-9: defects.append("cel_halo_excess")
+    elif hr_m > w_hr + 1e-9: warnings.append("cel_halo_touka_warning")
     if bm_m > m_bm + 1e-9: defects.append("cel_flat_boiling")
     if pb_m > m_pb + 1e-9: defects.append("cel_pure_black_excess")
-    return _dump({"passed": not defects, "defects": defects, "frame_count": len(u8_seq), "flat_std_255": fs_m, "hp_std_255": hp_m, "edge_10_90_px": ew_m, "chroma_edge_px": cw_m, "halo_excess_ratio": hr_m, "boil_flat_mad": bm_m, "pure_black_ratio": pb_m})
+    return _dump({"passed": not defects, "defects": defects, "warnings": warnings, "frame_count": len(u8_seq), "flat_std_255": fs_m, "hp_std_255": hp_m, "edge_10_90_px": ew_m, "chroma_edge_px": cw_m, "halo_excess_ratio": hr_m, "boil_flat_mad": bm_m, "pure_black_ratio": pb_m})

@@ -10,6 +10,12 @@ from koma_h3.v3.design.anime_acting_and_staging import (
     compile_sakuga_acting_and_hair_prompt,
     retime_to_anime_spacing_chart,
 )
+from koma_h3.v3.design.anime_story_demo import (
+    AnimeDemoShotSpec,
+    TwoActStoryArcSpec,
+    audit_anime_story_demo_arc,
+    compile_anime_demo_shot_prompt,
+)
 from koma_h3.v3.design.anti_slop_gates import (
     BANNED_DESKTOP_APPLIANCE_PATTERNS,
     FAUX_TEXT_PAPER_PATTERNS,
@@ -116,6 +122,7 @@ from koma_h3.v3.design.prop_ledger import (
 
 __all__ = [
     "ActingChoreographySpec",
+    "AnimeDemoShotSpec",
     "BAKEOFF_AXES",
     "BANNED_DESKTOP_APPLIANCE_PATTERNS",
     "BANNED_SHORT_HAIR_TOKENS",
@@ -149,6 +156,7 @@ __all__ = [
     "StoryboardGridSpec",
     "StyleBakeoffEntry",
     "TomeHoldSpec",
+    "TwoActStoryArcSpec",
     "VALID_COORD_FRAMES",
     "VALID_GENRE_MODES",
     "VALID_GRID_LAYOUTS",
@@ -161,6 +169,7 @@ __all__ = [
     "allocate_versioned_asset_id",
     "audit_acting_choreography_and_rhythm",
     "audit_anime_motion_fluidity",
+    "audit_anime_story_demo_arc",
     "audit_blocking_sketch",
     "audit_cel_ping_pong_vs_limited_cadence",
     "audit_cel_saturation_and_cleanliness",
@@ -190,6 +199,7 @@ __all__ = [
     "audit_visual_prop_count",
     "build_and_audit_storyboard_grid",
     "classify_on_twos_cadence",
+    "compile_anime_demo_shot_prompt",
     "compile_directional_lighting_clause",
     "compile_director_long_take_prompt",
     "compile_neutral_ref_sheet_prompt",

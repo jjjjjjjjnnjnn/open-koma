@@ -172,14 +172,17 @@ def _check_roi(roi: Any, h: int, w: int, name: str) -> tuple[int, int, int, int]
 
 def audit_anime_motion_fluidity(
     frames: Any, *, fps: float = 24.0, intentional_ma_tome: bool = False,
+    motion_mode: str = "tome_acting", subject_mask: Any = None, strict_border_sym: bool = False,
     min_vel_kurtosis: float = 1.5, min_accel_contrast: float = 2.0, max_simul_stop: float = 0.50,
     max_center_sym: float = 0.30, hair_roi: tuple[int, int, int, int] | None = None,
     torso_roi: tuple[int, int, int, int] | None = None, min_hair_lag_frames: int = 2, max_hair_lag_frames: int = 6,
 ) -> dict[str, Any]:
-    """Audit velocity kurtosis, accel contrast, quadrant simultaneous stop, center symmetry, and hair lag."""
+    """Audit velocity kurtosis/mode, accel contrast, quadrant stop, mask-aware center symmetry, and hair lag."""
     import numpy as np
+    if motion_mode not in ("tome_acting", "sakuga_pan_action"): raise ValueError(f"invalid motion_mode: {motion_mode!r}")
     _num(fps, "fps", lo=1.0, hi=120.0)
     _bool(intentional_ma_tome, "intentional_ma_tome")
+    _bool(strict_border_sym, "strict_border_sym")
     mvk = _num(min_vel_kurtosis, "min_vel_kurtosis", lo=-3.0, hi=50.0)
     mac = _num(min_accel_contrast, "min_accel_contrast", lo=0.0, hi=100.0)
     mss = _num(max_simul_stop, "max_simul_stop", lo=0.0, hi=1.0)
@@ -213,11 +216,25 @@ def audit_anime_motion_fluidity(
         simul_stop = float(np.mean(stopped_all[non_tome])) if np.any(non_tome) else 0.0
     else:
         simul_stop = float(np.mean(stopped_all))
+    smask: Any = None
+    if subject_mask is not None:
+        if isinstance(subject_mask, (str, bytes)): raise ValueError("subject_mask must be a 2D or HxWx1 numeric/bool array")
+        m_arr = np.asarray(subject_mask)
+        if m_arr.dtype != np.bool_ and not np.issubdtype(m_arr.dtype, np.integer) and not np.issubdtype(m_arr.dtype, np.floating):
+            raise ValueError(f"invalid subject_mask dtype: {m_arr.dtype}")
+        if m_arr.ndim == 3 and m_arr.shape[2] == 1: m_arr = m_arr[..., 0]
+        if m_arr.ndim != 2 or m_arr.shape != (h, w): raise ValueError(f"subject_mask shape {m_arr.shape} must match {(h, w)}")
+        if np.issubdtype(m_arr.dtype, np.floating) and not bool(np.all(np.isfinite(m_arr))):
+            raise ValueError("subject_mask contains NaN/Inf")
+        smask = (m_arr > (0.5 if np.issubdtype(m_arr.dtype, np.floating) else 0)).astype(np.float64)
     syms: list[float] = []
     for t in range(g.shape[0]):
         fr = g[t]
-        bg = float(np.median(np.concatenate([fr[0, :], fr[-1, :], fr[:, 0], fr[:, -1]])))
-        fg = np.abs(fr - bg)
+        if smask is not None:
+            fg = smask
+        else:
+            bg = float(np.median(np.concatenate([fr[0, :], fr[-1, :], fr[:, 0], fr[:, -1]])))
+            fg = np.abs(fr - bg)
         hw = w // 2
         lf, rf = fg[:, :hw], fg[:, w - hw:][:, ::-1]
         tot_fg = float(np.sum(fg))
@@ -226,10 +243,15 @@ def audit_anime_motion_fluidity(
         sdiff = float(np.mean(np.abs(lf - rf))) / max(float(np.mean(lf + rf)), 1e-4)
         syms.append(max(0.0, 1.0 - sdiff) * min(1.0, c_mass / 0.5))
     center_sym = float(np.median(syms))
-    defects: list[str] = []
-    if kurt < mvk or accel_c < mac: defects.append("linear_jelly_stiff_motion")
+    defects: list[str] = []; warnings: list[str] = []
+    if motion_mode == "sakuga_pan_action":
+        if accel_c < mac and float(np.mean(vel)) < 0.5: defects.append("linear_jelly_stiff_motion")
+    elif kurt < mvk or accel_c < mac:
+        defects.append("linear_jelly_stiff_motion")
     if (not intentional_ma_tome) and simul_stop > mss + 1e-9: defects.append("simultaneous_stop_puppet")
-    if center_sym > mcs + 1e-9: defects.append("dead_center_frontal_twinning")
+    if center_sym > mcs + 1e-9:
+        if smask is not None or strict_border_sym: defects.append("dead_center_frontal_twinning")
+        else: warnings.append("center_sym_border_diagnostic")
     hair_lag: int | None = None; hair_corr: float | None = None
     if (hair_roi is None) != (torso_roi is None): raise ValueError("both hair_roi and torso_roi must be provided together")
     if hair_roi is not None and torso_roi is not None:
@@ -257,8 +279,8 @@ def audit_anime_motion_fluidity(
             hair_lag, hair_corr = best_l, round(best_c, 4)
             if best_l < 0 or best_l < min_l or best_l > max_l or best_c < 0.35: defects.append("hair_followthrough_missing_lag")
     return _dump({
-        "passed": not defects, "defects": defects, "tau_hold": round(tau_hold, 4),
-        "hold_ratio": round(hold_ratio, 4), "vel_kurtosis": round(kurt, 4),
+        "passed": not defects, "defects": defects, "warnings": warnings, "motion_mode": motion_mode,
+        "tau_hold": round(tau_hold, 4), "hold_ratio": round(hold_ratio, 4), "vel_kurtosis": round(kurt, 4),
         "accel_contrast": round(accel_c, 4), "simul_stop_ratio": round(simul_stop, 4),
         "center_sym": round(center_sym, 4), "hair_lag_frames": hair_lag, "hair_lag_corr": hair_corr,
     })
