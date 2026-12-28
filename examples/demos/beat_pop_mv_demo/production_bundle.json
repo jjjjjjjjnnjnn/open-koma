@@ -1,0 +1,848 @@
+{
+  "schema_version": "1.0",
+  "project_id": "neon_arcade_rhythm_study",
+  "deliverable_kind": "final_video",
+  "timeline": [
+    {
+      "id": "MV_01",
+      "kind": "story_shot",
+      "source_path": "assets/MV_01.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_01_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_02",
+      "kind": "story_shot",
+      "source_path": "assets/MV_02.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          10
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 9,
+      "duration_s": 0.416667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_02_W0[0:10]"
+      ]
+    },
+    {
+      "id": "MV_03",
+      "kind": "story_shot",
+      "source_path": "assets/MV_03.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_03_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_04",
+      "kind": "story_shot",
+      "source_path": "assets/MV_04.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          29
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 28,
+      "duration_s": 1.208333,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_04_W0[0:29]"
+      ]
+    },
+    {
+      "id": "MV_05",
+      "kind": "story_shot",
+      "source_path": "assets/MV_05.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_05_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_06",
+      "kind": "story_shot",
+      "source_path": "assets/MV_06.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          10
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 9,
+      "duration_s": 0.416667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_06_W0[0:10]"
+      ]
+    },
+    {
+      "id": "MV_07",
+      "kind": "story_shot",
+      "source_path": "assets/MV_07.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_07_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_08",
+      "kind": "story_shot",
+      "source_path": "assets/MV_08.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          29
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 28,
+      "duration_s": 1.208333,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_08_W0[0:29]"
+      ]
+    },
+    {
+      "id": "MV_09",
+      "kind": "story_shot",
+      "source_path": "assets/MV_09.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_09_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_10",
+      "kind": "story_shot",
+      "source_path": "assets/MV_10.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          9
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 8,
+      "duration_s": 0.375,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_10_W0[0:9]"
+      ]
+    },
+    {
+      "id": "MV_11",
+      "kind": "story_shot",
+      "source_path": "assets/MV_11.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          20
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 19,
+      "duration_s": 0.833333,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_11_W0[0:20]"
+      ]
+    },
+    {
+      "id": "MV_12",
+      "kind": "story_shot",
+      "source_path": "assets/MV_12.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          28
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 27,
+      "duration_s": 1.166667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_12_W0[0:28]"
+      ]
+    },
+    {
+      "id": "MV_13",
+      "kind": "story_shot",
+      "source_path": "assets/MV_13.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          20
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 19,
+      "duration_s": 0.833333,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_13_W0[0:20]"
+      ]
+    },
+    {
+      "id": "MV_14",
+      "kind": "story_shot",
+      "source_path": "assets/MV_14.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          9
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 8,
+      "duration_s": 0.375,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_14_W0[0:9]"
+      ]
+    },
+    {
+      "id": "MV_15",
+      "kind": "story_shot",
+      "source_path": "assets/MV_15.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_15_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_16",
+      "kind": "story_shot",
+      "source_path": "assets/MV_16.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          29
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 28,
+      "duration_s": 1.208333,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_16_W0[0:29]"
+      ]
+    },
+    {
+      "id": "MV_17",
+      "kind": "story_shot",
+      "source_path": "assets/MV_17.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_17_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_18",
+      "kind": "story_shot",
+      "source_path": "assets/MV_18.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          10
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 9,
+      "duration_s": 0.416667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_18_W0[0:10]"
+      ]
+    },
+    {
+      "id": "MV_19",
+      "kind": "story_shot",
+      "source_path": "assets/MV_19.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          19
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 18,
+      "duration_s": 0.791667,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_19_W0[0:19]"
+      ]
+    },
+    {
+      "id": "MV_20",
+      "kind": "story_shot",
+      "source_path": "assets/MV_20.mp4",
+      "source_segments_excl": [
+        [
+          0,
+          29
+        ]
+      ],
+      "first_src_frame": 0,
+      "last_src_frame": 28,
+      "duration_s": 1.208333,
+      "origin": "local_rtx5060_wan22_apache",
+      "backend_id": "wan22_ti2v_5b",
+      "render_source": "video_diffusion",
+      "used_fallback": false,
+      "chained_from": [
+        "MV_20_W0[0:29]"
+      ]
+    }
+  ],
+  "continuity_ledger": {
+    "schema_version": "1.0",
+    "project": "neon-arcade-rhythm-study",
+    "floorplan": {
+      "dark_corridor": {
+        "practical_light_side": "screen-left",
+        "anchor": "neon_exit_sign"
+      },
+      "pop_graphic": {
+        "practical_light_side": "screen-left",
+        "anchor": "key_panel_left"
+      }
+    },
+    "screen_axis": {
+      "dash_direction": "RIGHT -> LEFT"
+    },
+    "prop_ledger": {
+      "arcade_token": {
+        "allowed_scenes": [
+          "dark_corridor",
+          "pop_graphic"
+        ],
+        "forbidden_scenes": [
+          "empty_void"
+        ]
+      },
+      "vinyl_badge": {
+        "allowed_scenes": [
+          "manga_collage",
+          "shattered_mirror"
+        ],
+        "forbidden_scenes": [
+          "dark_corridor"
+        ]
+      }
+    },
+    "banned_base_refs": [
+      "contaminated_full_wrap_halo.png",
+      "refs/old/checker_floor_bad.png"
+    ],
+    "planned_durations_s": [
+      0.791667,
+      0.416667,
+      0.791667,
+      1.208333,
+      0.791667,
+      0.416667,
+      0.791667,
+      1.208333,
+      0.791667,
+      0.375,
+      0.833333,
+      1.166667,
+      0.833333,
+      0.375,
+      0.791667,
+      1.208333,
+      0.791667,
+      0.416667,
+      0.791667,
+      1.208333
+    ]
+  },
+  "audio_mix_plan": {
+    "schema_version": "1.0",
+    "total_duration_s": 16.000002,
+    "segment_count": 20,
+    "cut_times_s": [
+      0.791667,
+      1.208334,
+      2.000001,
+      3.208334,
+      4.000001,
+      4.416668,
+      5.208335,
+      6.416668,
+      7.208335,
+      7.583335,
+      8.416668,
+      9.583335,
+      10.416668,
+      10.791668,
+      11.583335,
+      12.791668,
+      13.583335,
+      14.000002,
+      14.791669
+    ],
+    "has_bgm_bed": true,
+    "bgm_bpm": 150.0,
+    "bgm_target_dbfs": -26.0,
+    "bgm_hpf_hz": 128.0,
+    "vocal_carve_hz": 1350.0,
+    "vocal_carve_db": -3.5,
+    "ma_drops": [
+      {
+        "pocket_id": "ma_1_corridor_drop",
+        "start_s": 2.9083,
+        "end_s": 3.5083,
+        "duck_db": -24.0,
+        "ramp_ms": 35.0,
+        "reason": "beat_drop_pause"
+      },
+      {
+        "pocket_id": "ma_2_mirror_freeze",
+        "start_s": 9.2833,
+        "end_s": 9.8833,
+        "duck_db": -22.0,
+        "ramp_ms": 40.0,
+        "reason": "mirror_stop_pause"
+      }
+    ],
+    "jl_bridges": [
+      {
+        "cut_index": 7,
+        "cut_time_s": 6.416668,
+        "bridge_kind": "j_cut",
+        "offset_s": 0.2,
+        "label": "beat_prelap_hook"
+      }
+    ],
+    "foley_cues": [
+      {
+        "label": "neon_spark_chime",
+        "start_s": 1.8,
+        "end_s": 2.25,
+        "mass_class": "light_prop",
+        "hpf_hz": 250.0
+      },
+      {
+        "label": "arcade_door_slam",
+        "start_s": 6.2,
+        "end_s": 6.75,
+        "mass_class": "heavy_impact",
+        "hpf_hz": 35.0
+      }
+    ],
+    "dialogue_spans_s": [
+      [
+        0.8,
+        1.55
+      ],
+      [
+        10.1,
+        10.9
+      ]
+    ],
+    "tail_fade_s": 1.2,
+    "require_stereo_room_reverb": true,
+    "min_dialogue_stereo_reverb_db": -18.0,
+    "target_lufs": -18.5,
+    "target_lra_min_lu": 9.0,
+    "max_true_peak_dbtp": -1.5,
+    "mute_native_h3_audio": true,
+    "validation": {
+      "passed": true,
+      "defects": [],
+      "total_duration_s": 16.000002,
+      "cut_count": 19,
+      "ma_drop_count": 2,
+      "ma_drop_ratio": 0.075,
+      "jl_bridge_count": 1,
+      "foley_cue_count": 2,
+      "dialogue_span_count": 2,
+      "allow_intentional_ma_cuts": [
+        3,
+        11
+      ]
+    }
+  },
+  "session_plan": {
+    "passed": true,
+    "defects": [],
+    "vram_budget_gb": 8.0,
+    "reserve_vram_gb": 2.0,
+    "comfyui_args": [
+      "--reserve-vram",
+      "2",
+      "--disable-pinned-memory"
+    ],
+    "barrier_count": 2,
+    "actions": [
+      {
+        "action": "run_stage",
+        "stage_id": "bgm_optional_music_bed",
+        "model_family": "acestep",
+        "lease": {
+          "passed": true,
+          "granted": true,
+          "device": "cuda",
+          "owner_engine": "acestep",
+          "yield_llm_vram": false,
+          "usable_vram_gb": 6.0,
+          "free_vram_before_yield_gb": 6.0,
+          "shared_gpu_mem_used_mb": 0.0,
+          "defects": []
+        }
+      },
+      {
+        "action": "http_post_free",
+        "method": "POST",
+        "url": "http://127.0.0.1:8188/free",
+        "body": {
+          "unload_models": true,
+          "free_memory": true
+        },
+        "settle_s": 3.0,
+        "reason": "model_family_switch:acestep->wan22"
+      },
+      {
+        "action": "run_stage",
+        "stage_id": "video_dit",
+        "model_family": "wan22",
+        "lease": {
+          "passed": true,
+          "granted": true,
+          "device": "cuda",
+          "owner_engine": "wan22",
+          "yield_llm_vram": false,
+          "usable_vram_gb": 6.0,
+          "free_vram_before_yield_gb": 6.0,
+          "shared_gpu_mem_used_mb": 0.0,
+          "defects": []
+        }
+      },
+      {
+        "action": "http_post_free",
+        "method": "POST",
+        "url": "http://127.0.0.1:8188/free",
+        "body": {
+          "unload_models": true,
+          "free_memory": true
+        },
+        "settle_s": 3.0,
+        "reason": "model_family_switch:wan22->real_cugan"
+      },
+      {
+        "action": "run_stage",
+        "stage_id": "upscale_cugan",
+        "model_family": "real_cugan",
+        "lease": {
+          "passed": true,
+          "granted": true,
+          "device": "cuda",
+          "owner_engine": "real_cugan",
+          "yield_llm_vram": false,
+          "usable_vram_gb": 6.0,
+          "free_vram_before_yield_gb": 6.0,
+          "shared_gpu_mem_used_mb": 0.0,
+          "defects": []
+        }
+      }
+    ],
+    "render_origins": [
+      "local_rtx5060_wan22_apache"
+    ],
+    "upscale_pipelines": [
+      "real_cugan_2x"
+    ],
+    "exit_assertion": {
+      "listen_port_closed": true,
+      "max_idle_vram_mib": 1500
+    }
+  },
+  "preflight": {
+    "passed": true,
+    "defects": [],
+    "cross_check_defects": [],
+    "checks_run": [
+      "edit_timeline",
+      "video_provenance",
+      "continuity_ledger",
+      "audio_mix",
+      "session_plan"
+    ],
+    "story_shot_count": 20,
+    "timeline_duration_s": 16.000002,
+    "audio_duration_s": 16.000002,
+    "timeline_report": {
+      "passed": true,
+      "defects": [],
+      "story_shot_count": 20,
+      "duration_cv": 0.3542,
+      "bridge_count": 0,
+      "bridge_ratio": 0.0,
+      "origins": [
+        "local_rtx5060_wan22_apache"
+      ],
+      "jump_cut_shots": []
+    },
+    "provenance_report": {
+      "shot_count": 20,
+      "real_video_count": 20,
+      "used_fallback_count": 0,
+      "real_video_ratio": 1.0,
+      "is_final_video": true,
+      "deliverable_kind": "final_video",
+      "passed": true,
+      "defects": []
+    },
+    "ledger_report": {
+      "passed": true,
+      "defects": [],
+      "room_count": 2,
+      "prop_count": 2,
+      "banned_ref_count": 2,
+      "planned_duration_cv": 0.3542
+    },
+    "audio_mix_report": {
+      "passed": true,
+      "defects": [],
+      "total_duration_s": 16.000002,
+      "cut_count": 19,
+      "ma_drop_count": 2,
+      "ma_drop_ratio": 0.075,
+      "jl_bridge_count": 1,
+      "foley_cue_count": 2,
+      "dialogue_span_count": 2,
+      "allow_intentional_ma_cuts": [
+        3,
+        11
+      ]
+    },
+    "session_report": {
+      "passed": true,
+      "defects": [],
+      "vram_budget_gb": 8.0,
+      "reserve_vram_gb": 2.0,
+      "comfyui_args": [
+        "--reserve-vram",
+        "2",
+        "--disable-pinned-memory"
+      ],
+      "barrier_count": 2,
+      "actions": [
+        {
+          "action": "run_stage",
+          "stage_id": "bgm_optional_music_bed",
+          "model_family": "acestep",
+          "lease": {
+            "passed": true,
+            "granted": true,
+            "device": "cuda",
+            "owner_engine": "acestep",
+            "yield_llm_vram": false,
+            "usable_vram_gb": 6.0,
+            "free_vram_before_yield_gb": 6.0,
+            "shared_gpu_mem_used_mb": 0.0,
+            "defects": []
+          }
+        },
+        {
+          "action": "http_post_free",
+          "method": "POST",
+          "url": "http://127.0.0.1:8188/free",
+          "body": {
+            "unload_models": true,
+            "free_memory": true
+          },
+          "settle_s": 3.0,
+          "reason": "model_family_switch:acestep->wan22"
+        },
+        {
+          "action": "run_stage",
+          "stage_id": "video_dit",
+          "model_family": "wan22",
+          "lease": {
+            "passed": true,
+            "granted": true,
+            "device": "cuda",
+            "owner_engine": "wan22",
+            "yield_llm_vram": false,
+            "usable_vram_gb": 6.0,
+            "free_vram_before_yield_gb": 6.0,
+            "shared_gpu_mem_used_mb": 0.0,
+            "defects": []
+          }
+        },
+        {
+          "action": "http_post_free",
+          "method": "POST",
+          "url": "http://127.0.0.1:8188/free",
+          "body": {
+            "unload_models": true,
+            "free_memory": true
+          },
+          "settle_s": 3.0,
+          "reason": "model_family_switch:wan22->real_cugan"
+        },
+        {
+          "action": "run_stage",
+          "stage_id": "upscale_cugan",
+          "model_family": "real_cugan",
+          "lease": {
+            "passed": true,
+            "granted": true,
+            "device": "cuda",
+            "owner_engine": "real_cugan",
+            "yield_llm_vram": false,
+            "usable_vram_gb": 6.0,
+            "free_vram_before_yield_gb": 6.0,
+            "shared_gpu_mem_used_mb": 0.0,
+            "defects": []
+          }
+        }
+      ],
+      "render_origins": [
+        "local_rtx5060_wan22_apache"
+      ],
+      "upscale_pipelines": [
+        "real_cugan_2x"
+      ],
+      "exit_assertion": {
+        "listen_port_closed": true,
+        "max_idle_vram_mib": 1500
+      }
+    }
+  },
+  "backend_id": "wan22_ti2v_5b",
+  "license_policy": "apache_only",
+  "region": ""
+}

@@ -85,3 +85,11 @@ Generation toolchain used locally for these preview frames (no weights bundled h
 - These fan-art preview assets are **NOT re-licensed under `Apache-2.0`** and carry a non-commercial attribution caveat. Do not redistribute them as `Apache-2.0` assets or use them for commercial endorsement.
 - They are **excluded from the Python wheel**: `pyproject.toml` sets `include = ["koma_h3*"]` and excludes `docs*` (and `promo_video/` is outside `koma_h3*`), so built wheels contain zero `docs/` or `promo_video/` media files.
 - Original diagram plates and golden-hour showcase previews (`method.webp`, `step01..04-*.webp`, `gallery-01..04-*.webp`) remain separate from this fan-art carveout.
+
+## 7. Isolated ComfyUI Copyleft & Community Bridge (`integrations/comfyui_copyleft_bridge/`)
+
+Optional ComfyUI ecosystem plugins and external weights are documented strictly behind an air-gap contract in [`integrations/comfyui_copyleft_bridge/LICENSE_BOUNDARY.md`](integrations/comfyui_copyleft_bridge/LICENSE_BOUNDARY.md) and [`bridge_manifest.json`](integrations/comfyui_copyleft_bridge/bridge_manifest.json).
+
+- **Protocol isolation**: External `GPL-3.0` (`ComfyUI`, `ComfyUI-VideoHelperSuite`, `ComfyUI-KJNodes`), `Apache-2.0` (`ComfyUI-GGUF`), `MIT` (`Practical-RIFE`), `MiniMax-H3 Community License` weights, `ACE-Step 1.5 Turbo` (upstream license — check upstream terms before use), and upstream opt-in node packs (`Smooth-Derope`, `LiteCa`, `RefMod`) are accessed exclusively over HTTP JSON (`/prompt`, `/free`, `/history`), subprocess CLI calls, or user-supplied external weights.
+- **Zero re-licensing & wheel exclusion**: Nothing inside `integrations/` is re-licensed as `Apache-2.0`, imported by `koma_h3/`, or packaged in Python wheels (`pyproject.toml` sets `include = ["koma_h3*"]`).
+- **Automated enforcement**: `tests/test_phase5_offline_demo_and_license_isolation.py` verifies via AST scan that zero files under `koma_h3/` import `integrations`, `comfy`, `folder_paths`, or top-level ComfyUI `nodes`.

@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0",
+  "bridge_id": "comfyui_copyleft_bridge",
+  "core_license": "Apache-2.0",
+  "wheel_excluded": true,
+  "imported_by_koma_h3": false,
+  "allowed_isolation_modes": [
+    "http_json_only",
+    "subprocess_only",
+    "external_weights_only"
+  ],
+  "components": [
+    {
+      "name": "ComfyUI",
+      "upstream_license": "GPL-3.0",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt",
+        "/free",
+        "/history"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "ComfyUI-VideoHelperSuite",
+      "upstream_license": "GPL-3.0",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "ComfyUI-KJNodes",
+      "upstream_license": "GPL-3.0",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "ComfyUI-GGUF",
+      "upstream_license": "Apache-2.0",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "Practical-RIFE",
+      "upstream_license": "MIT",
+      "isolation_mode": "subprocess_only",
+      "endpoints_or_interface": [
+        "external_cli_subprocess"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "MiniMax-H3",
+      "upstream_license": "MiniMax-H3 Community License",
+      "isolation_mode": "external_weights_only",
+      "endpoints_or_interface": [
+        "user_supplied_external_weights_via_comfyui"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "Smooth-Derope",
+      "upstream_license": "upstream_opt_in_check_before_use",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "LiteCa",
+      "upstream_license": "upstream_opt_in_check_before_use",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "RefMod",
+      "upstream_license": "upstream_opt_in_check_before_use",
+      "isolation_mode": "http_json_only",
+      "endpoints_or_interface": [
+        "/prompt"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    },
+    {
+      "name": "ACE-Step 1.5 Turbo",
+      "upstream_license": "upstream license — check upstream terms before use",
+      "isolation_mode": "external_weights_only",
+      "endpoints_or_interface": [
+        "user_supplied_external_weights_via_comfyui"
+      ],
+      "wheel_excluded": true,
+      "imported_by_koma_h3": false,
+      "bundled_in_repo": false
+    }
+  ]
+}
