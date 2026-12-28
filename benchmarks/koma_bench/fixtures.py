@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 21 koma-bench defect classes plus controls."""
+"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 24 koma-bench defect classes plus controls."""
 from __future__ import annotations
 
 import json
@@ -478,7 +478,7 @@ def _case_stiff_veo_mannequin() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def run_koma_bench() -> dict[str, Any]:
-    """Run all 21 deterministic defect fixtures and 21 clean controls."""
+    """Run all 24 deterministic defect fixtures and 24 clean controls."""
     runners = (
         _case_360_rim_halo,
         _case_sleeve_bleed,

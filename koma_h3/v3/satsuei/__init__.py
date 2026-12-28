@@ -9,6 +9,14 @@ from koma_h3.v3.satsuei.anime_vfx_overlay import (
     build_storyboard_collage_ref,
     render_diegetic_signage_overlay,
 )
+from koma_h3.v3.satsuei.cel_purify_v3 import (
+    VALID_DIS_PRESETS,
+    VALID_FLAT_MODES,
+    CelPurifyConfig,
+    audit_cel_block_cleanliness,
+    purify_cel_frame,
+    purify_cel_sequence,
+)
 from koma_h3.v3.satsuei.cel_satsuei_v3 import (
     CelSatsueiConfig,
     apply_cel_speckle_scrub,
@@ -40,9 +48,12 @@ from koma_h3.v3.satsuei.homography_satsuei import (
 )
 
 __all__ = [
+    "CelPurifyConfig",
     "CelSatsueiConfig",
     "DEFAULT_AUDIO_SAMPLE_RATE",
     "DEFAULT_CONCAT_PROTOCOL_WHITELIST",
+    "VALID_DIS_PRESETS",
+    "VALID_FLAT_MODES",
     "apply_anime_speed_lines",
     "apply_cel_speckle_scrub",
     "apply_directional_irotresu_and_para",
@@ -51,6 +62,7 @@ __all__ = [
     "apply_linear_satsuei_grade",
     "apply_low_strength_color_match",
     "apply_saturation_ceiling",
+    "audit_cel_block_cleanliness",
     "audit_ycbcr_color_burn",
     "build_ffmpeg_concat_command",
     "build_ffmpeg_concat_manifest",
@@ -62,6 +74,8 @@ __all__ = [
     "compute_movie_timescale",
     "execute_ffmpeg_trim_or_concat",
     "order_quad_corners",
+    "purify_cel_frame",
+    "purify_cel_sequence",
     "render_diegetic_signage_overlay",
     "solve_homography_4pt",
     "trim_and_concat_plan",

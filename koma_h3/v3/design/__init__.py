@@ -1,6 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Clean-room Video Design layer contracts for open-koma v3 (zero heavy imports)."""
 
+from koma_h3.v3.design.anime_acting_and_staging import (
+    BANNED_SHORT_HAIR_TOKENS,
+    LONG_HAIR_ARCHETYPES,
+    VALID_TIMING_CURVES,
+    LongHairCharacterArchetype,
+    audit_anime_motion_fluidity,
+    compile_sakuga_acting_and_hair_prompt,
+    retime_to_anime_spacing_chart,
+)
 from koma_h3.v3.design.anti_slop_gates import (
     BANNED_DESKTOP_APPLIANCE_PATTERNS,
     FAUX_TEXT_PAPER_PATTERNS,
@@ -109,6 +118,7 @@ __all__ = [
     "ActingChoreographySpec",
     "BAKEOFF_AXES",
     "BANNED_DESKTOP_APPLIANCE_PATTERNS",
+    "BANNED_SHORT_HAIR_TOKENS",
     "BeatCutSlotSpec",
     "BlockingSketchSpec",
     "CHEKHOV_MICRO_PROP_PATTERNS",
@@ -124,6 +134,8 @@ __all__ = [
     "FAUX_TEXT_PAPER_PATTERNS",
     "ImpactHitstopSpec",
     "LOFI_REAL_CEL_CAPSULE",
+    "LONG_HAIR_ARCHETYPES",
+    "LongHairCharacterArchetype",
     "MetaphorArcSpec",
     "MicroFeatureSpec",
     "OneTakeAnchorSpec",
@@ -142,11 +154,13 @@ __all__ = [
     "VALID_GRID_LAYOUTS",
     "VALID_GRID_MODES",
     "VALID_PASS_TYPES",
+    "VALID_TIMING_CURVES",
     "VcuBindingSpec",
     "VideoDesignCapsule",
     "YOFUKASHI_NIGHT_CAPSULE",
     "allocate_versioned_asset_id",
     "audit_acting_choreography_and_rhythm",
+    "audit_anime_motion_fluidity",
     "audit_blocking_sketch",
     "audit_cel_ping_pong_vs_limited_cadence",
     "audit_cel_saturation_and_cleanliness",
@@ -179,9 +193,11 @@ __all__ = [
     "compile_directional_lighting_clause",
     "compile_director_long_take_prompt",
     "compile_neutral_ref_sheet_prompt",
+    "compile_sakuga_acting_and_hair_prompt",
     "diff_bible_vs_storyboard",
     "evaluate_cadence_against_plan",
     "plan_beat_synced_mv_cuts",
+    "retime_to_anime_spacing_chart",
     "run_graph_design_preflight",
     "score_style_bakeoff_matrix",
     "suggest_action_match_trim",

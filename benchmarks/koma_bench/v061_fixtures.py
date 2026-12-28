@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Eight deterministic v0.6.1 koma-bench fixtures plus clean controls (pure stdlib at import; lazy NumPy)."""
+"""Eleven deterministic v0.6.1+ koma-bench fixtures plus clean controls (pure stdlib at import; lazy NumPy)."""
 from __future__ import annotations
 
 from typing import Any
@@ -13,6 +13,9 @@ V061_DEFECT_CLASSES: tuple[str, ...] = (
     "director_one_take_metaphor_and_grid",
     "director_prompt_orbit_and_pacing",
     "previz_3d_contract_drift_and_vcu",
+    "cel_purify_fuzzy_and_boiling",
+    "anime_motion_linear_jelly_and_twinning",
+    "longhair_acting_and_bob_ban",
 )
 
 __all__ = ["V061_DEFECT_CLASSES", "V061_RUNNERS"]
@@ -312,6 +315,98 @@ def _case_previz_3d_contract_drift_and_vcu() -> tuple[dict[str, Any], dict[str, 
     )
 
 
+def _case_cel_purify_fuzzy_and_boiling() -> tuple[dict[str, Any], dict[str, Any]]:
+    import cv2
+    import numpy as np
+    from koma_h3.v3.satsuei.cel_purify_v3 import audit_cel_block_cleanliness
+
+    base = np.full((64, 64, 3), 200, dtype=np.uint8)
+    base[16:48, 16:48] = (60, 80, 140)
+    rng = np.random.default_rng(7)
+    clean_seq = [base.copy(), base.copy()]
+    fuzzy = cv2.GaussianBlur(base, (0, 0), 2.2)
+    b0 = np.clip(fuzzy.astype(np.int16) + rng.integers(-6, 7, size=base.shape), 0, 255).astype(np.uint8)
+    b1 = np.clip(fuzzy.astype(np.int16) + rng.integers(-6, 7, size=base.shape), 0, 255).astype(np.uint8)
+    b = audit_cel_block_cleanliness([b0, b1])
+    c = audit_cel_block_cleanliness(clean_seq)
+    return (
+        {
+            "defect_class": "cel_purify_fuzzy_and_boiling",
+            "detected": (not bool(b["passed"])) and ("cel_flat_noise_high" in b["defects"]) and ("cel_edge_too_fuzzy" in b["defects"]),
+            "defects": list(b["defects"]),
+        },
+        {
+            "defect_class": "cel_purify_fuzzy_and_boiling",
+            "passed": bool(c["passed"]),
+            "defects": list(c["defects"]),
+        },
+    )
+
+
+def _case_anime_motion_linear_jelly_and_twinning() -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+    from koma_h3.v3.design.anime_acting_and_staging import audit_anime_motion_fluidity
+
+    bad: list[Any] = []
+    for t in range(16):
+        fr = np.full((64, 64, 3), 210, dtype=np.uint8)
+        cx = 22
+        fr[16:48, cx:cx + 20] = np.uint8(80 + t * 5)
+        bad.append(fr)
+
+    clean: list[Any] = []
+    # Asymmetric diagonal staging with burst + staggered secondary lower-right hair/cape drift.
+    xs = [6, 6, 7, 7, 7, 10, 18, 30, 31, 31, 32, 32, 33, 33, 34, 34]
+    for t, x in enumerate(xs):
+        fr = np.full((64, 64, 3), 210, dtype=np.uint8)
+        fr[10:50, x:x + 12] = (40, 50, 85)
+        fr[20:32, x + 12:x + 20] = (140, 90, 60)
+        # Hair tip keeps drifting in right-bottom quadrant to prevent simultaneous puppet stops.
+        hy = 34 + (t % 4) * 3
+        fr[hy:hy + 8, 42:54] = (90, 60, 130)
+        clean.append(fr)
+    b = audit_anime_motion_fluidity(bad)
+    c = audit_anime_motion_fluidity(clean)
+    return (
+        {
+            "defect_class": "anime_motion_linear_jelly_and_twinning",
+            "detected": (not bool(b["passed"])) and ("linear_jelly_stiff_motion" in b["defects"]) and ("dead_center_frontal_twinning" in b["defects"]),
+            "defects": list(b["defects"]),
+        },
+        {
+            "defect_class": "anime_motion_linear_jelly_and_twinning",
+            "passed": bool(c["passed"]),
+            "defects": list(c["defects"]),
+        },
+    )
+
+
+def _case_longhair_acting_and_bob_ban() -> tuple[dict[str, Any], dict[str, Any]]:
+    from koma_h3.v3.design.anime_acting_and_staging import LongHairCharacterArchetype, compile_sakuga_acting_and_hair_prompt
+
+    b = compile_sakuga_acting_and_hair_prompt(
+        LongHairCharacterArchetype("a_bad", "short_bob", k_segments=5, k_ratio=0.55, damping_zeta=0.38),
+        action_beat="turns toward rainlight", yaw_deg=0.0, counter_tilt_deg=0.0,
+    )
+    c = compile_sakuga_acting_and_hair_prompt(
+        LongHairCharacterArchetype("a_ok", "twintails", k_segments=6, k_ratio=0.58, damping_zeta=0.28),
+        action_beat="turns sharply toward balcony lantern", yaw_deg=28.0, counter_tilt_deg=12.0,
+        foreground_occluder="steel railing edge",
+    )
+    return (
+        {
+            "defect_class": "longhair_acting_and_bob_ban",
+            "detected": (not bool(b["passed"])) and ("banned_short_bob_hair" in b["defects"]) and ("flat_frontal_camera_angle" in b["defects"]),
+            "defects": list(b["defects"]),
+        },
+        {
+            "defect_class": "longhair_acting_and_bob_ban",
+            "passed": bool(c["passed"]),
+            "defects": list(c["defects"]),
+        },
+    )
+
+
 V061_RUNNERS = (
     _case_internal_jump_cut_timeline,
     _case_cel_ping_pong_vs_on2s,
@@ -321,4 +416,7 @@ V061_RUNNERS = (
     _case_director_one_take_metaphor_and_grid,
     _case_director_prompt_orbit_and_pacing,
     _case_previz_3d_contract_drift_and_vcu,
+    _case_cel_purify_fuzzy_and_boiling,
+    _case_anime_motion_linear_jelly_and_twinning,
+    _case_longhair_acting_and_bob_ban,
 )
