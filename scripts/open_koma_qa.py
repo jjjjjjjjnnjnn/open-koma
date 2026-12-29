@@ -405,12 +405,18 @@ def _validate_cinema_narrative(path: Path) -> dict[str, Any]:
     def _tv(tv: Any) -> dict[str, Any]:
         from koma_h3.v3.design.tv_sol_pastel_craft import audit_tv_sol_visual_craft
         return audit_tv_sol_visual_craft(tv)
+    def _bc(bc: Any) -> dict[str, Any]:
+        from koma_h3.v3.satsuei.boutique_clean_cel_v3 import audit_boutique_clean_cel_quality
+        return audit_boutique_clean_cel_quality(bc)
+    def _sk(sk: Any) -> dict[str, Any]:
+        from koma_h3.v3.design.sakuga_action_continuity import audit_sakuga_action_plan
+        return audit_sakuga_action_plan(sk)
     handlers: dict[str, Any] = {
         "vconte_gate": audit_vconte_pre_gpu_gate, "narrative_structure": audit_narrative_causality_and_grammar,
         "spatial_stage": _sp, "audio_mix_plan": _ab, "story_arc": audit_anime_story_demo_arc,
         "cinema_shots": audit_cinema_grammar, "subtext_bible": audit_subtext_dialogue_bible,
         "loudnorm_report": lambda ln: audit_post_mix_loudness(ln, quiet_ratio=data.get("quiet_ratio")),
-        "diegetic_inserts": _di, "tv_sol_craft": _tv,
+        "diegetic_inserts": _di, "tv_sol_craft": _tv, "boutique_clean_cel": _bc, "sakuga_continuity": _sk,
     }
     allowed = set(handlers) | {"cut_times_s", "dialogue_events", "foley_events", "quiet_ratio"}
     sections_run: list[str] = []

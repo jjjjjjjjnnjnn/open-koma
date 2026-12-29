@@ -250,8 +250,16 @@ def audit_production_bundle_preflight(
     def _tv_fn(tv: Any) -> dict[str, Any]:
         from koma_h3.v3.design.tv_sol_pastel_craft import audit_tv_sol_visual_craft
         return audit_tv_sol_visual_craft(tv)
+    def _bc_fn(bc: Any) -> dict[str, Any]:
+        from koma_h3.v3.satsuei.boutique_clean_cel_v3 import audit_boutique_clean_cel_quality
+        return audit_boutique_clean_cel_quality(bc)
+    def _sk_fn(sk: Any) -> dict[str, Any]:
+        from koma_h3.v3.design.sakuga_action_continuity import audit_sakuga_action_plan
+        return audit_sakuga_action_plan(sk)
     _run_opt("diegetic_inserts", _di_fn, "diegetic_inserts_validation_error")
     _run_opt("tv_sol_craft", _tv_fn, "tv_sol_craft_validation_error")
+    _run_opt("boutique_clean_cel", _bc_fn, "boutique_clean_cel_validation_error")
+    _run_opt("sakuga_continuity", _sk_fn, "sakuga_continuity_validation_error")
 
     # Cross-check vconte_gate cut times & durations against timeline / audio_mix_plan / narrative_structure.
     vg = bundle.get("vconte_gate")

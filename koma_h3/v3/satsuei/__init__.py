@@ -18,6 +18,12 @@ from koma_h3.v3.satsuei.beat_fx_compositor_v3 import (
     render_edl_to_mp4_pipe,
     validate_edl_frame_coverage,
 )
+from koma_h3.v3.satsuei.boutique_clean_cel_v3 import (
+    BoutiqueCleanCelSpec,
+    apply_boutique_selective_chroma_cel,
+    apply_sakuga_hitstop_and_clash_accent,
+    audit_boutique_clean_cel_quality,
+)
 from koma_h3.v3.satsuei.clip_harvester_v3 import (
     VALID_ENERGY_TIERS,
     KeyMomentSpec,
@@ -80,6 +86,7 @@ from koma_h3.v3.satsuei.layered_bg_lock_v3 import (
 
 __all__ = [
     "BeatFxShotSpec",
+    "BoutiqueCleanCelSpec",
     "CelPurifyConfig",
     "CelSatsueiConfig",
     "DEFAULT_AUDIO_SAMPLE_RATE",
@@ -91,14 +98,17 @@ __all__ = [
     "VALID_ENERGY_TIERS",
     "VALID_FLAT_MODES",
     "apply_anime_speed_lines",
+    "apply_boutique_selective_chroma_cel",
     "apply_cel_speckle_scrub",
     "apply_directional_irotresu_and_para",
     "apply_ending_breath_fade",
     "apply_impact_frame_and_hitstop",
     "apply_linear_satsuei_grade",
     "apply_low_strength_color_match",
+    "apply_sakuga_hitstop_and_clash_accent",
     "apply_saturation_ceiling",
     "audit_beat_fx_edl",
+    "audit_boutique_clean_cel_quality",
     "audit_cel_block_cleanliness",
     "audit_diegetic_insert_authenticity",
     "audit_sol_bg_lock_and_cadence",

@@ -134,9 +134,17 @@ from koma_h3.v3.design.prop_ledger import (
     audit_prop_conservation,
     audit_visual_prop_count,
 )
+from koma_h3.v3.design.sakuga_action_continuity import (
+    ActionCutSpec,
+    SakugaSequenceSpec,
+    audit_sakuga_action_plan,
+    audit_sakuga_cut_momentum_pixels,
+    trim_clip_head_tail_by_velocity,
+)
 
 __all__ = [
     "ActingChoreographySpec",
+    "ActionCutSpec",
     "AnimeDemoShotSpec",
     "BAKEOFF_AXES",
     "BANNED_DESKTOP_APPLIANCE_PATTERNS",
@@ -169,6 +177,7 @@ __all__ = [
     "PropConservationLedger",
     "PropInventoryEntry",
     "RefSheetAntiHaloSpec",
+    "SakugaSequenceSpec",
     "ShotAxisAnchorSpec",
     "ShotPropUsage",
     "StoryboardGridSpec",
@@ -215,6 +224,8 @@ __all__ = [
     "audit_prop_subtraction",
     "audit_pure_black_lineart_ratio",
     "audit_ref_sheet_anti_halo",
+    "audit_sakuga_action_plan",
+    "audit_sakuga_cut_momentum_pixels",
     "audit_seam_sharpness_step",
     "audit_shot_pair_axis_and_sun_side",
     "audit_static_bg_pixel_ratio",
@@ -237,4 +248,5 @@ __all__ = [
     "run_graph_design_preflight",
     "score_style_bakeoff_matrix",
     "suggest_action_match_trim",
+    "trim_clip_head_tail_by_velocity",
 ]

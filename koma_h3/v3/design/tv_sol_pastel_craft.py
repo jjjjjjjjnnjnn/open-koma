@@ -93,8 +93,13 @@ class TvSolPastelSpec:
         return _dump({**asdict(self), "sat_p90_band": list(self.sat_p90_band), "luma_p05_band": list(self.luma_p05_band), "warm_irotresu_rgb": list(self.warm_irotresu_rgb)})
 
 
+def _smoothstep(lo: float, hi: float, x: Any, np: Any) -> Any:
+    t = np.clip((x - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 def apply_tv_sol_pastel_satsuei(frame_rgb: Any, spec: TvSolPastelSpec | None = None) -> Any:
-    """Lift crushed shadows toward soft pastel floor, cap hsv_sat_p90 <= 0.53, and pull dark ink toward warm irotresu."""
+    """Lift crushed shadows gently, cap hsv_sat_p90 <= 0.53, and desaturate dark tones smoothly along their own hue."""
     import numpy as np
 
     sp = spec if spec is not None else TvSolPastelSpec()
@@ -103,15 +108,17 @@ def apply_tv_sol_pastel_satsuei(frame_rgb: Any, spec: TvSolPastelSpec | None = N
     rgb01, is_u8 = norm_rgb_01_with_flag(frame_rgb, name="frame_rgb", min_hw=4)
     out = rgb01.copy()
 
-    # 1. Soft atmospheric shadow lift toward luma_p05_band[0] + 2.0 (compensated for w_sh).
-    luma255 = luma_bt601(out) * 255.0
-    p05 = float(np.percentile(luma255, 5))
+    # 1. Gentle highlight-safe shadow lift capped at luma_p05_band[0] + 2.0 (protects clean whites val >= 0.88).
+    luma0 = luma_bt601(out)
+    p05 = float(np.percentile(luma0 * 255.0, 5))
     target_p05 = min(sp.luma_p05_band[1], sp.luma_p05_band[0] + 2.0)
     if p05 < target_p05:
         denom = max(0.55, target_p05 / 255.0 + 0.2)
         w_at_p05 = max(0.1, min(1.0, 1.0 - (p05 / 255.0) / denom))
         lift = (target_p05 - p05) / (255.0 * w_at_p05)
-        w_sh = np.clip(1.0 - luma_bt601(out) / denom, 0.0, 1.0)
+        _, _, val0 = rgb_to_hsv_np(out, hue_scale=6.0)
+        hl_guard = 1.0 - _smoothstep(0.84, 0.90, val0, np)
+        w_sh = np.clip(1.0 - luma0 / denom, 0.0, 1.0) * hl_guard
         out = np.clip(out + lift * w_sh[..., None], 0.0, 1.0)
 
     # 2. Compress HSV saturation so p90 <= min(0.53, spec.sat_p90_band[1]).
@@ -123,18 +130,21 @@ def apply_tv_sol_pastel_satsuei(frame_rgb: Any, spec: TvSolPastelSpec | None = N
         sat = np.clip(sat * scale, 0.0, 1.0)
         out = hsv_to_rgb_np(hue6, sat, val)
 
-    # 3. Pull overly saturated dark ink / shadows toward warm-brown/slate irotresu (val <= 0.36 covers audit <= 0.35).
+    # 3. C1 tanh soft-ceiling knee below s_lim along each pixel's own hue (zero cliff, strictly <= s_lim for val<=0.35).
     hue6, sat, val = rgb_to_hsv_np(out, hue_scale=6.0)
     s_lim = min(0.33, sp.max_ink_sat, sp.max_shadow_sat)
-    dark_mask = (val <= 0.36) & (sat > s_lim)
-    if np.any(dark_mask):
+    s_knee = s_lim * 0.72
+    s_span = max(s_lim - s_knee, 1e-4)
+    s_cap = np.where(sat > s_knee, s_knee + s_span * np.tanh(np.maximum(sat - s_knee, 0.0) / s_span), sat)
+    w_val = 1.0 - _smoothstep(0.35, 0.42, val, np)
+    sat_new = sat * (1.0 - w_val) + s_cap * w_val
+    out = hsv_to_rgb_np(hue6, sat_new, val)
+    # Subtle <= 0.12 warm irotresu hint ONLY on mid-bright interior shadows (val in [0.28, 0.42]) with high neon sat.
+    w_iro_band = _smoothstep(0.24, 0.28, val, np) * (1.0 - _smoothstep(0.40, 0.44, val, np))
+    w_iro = 0.12 * w_iro_band * _smoothstep(0.10, 0.35, sat - s_lim, np)
+    if np.any(w_iro > 1e-4):
         iro = np.asarray(sp.warm_irotresu_rgb, dtype=np.float32) / 255.0
-        blend = np.where(dark_mask, 0.72, 0.0).astype(np.float32)[..., None]
-        out = np.clip(out * (1.0 - blend) + iro.reshape(1, 1, 3) * blend, 0.0, 1.0)
-        # Guarantee residual ink/shadow saturation respects ceiling cleanly.
-        h2, s2, v2 = rgb_to_hsv_np(out, hue_scale=6.0)
-        s2 = np.where(v2 <= 0.36, np.minimum(s2, s_lim), s2)
-        out = hsv_to_rgb_np(h2, s2, v2)
+        out = np.clip(out * (1.0 - w_iro[..., None]) + iro.reshape(1, 1, 3) * w_iro[..., None], 0.0, 1.0)
 
     return restore_rgb_dtype(out, is_u8)
 
