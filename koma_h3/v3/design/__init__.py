@@ -95,6 +95,13 @@ from koma_h3.v3.design.tome_and_beat_cut import (
     audit_tome_and_hitstop_craft,
     plan_beat_synced_mv_cuts,
 )
+from koma_h3.v3.design.tv_sol_pastel_craft import (
+    GACHA_OVERDETAIL_TOKENS,
+    TvSolPastelSpec,
+    apply_tv_sol_pastel_satsuei,
+    audit_tv_sol_visual_craft,
+    compile_tv_sol_simplified_prompt,
+)
 from koma_h3.v3.design.director_one_take import (
     BAKEOFF_AXES,
     VALID_GENRE_MODES,
@@ -147,6 +154,7 @@ __all__ = [
     "EndingBreathSpec",
     "ExpressionSheet2x3Spec",
     "FAUX_TEXT_PAPER_PATTERNS",
+    "GACHA_OVERDETAIL_TOKENS",
     "ImpactHitstopSpec",
     "LOFI_REAL_CEL_CAPSULE",
     "LONG_HAIR_ARCHETYPES",
@@ -166,6 +174,7 @@ __all__ = [
     "StoryboardGridSpec",
     "StyleBakeoffEntry",
     "TomeHoldSpec",
+    "TvSolPastelSpec",
     "TwoActStoryArcSpec",
     "VALID_COORD_FRAMES",
     "VALID_COVERAGE_ROLES",
@@ -179,6 +188,7 @@ __all__ = [
     "VcuBindingSpec",
     "VideoDesignCapsule",
     "YOFUKASHI_NIGHT_CAPSULE",
+    "apply_tv_sol_pastel_satsuei",
     "allocate_versioned_asset_id",
     "audit_acting_choreography_and_rhythm",
     "audit_anime_motion_fluidity",
@@ -210,6 +220,7 @@ __all__ = [
     "audit_static_bg_pixel_ratio",
     "audit_tail_braking",
     "audit_tome_and_hitstop_craft",
+    "audit_tv_sol_visual_craft",
     "audit_visual_prop_count",
     "build_and_audit_storyboard_grid",
     "classify_on_twos_cadence",
@@ -218,6 +229,7 @@ __all__ = [
     "compile_director_long_take_prompt",
     "compile_neutral_ref_sheet_prompt",
     "compile_sakuga_acting_and_hair_prompt",
+    "compile_tv_sol_simplified_prompt",
     "diff_bible_vs_storyboard",
     "evaluate_cadence_against_plan",
     "plan_beat_synced_mv_cuts",

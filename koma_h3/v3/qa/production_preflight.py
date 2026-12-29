@@ -87,11 +87,17 @@ def _strict_caller_region(region: Any) -> str:
 def audit_production_bundle_preflight(
     bundle: Mapping[str, Any], *, apache_only: bool = False, region: str = "",
     max_audio_timeline_drift_s: float = 0.15, strict_cinema: bool = False,
+    allow_diegetic_inserts: bool | None = None,
 ) -> dict[str, Any]:
     """Run all pre-render production checks plus cinema causality, spatial 180-axis, story arc, subtext, and V-Conte gates."""
     if not isinstance(bundle, Mapping): raise ValueError("bundle must be a mapping")
     if not isinstance(apache_only, bool): raise ValueError("apache_only must be bool")
     if not isinstance(strict_cinema, bool): raise ValueError("strict_cinema must be bool")
+    if allow_diegetic_inserts is not None and not isinstance(allow_diegetic_inserts, bool):
+        raise ValueError("allow_diegetic_inserts must be bool or None")
+    raw_ad = bundle.get("allow_diegetic_inserts", False)
+    if not isinstance(raw_ad, bool): raise ValueError("bundle.allow_diegetic_inserts must be bool")
+    eff_allow_diegetic = raw_ad if allow_diegetic_inserts is None else allow_diegetic_inserts
     norm_caller = _strict_caller_region(region)
     max_drift = _fin(max_audio_timeline_drift_s, "max_audio_timeline_drift_s", lo=0.0)
     b_norm, b_ok = _parse_reg(bundle.get("region"))
@@ -122,7 +128,7 @@ def audit_production_bundle_preflight(
         dkind = bundle.get("deliverable_kind", "final_video")
         out_name = str(bundle.get("output_name") or "")
         try:
-            prov_rep = audit_video_provenance(story_shots, deliverable_kind=dkind, output_name=out_name)
+            prov_rep = audit_video_provenance(story_shots, deliverable_kind=dkind, output_name=out_name, allow_diegetic_inserts=eff_allow_diegetic)
             for d in prov_rep.get("defects", ()): _add(defects, d)
         except (PermissionError, ValueError, TypeError, KeyError) as exc:
             prov_rep = {"passed": False, "defects": [f"provenance_error:{exc}"]}; _add(defects, "provenance_validation_error")
@@ -237,6 +243,15 @@ def audit_production_bundle_preflight(
     _run_opt("story_arc", audit_anime_story_demo_arc, "story_arc_validation_error")
     _run_opt("cinema_shots", audit_cinema_grammar, "cinema_shots_validation_error")
     _run_opt("subtext_bible", audit_subtext_dialogue_bible, "subtext_bible_validation_error")
+    def _di_fn(di: Any) -> dict[str, Any]:
+        from koma_h3.v3.satsuei.diegetic_insert_compositor_v3 import audit_diegetic_insert_authenticity
+        if not isinstance(di, Mapping) or "frames" not in di or "quad_px" not in di: raise ValueError("diegetic_inserts requires frames and quad_px")
+        return audit_diegetic_insert_authenticity(di["frames"], di["quad_px"])
+    def _tv_fn(tv: Any) -> dict[str, Any]:
+        from koma_h3.v3.design.tv_sol_pastel_craft import audit_tv_sol_visual_craft
+        return audit_tv_sol_visual_craft(tv)
+    _run_opt("diegetic_inserts", _di_fn, "diegetic_inserts_validation_error")
+    _run_opt("tv_sol_craft", _tv_fn, "tv_sol_craft_validation_error")
 
     # Cross-check vconte_gate cut times & durations against timeline / audio_mix_plan / narrative_structure.
     vg = bundle.get("vconte_gate")

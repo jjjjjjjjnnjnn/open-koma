@@ -56,6 +56,15 @@ ENGINE_CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
         "requires_insightface": False,
         "engine_tier": "tier_1_code_only",
     },
+    "diegetic_homography_insert": {
+        "spdx": "Apache-2.0",
+        "license_class": "permissive",
+        "excluded_regions": (),
+        "vram_est_mib": 0,
+        "supports_native_4k": True,
+        "requires_insightface": False,
+        "engine_tier": "tier_1_code_only",
+    },
     "liveportrait_silent": {
         "spdx": "MIT",
         "license_class": "permissive",

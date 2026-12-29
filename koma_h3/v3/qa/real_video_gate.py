@@ -102,55 +102,66 @@ def _is_negated_prefix(prefix: str) -> bool:
 def audit_video_provenance(
     shot_manifest: Sequence[Mapping[str, Any]], *, deliverable_kind: str = "final_video",
     min_real_video_ratio: float = 1.0, output_name: str = "",
+    allow_diegetic_inserts: bool = False, max_diegetic_insert_ratio: float = 0.35,
 ) -> dict[str, Any]:
-    """Fail-closed provenance audit banning non-diffusion fallbacks from final videos."""
+    """Fail-closed provenance audit banning non-diffusion fallbacks (optional bounded diegetic homography inserts)."""
     if isinstance(shot_manifest, (str, bytes)) or not isinstance(shot_manifest, Sequence) or not shot_manifest:
         raise ValueError("shot_manifest must be a non-empty sequence of mappings")
     if not isinstance(deliverable_kind, str) or deliverable_kind not in ("final_video", "animatic"):
         raise ValueError(f"deliverable_kind must be 'final_video' or 'animatic', got {deliverable_kind!r}")
-    if not isinstance(output_name, str):
-        raise ValueError(f"output_name must be a string, got {type(output_name).__name__}")
+    if not isinstance(output_name, str): raise ValueError(f"output_name must be a string, got {type(output_name).__name__}")
+    if not isinstance(allow_diegetic_inserts, bool): raise ValueError("allow_diegetic_inserts must be a bool")
     min_ratio = _num(min_real_video_ratio, "min_real_video_ratio", lo=0.0, hi=1.0)
-    real_video_count = used_fallback_count = 0
+    max_d_ratio = _num(max_diegetic_insert_ratio, "max_diegetic_insert_ratio", lo=0.0, hi=0.5)
+    real_video_count = used_fallback_count = diegetic_count = 0
     defects: list[str] = []
-
     for idx, shot in enumerate(shot_manifest):
-        if not isinstance(shot, Mapping):
-            raise ValueError(f"shot_manifest[{idx}] must be a mapping, got {type(shot).__name__}")
+        if not isinstance(shot, Mapping): raise ValueError(f"shot_manifest[{idx}] must be a mapping, got {type(shot).__name__}")
         rs = _opt_str(shot.get("render_source"), f"shot_manifest[{idx}].render_source")
         bid = _opt_str(shot.get("backend_id"), f"shot_manifest[{idx}].backend_id")
         if "used_fallback" in shot:
-            uf_raw = shot["used_fallback"]
-            if not isinstance(uf_raw, bool):
-                raise ValueError(f"shot_manifest[{idx}].used_fallback must be a bool, got {uf_raw!r}")
-            used_fb = uf_raw
-        else:
-            used_fb = False
+            if not isinstance(shot["used_fallback"], bool): raise ValueError(f"shot_manifest[{idx}].used_fallback must be a bool, got {shot['used_fallback']!r}")
+            used_fb = shot["used_fallback"]
+        else: used_fb = False
         used_fallback_count += int(used_fb)
         if rs == "video_diffusion" and bid in REAL_VIDEO_DIFFUSION_BACKENDS and not used_fb:
             real_video_count += 1
+        elif allow_diegetic_inserts and rs == "diegetic_homography_insert":
+            diegetic_count += 1
+            qar = shot.get("quad_area_ratio")
+            ok_q = not isinstance(qar, bool) and isinstance(qar, (int, float)) and math.isfinite(float(qar)) and 0.0 < float(qar) <= 0.65
+            if bid != "diegetic_homography_insert" or used_fb or not ok_q or shot.get("has_painted_plate") is not True:
+                _add_unique(defects, "diegetic_insert_invalid_metadata")
+                if bid != "diegetic_homography_insert" and deliverable_kind == "final_video":
+                    _add_unique(defects, "non_diffusion_backend_in_final_video")
+            continue
         if deliverable_kind == "final_video":
             if rs in FORBIDDEN_FINAL_VIDEO_SOURCES or used_fb:
                 _add_unique(defects, "fake_video_fallback_forbidden")
             elif rs != "video_diffusion" or bid not in REAL_VIDEO_DIFFUSION_BACKENDS:
                 _add_unique(defects, "non_diffusion_backend_in_final_video")
-
     shot_count = len(shot_manifest)
     real_video_ratio = real_video_count / float(shot_count)
+    diegetic_ratio = diegetic_count / float(shot_count)
     is_final_video = deliverable_kind == "final_video"
     if is_final_video:
-        if real_video_ratio < min_ratio:
+        if allow_diegetic_inserts and diegetic_ratio > max_d_ratio + 1e-9:
+            _add_unique(defects, "diegetic_insert_ratio_exceeded")
+        req_real = max(0.0, 1.0 - max_d_ratio) if (allow_diegetic_inserts and min_ratio == 1.0) else min_ratio
+        if real_video_ratio < req_real - 1e-9:
             _add_unique(defects, "real_video_ratio_below_threshold")
     else:
         basename = PurePosixPath(output_name.replace("\\", "/")).name.strip().lower()
         if not basename or not _ANIMATIC_NAME_RE.search(basename):
             _add_unique(defects, "animatic_misleading_filename")
-    return _dump({
+    payload: dict[str, Any] = {
         "shot_count": shot_count, "real_video_count": real_video_count,
         "used_fallback_count": used_fallback_count, "real_video_ratio": round(real_video_ratio, 6),
-        "is_final_video": is_final_video, "deliverable_kind": deliverable_kind,
-        "passed": not defects, "defects": defects,
-    })
+        "is_final_video": is_final_video, "deliverable_kind": deliverable_kind, "passed": not defects, "defects": defects,
+    }
+    if allow_diegetic_inserts:
+        payload["diegetic_insert_count"] = diegetic_count
+    return _dump(payload)
 
 
 def _conv1d_edge(np: Any, arr: Any, k: Any, axis: int) -> Any:

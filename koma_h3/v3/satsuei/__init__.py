@@ -54,6 +54,11 @@ from koma_h3.v3.satsuei.clip_trimmer_v3 import (
     trim_and_concat_plan,
     trim_frames_numpy,
 )
+from koma_h3.v3.satsuei.diegetic_insert_compositor_v3 import (
+    DiegeticQuadSpec,
+    audit_diegetic_insert_authenticity,
+    composite_diegetic_insert_sequence,
+)
 from koma_h3.v3.satsuei.graphic_insert_v3 import (
     render_clock_countdown_frames,
     render_monitor_alert_frames,
@@ -66,6 +71,12 @@ from koma_h3.v3.satsuei.homography_satsuei import (
     solve_homography_4pt,
     warp_rgba_homography,
 )
+from koma_h3.v3.satsuei.layered_bg_lock_v3 import (
+    audit_sol_bg_lock_and_cadence,
+    lock_painted_background_sequence,
+    prepare_painted_bg_plate,
+    remap_to_sol_cadence,
+)
 
 __all__ = [
     "BeatFxShotSpec",
@@ -73,6 +84,7 @@ __all__ = [
     "CelSatsueiConfig",
     "DEFAULT_AUDIO_SAMPLE_RATE",
     "DEFAULT_CONCAT_PROTOCOL_WHITELIST",
+    "DiegeticQuadSpec",
     "KeyMomentSpec",
     "VALID_COLOR_GRADES",
     "VALID_DIS_PRESETS",
@@ -88,6 +100,8 @@ __all__ = [
     "apply_saturation_ceiling",
     "audit_beat_fx_edl",
     "audit_cel_block_cleanliness",
+    "audit_diegetic_insert_authenticity",
+    "audit_sol_bg_lock_and_cadence",
     "audit_ycbcr_color_burn",
     "build_ffmpeg_bgr24_pipe_command",
     "build_ffmpeg_concat_command",
@@ -96,14 +110,18 @@ __all__ = [
     "build_halo_free_sharpen_filter",
     "build_storyboard_collage_ref",
     "compose_bg_rife_char_hold",
+    "composite_diegetic_insert_sequence",
     "composite_warped_signage",
     "compute_movie_timescale",
     "execute_ffmpeg_trim_or_concat",
     "harvest_ai_clip_moments",
+    "lock_painted_background_sequence",
     "order_quad_corners",
     "plan_harvested_edl",
+    "prepare_painted_bg_plate",
     "purify_cel_frame",
     "purify_cel_sequence",
+    "remap_to_sol_cadence",
     "render_beat_fx_shot",
     "render_clock_countdown_frames",
     "render_diegetic_signage_overlay",

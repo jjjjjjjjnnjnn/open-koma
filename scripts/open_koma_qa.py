@@ -215,7 +215,7 @@ def _validate_preset(path: Path, *, apache_only: bool = False) -> dict[str, Any]
     return {"kind": "preset", "target": path.name, "passed": not errors, "errors": errors}
 
 
-def _validate_provenance(path: Path, *, apache_only: bool = False) -> dict[str, Any]:
+def _validate_provenance(path: Path, *, apache_only: bool = False, allow_diegetic_inserts: bool = False) -> dict[str, Any]:
     from koma_h3.v3.ir.capabilities import assert_backend_allowed
     from koma_h3.v3.qa.real_video_gate import audit_video_provenance
 
@@ -249,6 +249,7 @@ def _validate_provenance(path: Path, *, apache_only: bool = False) -> dict[str, 
             deliverable_kind=deliverable_kind,
             min_real_video_ratio=min_ratio,
             output_name=output_name,
+            allow_diegetic_inserts=allow_diegetic_inserts,
         )
         if not rep["passed"]:
             errors.extend(f"provenance:{d}" for d in rep["defects"])
@@ -361,14 +362,14 @@ def _validate_audio_mix(path: Path, *, strict_cinema: bool = False) -> dict[str,
         return {"kind": "audio_mix", "target": path.name, "passed": False, "errors": errors + [f"audio_mix_validation_error:{exc}"]}
 
 
-def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "", strict_cinema: bool = False) -> dict[str, Any]:
+def _validate_bundle(path: Path, *, apache_only: bool = False, region: str = "", strict_cinema: bool = False, allow_diegetic_inserts: bool | None = None) -> dict[str, Any]:
     from koma_h3.v3.qa.production_preflight import audit_production_bundle_preflight
 
     data, errors = _load_strict_json(path)
     if data is None:
         return {"kind": "bundle", "target": path.name, "passed": False, "errors": errors}
     try:
-        rep = audit_production_bundle_preflight(data, apache_only=apache_only, region=region, strict_cinema=strict_cinema)
+        rep = audit_production_bundle_preflight(data, apache_only=apache_only, region=region, strict_cinema=strict_cinema, allow_diegetic_inserts=allow_diegetic_inserts)
         if not rep["passed"]:
             errors.extend(f"bundle:{d}" for d in rep["defects"])
         return {
@@ -397,11 +398,19 @@ def _validate_cinema_narrative(path: Path) -> dict[str, Any]:
     def _ab(amx: Any) -> dict[str, Any]:
         cuts = data.get("cut_times_s") if data.get("cut_times_s") is not None else (amx.get("cut_times_s", ()) if isinstance(amx, dict) else ())
         return audit_real_audio_bridges_and_causality(amx, cuts, dialogue_events=data.get("dialogue_events", ()), foley_events=data.get("foley_events", ()))
+    def _di(di: Any) -> dict[str, Any]:
+        from koma_h3.v3.satsuei.diegetic_insert_compositor_v3 import audit_diegetic_insert_authenticity
+        if not isinstance(di, dict) or "frames" not in di or "quad_px" not in di: raise ValueError("diegetic_inserts requires frames and quad_px")
+        return audit_diegetic_insert_authenticity(di["frames"], di["quad_px"])
+    def _tv(tv: Any) -> dict[str, Any]:
+        from koma_h3.v3.design.tv_sol_pastel_craft import audit_tv_sol_visual_craft
+        return audit_tv_sol_visual_craft(tv)
     handlers: dict[str, Any] = {
         "vconte_gate": audit_vconte_pre_gpu_gate, "narrative_structure": audit_narrative_causality_and_grammar,
         "spatial_stage": _sp, "audio_mix_plan": _ab, "story_arc": audit_anime_story_demo_arc,
         "cinema_shots": audit_cinema_grammar, "subtext_bible": audit_subtext_dialogue_bible,
         "loudnorm_report": lambda ln: audit_post_mix_loudness(ln, quiet_ratio=data.get("quiet_ratio")),
+        "diegetic_inserts": _di, "tv_sol_craft": _tv,
     }
     allowed = set(handlers) | {"cut_times_s", "dialogue_events", "foley_events", "quiet_ratio"}
     sections_run: list[str] = []
@@ -470,6 +479,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--director-plan", type=Path, default=None, help="Path to Phase 6 director/previz plan JSON.")
     ap.add_argument("--cinema-narrative", type=Path, default=None, help="Path to Phase 10 narrative/spatial/vconte JSON.")
     ap.add_argument("--strict-cinema", action="store_true", help="Require narrative_structure, spatial_stage, and vconte_gate on --bundle.")
+    ap.add_argument("--allow-diegetic-inserts", action="store_true", help="Allow bounded diegetic_homography_insert shots on --provenance/--bundle.")
     ap.add_argument("--region", type=str, default="", help="Optional region code override (for --bundle).")
     ap.add_argument("--apache-only", action="store_true", help="Enforce pure Apache-2.0/MIT backends on --graph/--preset/--provenance/--bundle.")
     ap.add_argument("--json", action="store_true", help="Emit strict RFC-8259 JSON report.")
@@ -485,7 +495,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.dialogue is not None:
         checks.append(_validate_dialogue(args.dialogue))
     if args.provenance is not None:
-        checks.append(_validate_provenance(args.provenance, apache_only=bool(args.apache_only)))
+        checks.append(_validate_provenance(args.provenance, apache_only=bool(args.apache_only), allow_diegetic_inserts=bool(args.allow_diegetic_inserts)))
     if args.edit_continuity is not None:
         checks.append(_validate_edit_continuity(args.edit_continuity))
     if args.ledger is not None:
@@ -493,7 +503,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.audio_mix is not None:
         checks.append(_validate_audio_mix(args.audio_mix, strict_cinema=bool(args.strict_cinema)))
     if args.bundle is not None:
-        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only), region=str(args.region or ""), strict_cinema=bool(args.strict_cinema)))
+        checks.append(_validate_bundle(args.bundle, apache_only=bool(args.apache_only), region=str(args.region or ""), strict_cinema=bool(args.strict_cinema), allow_diegetic_inserts=True if args.allow_diegetic_inserts else None))
     if args.director_plan is not None:
         checks.append(_validate_director_plan(args.director_plan))
     if args.cinema_narrative is not None:

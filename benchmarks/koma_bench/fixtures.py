@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 36 koma-bench defect classes plus controls."""
+"""Deterministic pure-CPU/lazy-NumPy fixtures covering all 42 koma-bench defect classes plus controls."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,7 @@ from typing import Any
 from benchmarks.koma_bench.v061_fixtures import V061_DEFECT_CLASSES, V061_RUNNERS
 from benchmarks.koma_bench.v062_fixtures import V062_DEFECT_CLASSES, V062_RUNNERS
 from benchmarks.koma_bench.v063_cinema_fixtures import V063_DEFECT_CLASSES, V063_RUNNERS
+from benchmarks.koma_bench.v064_tv_sol_fixtures import V064_DEFECT_CLASSES, V064_RUNNERS
 
 DEFECT_CLASSES: tuple[str, ...] = (
     "360_rim_halo",
@@ -26,6 +27,7 @@ DEFECT_CLASSES: tuple[str, ...] = (
     *V061_DEFECT_CLASSES,
     *V062_DEFECT_CLASSES,
     *V063_DEFECT_CLASSES,
+    *V064_DEFECT_CLASSES,
 )
 
 __all__ = ["DEFECT_CLASSES", "run_koma_bench"]
@@ -482,7 +484,7 @@ def _case_stiff_veo_mannequin() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def run_koma_bench() -> dict[str, Any]:
-    """Run all 36 deterministic defect fixtures and 36 clean controls."""
+    """Run all 42 deterministic defect fixtures and 42 clean controls."""
     runners = (
         _case_360_rim_halo,
         _case_sleeve_bleed,
@@ -500,6 +502,7 @@ def run_koma_bench() -> dict[str, Any]:
         *V061_RUNNERS,
         *V062_RUNNERS,
         *V063_RUNNERS,
+        *V064_RUNNERS,
     )
     defect_results: list[dict[str, Any]] = []
     clean_results: list[dict[str, Any]] = []

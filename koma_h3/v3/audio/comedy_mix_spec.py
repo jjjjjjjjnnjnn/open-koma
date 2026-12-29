@@ -11,11 +11,12 @@ from koma_h3.v3.continuity.floorplan_and_critic import PROP_MASS_HPF_HZ
 
 __all__ = [
     "DEFAULT_COMEDY_MIX_DEFAULTS", "FoleyMassCueSpec", "JlCutBridgeSpec", "MaDropPocketSpec",
-    "VALID_BRIDGE_KINDS", "VALID_MASS_CLASSES",
+    "VALID_BRIDGE_KINDS", "VALID_MASS_CLASSES", "VALID_SOUNDSCAPE_MODES",
     "build_comedy_audio_mix_plan", "synthesize_bgm_ducking_envelope", "validate_comedy_audio_mix_plan",
 ]
 VALID_BRIDGE_KINDS: tuple[str, ...] = ("j_cut", "l_cut")
 VALID_MASS_CLASSES: tuple[str, ...] = ("light_prop", "medium_prop", "heavy_impact")
+VALID_SOUNDSCAPE_MODES: tuple[str, ...] = ("comedy_bgm", "zero_bgm_roomtone")
 _EPS = 1e-9
 DEFAULT_COMEDY_MIX_DEFAULTS: dict[str, float] = {
     "bgm_target_dbfs": -26.0, "bgm_hpf_hz": 128.0, "vocal_carve_hz": 1350.0, "vocal_carve_db": -3.5,
@@ -168,6 +169,10 @@ def validate_comedy_audio_mix_plan(
     bgm_bpm = _fin(mix_plan["bgm_bpm"], "bgm_bpm") if "bgm_bpm" in mix_plan else None
     if "mute_native_h3_audio" in mix_plan: _strict_bool(mix_plan["mute_native_h3_audio"], "mute_native_h3_audio")
     loudnorm_linear = _strict_bool(mix_plan["loudnorm_two_pass_linear"], "loudnorm_two_pass_linear") if "loudnorm_two_pass_linear" in mix_plan else True
+    smode = _strict_str(mix_plan.get("soundscape_mode", "comedy_bgm"), "soundscape_mode")
+    if smode not in VALID_SOUNDSCAPE_MODES: raise ValueError(f"invalid soundscape_mode: {smode!r}")
+    has_rt = _strict_bool(mix_plan["has_continuous_room_tone"], "has_continuous_room_tone") if "has_continuous_room_tone" in mix_plan else False
+    rt_db = _fin(mix_plan["room_tone_dbfs"], "room_tone_dbfs") if "room_tone_dbfs" in mix_plan and mix_plan["room_tone_dbfs"] is not None else None
     bgm_db = _fin(mix_plan.get("bgm_target_dbfs", d["bgm_target_dbfs"]), "bgm_target_dbfs")
     bgm_hpf = _fin(mix_plan.get("bgm_hpf_hz", d["bgm_hpf_hz"]), "bgm_hpf_hz")
     carve_hz = _fin(mix_plan.get("vocal_carve_hz", d["vocal_carve_hz"]), "vocal_carve_hz")
@@ -186,7 +191,13 @@ def validate_comedy_audio_mix_plan(
     defects: list[str] = []; warnings: list[str] = []
     if any(t <= 0.0 or t >= total_dur for t in cuts) or any(cuts[i] <= cuts[i - 1] for i in range(1, len(cuts))):
         _add(defects, "invalid_cut_times")
-    if not has_bgm and len(cuts) >= 3: _add(defects, "missing_bgm_glue_for_multicut")
+    if smode == "zero_bgm_roomtone":
+        if has_bgm: _add(defects, "zero_bgm_contradicts_bgm_bed")
+        if not has_rt: _add(defects, "zero_bgm_missing_room_tone_bed")
+        if rt_db is None or rt_db < -48.0 - _EPS or rt_db > -24.0 + _EPS: _add(defects, "zero_bgm_room_tone_level_out_of_range")
+        if len(cuts) >= 3 and len(foley_cues) < max(2, len(cuts) // 2): _add(defects, "zero_bgm_insufficient_foley_anchors")
+    elif not has_bgm and len(cuts) >= 3:
+        _add(defects, "missing_bgm_glue_for_multicut")
     if (bgm_bpm is not None and bgm_bpm < 0.0) or (has_bgm and (bgm_db < -36.0 or bgm_db > -14.0 or bgm_hpf < 80.0 or bgm_hpf > 2000.0 or carve_db > 0.0 or carve_hz <= 0.0)):
         _add(defects, "bgm_level_out_of_range")
     seen_ids: set[str] = set(); valid_ma: list[tuple[float, float]] = []
@@ -248,9 +259,12 @@ def build_comedy_audio_mix_plan(
     tail_fade_s: float = 1.2, require_stereo_room_reverb: bool = True, min_dialogue_stereo_reverb_db: float = -18.0,
     target_lufs: float = -18.5, target_lra_min_lu: float = 9.0, max_true_peak_dbtp: float = -1.5, mute_native_h3_audio: bool = True,
     require_jl_bridge_ratio: float = 0.0, enforce_jl_bridge_crossing: bool = False, loudnorm_two_pass_linear: bool = True,
+    soundscape_mode: str = "comedy_bgm", has_continuous_room_tone: bool = False, room_tone_dbfs: float | None = None,
 ) -> dict[str, Any]:
     """Build and validate a strict RFC-8259 declarative comedy audio mix plan from an edit timeline."""
     total_dur, seg_count, cuts = _extract_timeline_cuts(timeline)
+    smode = _strict_str(soundscape_mode, "soundscape_mode")
+    if smode not in VALID_SOUNDSCAPE_MODES: raise ValueError(f"invalid soundscape_mode: {smode!r}")
     plan: dict[str, Any] = {
         "schema_version": "1.0", "total_duration_s": total_dur, "segment_count": seg_count, "cut_times_s": cuts,
         "has_bgm_bed": _strict_bool(has_bgm_bed, "has_bgm_bed"), "bgm_bpm": round(_fin(bgm_bpm, "bgm_bpm", lo=0.0), 3),
@@ -267,6 +281,10 @@ def build_comedy_audio_mix_plan(
         "mute_native_h3_audio": _strict_bool(mute_native_h3_audio, "mute_native_h3_audio"),
         "loudnorm_two_pass_linear": _strict_bool(loudnorm_two_pass_linear, "loudnorm_two_pass_linear"),
     }
+    if smode != "comedy_bgm":
+        plan["soundscape_mode"] = smode
+        plan["has_continuous_room_tone"] = _strict_bool(has_continuous_room_tone, "has_continuous_room_tone")
+        if room_tone_dbfs is not None: plan["room_tone_dbfs"] = _fin(room_tone_dbfs, "room_tone_dbfs")
     plan["validation"] = validate_comedy_audio_mix_plan(
         plan, require_jl_bridge_ratio=require_jl_bridge_ratio, enforce_jl_bridge_crossing=enforce_jl_bridge_crossing,
     )
